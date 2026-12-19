@@ -1,0 +1,115 @@
+/* Arena of Blades — núcleo: utilidades.
+ * Roda no navegador (window) e no Node (globalThis) — o motor de combate e os testes usam o mesmo código. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB = g.AoB || {};
+  AoB.VERSION = '2.0.0';
+  AoB.SAVE_VERSION = 1;
+
+  // ---------- matemática ----------
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const invLerp = (a, b, v) => (b === a ? 0 : (v - a) / (b - a));
+  // Aproximação exponencial independente de FPS (seção 1 e 11 da régua de qualidade).
+  const damp = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));
+  const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+  const easeInCubic = t => t * t * t;
+  const easeInOutQuad = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+  const easeOutBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const wrap = (v, m) => ((v % m) + m) % m;
+  const sign = v => (v < 0 ? -1 : v > 0 ? 1 : 0);
+  const round1 = v => Math.round(v * 10) / 10;
+
+  // ---------- aleatoriedade semeada (mulberry32) ----------
+  // Toda escolha de jogo usa um gerador semeado passado a quem precisa; o gerador cosmético é separado
+  // pra mudar um efeito nunca mudar o que cai (seção 11).
+  function makeRng(seed) {
+    let s = (seed >>> 0) || 1;
+    const next = () => {
+      s = (s + 0x6D2B79F5) >>> 0;
+      let t = s;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const rng = {
+      next,
+      float: (a = 0, b = 1) => a + (b - a) * next(),
+      int: (a, b) => a + Math.floor(next() * (b - a + 1)),
+      pct: p => next() * 100 < p,        // p em porcentagem (0–100)
+      chance: p => next() < p,           // p em fração (0–1)
+      pick: arr => arr[Math.floor(next() * arr.length)],
+      weighted(items, weightOf) {
+        let total = 0; for (const it of items) total += weightOf(it);
+        let r = next() * total;
+        for (const it of items) { r -= weightOf(it); if (r <= 0) return it; }
+        return items[items.length - 1];
+      },
+      shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; },
+      get state() { return s >>> 0; },
+      set state(v) { s = (v >>> 0) || 1; },
+    };
+    return rng;
+  }
+  function hashStr(str) { // FNV-1a 32 bits
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return h >>> 0;
+  }
+  // Conteúdo diário: semente vem do dia do mundo (nunca do relógio local), igual em qualquer recarga.
+  const dailyRng = (worldSeed, day, salt) => makeRng(hashStr(`${worldSeed}|${day}|${salt}`));
+  AoB.cosmetic = makeRng((Date.now() ^ 0x9e3779b9) >>> 0); // brilhos, partículas, jitter de som
+
+  // ---------- armazenamento tolerante a falhas (seção 12) ----------
+  const Storage = {
+    ok: true,
+    _mem: {},
+    get(k) {
+      try { const v = g.localStorage.getItem(k); return v; }
+      catch (e) { this.ok = false; return Object.prototype.hasOwnProperty.call(this._mem, k) ? this._mem[k] : null; }
+    },
+    set(k, v) {
+      try { g.localStorage.setItem(k, v); return true; }
+      catch (e) { this.ok = false; this._mem[k] = v; AoB.bus && AoB.bus.emit('storage-fail', e); return false; }
+    },
+    remove(k) { try { g.localStorage.removeItem(k); } catch (e) { this.ok = false; } delete this._mem[k]; },
+    keys() { try { const out = []; for (let i = 0; i < g.localStorage.length; i++) out.push(g.localStorage.key(i)); return out; } catch (e) { return Object.keys(this._mem); } },
+  };
+
+  // ---------- barramento de eventos ----------
+  const bus = {
+    _h: {},
+    on(ev, fn) { (this._h[ev] = this._h[ev] || []).push(fn); return () => this.off(ev, fn); },
+    off(ev, fn) { const a = this._h[ev]; if (a) { const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); } },
+    emit(ev, data) { const a = this._h[ev]; if (a) for (const fn of a.slice()) { try { fn(data); } catch (e) { console.error('[bus]', ev, e); } } },
+  };
+
+  // ---------- diversos ----------
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const fmt = n => Math.round(n).toLocaleString('pt-BR');
+  const pad = (n, w = 2) => String(n).padStart(w, '0');
+  const isNum = v => typeof v === 'number' && isFinite(v);
+  const num = (v, d = 0, lo = -Infinity, hi = Infinity) => (isNum(v) ? clamp(v, lo, hi) : d);
+  const el = (tag, attrs, ...kids) => { // só navegador
+    const e = g.document.createElement(tag);
+    if (attrs) for (const k in attrs) {
+      const v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'html') e.innerHTML = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+      else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+      else if (k === 'dataset') Object.assign(e.dataset, v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat()) { if (kid == null || kid === false) continue; e.append(kid.nodeType ? kid : g.document.createTextNode(String(kid))); }
+    return e;
+  };
+
+  Object.assign(AoB, { clamp, lerp, invLerp, damp, smoothstep, easeOutCubic, easeInCubic, easeInOutQuad, easeOutBack, wrap, sign, round1,
+    makeRng, hashStr, dailyRng, Storage, bus, clone, fmt, pad, isNum, num, el });
+  AoB.Data = AoB.Data || {};
+  AoB.Scenes = AoB.Scenes || {};
+})(typeof window !== 'undefined' ? window : globalThis);

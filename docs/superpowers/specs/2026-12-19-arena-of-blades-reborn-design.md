@@ -1,0 +1,111 @@
+# Arena of Blades — Reborn (v2.0): documento de design
+
+> Reescrita do zero, pedida explicitamente pelo usuário. O jogo anterior (37 mil linhas,
+> 180+ iterações) está preservado, jogável e sem alterações em `legacy/`.
+
+## 1. Visão
+
+Um RPG de gladiadores por turnos, jogado no navegador (desktop e celular), sem build step e sem
+dependências de runtime. Você é um recém-chegado ao Coliseu de Porto Helênico e sobe cinco ligas
+até o Imperador. O que torna o jogo diferente de "mais um RPG de turnos":
+
+1. **A distância é a mecânica central.** Cada arma tem alcance mínimo e máximo; avançar, recuar e
+   segurar a posição valem tanto quanto atacar.
+2. **Golpes pesados são telegrafados.** Inimigos anunciam o golpe um turno antes: o jogador decide
+   entre guardar, sair do alcance, atordoar ou trocar dano.
+3. **Cada estilo de combate tem um verbo próprio e um recurso próprio.**
+   Colosso acerta em sequência (Combo), Dança esquiva (Fluxo), Muralha bloqueia (Postura),
+   Predador domina o espaço (Tensão). Cada recurso é gasto numa habilidade de assinatura.
+4. **A cidade é um lugar, não um menu.** Uma praça caminhável e compacta (nada longe demais),
+   com ciclo de dia e noite, clima e moradores com vida própria.
+
+## 2. Pilares de qualidade (da régua `game-detail-bar`)
+
+- Cada ação responde em visão, som e movimento, na proporção do seu peso.
+- Cada oponente tem função, aviso (tell) e gancho; cada liga muda as regras, não só a pintura.
+- Passo fixo de 60 Hz com desenho interpolado; aleatoriedade de jogo semeada e salva com a run.
+- Save versionado, com backup e migração; um erro nunca congela o jogo nem perde o save.
+- Acessibilidade desde o começo (nunca só cor, tamanho de texto, tremor, flashes, toggles).
+- UI em kit próprio (quadros em bronze, fontes embarcadas, ícones SVG autorais), sem emoji.
+
+## 3. Direção de arte
+
+**"Mármore e bronze ao entardecer."** Arena imperial na hora dourada.
+
+| Papel | Cor | Uso |
+|---|---|---|
+| Tinta | `#14100d`, `#1d1712`, `#2a2018` | fundos de painel, vinheta |
+| Bronze | `#7a5524` / `#b8873a` / `#e0b45c` | molduras, botões, destaques |
+| Mármore | `#f1e8d6`, texto suave `#b9ab91` | texto e superfícies claras |
+| Carmesim imperial | `#9b2d2a` / `#d6483f` | perigo, dano, ação principal de combate |
+| Ouro | `#e6bf5a` | moeda e recompensas |
+| Azul de mana | `#5b8fd6` | mana, magia |
+| Verde-louro | `#6dbb8a` | cura, positivo |
+
+Tipografia (todas OFL, embarcadas em woff2): **Cinzel** (títulos e faixas), **Alegreya Sans**
+(texto), **Barlow Condensed** (números de HUD). Cor nunca carrega significado sozinha: status,
+raridade e telegrafos têm também forma/ícone e texto.
+
+## 4. Sistemas
+
+### 4.1 Atributos e derivados
+Seis atributos: **Força, Agilidade, Inteligência, Defesa, Precisão, Sorte**. Pontos: 4 em cada
++ 8 na criação + bônus de origem; +3 por nível. Nível máximo 30.
+
+### 4.2 Origens
+Humano (Porto Helênico), Orc (Fortaleza de Gorkhal), Elfo (Santuário de Sylvaneth), Anão (Reino
+de Kharzum). Cada uma tem bônus de atributos, uma regra passiva e um estilo inicial sugerido.
+
+### 4.3 Combate
+Duelo 1×1 numa pista de distância 0–10. Um turno = uma ação:
+Golpear · Habilidade · Guardar · Avançar · Recuar · Segurar · Item.
+Alcance gate: golpear/atacar só dentro do alcance da arma. Lança e arco têm alcance mínimo.
+Estados: sangramento, queimadura, atordoamento, lentidão, barreira, evasão, buff, guarda,
+carregando (telégrafo). Armadilhas ficam na pista e disparam quando atravessadas.
+Agilidade superior dá chance de golpe extra. Cada luta termina em vitória, derrota ou rendição.
+
+### 4.4 Estilos (cada um com recurso, árvore e habilidade de assinatura)
+| Estilo | Equipamento | Recurso | Sobe com | Zera quando | Assinatura |
+|---|---|---|---|---|---|
+| Punho do Colosso | desarmado | Combo | golpe acertado | você erra | Terremoto |
+| Dança das Lâminas | arma leve | Fluxo | esquiva | você é atingido | Investida do Vazio |
+| Muralha de Ferro | escudo | Postura | bloqueio | golpe não bloqueado | Fúria Retida |
+| Caminho do Predador | arma de longo alcance | Tensão | segurar/recuar | avançar de propósito | Tiro da Paciência |
+
+### 4.5 Progressão e economia
+XP por vitória; ouro por vitória; lojas rotativas por dia (semente = dia). Equipamento em cinco
+raridades fixas de cor e forma. Perder custa uma fração pequena de ouro e nada mais.
+Quadro de Contratos: três contratos por dia, semeados.
+
+### 4.6 Campanha
+Cinco ligas (Bronze, Ferro, Aço, Mithril, Lendária), cada uma com três rivais e um campeão que
+muda de regra no meio da luta. Final: Imperator Valerius. Depois: Duelo Livre infinito.
+
+### 4.7 A cidade
+Quatro cidades como dados (paleta, arena, NPCs, especialidade da loja), mesma praça compacta:
+Arena, Ferreiro, Armeiro, Taverna, Mercado Arcano, Mestre de Estilos, Quadro de Contratos e Portão
+(viagem). Dia/noite, clima, moradores que vagam, olham ao redor e conversam.
+
+## 5. Arquitetura técnica
+
+Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
+
+```
+src/core/    util (rng, math), input, audio, save, settings, engine (loop, cenas), ui
+src/data/    registries: origens, itens, habilidades, estilos, rivais, cidades
+src/game/    entidades, combate (puro, sem DOM), IA, progressão, contratos
+src/render/  gladiador, arena, praça, partículas
+src/scenes/  título, criação, praça, combate, lojas, estilos, guia...
+tests/       verify.js (Node), bots.js (simulador de campanha), walk.mjs (Playwright)
+```
+
+Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para os testes e os bots.
+
+## 6. Fora de escopo desta versão (mantido em `legacy/`)
+Estrada explorável entre cidades, Linhagens (Luz/Vampirismo/Natureza/Corrupção), Forja anã,
+Ateliê élfico, treinos orcs, reputação global, modo debug. Entram como expansões sobre esta base.
+
+## 7. Compatibilidade
+Saves do jogo anterior não são carregáveis diretamente (formato novo e incompatível por escolha de
+reescrita). Existe um **importador** na tela de saves: lê os slots do jogo anterior no mesmo
+navegador e cria um herói novo com nome, origem, nível (limitado), ouro e atributos equivalentes.

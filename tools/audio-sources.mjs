@@ -1,0 +1,113 @@
+// Lista de sons do jogo: cada EVENTO tem 2–5 variações reais (de mais de uma biblioteca), com recorte e nível próprios.
+// Fontes: mk:<id> = Mixkit (licença Mixkit Sound Effects, uso comercial sem crédito);
+//         k:rpg|impact|ui/<arquivo> = Kenney (CC0).
+// `build-audio.mjs` baixa/copia, processa (aparar, fade, normalizar, mono 44,1 kHz, MP3) e gera o manifesto.
+const out = {};
+/** v(evento, [fontes...], params) → evento_1, evento_2, ... */
+function v(name, sources, p = {}) {
+  sources.forEach((s, i) => {
+    const src = typeof s === 'string' ? s : s.src;
+    const extra = typeof s === 'string' ? {} : s;
+    delete extra.src;
+    out[`${name}_${i + 1}`] = { src, group: p.group || 'combat', max: 1, fade: 0.15, peak: -3, ...p, ...extra };
+  });
+}
+const UI = { group: 'ui' }, W = { group: 'world' }, C = { group: 'combat' };
+
+// ---------- interface ----------
+v('ui_hover', ['k:impact/impactWood_light_000', 'k:impact/impactWood_light_001', 'k:impact/impactWood_light_002'], { ...UI, max: 0.25, fade: 0.08, peak: -17 });
+v('ui_click', ['k:rpg/metalClick', 'k:rpg/beltHandle1', 'k:rpg/handleSmallLeather'], { ...UI, max: 0.35, fade: 0.1, peak: -9 });
+v('ui_back', ['k:rpg/bookFlip2', 'k:rpg/cloth3'], { ...UI, max: 0.35, fade: 0.1, peak: -10 });
+v('ui_deny', ['k:impact/impactPlank_medium_001', 'k:impact/impactWood_medium_002'], { ...UI, max: 0.4, fade: 0.1, peak: -8, lowpass: 1700 });
+v('ui_open', ['k:rpg/bookOpen', 'k:rpg/creak1', 'mk:1530'], { ...UI, max: 0.9, fade: 0.25, peak: -9 });
+v('ui_close', ['k:rpg/bookClose', 'k:rpg/creak2'], { ...UI, max: 0.6, fade: 0.2, peak: -10 });
+v('ui_tab', ['k:rpg/bookFlip1', 'k:rpg/bookFlip3', 'mk:1104'], { ...UI, max: 0.45, fade: 0.12, peak: -11 });
+v('ui_tick', ['k:ui/tick_001', 'k:ui/tick_002', 'k:ui/tick_004'], { ...UI, max: 0.14, fade: 0.05, peak: -13 });
+v('ui_toggle', ['k:ui/toggle_001', 'k:ui/toggle_003'], { ...UI, max: 0.3, fade: 0.08, peak: -11 });
+v('ui_toast', ['k:ui/pluck_001', 'k:ui/pluck_002'], { ...UI, max: 0.6, fade: 0.2, peak: -11 });
+v('ui_loaded', ['k:ui/confirmation_002'], { ...UI, max: 0.7, fade: 0.2, peak: -10 });
+v('coin', ['k:rpg/handleCoins', 'k:rpg/handleCoins2', 'mk:1993'], { ...UI, max: 0.8, fade: 0.2, peak: -8 });
+v('coin_big', ['mk:1999', 'mk:1989'], { ...UI, max: 1.1, fade: 0.3, peak: -6 });
+v('buy', ['mk:1939', 'k:rpg/metalLatch'], { ...UI, max: 1.1, fade: 0.3, peak: -8 });
+v('equip', ['k:rpg/cloth1', 'k:rpg/clothBelt', 'k:impact/impactPlate_light_001'], { ...UI, max: 0.6, fade: 0.15, peak: -9 });
+v('pickup', ['k:rpg/handleSmallLeather2', 'k:rpg/dropLeather'], { ...UI, max: 0.6, fade: 0.15, peak: -10 });
+v('star', ['mk:3109', 'mk:600'], { ...UI, max: 1.2, fade: 0.5, peak: -8 });
+v('levelup', ['mk:2062'], { ...UI, max: 2.6, fade: 0.7, peak: -4 });
+v('fanfare_win', ['mk:631'], { ...UI, max: 4.4, fade: 1.0, peak: -4 });
+v('fanfare_boss', ['mk:226'], { ...UI, max: 3.8, fade: 1.0, peak: -4 });
+v('record', ['mk:2061'], { ...UI, max: 1.9, fade: 0.5, peak: -6 });
+v('unlock', ['mk:254'], { ...UI, max: 1.7, fade: 0.4, peak: -7 });
+v('reveal_uncommon', ['mk:873'], { ...UI, max: 1.7, fade: 0.5, peak: -7 });
+v('reveal_rare', ['mk:2350'], { ...UI, max: 2.2, fade: 0.6, peak: -6 });
+v('reveal_legend', [{ src: 'mk:2345', max: 3.4, fade: 1.0 }], { ...UI, peak: -4 });
+v('title_hit', ['mk:1066'], { ...UI, max: 3.6, fade: 1.6, peak: -4 });
+v('drum_deep', ['mk:563'], { ...UI, max: 2.4, fade: 0.8, peak: -2 });
+v('defeat', ['mk:2023', 'mk:565'], { ...UI, max: 2.6, fade: 0.7, peak: -4 });
+
+// ---------- mundo ----------
+v('door_open', ['k:rpg/doorOpen_1', 'k:rpg/doorOpen_2'], { ...W, max: 1.0, fade: 0.25, peak: -7 });
+v('door_close', ['k:rpg/doorClose_1', 'k:rpg/doorClose_3'], { ...W, max: 0.8, fade: 0.2, peak: -7 });
+v('latch', ['mk:1924'], { ...W, max: 0.45, fade: 0.1, peak: -6 });
+v('forge', ['mk:836', 'k:impact/impactMetal_medium_001', 'k:impact/impactMining_001'], { ...W, max: 1.0, fade: 0.3, peak: -5 });
+v('potion', ['mk:2828'], { ...W, max: 1.3, fade: 0.3, peak: -6 });
+v('step_stone', [0, 1, 2, 3, 4].map(i => `k:impact/footstep_concrete_00${i}`), { ...W, max: 0.4, fade: 0.1, peak: -12 });
+v('step_grass', [0, 1, 2, 3, 4].map(i => `k:impact/footstep_grass_00${i}`), { ...W, max: 0.4, fade: 0.1, peak: -13 });
+v('step_wood', [0, 1, 2].map(i => `k:impact/footstep_wood_00${i}`), { ...W, max: 0.4, fade: 0.1, peak: -12 });
+v('step_dirt', [0, 1, 2, 3].map(i => `k:rpg/footstep0${i}`), { ...W, max: 0.4, fade: 0.1, peak: -12 });
+v('shuffle', ['k:rpg/cloth2', 'k:rpg/cloth4', 'k:rpg/clothBelt2'], { ...W, max: 0.5, fade: 0.15, peak: -11 });
+v('thunder', [{ src: 'mk:1279', max: 3.6, fade: 1.2 }, { src: 'mk:1296', max: 6, fade: 2 }, { src: 'mk:1278', max: 5, fade: 2 }], { ...W, peak: -4 });
+
+// ---------- combate ----------
+v('swing_light', ['mk:1487', 'mk:2792', 'mk:1506'], { ...C, max: 0.8, fade: 0.2, peak: -5 });
+v('swing_heavy', ['mk:1476', 'mk:1489', 'mk:2158'], { ...C, max: 1.2, fade: 0.3, peak: -4 });
+v('swing_punch', ['mk:2141', 'mk:2161'], { ...C, max: 0.9, fade: 0.2, peak: -5 });
+v('hit_blade', ['mk:2776', 'mk:2761', 'k:rpg/knifeSlice', 'k:rpg/knifeSlice2'], { ...C, max: 0.9, fade: 0.25, peak: -2 });
+v('hit_heavy', ['mk:2795', 'mk:2765', 'mk:2789'], { ...C, max: 1.1, fade: 0.3, peak: -1.5 });
+v('hit_axe', ['k:rpg/chop', 'k:impact/impactWood_heavy_002'], { ...C, max: 0.8, fade: 0.2, peak: -2 });
+v('hit_blunt', ['k:impact/impactMining_000', 'k:impact/impactMining_002', 'k:impact/impactPunch_heavy_001'], { ...C, max: 0.85, fade: 0.25, peak: -2 });
+v('hit_punch', ['mk:2155', 'mk:2153', 'mk:2151', 'k:impact/impactPunch_medium_001', 'k:impact/impactPunch_medium_003'], { ...C, max: 0.9, fade: 0.2, peak: -2.5 });
+v('hit_arrow', ['mk:2769', 'mk:2770'], { ...C, max: 0.9, fade: 0.2, peak: -3 });
+v('hit_flesh', ['mk:2361', 'mk:2363'], { ...C, max: 1.1, fade: 0.3, peak: -6 });
+v('crit_accent', ['k:impact/impactMetal_heavy_001', 'mk:2299'], { ...C, max: 1.2, fade: 0.5, peak: -3 });
+v('block', ['k:impact/impactPlate_heavy_000', 'k:impact/impactPlate_heavy_002', 'k:impact/impactPlate_medium_001', 'mk:2775'], { ...C, max: 0.95, fade: 0.25, peak: -2 });
+v('clash', ['mk:2160', 'k:impact/impactMetal_medium_001'], { ...C, max: 0.9, fade: 0.25, peak: -2.5 });
+v('guard', ['k:impact/impactPlate_light_003', 'k:rpg/beltHandle2'], { ...C, max: 0.5, fade: 0.15, peak: -7 });
+v('arrow_shot', ['mk:2771', 'mk:1491'], { ...C, max: 0.9, fade: 0.2, peak: -4 });
+v('arrow_whizz', ['mk:2767'], { ...C, max: 0.9, fade: 0.2, peak: -6 });
+v('whiff', ['mk:1461', 'mk:1471'], { ...C, max: 0.8, fade: 0.25, peak: -8 });
+v('dodge', ['mk:1490', 'mk:1471'], { ...C, max: 0.7, fade: 0.2, peak: -7 });
+v('slam', ['k:impact/impactMining_004', { src: 'mk:788', max: 2.2, fade: 0.9 }, 'k:impact/impactPunch_heavy_004'], { ...C, max: 1.0, fade: 0.3, peak: -1 });
+v('cast', ['mk:883', 'mk:873'], { ...C, max: 1.6, fade: 0.4, peak: -6 });
+v('fire', ['mk:1345', 'mk:1328'], { ...C, max: 1.6, fade: 0.4, peak: -5 });
+v('fire_hit', ['mk:1343'], { ...C, max: 1.9, fade: 0.7, peak: -3 });
+v('ice', ['k:impact/impactGlass_heavy_001', 'k:impact/impactGlass_medium_002', 'k:ui/glass_003'], { ...C, max: 1.0, fade: 0.3, peak: -4 });
+v('heal', [{ src: 'mk:878', max: 2.0, fade: 0.6 }, { src: 'mk:661', max: 2.8, fade: 1.0 }], { ...C, peak: -6 });
+v('barrier', ['mk:2350', 'k:ui/glass_001'], { ...C, max: 1.8, fade: 0.5, peak: -7 });
+v('stun', ['k:impact/impactBell_heavy_001', 'mk:879'], { ...C, max: 1.6, fade: 0.6, peak: -5 });
+v('buff', ['mk:2349'], { ...C, max: 1.6, fade: 0.4, peak: -7 });
+v('debuff', ['mk:1528'], { ...C, max: 1.3, fade: 0.4, peak: -8 });
+v('bleed', ['mk:263', 'mk:2199'], { ...C, max: 1.0, fade: 0.3, peak: -6 });
+v('burn', ['mk:1346'], { ...C, max: 1.0, fade: 0.3, peak: -9 });
+v('trap_set', ['k:rpg/metalLatch', 'k:rpg/metalClick'], { ...C, max: 0.5, fade: 0.12, peak: -6 });
+v('trap_trigger', ['k:impact/impactMetal_heavy_003', 'mk:1924'], { ...C, max: 0.9, fade: 0.2, peak: -2 });
+v('knock', ['k:impact/impactSoft_heavy_001', 'k:impact/impactSoft_heavy_003'], { ...C, max: 0.7, fade: 0.2, peak: -4 });
+v('telegraph', [{ src: 'mk:2289', max: 1.9, fade: 0.6 }, { src: 'mk:565', max: 1.4, fade: 0.5 }], { ...C, peak: -3 });
+v('death', ['mk:2498', 'mk:753'], { ...C, max: 1.2, fade: 0.4, peak: -2 });
+v('gasp', ['mk:966', 'mk:964'], { ...C, max: 0.9, fade: 0.2, peak: -9 });
+v('cheer', [{ src: 'mk:462', max: 6.5, fade: 2 }, { src: 'mk:3022', max: 6.5, fade: 2 }, { src: 'mk:518', max: 5, fade: 1.5 }], { ...C, peak: -6 });
+v('applause', ['mk:362'], { ...C, max: 7, fade: 2.2, peak: -8 });
+v('whistle', ['mk:610'], { ...C, max: 5, fade: 1.5, peak: -9 });
+v('boo', ['mk:463'], { ...C, max: 4.5, fade: 1.5, peak: -8 });
+v('heartbeat', ['mk:490'], { ...C, max: 1.0, fade: 0.3, peak: -4 });
+
+// ---------- ambiências (laços) ----------
+const A = { group: 'amb', loop: true, fade: 0, bitrate: '48k' };
+v('amb_crowd', [{ src: 'mk:364', max: 30 }], { ...A, peak: -12 });
+v('amb_wind', [{ src: 'mk:2658', max: 30 }], { ...A, peak: -14 });
+v('amb_birds', [{ src: 'mk:2472', max: 36, start: 12 }], { ...A, peak: -14 });
+v('amb_crickets', [{ src: 'mk:1789', max: 32 }], { ...A, peak: -14 });
+v('amb_rain', [{ src: 'mk:1253', max: 30 }], { ...A, peak: -12 });
+v('amb_fire', [{ src: 'mk:1330', max: 20 }], { ...A, peak: -12 });
+v('amb_sea', [{ src: 'mk:1185', max: 30 }], { ...A, peak: -14 });
+
+export default out;
