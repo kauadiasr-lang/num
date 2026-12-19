@@ -1,0 +1,113 @@
+/* Regras base — atributos, estatísticas derivadas, XP, ouro e a construção de lutadores (herói e rivais).
+ * Nada aqui toca o DOM: roda no Node (tests/verify.js e tests/bots.js usam exatamente este código). */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, D = AoB.Data, Game = AoB.Game = AoB.Game || {};
+  const { clamp } = AoB;
+
+  const LANE = 10;                 // casas da pista: 0..9
+  const MAX_LEVEL = 30;
+  const BARE = { id: 'bare', name: 'Punhos nus', slot: 'weapon', cls: 'fist', dmg: 6, range: [1, 1], acc: 0, crit: 0, stat: 'for', rule: null, tier: 0, icon: 'fist' };
+
+  Game.LANE = LANE; Game.MAX_LEVEL = MAX_LEVEL; Game.BARE = BARE;
+  Game.xpToNext = L => Math.round(40 + 22 * L + 3 * L * L);
+  Game.attrBudget = L => 36 + 3 * (L - 1);
+  Game.item = id => (id === 'bare' ? BARE : D.item(id));
+
+  /** Distribui pontos pelo perfil de pesos: base 4 em cada, + bônus da origem, + o que sobra pelos pesos. */
+  Game.statsFromProfile = function (profile, level, originId) {
+    const o = D.origins[originId] || D.origins.humano, a = {};
+    let used = 0; for (const k of D.attrs) { a[k] = 4 + (o.bonus[k] || 0); used += a[k]; }
+    const extra = Math.max(0, Game.attrBudget(level) - used), wsum = D.attrs.reduce((s, k) => s + (profile[k] || 0), 0) || 1;
+    let given = 0; for (const k of D.attrs) { const n = Math.floor(extra * (profile[k] || 0) / wsum); a[k] += n; given += n; }
+    // sobras (arredondamento) vão para o atributo de maior peso
+    let top = D.attrs[0]; for (const k of D.attrs) if ((profile[k] || 0) > (profile[top] || 0)) top = k; a[top] += extra - given;
+    return a;
+  };
+
+  /** Soma os bônus passivos dos nós de estilo aprendidos (o que não é atributo vira flags em `pass`). */
+  Game.passives = function (f) {
+    const out = { attrs: {} };
+    for (const id of f.nodes || []) {
+      const n = D.styleNodes[id]; if (!n || !n.passive || n.style !== f.style) continue;      // só vale o estilo ativo
+      for (const k in n.passive) {
+        if (k === 'attrs') { for (const a in n.passive.attrs) out.attrs[a] = (out.attrs[a] || 0) + n.passive.attrs[a]; }
+        else if (typeof n.passive[k] === 'number') out[k] = (out[k] || 0) + n.passive[k]; else out[k] = n.passive[k];
+      }
+    }
+    return out;
+  };
+
+  /** Estatísticas derivadas do lutador (sem estados temporários; o combate soma o que for dinâmico). */
+  Game.derive = function (f) {
+    const pass = Game.passives(f), eq = f.equip || {};
+    const W = Game.item(eq.weapon) || BARE, off = Game.item(eq.offhand), body = Game.item(eq.body), head = Game.item(eq.head), charm = Game.item(eq.charm);
+    const at = {}; for (const k of D.attrs) at[k] = (f.attrs[k] || 0) + (pass.attrs[k] || 0) + ((off && off.attrs && off.attrs[k]) || 0);
+    const rules = [];
+    for (const it of [W, off, body, head, charm]) if (it && it.rule && Game.ITEM_RULES[it.rule]) rules.push({ id: it.rule, rt: it.tier || 0, item: it.id });
+    const origin = D.origins[f.origin] || {};
+    const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0 };
+    for (const r of rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.mods) for (const k in def.mods) m[k] = (m[k] || 0) + def.mods[k]; }
+    if (origin.passive && origin.passive.id === 'adaptavel') m.xpMul += 0.10;
+    if (origin.passive && origin.passive.id === 'pes_de_folha') m.moveRet += 1;
+    const armor = ((body && body.armor) || 0) + ((head && head.armor) || 0) + ((off && off.armor) || 0);
+    const range = W.range.slice(); range[1] += m.rangeMax + (range[1] >= 4 ? m.rangeMaxLong : 0);
+    const stat = W.stat || 'for';
+    const d = {
+      at, W, off, body, head, charm, rules, m, armor, range, stat,
+      hpMax: Math.round(50 + 14 * f.level + at.def * 5 + at.for * 1.5 + (f.hpBonus || 0)),
+      mpMax: Math.round(20 + at.int * 3 + f.level * 2 + ((off && off.mp) || 0)),
+      mpRegen: 2 + at.int * 0.12,
+      dodge: at.agi * 1.1 + ((body && body.dodge) || 0) + m.dodge,
+      def: at.def * 3 + armor,
+      acc: 88 + at.pre * 1.2 + (W.acc || 0) + m.acc,
+      crit: 5 + at.sor * 0.7 + at.pre * 0.3 + (W.crit || 0) + m.crit,
+      atk: (W.dmg || 0) + (at[stat] || 0) * 1.3,
+      spellBase: 6 + f.level * 1.4 + at.int * 1.6,
+      guardRed: 0.5 + ((off && off.guardBonus) || 0) + m.guardBonus + (pass.guardBonus || 0),
+      moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet,
+      pass, isShield: !!(off && off.kind === 'shield'), isBow: W.cls === 'bow',
+    };
+    return d;
+  };
+
+  // ---------- construção de lutadores ----------
+  const baseFighter = (side, o) => ({ side, name: o.name, level: o.level, origin: o.origin, attrs: o.attrs, equip: o.equip, style: o.style || null, nodes: o.nodes || [], skills: o.skills || [], look: o.look || null,
+    pos: side === 'p' ? 3 : 6, hp: 0, mp: 0, res: 0, stored: 0, status: {}, cd: {}, guard: false, charging: null, flags: {}, bag: o.bag || {}, ai: o.ai || null, dmgMul: o.dmgMul || 1, hpMul: o.hpMul || 1, defMul: 1, aggr: 0, onHitStatus: null, id: o.id || null, champion: !!o.champion, phases: o.phases || [] });
+  Game.finalize = function (f) { f.d = Game.derive(f); f.d.hpMax = Math.round(f.d.hpMax * f.hpMul); f.hp = f.hp > 0 ? Math.min(f.hp, f.d.hpMax) : f.d.hpMax; f.mp = f.mp > 0 ? Math.min(f.mp, f.d.mpMax) : f.d.mpMax; return f; };
+
+  Game.fighterFromHero = function (hero) {
+    const f = baseFighter('p', { name: hero.name, level: hero.level, origin: hero.origin, attrs: AoB.clone(hero.attrs), equip: AoB.clone(hero.equipment), style: hero.styleId, nodes: (hero.styleNodes || []).slice(), skills: Game.loadoutOf(hero), look: hero.look, bag: AoB.clone(hero.inventory || {}) });
+    f.hp = 0; f.mp = 0; f.rested = !!(hero.rested > 0);
+    return Game.finalize(f);
+  };
+  /** def pode ser um rival de AoB.Data.rivals ou um oponente gerado (mesmo formato). */
+  Game.fighterFromFoe = function (def) {
+    const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin);
+    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head }, style: def.style || null,
+      nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [] });
+    f.hpBonus = 0; return Game.finalize(f);
+  };
+
+  // ---------- recompensas ----------
+  Game.rewardFor = function (hero, foeDef, B) {
+    const L = foeDef.level, lg = D.leagues[foeDef.league || 0], diff = clamp(1 + 0.08 * (L - hero.level), 0.4, 1.6);
+    const baseXp = 18 + 9 * L + 0.9 * L * L;
+    const ruleMods = Game.derive({ level: hero.level, attrs: hero.attrs, equip: hero.equipment, style: hero.styleId, nodes: hero.styleNodes, origin: hero.origin }).m;
+    const xp = Math.round(baseXp * diff * (foeDef.reward ? foeDef.reward.xp : 1) * (1 + ruleMods.xpMul) * (hero.rested > 0 ? 1.1 : 1) * (foeDef.quickXp || 1));
+    const goldBase = foeDef.reward ? foeDef.reward.gold : Math.round([40, 110, 300, 750, 2000][lg.tier] * AoB.clamp(0.8 + 0.1 * (L - lg.levels[0]), 0.7, 1.4) * (foeDef.quickGold || 1));
+    const gold = Math.round(goldBase * (1 + ruleMods.goldMul) * (1 + ((hero.attrs.sor || 0) * 0.004)));
+    return { xp, gold };
+  };
+  Game.lossPenalty = hero => Math.min(hero.gold, Math.round(hero.gold * 0.08));
+
+  /** Aplica XP: sobe de nível quantas vezes couber. Retorna lista de níveis ganhos (para a tela de resultado). */
+  Game.gainXp = function (hero, xp) {
+    const levels = []; hero.xp += xp;
+    while (hero.level < MAX_LEVEL && hero.xp >= Game.xpToNext(hero.level)) {
+      hero.xp -= Game.xpToNext(hero.level); hero.level++; hero.unspent += 3; hero.stylePoints += 1; levels.push(hero.level);
+    }
+    if (hero.level >= MAX_LEVEL) hero.xp = Math.min(hero.xp, Game.xpToNext(MAX_LEVEL) - 1);
+    return levels;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

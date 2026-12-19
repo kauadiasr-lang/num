@@ -1,0 +1,180 @@
+/* Bots de balanceamento — jogam o jogo REAL (mesmas regras do navegador) com três níveis de habilidade.
+ *   node tests/bots.js                      resumo rápido (várias sementes, 4 estilos, 3 bots)
+ *   node tests/bots.js --bot skilled --style danca --runs 20 --verbose
+ * Os números daqui sustentam as faixas de dificuldade em tests/verify.js e a tabela do SPEC.md. */
+'use strict';
+const AoB = require('./load.js'); const { Game, Data: D } = AoB, C = Game.Combat;
+
+const BUILD = {
+  colosso:  { alloc: { for: 4, agi: 1, int: 0, def: 2, pre: 0, sor: 1 }, weights: { for: 4, def: 3, agi: 2, pre: 1, sor: 1, int: 0 }, weapons: ['fist'], body: 'medium', shield: false },
+  danca:    { alloc: { for: 1, agi: 4, int: 0, def: 1, pre: 1, sor: 1 }, weights: { agi: 4, pre: 3, for: 2, def: 2, sor: 1, int: 0 }, weapons: ['sword', 'dagger'], body: 'light', shield: false },
+  muralha:  { alloc: { for: 2, agi: 0, int: 0, def: 4, pre: 1, sor: 1 }, weights: { def: 4, for: 3, pre: 2, agi: 1, sor: 1, int: 0 }, weapons: ['sword', 'axe'], body: 'heavy', shield: true },
+  predador: { alloc: { for: 0, agi: 2, int: 0, def: 1, pre: 4, sor: 1 }, weights: { pre: 4, agi: 3, def: 2, for: 1, sor: 1, int: 0 }, weapons: ['bow'], body: 'light', shield: false },
+};
+const ORIGIN_OF = { colosso: 'orc', danca: 'humano', muralha: 'anao', predador: 'elfo' };
+
+// ---------- decisão de combate por nível de habilidade ----------
+function hpr(f) { return f.hp / f.d.hpMax; }
+function bestPotion(f) { for (const id of ['pot_hp_l', 'pot_hp_m', 'pot_hp_s']) if (f.bag[id] > 0) return id; return null; }
+function inReach(B, f, range) { const d = C.dist(B); return d >= range[0] && d <= range[1]; }
+
+function chooseSkilled(B) {
+  const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok);
+  const d = C.dist(B), W = p.d.range;
+  // 1) golpe pesado a caminho: sair do alcance (grátis) ou guardar; o jogador hábil nunca troca golpe com carga de graça
+  if (e.charging) {
+    const sk = D.skills[e.charging.skill], r = C.skillRange(e, sk);
+    if (!sk.dash && ok('retreat') && d + p.d.moveRet > r[1] && (p.style !== 'predador' || true)) return { type: 'retreat', id: 'retreat' };
+    if (hpr(p) < 0.7 || e.d.atk * sk.mult * (sk.hits || 1) > p.hp * 0.25) { if (ok('guard')) return { type: 'guard', id: 'guard' }; }
+    else if (ok('skill', 'bash') && p.mp >= 10) return { type: 'skill', id: 'bash' };
+  }
+  // 2) cura
+  if (hpr(p) < 0.38) { const pot = bestPotion(p); if (pot) return { type: 'item', id: pot }; if (ok('skill', 'mend')) return { type: 'skill', id: 'mend' }; }
+  if (p.status.bleed && p.bag.antidote > 0 && hpr(p) < 0.6) return { type: 'item', id: 'antidote' };
+  // 3) assinatura do estilo
+  const S = D.styles[p.style];
+  if (S) {
+    const sig = ok('skill', S.signature);
+    const need = { colosso: 5, danca: 5, muralha: 4, predador: 5 }[p.style];
+    if (sig && p.res >= need) return { type: 'skill', id: S.signature };
+  }
+  // 4) estilos que constroem recurso com uma ação específica
+  if (p.style === 'muralha' && p.res < 4 && d <= e.d.range[1] + 1 && !e.charging && C.strikeLegal(B, p).ok && p.hp > p.d.hpMax * 0.4 && B.rng.chance(0.4)) return { type: 'guard', id: 'guard' };
+  if (p.style === 'predador' && p.res < 4 && d >= 3 && p.hp > p.d.hpMax * 0.5 && ok('hold')) return { type: 'hold', id: 'hold' };
+  // 5) posição: precisa de alcance
+  const strike = ok('strike');
+  if (!strike) {
+    if (d < W[0] && ok('retreat')) return { type: 'retreat', id: 'retreat' };
+    if (d > W[1] && ok('advance')) return { type: 'advance', id: 'advance' };
+    for (const o of opts) if (o.type === 'skill' && o.ok && D.skills[o.id].kind !== 'heal') return { type: 'skill', id: o.id };
+    return { type: ok('retreat') ? 'retreat' : 'guard', id: ok('retreat') ? 'retreat' : 'guard' };
+  }
+  // arco/lança: manter distância ideal em vez de colar
+  if ((p.d.W.cls === 'bow' || p.d.W.cls === 'spear') && d <= W[0] && ok('retreat') && !e.charging) return { type: 'retreat', id: 'retreat' };
+  // 6) habilidades de dano: a de maior multiplicador disponível, se o mana permitir
+  let best = null, bs = 1.0;
+  for (const o of opts) if (o.type === 'skill' && o.ok) { const sk = D.skills[o.id]; if (sk.kind !== 'attack' && sk.kind !== 'cast') continue; if (sk.special) continue; const s = sk.mult * (sk.hits || 1) * (sk.status.length ? 1.15 : 1); if (s > bs && p.mp >= (sk.cost.mp || 0) + 4) { bs = s; best = o; } }
+  if (best && B.rng.chance(0.85)) return { type: 'skill', id: best.id };
+  if (e.guard && ok('skill', 'feint')) return { type: 'skill', id: 'feint' };
+  return { type: 'strike', id: 'strike' };
+}
+function chooseAverage(B) {
+  const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
+  if (hpr(p) < 0.25) { const pot = bestPotion(p); if (pot) return { type: 'item', id: pot }; }
+  if (e.charging && B.rng.chance(0.5)) return { type: 'guard', id: 'guard' };
+  const S = D.styles[p.style]; if (S && ok('skill', S.signature) && p.res >= 4 && B.rng.chance(0.7)) return { type: 'skill', id: S.signature };
+  if (ok('strike')) { if (B.rng.chance(0.3)) { const sk = opts.filter(o => o.type === 'skill' && o.ok && !D.skills[o.id].special && ['attack', 'cast'].includes(D.skills[o.id].kind)); if (sk.length) return { type: 'skill', id: B.rng.pick(sk).id }; } if (B.rng.chance(0.12) && ok('guard')) return { type: 'guard', id: 'guard' }; return { type: 'strike', id: 'strike' }; }
+  if (d < p.d.range[0] && ok('retreat') && B.rng.chance(0.6)) return { type: 'retreat', id: 'retreat' };
+  if (ok('advance')) return { type: 'advance', id: 'advance' };
+  return { type: 'guard', id: 'guard' };
+}
+function chooseCareless(B) {
+  const p = B.p, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
+  if (hpr(p) < 0.12 && bestPotion(p) && B.rng.chance(0.5)) return { type: 'item', id: bestPotion(p) };
+  if (ok('strike')) return { type: 'strike', id: 'strike' };
+  if (d < p.d.range[0] && ok('retreat')) return { type: 'retreat', id: 'retreat' };
+  if (ok('advance')) return { type: 'advance', id: 'advance' };
+  return { type: 'guard', id: 'guard' };
+}
+const BOTS = { skilled: chooseSkilled, average: chooseAverage, careless: chooseCareless };
+
+// ---------- uma luta ----------
+function fight(state, foeDef, botName, assist) {
+  const hero = Game.fighterFromHero(state.hero), foe = Game.fighterFromFoe(foeDef), choose = BOTS[botName];
+  const B = C.create({ hero, foe, seed: Game.nextFightSeed(state), assist, foeDef });
+  C.begin(B); C.advance(B); let n = 0;
+  while (!B.over) { if (++n > 400) throw new Error('luta sem fim'); C.step(B, choose(B)); }
+  Game.commitBag(state.hero, hero);
+  return B;
+}
+
+// ---------- gestão do herói pelo bot (compra, atributos, estilo) ----------
+function manage(state, style, botName) {
+  const hero = state.hero, B = BUILD[style];
+  while (hero.unspent > 0) { let k = D.attrs.slice().sort((a, b) => B.weights[b] / (hero.attrs[b] + 3) - B.weights[a] / (hero.attrs[a] + 3))[0]; if (!Game.spendAttr(hero, k)) break; }
+  if (botName !== 'careless') for (const n of D.styles[style].tree) Game.learnNode(hero, n.id);
+  else for (const n of D.styles[style].tree.slice(0, 2)) Game.learnNode(hero, n.id);
+  // compras: melhor peça acessível por espaço, mantendo reserva para poções
+  const reserve = botName === 'careless' ? 0 : 70;
+  const buyBest = (shop, slot, pred) => {
+    const stock = Game.shopStock(state, shop).filter(s => D.items[s.id].slot === slot && pred(D.items[s.id])); stock.sort((a, b) => D.items[b.id].tier - D.items[a.id].tier);
+    for (const s of stock) { const cur = D.item(hero.equipment[slot]), it = D.items[s.id]; if ((cur ? cur.tier : -1) >= it.tier) break; if (hero.gold - s.price >= reserve && Game.buy(state, s.id, s.price)) { Game.equip(hero, s.id); break; } }
+  };
+  buyBest('smith', 'weapon', it => B.weapons.includes(it.cls));
+  buyBest('armorer', 'body', it => it.kind === B.body || it.tier > 1);
+  buyBest('armorer', 'head', () => true);
+  if (B.shield) buyBest('armorer', 'offhand', it => it.kind === 'shield');
+  if (style === 'colosso' && hero.equipment.weapon && D.items[hero.equipment.weapon].cls !== 'fist') { /* mantém arma inicial até comprar punhos */ }
+  if (botName !== 'careless') { for (const id of ['pot_hp_s', 'pot_hp_m', 'pot_hp_l']) { const lg = Game.unlockedLeague(state); const want = id === 'pot_hp_s' ? (lg < 2 ? 4 : 1) : id === 'pot_hp_m' ? (lg >= 1 && lg < 3 ? 4 : 1) : (lg >= 2 ? 4 : 0); while ((hero.inventory[id] || 0) < want && hero.gold - D.consumables[id].price >= 30) Game.buy(state, id, D.consumables[id].price); } }
+}
+
+// ---------- campanha completa ----------
+function campaign(style, botName, seed, opt = {}) {
+  const origin = ORIGIN_OF[style], state = Game.newHero({ name: 'Bot', origin, alloc: BUILD[style].alloc, styleId: style, seed });
+  if (style === 'colosso') { state.hero.equipment.weapon = null; }
+  const log = { fights: 0, wins: 0, losses: 0, rivalLosses: {}, rounds: [], levelAtLeague: [], quick: 0, deathsByRival: {}, firstTry: 0, rivalsTried: 0 };
+  let guard = 0; manage(state, style, botName);
+  while (!state.flags.finished && guard++ < 900) {
+    manage(state, style, botName);
+    const next = D.rivalOrder.find(id => Game.rivalState(state, id) === 'open'); if (!next) break;
+    const rival = D.rivals[next], lvlGap = rival.level - state.hero.level;
+    // se estiver muito abaixo, treina em duelos rápidos (política dos bots: nunca mais que 3 níveis abaixo)
+    if (lvlGap > 2 && botName !== 'careless' || lvlGap > 5) {
+      const duel = Game.quickDuels(state)[1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
+    }
+    const B = fight(state, rival, botName, opt.assist); Game.applyFightResult(state, B, rival, B.result, opt.assist);
+    log.fights++; log.rounds.push(B.round); log.rivalsTried++;
+    if (B.result === 'win') { log.wins++; if (!log.rivalLosses[next]) log.firstTry++; } else { log.losses++; log.rivalLosses[next] = (log.rivalLosses[next] || 0) + 1; }
+    if (!state.ladder.defeated.includes(next)) { /* perdeu: o bot treina um pouco */ }
+  }
+  return { state, log, finished: !!state.flags.finished };
+}
+
+// ---------- relatório ----------
+function summarize(results) {
+  const n = results.length, avg = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
+  const fin = results.filter(r => r.finished).length, fights = results.map(r => r.log.fights), rounds = results.flatMap(r => r.log.rounds), losses = results.map(r => r.log.losses);
+  const rivalFirstTry = results.map(r => r.log.firstTry / Math.max(1, r.log.rivalsTried));
+  return { runs: n, finished: fin / n, fights: avg(fights), fightsMax: Math.max(...fights), turns: avg(rounds), losses: avg(losses), firstTryRate: avg(rivalFirstTry), level: avg(results.map(r => r.state.hero.level)), days: avg(results.map(r => r.state.world.day)), gold: avg(results.map(r => r.state.hero.gold)) };
+}
+// ---------- retrato do herói num nível, com equipamento do nível certo (mede paridade sem depender da economia) ----------
+function heroAt(style, level, seed = 1, tier) {
+  const state = Game.newHero({ name: 'Bot', origin: ORIGIN_OF[style], alloc: BUILD[style].alloc, styleId: style, seed }), hero = state.hero, B = BUILD[style];
+  tier = tier === undefined ? Math.min(4, Math.floor((level - 1) / 6)) : tier;
+  hero.level = level; hero.attrs = Game.statsFromProfile(B.weights, level, ORIGIN_OF[style]); hero.stylePoints = level; hero.unspent = 0;
+  for (const n of D.styles[style].tree) Game.learnNode(hero, n.id);
+  const W = style === 'colosso' ? `w_fist_${tier}` : `w_${B.weapons[0]}_${tier}`; hero.equipment.weapon = style === 'colosso' && tier === 0 ? null : W;
+  hero.equipment.body = `b_${B.body}_${tier}`; hero.equipment.head = `h_${tier}`; hero.equipment.offhand = B.shield ? `s_${tier}` : null;
+  hero.inventory = { pot_hp_s: 2, pot_hp_m: tier >= 1 ? 2 : 0, pot_hp_l: tier >= 2 ? 2 : 0 };
+  hero.loadout = Game.loadoutOf(hero); for (const id of ['power_strike']) if (!hero.loadout.includes(id) && hero.loadout.length < 6) hero.loadout.push(id);
+  return state;
+}
+module.exports = { heroAt, BUILD, BOTS, fight, campaign, summarize, manage, ORIGIN_OF };
+
+if (require.main === module && process.argv.includes('--parity')) {
+  const runs = +(process.argv[process.argv.indexOf('--runs') + 1] || 40);
+  const rate = (style, bot, mk) => { let w = 0, rounds = 0; for (let i = 0; i < runs; i++) { const st = heroAt(style, mk.level, 500 + i), foe = mk.foe(st, i), B = fight(st, foe, bot, false); if (B.result === 'win') w++; rounds += B.round; } return { w: w / runs, rounds: rounds / runs }; };
+  console.log('== PARIDADE: herói do nível L (equipamento do nível) contra duelo NORMAL de mesmo nível ==');
+  console.log('bot'.padEnd(9) + 'estilo'.padEnd(10) + [1, 4, 8, 14, 20, 28].map(l => ('L' + l).padEnd(12)).join(''));
+  for (const bot of Object.keys(BOTS)) for (const style of Object.keys(BUILD)) {
+    const cells = [1, 4, 8, 14, 20, 28].map(L => { const r = rate(style, bot, { level: L, foe: (st, i) => { st.world.day = 1 + i; const d = Game.quickDuels(st)[1]; return d; } }); return `${(r.w * 100).toFixed(0)}% t${r.rounds.toFixed(0)}`.padEnd(12); });
+    console.log(bot.padEnd(9) + style.padEnd(10) + cells.join(''));
+  }
+  console.log('\n== RIVAIS: herói do nível do rival, bot habilidoso / médio / descuidado (taxa de vitória) ==');
+  const hdr = 'rival'.padEnd(26) + 'nív '.padEnd(5); console.log(hdr + ['skilled', 'average', 'careless'].map(b => b.padEnd(10)).join(''));
+  for (const id of D.rivalOrder) {
+    const rv = D.rivals[id]; const cells = Object.keys(BOTS).map(bot => { let t = 0; for (const style of Object.keys(BUILD)) { const r = rate(style, bot, { level: rv.level, foe: () => rv }); t += r.w; } return `${(t / 4 * 100).toFixed(0)}%`.padEnd(10); });
+    console.log(rv.name.slice(0, 25).padEnd(26) + String(rv.level).padEnd(5) + cells.join(''));
+  }
+  process.exit(0);
+}
+if (require.main === module) {
+  const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+  const runs = +arg('runs', 6), botsSel = arg('bot', 'all'), stylesSel = arg('style', 'all'), assist = process.argv.includes('--assist');
+  const bots = botsSel === 'all' ? Object.keys(BOTS) : [botsSel], styles = stylesSel === 'all' ? Object.keys(BUILD) : [stylesSel];
+  console.log(`runs=${runs} assist=${assist}\n${'bot'.padEnd(9)}${'estilo'.padEnd(10)}${'campanha'.padEnd(9)}${'lutas'.padEnd(8)}${'turnos'.padEnd(8)}${'derrotas'.padEnd(9)}${'1ª vez'.padEnd(8)}${'nível'.padEnd(7)}dias`);
+  for (const b of bots) for (const s of styles) {
+    const res = []; for (let i = 0; i < runs; i++) res.push(campaign(s, b, 1000 + i * 77, { assist }));
+    const m = summarize(res); console.log(`${b.padEnd(9)}${s.padEnd(10)}${(m.finished * 100).toFixed(0).padStart(3)}%     ${m.fights.toFixed(0).padEnd(8)}${m.turns.toFixed(1).padEnd(8)}${m.losses.toFixed(1).padEnd(9)}${(m.firstTryRate * 100).toFixed(0).padStart(3)}%    ${m.level.toFixed(1).padEnd(7)}${m.days.toFixed(0)}`);
+  }
+}

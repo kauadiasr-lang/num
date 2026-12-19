@@ -1,0 +1,110 @@
+/* Itens — dados puros (rodam no Node). Cada peça de nível 2 em diante carrega uma REGRA (algo que muda como se joga),
+ * não só "+x%". As regras são implementadas em src/game/itemrules.js, indexadas pelo mesmo id. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, D = AoB.Data;
+
+  const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legend'];
+  const RARITY_NAMES = { common: 'Comum', uncommon: 'Incomum', rare: 'Raro', epic: 'Épico', legend: 'Lendário' };
+  // forma do selo da raridade: nunca só cor (círculo, losango, triângulo, hexágono, estrela)
+  const RARITY_ICON = { common: 'minus', uncommon: 'check', rare: 'flag', epic: 'bolt', legend: 'star' };
+  const TIER_NAMES = ['Bronze', 'Ferro', 'Aço', 'Mithril', 'Lendário'];
+
+  const WEAPON_DMG = [8, 14, 22, 33, 48];           // dano base por nível de equipamento
+  const ARMOR_BASE = [6, 12, 20, 30, 44];
+  const PRICE = [80, 220, 600, 1500, 4000];
+
+  // classes de arma: alcance [mín, máx] em casas da pista. É o que dá sentido à distância.
+  const WEAPON_CLASSES = {
+    fist:   { name: 'Punhos',   icon: 'fist',   range: [1, 1], acc: 0,  crit: 0,  mult: 1.0,  stat: 'for', desc: 'Curto alcance, sem peso extra: ideal para golpes em sequência.' },
+    dagger: { name: 'Adaga',    icon: 'dagger', range: [1, 1], acc: 6,  crit: 8,  mult: 0.82, stat: 'agi', desc: 'Rápida e precisa; acerta mais e causa mais críticos, mas só de perto.' },
+    sword:  { name: 'Espada',   icon: 'sword',  range: [1, 2], acc: 0,  crit: 0,  mult: 1.0,  stat: 'for', desc: 'Equilibrada. Alcança uma casa além do corpo a corpo.' },
+    axe:    { name: 'Machado',  icon: 'axe',    range: [1, 2], acc: -4, crit: 4,  mult: 1.12, stat: 'for', desc: 'Pesado e brutal, um pouco menos preciso.' },
+    hammer: { name: 'Martelo',  icon: 'hammer', range: [1, 2], acc: -8, crit: 0,  mult: 1.28, stat: 'for', desc: 'O maior dano por golpe; atordoa em críticos.' },
+    spear:  { name: 'Lança',    icon: 'spear',  range: [2, 3], acc: 2,  crit: 0,  mult: 1.0,  stat: 'for', desc: 'Domina a distância média, mas não acerta quem está colado.' },
+    staff:  { name: 'Cajado',   icon: 'staff',  range: [1, 4], acc: 0,  crit: 2,  mult: 0.95, stat: 'int', desc: 'Golpes e magias usam Inteligência.' },
+    bow:    { name: 'Arco',     icon: 'bow',    range: [3, 7], acc: -2, crit: 3,  mult: 0.95, stat: 'pre', desc: 'Atira de longe; fica sem poder acertar quem chega perto.' },
+  };
+
+  // nomes por classe e nível (cinco por classe)
+  const NAMES = {
+    fist:   ['Manoplas de Couro', 'Punhos de Ferro', 'Garras de Aço', 'Luvas de Mithril', 'Punhos do Colosso'],
+    dagger: ['Adaga de Arena', 'Punhal Ferrado', 'Estilete de Aço', 'Lâmina-Sussurro', 'Presa da Víbora Dourada'],
+    sword:  ['Gládio de Treino', 'Espada Ferrada', 'Espada de Aço Temperado', 'Lâmina Élfica de Mithril', 'Aurora do Imperador'],
+    axe:    ['Machadinha', 'Machado de Guerra', 'Machado do Carrasco', 'Fendedor de Mithril', 'Devorador de Escudos'],
+    hammer: ['Maça de Madeira', 'Martelo de Forja', 'Martelo de Cerco', 'Martelo Rúnico', 'Trovão de Kharzum'],
+    spear:  ['Lança de Caça', 'Lança Ferrada', 'Lança de Falange', 'Lança de Mithril', 'Lança do Sol Poente'],
+    staff:  ['Cajado de Carvalho', 'Cajado Gravado', 'Cajado de Cristal', 'Cajado Rúnico', 'Cajado do Eclipse'],
+    bow:    ['Arco de Caça', 'Arco Composto', 'Arco de Chifre', 'Arco Élfico', 'Arco da Aurora Prateada'],
+  };
+  const BODY = {
+    light:  { name: 'Leve',   armorMul: 0.6, dodge: 6,  names: ['Túnica Reforçada', 'Couraça de Couro', 'Gibão Cravejado', 'Manto de Escamas Élficas', 'Veste da Brisa Dourada'] },
+    medium: { name: 'Média',  armorMul: 1.0, dodge: 0,  names: ['Peitoral de Couro Duro', 'Cota de Malha', 'Brigantina de Aço', 'Cota de Mithril', 'Armadura do Gladiador Imortal'] },
+    heavy:  { name: 'Pesada', armorMul: 1.5, dodge: -8, names: ['Armadura de Ferro Bruto', 'Couraça de Placas', 'Armadura de Cerco', 'Placas de Mithril', 'Muralha Viva'] },
+  };
+  const HEAD = ['Capuz de Couro', 'Elmo Aberto', 'Elmo de Aço', 'Elmo de Mithril', 'Coroa de Louros de Ouro'];
+  const SHIELD = ['Escudo de Madeira', 'Escudo Redondo', 'Escudo Torre', 'Escudo de Mithril', 'Égide do Coliseu'];
+  const FOCUS = ['Orbe Opaco', 'Orbe de Âmbar', 'Orbe Lunar', 'Orbe Estelar', 'Coração do Vazio'];
+
+  // regras por classe/slot, sorteadas de forma fixa por (id) para o catálogo não mudar entre execuções
+  const RULE_POOL = {
+    weapon: ['sangrante', 'ardente', 'gelido', 'perfurante', 'vampirico', 'reativo', 'executor', 'longo', 'veloz', 'ressonante'],
+    body: ['espinhos', 'firme', 'reforcado', 'pluma', 'reflexo'],
+    head: ['firme', 'reforcado', 'foco', 'olho_de_aguia'],
+    offhand: ['escudeiro', 'contra_golpe', 'barreira_inicial'],
+    charm: [],
+  };
+  const hashS = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const pickRule = (pool, id, tier, slotKey) => pool.length ? pool[hashS(id + slotKey) % pool.length] : null;
+
+  const items = {};
+  const add = it => { it.rarity = it.rarity || RARITIES[it.tier]; it.price = it.price || Math.round(PRICE[it.tier] * (it.pm || 1)); delete it.pm; it.sell = Math.round(it.price * 0.4); items[it.id] = it; };
+
+  // ----- armas -----
+  for (const cls in WEAPON_CLASSES) {
+    const C = WEAPON_CLASSES[cls];
+    for (let t = 0; t < 5; t++) {
+      if (cls === 'fist' && t === 0) { /* o punho inicial é gratuito: já nasce no herói */ }
+      const id = `w_${cls}_${t}`;
+      const rule = t === 0 ? null : (cls === 'hammer' && t === 1 ? 'ressonante' : pickRule(RULE_POOL.weapon, id, t, 'w'));
+      add({ id, slot: 'weapon', cls, tier: t, name: NAMES[cls][t], icon: C.icon, dmg: Math.round(WEAPON_DMG[t] * C.mult), range: C.range.slice(), acc: C.acc, crit: C.crit, stat: C.stat, rule, pm: cls === 'fist' ? 0.9 : 1 });
+    }
+  }
+  // ----- armaduras, elmos, escudos, focos -----
+  for (const k in BODY) for (let t = 0; t < 5; t++) { const id = `b_${k}_${t}`, B = BODY[k]; add({ id, slot: 'body', kind: k, tier: t, name: B.names[t], icon: 'armor', armor: Math.round(ARMOR_BASE[t] * B.armorMul), dodge: B.dodge, rule: t === 0 ? null : pickRule(RULE_POOL.body, id, t, 'b'), pm: 1.1 }); }
+  for (let t = 0; t < 5; t++) {
+    add({ id: `h_${t}`, slot: 'head', tier: t, name: HEAD[t], icon: 'helm', armor: Math.round(ARMOR_BASE[t] * 0.5), rule: t === 0 ? null : pickRule(RULE_POOL.head, 'h_' + t, t, 'h'), pm: 0.6 });
+    add({ id: `s_${t}`, slot: 'offhand', kind: 'shield', tier: t, name: SHIELD[t], icon: 'shield', armor: Math.round(ARMOR_BASE[t] * 0.55), guardBonus: 0.1 + t * 0.02, rule: t === 0 ? 'escudeiro' : pickRule(RULE_POOL.offhand, 's_' + t, t, 's'), pm: 0.8 });
+    add({ id: `f_${t}`, slot: 'offhand', kind: 'focus', tier: t, name: FOCUS[t], icon: 'sparkle', attrs: { int: 2 + t * 2 }, mp: 10 + t * 10, rule: t === 0 ? null : 'foco', pm: 0.8 });
+  }
+  // ----- amuletos (únicos, vêm de campeões e contratos; nenhum é só número) -----
+  const charms = [
+    { id: 'c_moeda', name: 'Moeda do Barqueiro', tier: 1, rule: 'moeda', desc: '+25% de ouro por vitória.' },
+    { id: 'c_louro', name: 'Louro do Estudioso', tier: 1, rule: 'erudito', desc: '+25% de experiência por vitória.' },
+    { id: 'c_pedra', name: 'Seixo da Muralha', tier: 2, rule: 'pele_de_pedra', desc: 'Começa cada luta com uma barreira.' },
+    { id: 'c_gota', name: 'Gota de Sangue Frio', tier: 2, rule: 'sangue_frio', desc: 'Uma vez por luta, ao cair abaixo de 25% de vida, cura 25%.' },
+    { id: 'c_pena', name: 'Pena de Falcão', tier: 2, rule: 'olho_de_aguia', desc: '+8% de precisão e +1 de alcance máximo em armas de longe.' },
+    { id: 'c_dado', name: 'Dado de Osso Marcado', tier: 3, rule: 'sorte_de_dado', desc: 'Críticos causam +25% de dano extra e custam 1 de Sorte a menos para o próximo.' },
+    { id: 'c_ampulheta', name: 'Ampulheta Quebrada', tier: 3, rule: 'veloz', desc: '+10% de chance de agir duas vezes.' },
+    { id: 'c_cadeia', name: 'Elo de Corrente Partida', tier: 3, rule: 'vinganca', desc: 'Ao sofrer um golpe pesado telegrafado, o próximo golpe seu causa +40% de dano.' },
+    { id: 'c_anel', name: 'Anel do Imperador', tier: 4, rule: 'imperial', desc: 'Vitórias dão +15% de ouro e +15% de experiência; golpes finais têm brilho dourado.' },
+  ];
+  for (const c of charms) add({ id: c.id, slot: 'charm', tier: c.tier, name: c.name, icon: 'charm', rule: c.rule, blurb: c.desc, pm: 1.4, rarity: c.tier >= 4 ? 'legend' : c.tier === 3 ? 'epic' : 'rare' });
+
+  // ----- consumíveis -----
+  const consumables = {
+    pot_hp_s: { id: 'pot_hp_s', name: 'Poção de Vida Pequena', icon: 'potion', use: { heal: 0.3 }, price: 25, desc: 'Recupera 30% da vida.' },
+    pot_hp_m: { id: 'pot_hp_m', name: 'Poção de Vida', icon: 'potion', use: { heal: 0.5 }, price: 70, desc: 'Recupera 50% da vida.' },
+    pot_hp_l: { id: 'pot_hp_l', name: 'Poção de Vida Grande', icon: 'potion', use: { heal: 0.75 }, price: 180, desc: 'Recupera 75% da vida.' },
+    pot_mp_s: { id: 'pot_mp_s', name: 'Tônico de Mana', icon: 'mana', use: { mana: 0.5 }, price: 45, desc: 'Recupera 50% da mana.' },
+    antidote: { id: 'antidote', name: 'Antídoto', icon: 'drop', use: { cleanse: ['bleed', 'burn', 'slow'] }, price: 35, desc: 'Remove sangramento, queimadura e lentidão.' },
+    smoke: { id: 'smoke', name: 'Bomba de Fumaça', icon: 'cloud', use: { status: 'evade', turns: 2 }, price: 55, desc: 'Você se esquiva de tudo por 2 turnos.' },
+    scroll_barrier: { id: 'scroll_barrier', name: 'Pergaminho de Barreira', icon: 'scroll', use: { barrier: 0.25 }, price: 90, desc: 'Barreira que absorve 25% da sua vida máxima.' },
+    bomb: { id: 'bomb', name: 'Bomba de Pólvora Negra', icon: 'flame', use: { throw: 1 }, range: [2, 5], price: 80, desc: 'Arremesso a 2–5 casas: dano fixo de liga e queimadura.' },
+  };
+  for (const id in consumables) { const c = consumables[id]; c.slot = 'consumable'; c.tier = c.tier || 0; c.rarity = 'common'; c.sell = Math.round(c.price * 0.4); }
+
+  D.rarities = RARITIES; D.rarityNames = RARITY_NAMES; D.rarityIcon = RARITY_ICON; D.tierNames = TIER_NAMES;
+  D.weaponClasses = WEAPON_CLASSES; D.items = items; D.consumables = consumables; D.weaponDmg = WEAPON_DMG; D.armorBase = ARMOR_BASE;
+  D.item = id => items[id] || consumables[id] || null;
+})(typeof window !== 'undefined' ? window : globalThis);

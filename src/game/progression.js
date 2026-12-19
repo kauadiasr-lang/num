@@ -1,0 +1,235 @@
+/* Progressão — herói novo, save limpo (sanitize), importador do jogo antigo, loja do dia, contratos, escada de ligas, resultado de luta.
+ * Puro: sem DOM. Tudo o que vira save é número/texto/lista/id (seção 12 da régua). */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, D = AoB.Data, Game = AoB.Game = AoB.Game || {};
+  const { clamp, num } = AoB;
+
+  const WEATHERS = ['clear', 'clear', 'clear', 'cloud', 'rain', 'wind'];
+  D.looks = {
+    skin: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638', '#5a3d28', '#6a8a4a'],
+    hair: ['#1a1410', '#4a3a2a', '#8a5a2a', '#c8a050', '#b8b0a0', '#a8302a', '#6a3a7a'],
+    tint: ['#8a2a2a', '#2a4a8a', '#2a6a4a', '#8a6a2a', '#5a2a6a', '#3a3a3a'],
+    plume: ['#d6483f', '#e6bf5a', '#6dbb8a', '#5b8fd6', '#9a7bd0', '#f1e8d6'],
+  };
+  const LEAGUE_UNLOCK_BONUS = 1;
+  void LEAGUE_UNLOCK_BONUS;
+
+  const ids = o => Object.keys(o);
+  const valid = { origin: id => !!D.origins[id], city: id => !!D.cities[id], style: id => !!D.styles[id], skill: id => !!D.skills[id] && D.skills[id].kind !== 'passive', item: id => !!D.item(id), rival: id => !!D.rivals[id] };
+
+  // ---------- criação ----------
+  Game.newHero = function (o) {
+    const origin = D.origins[o.origin] || D.origins.humano, seed = (o.seed >>> 0) || (AoB.hashStr(String(o.name) + Date.now()) >>> 0) || 1;
+    const attrs = {}; for (const k of D.attrs) attrs[k] = 4 + (origin.bonus[k] || 0) + (o.alloc && o.alloc[k] || 0);
+    const style = valid.style(o.styleId) ? o.styleId : origin.suggest;
+    const known = [origin.skill, 'power_strike'].filter((v, i, a) => a.indexOf(v) === i);
+    const st = {
+      v: AoB.SAVE_VERSION, seed, rngState: seed, createdAt: Date.now(), savedAt: Date.now(), playSeconds: 0,
+      hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
+        level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
+        inventory: { pot_hp_s: 3 }, equipment: { weapon: origin.weapon, offhand: origin.offhand, body: origin.body, head: null, charm: null }, bag: [], rested: 0 },
+      world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
+      ladder: { league: 0, defeated: [] },
+      stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
+      flags: { finished: false, assistUsed: false, imported: false }, codex: { rivals: [], items: [origin.weapon, origin.body].concat(origin.offhand ? [origin.offhand] : []), styles: [style] },
+      records: { normal: { fewestTurns: 0, flawless: 0 }, assist: { fewestTurns: 0, flawless: 0 } },
+    };
+    Game.refreshWorld(st); return st;
+  };
+  /** Total de pontos livres na criação (aloca-se 8 entre os seis atributos). */
+  Game.CREATION_POINTS = 8;
+  Game.validAlloc = (alloc) => { let n = 0; for (const k of D.attrs) { const v = (alloc && alloc[k]) || 0; if (!Number.isInteger(v) || v < 0 || v > 8) return false; n += v; } return n === Game.CREATION_POINTS; };
+
+  // ---------- importador do jogo antigo ----------
+  const LEGACY_RACE = { humano: 'humano', espartano: 'humano', ateniense: 'humano', cretense: 'humano', tebano: 'humano', orc: 'orc', elfo: 'elfo', anao: 'anao' };
+  Game.fromLegacy = function (h) {
+    const origin = LEGACY_RACE[h.race] || 'humano', level = clamp(Math.round(h.level), 1, 12);
+    const st = Game.newHero({ name: h.name, origin, alloc: { for: 2, agi: 2, int: 1, def: 1, pre: 1, sor: 1 } });
+    const hero = st.hero; hero.level = level;
+    hero.attrs = Game.statsFromProfile({ for: h.stats.str, agi: h.stats.agi, int: h.stats.int, def: h.stats.def, pre: h.stats.acc, sor: h.stats.luk }, level, origin);
+    hero.stylePoints = level; hero.gold = clamp(Math.round(h.gold), 0, 5000); hero.xp = 0; hero.unspent = 0;
+    st.flags.imported = true; st.stats.wins = Math.min(h.wins, 999);
+    return st;
+  };
+
+  // ---------- validação de save (jogadores editam saves; ids podem sumir entre versões) ----------
+  function cleanId(v, ok, fb) { return typeof v === 'string' && ok(v) ? v : fb; }
+  Game.sanitize = function (s) {
+    if (!s || typeof s !== 'object' || !s.hero || typeof s.hero !== 'object') throw new Error('save sem herói');
+    const h = s.hero, origin = cleanId(h.origin, valid.origin, 'humano'), O = D.origins[origin];
+    const out = { v: AoB.SAVE_VERSION, seed: num(s.seed, 1, 1, 4294967295) | 0 || 1, rngState: num(s.rngState, 1, 1, 4294967295) | 0 || 1, createdAt: num(s.createdAt, Date.now()), savedAt: num(s.savedAt, Date.now()), playSeconds: num(s.playSeconds, 0, 0, 1e9) };
+    const attrs = {}; for (const k of D.attrs) attrs[k] = Math.round(num(h.attrs && h.attrs[k], 4, 1, 99));
+    const slotOk = (slot) => id => { const it = D.item(id); return !!it && it.slot === slot; };
+    const eq = h.equipment || {}; const equipment = {
+      weapon: eq.weapon === null ? null : cleanId(eq.weapon, slotOk('weapon'), O.weapon), offhand: eq.offhand === null ? null : cleanId(eq.offhand, slotOk('offhand'), null),
+      body: eq.body === null ? null : cleanId(eq.body, slotOk('body'), O.body), head: eq.head === null ? null : cleanId(eq.head, slotOk('head'), null), charm: eq.charm === null ? null : cleanId(eq.charm, slotOk('charm'), null) };
+    const styleId = h.styleId === null ? null : cleanId(h.styleId, valid.style, O.suggest);
+    const nodes = Array.isArray(h.styleNodes) ? h.styleNodes.filter((n, i, a) => typeof n === 'string' && D.styleNodes[n] && a.indexOf(n) === i) : [];
+    const skills = Array.isArray(h.skills) ? h.skills.filter((n, i, a) => typeof n === 'string' && valid.skill(n) && !D.skills[n].enemyOnly && a.indexOf(n) === i) : [O.skill, 'power_strike'];
+    const loadout = Array.isArray(h.loadout) ? h.loadout.filter((n, i, a) => typeof n === 'string' && valid.skill(n) && a.indexOf(n) === i).slice(0, 6) : skills.slice(0, 6);
+    const inv = {}; if (h.inventory && typeof h.inventory === 'object') for (const id in h.inventory) if (D.consumables[id]) { const n = Math.round(num(h.inventory[id], 0, 0, 99)); if (n > 0) inv[id] = n; }
+    const look = h.look && typeof h.look === 'object' ? h.look : {};
+    const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
+    out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, 3)) },
+      level: Math.round(num(h.level, 1, 1, Game.MAX_LEVEL)), xp: Math.round(num(h.xp, 0, 0, 1e9)), attrs, unspent: Math.round(num(h.unspent, 0, 0, 999)), styleId, stylePoints: Math.round(num(h.stylePoints, 0, 0, 999)), styleNodes: nodes,
+      skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable').slice(0, 60) : [], rested: Math.round(num(h.rested, 0, 0, 9)) };
+    const w = s.world || {};
+    const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
+    out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
+      sold: { day: Math.round(num(w.sold && w.sold.day, 0, 0, 1e6)), ids: Array.isArray(w.sold && w.sold.ids) ? w.sold.ids.filter(x => typeof x === 'string').slice(0, 80) : [] }, visited: Array.isArray(w.visited) ? w.visited.filter(valid.city) : [O.city], duelSeq: Math.round(num(w.duelSeq, 0, 0, 1e6)) };
+    const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
+    const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
+    const fl = s.flags || {}; out.flags = { finished: !!fl.finished, assistUsed: !!fl.assistUsed, imported: !!fl.imported };
+    const cx = s.codex || {}; out.codex = { rivals: Array.isArray(cx.rivals) ? cx.rivals.filter(valid.rival) : [], items: Array.isArray(cx.items) ? cx.items.filter(valid.item) : [], styles: Array.isArray(cx.styles) ? cx.styles.filter(valid.style) : [] };
+    const rc = s.records || {}; const rec = r => ({ fewestTurns: Math.round(num(r && r.fewestTurns, 0, 0, 999)), flawless: Math.round(num(r && r.flawless, 0, 0, 9999)) }); out.records = { normal: rec(rc.normal), assist: rec(rc.assist) };
+    // coerência: ligas acima do que os rivais derrotados permitem voltam ao máximo real
+    out.ladder.league = Math.min(out.ladder.league, Game.unlockedLeague(out));
+    if (out.hero.level > 1 || out.hero.xp) { /* o nível já foi validado */ }
+    return out;
+  };
+
+  // ---------- nível, pontos, estilos ----------
+  Game.spendAttr = function (hero, k) { if (hero.unspent <= 0 || !D.attrs.includes(k) || hero.attrs[k] >= 60) return false; hero.attrs[k]++; hero.unspent--; return true; };
+  Game.nodeState = function (hero, id) {
+    const n = D.styleNodes[id]; if (!n) return 'locked'; if (hero.styleNodes.includes(id)) return 'learned';
+    const prev = D.styles[n.style].tree.find(x => x.tier === n.tier - 1); if (prev && !hero.styleNodes.includes(prev.id)) return 'locked';
+    return hero.stylePoints >= n.cost ? 'available' : 'poor';
+  };
+  Game.learnNode = function (hero, id) {
+    if (Game.nodeState(hero, id) !== 'available') return false; const n = D.styleNodes[id];
+    hero.stylePoints -= n.cost; hero.styleNodes.push(id);
+    if (n.skill && !hero.loadout.includes(n.skill) && hero.loadout.length < 6) hero.loadout.push(n.skill);
+    return true;
+  };
+  Game.styleSwitchCost = hero => 60 * hero.level;
+  Game.setStyle = function (hero, id) { if (!D.styles[id] || hero.styleId === id) return false; const c = Game.styleSwitchCost(hero); if (hero.gold < c && hero.styleId) return false; if (hero.styleId) hero.gold -= c; hero.styleId = id; return true; };
+  Game.knownSkills = hero => {
+    const out = new Set(hero.skills); for (const id of hero.styleNodes) { const n = D.styleNodes[id]; if (n && n.skill && n.style === hero.styleId) out.add(n.skill); }
+    const S = D.styles[hero.styleId]; if (S && hero.styleNodes.includes(S.tree[4].id)) out.add(S.signature);
+    return Array.from(out).filter(id => D.skills[id] && D.skills[id].kind !== 'passive');
+  };
+  Game.loadoutOf = hero => { const known = new Set(Game.knownSkills(hero)); return hero.loadout.filter(id => known.has(id)).slice(0, 6); };
+  Game.learnBook = function (hero, skillId) { if (hero.skills.includes(skillId)) return false; hero.skills.push(skillId); if (hero.loadout.length < 6) hero.loadout.push(skillId); return true; };
+  Game.setLoadout = function (hero, list) { const known = new Set(Game.knownSkills(hero)); hero.loadout = list.filter((id, i, a) => known.has(id) && a.indexOf(id) === i).slice(0, 6); };
+
+  // ---------- equipamento e dinheiro ----------
+  Game.equip = function (hero, itemId) {
+    const it = D.item(itemId), i = hero.bag.indexOf(itemId); if (!it || i < 0 || it.slot === 'consumable' || it.slot === 'book') return false;
+    const cur = hero.equipment[it.slot]; hero.bag.splice(i, 1); if (cur) hero.bag.push(cur); hero.equipment[it.slot] = itemId; return true;
+  };
+  Game.unequip = function (hero, slot) { const cur = hero.equipment[slot]; if (!cur) return false; hero.equipment[slot] = null; hero.bag.push(cur); return true; };
+  Game.canAfford = (hero, price) => hero.gold >= price;
+  Game.buy = function (state, itemId, price) {
+    const hero = state.hero, it = D.item(itemId); if (!it || hero.gold < price) return false;
+    if (it.slot === 'consumable') { if ((hero.inventory[itemId] || 0) >= 9) return false; hero.inventory[itemId] = (hero.inventory[itemId] || 0) + 1; }
+    else if (it.slot === 'book') { if (!Game.learnBook(hero, it.skill)) return false; }
+    else { if (hero.bag.length >= 60) return false; hero.bag.push(itemId); }
+    hero.gold -= price; if (it.slot !== 'consumable' && !state.codex.items.includes(itemId)) state.codex.items.push(itemId);
+    if (it.slot !== 'consumable') state.world.sold.ids.push(itemId); return true;
+  };
+  Game.sell = function (hero, itemId) { const i = hero.bag.indexOf(itemId), it = D.item(itemId); if (i < 0 || !it) return 0; hero.bag.splice(i, 1); hero.gold += it.sell; return it.sell; };
+  Game.commitBag = (hero, f) => { hero.inventory = {}; for (const id in f.bag) if (f.bag[id] > 0) hero.inventory[id] = f.bag[id]; };
+
+  // ---------- tempo, dia, lojas e contratos ----------
+  Game.advanceTime = function (state, hours) {
+    const w = state.world; w.time += hours; let rolled = 0;
+    while (w.time >= 24) { w.time -= 24; w.day++; rolled++; }
+    if (rolled) Game.refreshWorld(state); return rolled;
+  };
+  Game.sleepUntilMorning = function (state) { const w = state.world; if (w.time >= 6) w.day++; w.time = 6; Game.refreshWorld(state); state.hero.rested = 3; };
+  Game.refreshWorld = function (state) {
+    const w = state.world; const r = AoB.dailyRng(state.seed, w.day, 'weather'); w.weather = r.pick(WEATHERS);
+    if (w.contracts.day !== w.day) w.contracts = { day: w.day, list: Game.rollContracts(state) };
+    if (w.sold.day !== w.day) w.sold = { day: w.day, ids: [] };
+  };
+  Game.rollContracts = function (state) {
+    const r = AoB.dailyRng(state.seed, state.world.day, 'contracts'), tier = D.leagues[Game.unlockedLeague(state)].tier, goldBase = [60, 150, 400, 900, 2200][tier], list = [];
+    const pool = D.contractTemplates.filter(t => t.id !== 'ranged' || true), used = new Set();
+    while (list.length < 3) {
+      const t = r.pick(pool); if (used.has(t.id)) continue; used.add(t.id);
+      const n = r.pick(t.n); list.push({ tpl: t.id, n, progress: 0, state: 'open', gold: Math.round(goldBase * (0.8 + 0.12 * (t.n.indexOf(n) + 1)) * (t.id === 'flawless' ? 1.4 : 1)), xp: Math.round((18 + 9 * state.hero.level) * 1.5) });
+    }
+    return list;
+  };
+  Game.contractText = c => { const t = D.contractTemplates.find(x => x.id === c.tpl); return t ? t.text.replace('{n}', c.n) : '?'; };
+  Game.shopPrice = (state, it) => { const city = D.cities[state.world.city], spec = city && it.cls && city.specialty.includes(it.cls) || (it.kind && city.specialty.includes(it.kind)); return Math.round(it.price * (spec ? 0.9 : 1)); };
+  Game.shopStock = function (state, shop) {
+    const w = state.world, city = D.cities[w.city], r = AoB.dailyRng(state.seed, w.day, 'shop:' + shop + ':' + w.city), lg = Game.unlockedLeague(state), maxT = Math.min(4, lg + 1), all = D.items;
+    const sold = new Set(w.sold.ids), picks = [];
+    const poolOf = filter => Object.keys(all).filter(id => filter(all[id]) && !sold.has(id));
+    const take = (pool, n, tierFn) => { const left = pool.slice(); for (let i = 0; i < n && left.length; i++) { const id = r.weighted(left, x => tierFn(all[x])); left.splice(left.indexOf(id), 1); picks.push(id); } };
+    const tierW = it => (it.tier === lg ? 4 : it.tier === lg - 1 ? 3 : it.tier === lg + 1 ? 1.2 : it.tier < lg - 1 ? 0.5 : 0.1);
+    if (shop === 'smith') take(poolOf(it => it.slot === 'weapon' && it.tier <= maxT && it.id !== 'w_fist_0'), 6, it => tierW(it) * (city.specialty.includes(it.cls) ? 2 : 1));
+    else if (shop === 'armorer') { take(poolOf(it => it.slot === 'body' && it.tier <= maxT), 3, tierW); take(poolOf(it => it.slot === 'head' && it.tier <= maxT), 2, tierW); take(poolOf(it => it.slot === 'offhand' && it.tier <= maxT), 3, it => tierW(it) * (city.specialty.includes(it.kind) ? 2 : 1)); }
+    else if (shop === 'arcane') { take(poolOf(it => it.slot === 'charm' && it.tier <= maxT + 1), 2, it => 1); take(D.skillBooks.map(b => 'book_' + b).filter(id => !sold.has(id) && !state.hero.skills.includes(all[id].skill) && !(Game.knownSkills(state.hero).includes(all[id].skill))), 3, it => (city.bookSpecialty.includes(it.skill) ? 3 : 1)); }
+    // item "raro do dia": um passo acima da liga, mais caro
+    const stock = picks.map(id => ({ id, price: Game.shopPrice(state, all[id]) }));
+    if (shop === 'smith' || shop === 'armorer') {
+      const rare = poolOf(it => (shop === 'smith' ? it.slot === 'weapon' : it.slot === 'body') && it.tier === Math.min(4, lg + 1) && !stock.some(s => s.id === it.id)); if (rare.length) { const id = r.pick(rare); stock.push({ id, price: Math.round(all[id].price * 1.25), featured: true }); }
+    }
+    return stock.sort((a, b) => all[a.id].tier - all[b.id].tier || all[a.id].price - all[b.id].price);
+  };
+  Game.supplyStock = (state) => ['pot_hp_s', 'pot_hp_m', 'pot_hp_l', 'pot_mp_s', 'antidote', 'smoke', 'scroll_barrier', 'bomb'].map(id => ({ id, price: D.consumables[id].price }));
+
+  // ---------- escada de ligas e duelos ----------
+  Game.leagueRivals = i => D.rivalOrder.filter(id => D.rivals[id].league === i);
+  Game.unlockedLeague = function (state) { let i = 0; while (i < D.leagues.length - 1 && Game.leagueRivals(i).every(id => state.ladder.defeated.includes(id))) i++; return i; };
+  Game.rivalState = function (state, id) {
+    const r = D.rivals[id], L = Game.unlockedLeague(state), done = state.ladder.defeated.includes(id);
+    if (r.league > L) return 'locked'; if (done) return 'beaten';
+    if (r.champion) { const mates = Game.leagueRivals(r.league).filter(x => !D.rivals[x].champion); if (!mates.every(x => state.ladder.defeated.includes(x))) return 'locked'; }
+    return 'open';
+  };
+  /** Três duelos rápidos do dia (semente = dia + sequência), na faixa de nível do herói. */
+  Game.quickDuels = function (state) {
+    const w = state.world, r = AoB.dailyRng(state.seed, w.day * 100 + w.duelSeq, 'duels'), hero = state.hero, out = [];
+    const diffs = [{ id: 'easy', name: 'Fácil', dl: -2, mul: 0.8 }, { id: 'normal', name: 'Normal', dl: 0, mul: 1 }, { id: 'hard', name: 'Difícil', dl: 2, mul: 1.3 }];
+    const styleW = ['bruto', 'cauteloso', 'cacador', 'duelista', 'mago', 'tatico'];
+    for (const df of diffs) {
+      const level = clamp(hero.level + df.dl, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), originId = r.pick(D.originOrder);
+      const cls = r.pick(['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'staff', 'fist']), kind = r.pick(['light', 'medium', 'heavy']), ai = cls === 'bow' ? 'cacador' : cls === 'staff' ? 'mago' : r.pick(styleW);
+      const prof = { for: r.int(1, 4), agi: r.int(1, 4), def: r.int(1, 4), pre: r.int(1, 3), int: cls === 'staff' ? 5 : 0, sor: r.int(0, 2) };
+      const skills = []; if (cls === 'staff') skills.push('fireball', 'arcane_shield'); else if (cls === 'bow') skills.push('volley'); else if (cls === 'dagger') skills.push('deep_cut'); else skills.push('power_strike');
+      const heavies = { sword: 'h_cleave', axe: 'h_cleave', hammer: 'h_crush', dagger: 'h_knives', spear: 'h_pierce', bow: 'h_volley', staff: 'h_inferno', fist: 'h_cleave' }; skills.push(heavies[cls]);
+      out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames.first)} ${r.pick(D.duelNames.epithet)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
+        body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: df.mul === 0.8 ? 0.9 : 1.0, dmgMul: df.mul === 0.8 ? 0.85 : df.mul === 1.3 ? 1.05 : 0.95,
+        look: { skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 0.6, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+    }
+    return out;
+  };
+
+  // ---------- resultado de uma luta (aplicado ao save exatamente uma vez) ----------
+  Game.applyFightResult = function (state, B, foeDef, result, assist) {
+    const hero = state.hero, st = state.stats, rewards = { xp: 0, gold: 0, levels: [], drop: null, penalty: 0, contractsDone: [], result };
+    st.fights++; const rec = assist ? state.records.assist : state.records.normal;
+    if (assist) state.flags.assistUsed = true;
+    // contratos: andam com qualquer resultado (menos "vitória"), só vencendo
+    const bump = (metric, n) => { for (const c of state.world.contracts.list) { const t = D.contractTemplates.find(x => x.id === c.tpl); if (c.state === 'accepted' && t && t.metric === metric && c.progress < c.n) { c.progress = Math.min(c.n, c.progress + n); if (c.progress >= c.n) { c.state = 'done'; rewards.contractsDone.push(c.tpl); } } } };
+    st.signature += B.stats.signature; st.counters += B.stats.counters; bump('counters', B.stats.counters); bump('signature', B.stats.signature); bump('ranged', B.stats.ranged);
+    if (result === 'win') {
+      st.wins++; if (foeDef.quick) st.quickWins++;
+      const rw = Game.rewardFor(hero, foeDef, B), rematch = !foeDef.quick && state.ladder.defeated.includes(foeDef.id);
+      rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1)); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1)); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
+      rewards.levels = Game.gainXp(hero, rewards.xp);
+      if (hero.rested > 0) hero.rested--;
+      if (!foeDef.quick && !rematch) {
+        state.ladder.defeated.push(foeDef.id); if (!state.codex.rivals.includes(foeDef.id)) state.codex.rivals.push(foeDef.id);
+        const dr = foeDef.drop; if (dr && B.rng.chance(dr.chance)) { rewards.drop = dr.item; const it = D.item(dr.item); if (it.slot === 'book') { if (!Game.learnBook(hero, it.skill)) { hero.gold += it.sell; rewards.drop = null; } } else { hero.bag.push(dr.item); if (!state.codex.items.includes(dr.item)) state.codex.items.push(dr.item); } }
+        if (foeDef.final) state.flags.finished = true;
+        state.ladder.league = Math.min(Game.unlockedLeague(state), D.leagues.length - 1);
+      }
+      bump('wins', 1);
+      if (B.stats.minHp >= 0.6) { bump('flawless', 1); rec.flawless++; }
+      if (B.round <= 12) for (const c of state.world.contracts.list) { const t = D.contractTemplates.find(x => x.id === c.tpl); if (c.state === 'accepted' && t.metric === 'quick' && B.round <= c.n) { c.progress = c.n; c.state = 'done'; rewards.contractsDone.push(c.tpl); } }
+      if (B.stats.items === 0) bump('noitems', 1);
+      if (!rec.fewestTurns || B.round < rec.fewestTurns) rec.fewestTurns = B.round;
+    } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
+    else if (result === 'yield') { st.yields++; rewards.penalty = Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }
+    Game.advanceTime(state, 2); state.world.duelSeq++; Game.refreshWorld(state);
+    return rewards;
+  };
+  Game.claimContract = function (state, idx) { const c = state.world.contracts.list[idx]; if (!c || c.state !== 'done') return null; c.state = 'claimed'; state.hero.gold += c.gold; state.stats.goldEarned += c.gold; const levels = Game.gainXp(state.hero, c.xp); return { gold: c.gold, xp: c.xp, levels }; };
+  /** Semente de luta: sai do gerador do jogo e o estado volta pro save (recarregar não re-sorteia). */
+  Game.nextFightSeed = function (state) { const r = AoB.makeRng(1); r.state = state.rngState; const seed = r.int(1, 2147483646); state.rngState = r.state; return seed; };
+})(typeof window !== 'undefined' ? window : globalThis);

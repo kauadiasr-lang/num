@@ -1,0 +1,396 @@
+/* Motor de combate — puro (sem DOM), determinístico dado o gerador semeado. O MESMO código roda no jogo e nos bots de balanceamento.
+ * Fluxo: create → begin → loop { advance (processa o que é automático, para quando o jogador deve agir) → act(ação do jogador) }.
+ * Tudo que a interface precisa animar sai como lista de EVENTOS ({t:'hit', ...}); a lógica nunca espera animação. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, D = AoB.Data, Game = AoB.Game = AoB.Game || {};
+  const { clamp } = AoB, LANE = Game.LANE;
+  const MAX_ROUNDS = 60;
+
+  const other = (B, f) => (f === B.p ? B.e : B.p);
+  const dist = B => Math.abs(B.p.pos - B.e.pos);
+  const has = (f, id) => !!f.status[id];
+  const emit = (B, ev) => { if (B.out) B.out.push(ev); return ev; };
+  const dirTo = (B, f) => (other(B, f).pos > f.pos ? 1 : -1);
+
+  // ---------- consultas de alcance e legalidade ----------
+  function weaponRange(f) { return f.d.range; }
+  function skillRange(f, sk) { return sk.range === 'weapon' ? weaponRange(f) : sk.range; }
+  function inRangeOf(B, f, range) { const d = dist(B); return d >= range[0] && d <= range[1]; }
+
+  function skillLegal(B, f, id) {
+    const sk = D.skills[id]; if (!sk) return { ok: false, why: 'Habilidade desconhecida' };
+    if (sk.kind === 'passive') return { ok: false, why: 'Passiva' };
+    if ((f.cd[id] || 0) > 0) return { ok: false, why: `Recarga: ${f.cd[id]} turno(s)` };
+    if (sk.cost.mp && f.mp < sk.cost.mp) return { ok: false, why: 'Mana insuficiente' };
+    if (sk.cost.res && f.res < sk.cost.res) return { ok: false, why: `Precisa de ${sk.cost.res} de ${(D.styles[f.style] || {}).res ? D.styles[f.style].res.name : 'recurso'}` };
+    if (sk.needs === 'shield' && !f.d.isShield) return { ok: false, why: 'Exige escudo' };
+    if (sk.needs === 'bow' && !f.d.isBow) return { ok: false, why: 'Exige arco' };
+    if (sk.kind === 'attack' || sk.kind === 'cast') {
+      const r = skillRange(f, sk), lo = sk.dash || sk.range === 'weapon' ? 1 : r[0];            // com investida (ou arma), estar perto também serve
+      if (dist(B) < lo) return { ok: false, why: 'Perto demais' };
+      if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance' };
+    }
+    if (sk.kind === 'move' && sk.move < 0 && !canRetreat(B, f)) return { ok: false, why: 'Sem espaço' };
+    return { ok: true };
+  }
+  function canRetreat(B, f) { return f.side === 'p' ? f.pos > 0 : f.pos < LANE - 1; }
+  function canAdvance(B) { return dist(B) > 1; }
+  function strikeLegal(B, f) {
+    if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
+    const r = weaponRange(f);
+    if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance — avance' };
+    return { ok: true, close: dist(B) < r[0] };            // colado numa arma de longe: vale, mas com dano e precisão reduzidos
+  }
+
+  /** Lista de ações para a interface e para os bots, cada uma com { ok, why }. */
+  function options(B, f) {
+    f = f || B.p; const out = [];
+    const s = strikeLegal(B, f); out.push({ type: 'strike', id: 'strike', ok: s.ok, why: s.why });
+    for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
+    out.push({ type: 'guard', id: 'guard', ok: true });
+    out.push({ type: 'advance', id: 'advance', ok: canAdvance(B), why: 'Já está colado' });
+    out.push({ type: 'retreat', id: 'retreat', ok: canRetreat(B, f), why: 'Sem espaço atrás de você' });
+    out.push({ type: 'hold', id: 'hold', ok: true });
+    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } out.push({ type: 'item', id, ok, why }); }
+    return out;
+  }
+
+  // ---------- estados ----------
+  function addStatus(B, f, id, turns, o = {}) {
+    const def = D.statuses[id]; if (!def || f.hp <= 0) return false;
+    if (id === 'stun') {
+      if ((f.flags.stunImmune || 0) > 0 || f.d.pass.stunImmune) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; }
+      if (f.d.m.stunOnce && !f.flags.stunOnceUsed) { f.flags.stunOnceUsed = true; emit(B, { t: 'text', side: f.side, text: 'Firme!', icon: 'shield' }); return false; }
+      if (f.origin === 'anao' && B.rng.chance(0.3)) { emit(B, { t: 'text', side: f.side, text: 'Pele de Rocha', icon: 'shield' }); return false; }
+      if (f.charging) { f.charging = null; emit(B, { t: 'charge_broken', side: f.side }); if (f.side === 'e') B.stats.counters++; }
+    }
+    let cur = f.status[id];
+    if (cur) { cur.turns = Math.max(cur.turns, turns); if (def.stack > 1 && cur.stacks < def.stack) cur.stacks++; if (o.power) cur.power = Math.max(cur.power || 0, o.power); }
+    else cur = f.status[id] = { turns, stacks: 1, power: o.power || 0, amount: o.amount || 0, src: o.src ? o.src.side : null };
+    emit(B, { t: 'status', side: f.side, id, on: true, turns: cur.turns, stacks: cur.stacks });
+    return true;
+  }
+  function removeStatus(B, f, id) { if (!f.status[id]) return; delete f.status[id]; emit(B, { t: 'status', side: f.side, id, on: false }); }
+  function addBarrier(B, f, frac) {
+    const amt = Math.round(f.d.hpMax * frac); const cur = f.status.barrier;
+    if (cur) cur.amount += amt; else f.status.barrier = { turns: 99, stacks: 1, amount: amt, power: 0 };
+    emit(B, { t: 'status', side: f.side, id: 'barrier', on: true, turns: 99, amount: f.status.barrier.amount });
+  }
+  function heal(B, f, n, src) {
+    n = Math.min(n, f.d.hpMax - f.hp); if (n <= 0) return 0; f.hp += n;
+    emit(B, { t: 'heal', side: f.side, amount: n, src, hp: f.hp }); return n;
+  }
+
+  // ---------- recurso do estilo (Combo, Fluxo, Postura, Tensão) ----------
+  function resEvent(B, f, ev, x = {}) {
+    const S = f.style && D.styles[f.style]; if (!S) return; const R = S.res, P = f.d.pass; let changed = false;
+    if (R.gain.includes(ev)) {
+      let n = 1;
+      if (ev === 'hit' && x.crit && P.comboCrit) n += P.comboCrit;
+      if (ev === 'hit' && x.skill && x.skill.comboBonus) n += x.skill.comboBonus;
+      if (ev === 'hold' && P.holdBonus) n += P.holdBonus;
+      if (ev === 'dodged' && f.flags.retreated && P.flowOnRetreatDodge) n += P.flowOnRetreatDodge;
+      const before = f.res; f.res = Math.min(R.max, f.res + n); changed = f.res !== before;
+    }
+    if (R.reset.includes(ev) && f.res > 0) {
+      if (ev === 'miss' && P.forgiveFirstMiss && !f.flags.forgave) { f.flags.forgave = true; emit(B, { t: 'text', side: f.side, text: 'Inabalável!', icon: 'star' }); }
+      else { f.res = (ev === 'hurt' && P.flowHalf) ? Math.floor(f.res / 2) : 0; changed = true; }
+    }
+    if (changed) emit(B, { t: 'res', side: f.side, id: R.id, value: f.res, max: R.max });
+  }
+
+  // ---------- movimento e armadilhas ----------
+  function moveBy(B, f, steps, kind) {
+    // steps > 0: aproximar; < 0: afastar. Para ao encostar no oponente, na parede ou numa armadilha inimiga.
+    const o = other(B, f), dir = steps > 0 ? dirTo(B, f) : -dirTo(B, f), n = Math.abs(steps), from = f.pos; let triggered = null;
+    for (let i = 0; i < n; i++) {
+      const nx = f.pos + dir; if (nx < 0 || nx > LANE - 1 || nx === o.pos) break;
+      f.pos = nx;
+      const ti = B.traps.findIndex(t => t.cell === nx && t.owner !== f.side);
+      if (ti >= 0) { triggered = B.traps.splice(ti, 1)[0]; break; }
+    }
+    if (f.pos !== from) emit(B, { t: 'move', side: f.side, from, to: f.pos, kind });
+    if (triggered) triggerTrap(B, f, triggered);
+    return Math.abs(f.pos - from);
+  }
+  function triggerTrap(B, f, trap) {
+    const owner = trap.owner === 'p' ? B.p : B.e, sk = D.skills[trap.skill];
+    emit(B, { t: 'trap_trigger', side: f.side, cell: trap.cell });
+    let dmg = owner.d.atk * sk.mult * 0.9 * 100 / (100 + Math.max(0, f.d.def * f.defMul * 0.6)); dmg = Math.max(1, Math.round(dmg * B.rng.float(0.92, 1.08)));
+    dealDamage(B, owner, f, dmg, { skill: sk, trap: true });
+    if (!B.over) for (const s of sk.status) addStatus(B, f, s.id, s.turns, { power: s.power, src: owner });
+  }
+
+  // ---------- dano ----------
+  function dealDamage(B, a, d, dmg, o = {}) {
+    let absorbed = 0; const bar = d.status.barrier;
+    if (bar && dmg > 0) { absorbed = Math.min(bar.amount, dmg); bar.amount -= absorbed; dmg -= absorbed; if (bar.amount <= 0) removeStatus(B, d, 'barrier'); else emit(B, { t: 'status', side: d.side, id: 'barrier', on: true, turns: 99, amount: bar.amount }); }
+    const before = d.hp; d.hp = Math.max(0, d.hp - dmg);
+    const ev = emit(B, { t: 'hit', src: a.side, dst: d.side, dmg: dmg + absorbed, real: dmg, absorbed, crit: !!o.crit, guarded: !!o.guarded, skill: o.skill ? o.skill.id : 'strike', hp: d.hp, hpBefore: before, kind: o.kind || null, dot: !!o.dot, trap: !!o.trap, i: o.i || 0 });
+    if (d.side === 'p') { B.stats.minHp = Math.min(B.stats.minHp, d.hp / d.d.hpMax); if (dmg > 0) B.stats.damageTaken += dmg; }
+    else if (dmg > 0) B.stats.damageDealt += dmg;
+    if (d.hp <= 0) { endFight(B, d.side === 'p' ? 'lose' : 'win'); return ev; }
+    checkPhases(B); lowHp(B, d);
+    return ev;
+  }
+  function lowHp(B, f) {
+    if (f.hp / f.d.hpMax < 0.25) for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onLowHp) def.onLowHp({ B, f, rt: r.rt }); }
+    if (f.side === 'p' && f.hp / f.d.hpMax < 0.3 && !f.flags.heartbeat) { f.flags.heartbeat = true; emit(B, { t: 'lowhp', side: 'p' }); }
+  }
+  function endFight(B, result) {
+    if (B.over) return; B.over = true; B.result = result; B.waiting = false;
+    emit(B, { t: 'end', result, loser: result === 'win' ? 'e' : 'p' });
+  }
+
+  const isClose = (B, a, sk) => (sk.range === 'weapon' || sk.id === 'strike') && dist(B) < weaponRange(a)[0];
+  function accOf(B, a, sk) { return a.d.acc + (sk.accBonus || 0) - (B.assist && a.side === 'e' ? 6 : 0) - (isClose(B, a, sk) ? 15 : 0); }
+  function dodgeOf(B, d) {
+    let v = d.d.dodge; const P = d.d.pass;
+    if (d.style === 'danca') v += d.res * (4 + (P.flowDodge || 0) * 100);
+    if (has(d, 'slow')) v -= 12; if (d.flags.held) v += 6; if (has(d, 'stun')) v = -100;
+    return v;
+  }
+
+  /** Um golpe (uma flecha, um soco). Retorna { hit, dmg }. */
+  function resolveHit(B, a, d, sk, o = {}) {
+    const A = a.d, P = A.pass; o.i = o.i || 0;
+    const forced = o.noMiss || sk.special === 'quake' || (sk.special === 'void_rush' && a.res >= 5) || (sk.special === 'patience_shot' && a.res >= 4) || o.free;
+    let hit;
+    if (forced) hit = true;
+    else if (has(d, 'evade')) hit = false;
+    else hit = B.rng.float(0, 100) < clamp(accOf(B, a, sk) - dodgeOf(B, d), 25, 99);
+    if (!hit) {
+      emit(B, { t: 'miss', src: a.side, dst: d.side, skill: sk.id, evaded: has(d, 'evade'), i: o.i });
+      resEvent(B, a, 'miss'); resEvent(B, d, 'dodged');
+      if (a.side === 'p') B.stats.misses++; else B.stats.dodges++;
+      if (!o.noReact) for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onDodge) def.onDodge({ B, f: d, a, rt: r.rt }); }
+      if (d.flags.retreated && d.d.pass.flowOnRetreatDodge) d.flags.retreated = false;
+      return { hit: false, dmg: 0 };
+    }
+    // ---- dano ----
+    const magic = sk.stat === 'int' || sk.kind === 'cast';
+    let dmg = (magic ? A.spellBase * (1 + A.m.magicMul) : A.atk) * sk.mult * (o.mulMul || 1) * (isClose(B, a, sk) ? 0.55 : 1);
+    if (o.flat) dmg += o.flat;
+    let bon = 1;
+    if (has(a, 'fury')) bon += 0.25;
+    if (a.style === 'colosso') bon += a.res * (0.04 + (P.comboDmg || 0));
+    if (a.style === 'predador' && dist(B) >= 3) bon += a.res * (0.03 + (P.tensionDmg || 0));
+    if (a.origin === 'orc' && a.hp / A.hpMax < 0.5) bon += 0.10;
+    if (has(d, 'marked')) bon += 0.15; if (has(d, 'exposed')) bon += 0.25;
+    dmg *= bon;
+    for (const r of A.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.modDamage) dmg *= def.modDamage({ B, f: a, t: d, skill: sk, rt: r.rt }); }
+    dmg *= B.rng.float(0.9, 1.1);
+    const guarded = d.guard && !sk.ignoresGuard && !o.trap;
+    const critCh = A.crit + (sk.critBonus || 0) + (sk.special === 'patience_shot' && a.res >= 6 ? 100 : 0);
+    const crit = !guarded && B.rng.float(0, 100) < critCh;
+    if (crit) { dmg *= 1.6 + A.m.critDmg; dmg *= 1 + d.d.m.critTakenMul; }
+    const pierce = clamp(A.m.pierce + (sk.pierce || 0), 0, 0.9), defv = Math.max(0, d.d.def * d.defMul * (has(d, 'weaken') ? 0.75 : 1) * (1 - pierce));
+    dmg *= 100 / (100 + defv);
+    let blockedAmt = 0;
+    if (guarded) { const red = clamp(d.d.guardRed + (B.assist && d.side === 'p' ? 0.1 : 0), 0.3, 0.85); blockedAmt = dmg * red; dmg *= (1 - red); }
+    if (d.style === 'muralha') dmg *= (1 - 0.04 * d.res);
+    if (B.assist && d.side === 'p') dmg *= 0.8;
+    dmg = Math.max(1, Math.round(dmg * a.dmgMul));
+    if (guarded) d.stored = Math.min(d.d.hpMax * 0.6, d.stored + blockedAmt);
+    // ---- aplicação ----
+    dealDamage(B, a, d, dmg, { crit, guarded, skill: sk, i: o.i, kind: o.kind });
+    if (B.over && B.result === 'win' && a.side === 'p') { /* golpe final: a interface escolhe o efeito */ }
+    if (a.side === 'p') { B.stats.hits++; if (crit) B.stats.crits++; if (dist(B) >= 3) B.stats.ranged++; } else if (crit) B.stats.critsTaken++;
+    if (!B.over || d.hp > 0) {
+      const ctx = { B, f: a, t: d, dmg, crit, skill: sk, rt: 0 };
+      for (const r of A.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onHit && !B.over) { ctx.rt = r.rt; def.onHit(ctx); } }
+      if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a });
+      if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a });
+      resEvent(B, a, 'hit', { crit, skill: sk }); resEvent(B, d, 'hurt');
+      if (guarded) { resEvent(B, d, 'blocked'); if (d.side === 'p') B.stats.blocks++; } else resEvent(B, d, 'unblockedHit');
+      const hctx = { B, f: d, a, dmg, heavy: !!o.heavy, rt: 0 };
+      for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && !B.over) { hctx.rt = r.rt; if (def.onHurt) def.onHurt(hctx); if (guarded && def.onBlock && !o.noReact) def.onBlock(hctx); } }
+      if (guarded && !o.noReact && !B.over && d.d.pass.counterBlock && B.rng.chance(d.d.pass.counterBlock) && inRangeOf(B, d, weaponRange(d))) freeStrike(B, d, a, 0.6, 'resposta');
+    }
+    return { hit: true, dmg, crit, guarded };
+  }
+  /** Contra-golpe/reação: um golpe grátis que nunca erra e não dispara outras reações. */
+  function freeStrike(B, f, t, mult, src) {
+    if (B.over || t.hp <= 0) return;
+    emit(B, { t: 'counter', side: f.side, src });
+    resolveHit(B, f, t, { id: 'strike', mult, status: [], kind: 'attack', accBonus: 0 }, { free: true, noReact: true });
+  }
+  function reflect(B, f, a, n) { if (B.over || a.hp <= 0) return; a.hp = Math.max(0, a.hp - n); emit(B, { t: 'thorns', src: f.side, dst: a.side, dmg: n, hp: a.hp }); if (a.hp <= 0) endFight(B, a.side === 'p' ? 'lose' : 'win'); }
+
+  // ---------- fases dos campeões ----------
+  function checkPhases(B) {
+    const f = B.e; if (!f.phases.length || B.over) return;
+    while (B.phaseIdx < f.phases.length && f.hp / f.d.hpMax <= f.phases[B.phaseIdx].at) {
+      const ph = f.phases[B.phaseIdx++], ap = ph.apply || {};
+      emit(B, { t: 'phase', banner: ph.banner, sub: ph.sub, index: B.phaseIdx });
+      if (ap.self) for (const s of ap.self) addStatus(B, f, s.id, s.turns, { src: f });
+      if (ap.defMul) f.defMul *= ap.defMul; if (ap.aggr) f.aggr += ap.aggr; if (ap.onHitStatus) f.onHitStatus = ap.onHitStatus;
+      if (ap.barrier) addBarrier(B, f, ap.barrier); if (ap.doubleTelegraph) f.flags.doubleTelegraph = true;
+      if (ap.skillCd !== undefined) for (const k in f.cd) f.cd[k] = ap.skillCd;
+      if (ap.traps) { for (let i = 0; i < ap.traps; i++) { const lo = Math.min(B.p.pos, B.e.pos) + 1, hi = Math.max(B.p.pos, B.e.pos) - 1; if (hi >= lo) { const cell = B.rng.int(lo, hi); if (!B.traps.some(t => t.cell === cell)) { B.traps.push({ cell, owner: 'e', skill: 'set_trap' }); emit(B, { t: 'trap_set', side: 'e', cell }); } } } }
+    }
+  }
+
+  // ---------- início/fim de turno ----------
+  function startTurn(B, f) {
+    f.guard = false; f.flags.held = false;
+    f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpRegen); emit(B, { t: 'turn', side: f.side, round: B.round });
+    // dano ao longo do tempo
+    const bleed = f.status.bleed, burn = f.status.burn;
+    if (bleed) { const n = Math.max(1, Math.round(f.d.hpMax * bleed.power * bleed.stacks * (f.origin === 'anao' ? 0.9 : 1))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'bleed' }); if (B.over) return 'dead'; }
+    if (burn) { const n = Math.max(1, Math.round(f.d.hpMax * burn.power * (f.origin === 'anao' ? 0.9 : 1))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'burn' }); if (B.over) return 'dead'; }
+    for (const k in f.cd) if (f.cd[k] > 0) f.cd[k]--;
+    if ((f.flags.stunImmune || 0) > 0) f.flags.stunImmune--;
+    const stunned = has(f, 'stun');
+    for (const id of Object.keys(f.status)) { const s = f.status[id]; if (id === 'barrier') continue; s.turns--; if (s.turns <= 0) removeStatus(B, f, id); }
+    if (stunned) { emit(B, { t: 'stun_skip', side: f.side }); f.flags.stunImmune = 3; f.charging = null; resEvent(B, f, 'stunned'); return 'skip'; }
+    if (f.charging) return 'release';
+    return 'act';
+  }
+  function endTurn(B, f) {
+    B.turnStarted = false; B.turnOf = f.side === 'p' ? 'e' : 'p';
+    if (f.side === 'e') { B.round++; B.extraUsed = { p: false, e: false }; if (B.round > MAX_ROUNDS) endFight(B, 'draw'); }
+  }
+  function afterAction(B, f, noExtra) {
+    if (B.over) return;
+    const o = other(B, f);
+    if (!noExtra && !B.extraUsed[f.side]) {
+      const ch = clamp((f.d.at.agi - o.d.at.agi) * 1.2 + f.d.m.extraAct, 0, 30);
+      if (ch > 0 && B.rng.float(0, 100) < ch && !has(f, 'stun')) { B.extraUsed[f.side] = true; emit(B, { t: 'initiative', side: f.side }); return; }
+    }
+    endTurn(B, f);
+  }
+
+  // ---------- ações ----------
+  function doStrike(B, f) {
+    const t = other(B, f), sk = { id: 'strike', mult: 1, status: [], kind: 'attack', hits: 1 };
+    emit(B, { t: 'attack', side: f.side, skill: 'strike', cls: f.d.W.cls });
+    resolveHit(B, f, t, sk, {}); if (!B.over) { /* ações não acumulam efeitos extras */ }
+  }
+  function releaseCharge(B, f) {
+    const ch = f.charging; f.charging = null; if (!ch) return; const sk = D.skills[ch.skill];
+    emit(B, { t: 'release', side: f.side, skill: sk.id });
+    f.cd[sk.id] = sk.cd; castSkill(B, f, sk, { released: true });
+    // segundo golpe telegrafado em seguida (fases de campeões)
+    if (!B.over && f.flags.doubleTelegraph && !ch.second) { const nxt = ch.skill; f.charging = { skill: nxt, second: true }; emit(B, { t: 'telegraph', side: f.side, skill: nxt, tell: D.skills[nxt].tell, second: true }); }
+  }
+  function castSkill(B, f, sk, o = {}) {
+    const t = other(B, f), d0 = dist(B);
+    if (sk.kind === 'heal') { const n = Math.round(f.d.hpMax * sk.heal * (1 + f.d.m.magicMul) + f.d.at.int * 0.8); emit(B, { t: 'cast', side: f.side, skill: sk.id }); heal(B, f, n, sk.id); return; }
+    if (sk.kind === 'buff' || (sk.kind === 'move' && !sk.move)) { emit(B, { t: 'cast', side: f.side, skill: sk.id }); if (sk.barrier) addBarrier(B, f, sk.barrier * (1 + f.d.m.magicMul) + f.d.at.int * 0.002); for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f }); return; }
+    if (sk.kind === 'move') { emit(B, { t: 'cast', side: f.side, skill: sk.id }); for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f }); moveBy(B, f, sk.move, 'skill'); f.flags.retreated = true; return; }
+    if (sk.kind === 'trap') {
+      const dir = dirTo(B, f), cell = clamp(f.pos + dir * sk.trap.ahead, 0, LANE - 1);
+      if (cell === t.pos) { emit(B, { t: 'text', side: f.side, text: 'Sem espaço', icon: 'info' }); return; }
+      B.traps = B.traps.filter(x => x.cell !== cell); B.traps.push({ cell, owner: f.side, skill: sk.id }); emit(B, { t: 'trap_set', side: f.side, cell }); return;
+    }
+    // ataques e magias
+    emit(B, { t: 'attack', side: f.side, skill: sk.id, cls: f.d.W.cls, heavy: !!sk.heavy, magic: sk.stat === 'int' });
+    if (sk.dash && dist(B) > 1) moveBy(B, f, Math.min(sk.dash, dist(B) - 1), 'dash');
+    if (B.over || !B[f.side === 'p' ? 'e' : 'p']) return;
+    const r = skillRange(f, sk);
+    if (sk.dash ? dist(B) > Math.max(r[1], 1) : !inRangeOf(B, f, r)) {
+      // o alvo saiu do alcance: golpe passa batido; golpes pesados deixam o atacante exposto
+      emit(B, { t: 'whiff', side: f.side, skill: sk.id });
+      if (sk.heavy) { addStatus(B, f, 'exposed', 2, { src: f }); if (f.side === 'e') B.stats.counters++; }
+      return;
+    }
+    if (sk.heavy && f.side === 'e' && t.guard) B.stats.counters++;      // guardou na hora certa: golpe telegrafado neutralizado
+    let mulMul = 1, flat = 0; const spent = f.res;
+    if (sk.special === 'quake') { mulMul = 1 + 0.25 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'combo', value: 0, max: 10 }); }
+    else if (sk.special === 'void_rush') { mulMul = 1 + 0.2 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'flow', value: 0, max: 8 }); }
+    else if (sk.special === 'retained_fury') { flat = f.stored * 0.7; f.stored = 0; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'stance', value: 0, max: 8 }); }
+    else if (sk.special === 'patience_shot') { mulMul = 1 + 0.3 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'tension', value: 0, max: 8 }); }
+    if (sk.special && f.side === 'p') B.stats.signature++;
+    for (let i = 0; i < (sk.hits || 1) && !B.over; i++) {
+      const rr = resolveHit(B, f, t, sk, { i, mulMul, flat, heavy: !!sk.heavy });
+      if (rr.hit && i === 0) { flat = 0; if (sk.special === 'quake' && spent >= 5) addStatus(B, t, 'stun', 1, { src: f }); if (sk.special === 'patience_shot' && spent >= 4 && f.d.pass.markOnPatience) addStatus(B, t, 'marked', 3, { src: f }); }
+      if (t.hp <= 0) break;
+    }
+  }
+
+  function perform(B, f, a) {
+    B.log.push(f.side + ':' + a.type + (a.id && a.type !== a.id ? ':' + a.id : ''));
+    const t = other(B, f);
+    switch (a.type) {
+      case 'strike': { const l = strikeLegal(B, f); if (!l.ok) throw new Error('golpe ilegal: ' + l.why); doStrike(B, f); break; }
+      case 'skill': {
+        const l = skillLegal(B, f, a.id); if (!l.ok) throw new Error('habilidade ilegal: ' + a.id + ' — ' + l.why);
+        const sk = D.skills[a.id];
+        if (sk.cost.mp) f.mp -= sk.cost.mp;
+        if (sk.heavy && !a.released) { f.charging = { skill: sk.id }; emit(B, { t: 'telegraph', side: f.side, skill: sk.id, tell: sk.tell }); break; }
+        f.cd[sk.id] = sk.cd; castSkill(B, f, sk); break;
+      }
+      case 'guard': f.guard = true; emit(B, { t: 'guard', side: f.side }); break;
+      case 'advance': { if (!canAdvance(B)) throw new Error('avanço ilegal'); resEvent(B, f, 'advance'); f.flags.retreated = false; moveBy(B, f, Math.max(1, f.d.moveAdv - (has(f, 'slow') ? 1 : 0)), 'advance'); break; }
+      case 'retreat': { if (!canRetreat(B, f)) throw new Error('recuo ilegal'); moveBy(B, f, -Math.max(1, f.d.moveRet - (has(f, 'slow') ? 1 : 0)), 'retreat'); f.flags.retreated = true; resEvent(B, f, 'retreat'); break; }
+      case 'hold': f.flags.held = true; f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * 0.06); emit(B, { t: 'hold', side: f.side }); resEvent(B, f, 'hold'); break;
+      case 'item': useItem(B, f, a.id); break;
+      case 'yield': endFight(B, 'yield'); break;
+      default: throw new Error('ação desconhecida: ' + a.type);
+    }
+    void t;
+  }
+  function useItem(B, f, id) {
+    const it = D.consumables[id]; if (!it || !(f.bag[id] > 0)) throw new Error('item indisponível: ' + id);
+    const u = it.use; f.bag[id]--; if (f.bag[id] <= 0) delete f.bag[id]; B.stats.items++;
+    emit(B, { t: 'item', side: f.side, id });
+    if (u.heal) heal(B, f, Math.round(f.d.hpMax * u.heal), id);
+    if (u.mana) { f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * u.mana); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
+    if (u.cleanse) for (const s of u.cleanse) removeStatus(B, f, s);
+    if (u.status) addStatus(B, f, u.status, u.turns || 1, { src: f });
+    if (u.barrier) addBarrier(B, f, u.barrier);
+    if (u.throw) {
+      const t = other(B, f); emit(B, { t: 'attack', side: f.side, skill: 'bomb', cls: 'throw' });
+      const dmg = Math.round((14 + f.level * 4) * B.rng.float(0.92, 1.08)); dealDamage(B, f, t, dmg, { skill: { id: 'bomb' } }); if (!B.over) addStatus(B, t, 'burn', 3, { power: 0.08, src: f });
+    }
+  }
+
+  // ---------- API ----------
+  function create(o) {
+    const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
+      extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
+      foeDef: o.foeDef || null, arena: o.arena || null };
+    B.dist = () => dist(B); B.inRange = (f, t) => inRangeOf(B, f, weaponRange(f)); B.addStatus = (f, id, turns, x) => addStatus(B, f, id, turns, x);
+    B.heal = (f, n, s) => heal(B, f, n, s); B.addBarrier = (f, fr) => addBarrier(B, f, fr); B.freeStrike = (f, t, m, s) => freeStrike(B, f, t, m, s); B.reflect = (f, a, n) => reflect(B, f, a, n);
+    // quem começa: maior agilidade (empate: o jogador)
+    B.turnOf = B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
+    return B;
+  }
+  function begin(B) {
+    B.out = []; emit(B, { t: 'start' });
+    for (const f of [B.p, B.e]) {
+      const pass = f.d.pass; if (pass.startBarrier) addBarrier(B, f, pass.startBarrier);
+      for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onStart) def.onStart({ B, f, rt: r.rt }); }
+    }
+    const o = B.out; B.out = null; return o;
+  }
+  function advance(B) {
+    const out = B.out = [];
+    let guardN = 0;
+    while (!B.over) {
+      if (++guardN > 200) throw new Error('laço de combate sem fim');
+      const f = B[B.turnOf];
+      if (!B.turnStarted) {
+        B.turnStarted = true; const r = startTurn(B, f); if (B.over) break;
+        if (r === 'skip') { endTurn(B, f); continue; }
+        if (r === 'release') { releaseCharge(B, f); if (B.over) break; afterAction(B, f, true); continue; }
+      }
+      if (f.side === 'p') { B.waiting = true; break; }
+      const a = Game.AI.choose(B, f); perform(B, f, a); if (B.over) break; afterAction(B, f);
+    }
+    B.out = null; return out;
+  }
+  function act(B, action) {
+    if (B.over) throw new Error('luta encerrada'); if (!B.waiting) throw new Error('não é a vez do jogador');
+    B.waiting = false; B.out = [];
+    perform(B, B.p, action);
+    if (!B.over) afterAction(B, B.p);
+    const o = B.out; B.out = null; return o;
+  }
+  /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */
+  function step(B, action) { const ev = act(B, action); if (!B.over) ev.push(...advance(B)); return ev; }
+
+  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, MAX_ROUNDS };
+})(typeof window !== 'undefined' ? window : globalThis);

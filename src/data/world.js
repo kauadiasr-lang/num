@@ -1,0 +1,134 @@
+/* Mundo — origens, cidades (como dados), ligas, moradores, contratos e boatos. Tudo puro; a praça é a mesma para as quatro cidades,
+ * o que muda é paleta, arquitetura, estoque, ambiente e gente. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, D = AoB.Data;
+
+  D.attrs = ['for', 'agi', 'int', 'def', 'pre', 'sor'];
+  D.attrNames = { for: 'Força', agi: 'Agilidade', int: 'Inteligência', def: 'Defesa', pre: 'Precisão', sor: 'Sorte' };
+  D.attrHints = {
+    for: 'Dano de armas físicas e vida.', agi: 'Esquiva, chance de agir duas vezes e dano de adagas.', int: 'Dano e cura mágicos, mana.',
+    def: 'Redução de dano e vida máxima.', pre: 'Acerto, críticos e dano de arcos.', sor: 'Críticos, ouro encontrado e raridade da loja.' };
+
+  D.origins = {
+    humano: { id: 'humano', name: 'Humano', city: 'porto', icon: 'crown', bonus: { pre: 1, sor: 1, int: 1, agi: 1 }, suggest: 'danca', weapon: 'w_sword_0', offhand: null, body: 'b_light_0', skill: 'feint',
+      passive: { id: 'adaptavel', name: 'Adaptável', desc: 'Ganha +10% de experiência.' }, blurb: 'Filho do porto, aprendeu a lutar para pagar dívidas. Adaptável, sem dons óbvios — e por isso imprevisível.' },
+    orc: { id: 'orc', name: 'Orc', city: 'gorkhal', icon: 'axe', bonus: { for: 3, def: 2, int: -1 }, suggest: 'colosso', weapon: 'w_axe_0', offhand: null, body: 'b_medium_0', skill: 'warcry',
+      passive: { id: 'sangue_quente', name: 'Sangue Quente', desc: 'Abaixo de 50% de vida, causa +10% de dano.' }, blurb: 'Criado entre as forjas de Gorkhal. A honra de um orc se mede em cicatrizes — e em quem ainda está de pé.' },
+    elfo: { id: 'elfo', name: 'Elfo', city: 'sylvaneth', icon: 'bow', bonus: { agi: 2, pre: 2, def: -1, int: 1 }, suggest: 'predador', weapon: 'w_bow_0', offhand: null, body: 'b_light_0', skill: 'volley',
+      passive: { id: 'pes_de_folha', name: 'Pés de Folha', desc: 'Recuar anda 1 casa a mais.' }, blurb: 'Deixou o santuário atrás de algo que as árvores não ensinam: como é o barulho de uma arena inteira gritando seu nome.' },
+    anao: { id: 'anao', name: 'Anão', city: 'kharzum', icon: 'hammer', bonus: { def: 3, for: 1, sor: 1, agi: -1 }, suggest: 'muralha', weapon: 'w_sword_0', offhand: 's_0', body: 'b_medium_0', skill: 'bash',
+      passive: { id: 'pele_de_rocha', name: 'Pele de Rocha', desc: '30% de chance de ignorar atordoamento; sangramento e queimadura causam 10% menos.' }, blurb: 'Kharzum não perde guerras: espera o inimigo cansar. Você aprendeu a esperar — e a bater duro quando o escudo cede.' },
+  };
+  D.originOrder = ['humano', 'orc', 'elfo', 'anao'];
+
+  // ---------- as quatro cidades ----------
+  D.cities = {
+    porto: { id: 'porto', name: 'Porto Helênico', origin: 'humano', arena: 'Coliseu de Porto Helênico', blurb: 'Mármore branco, sal no vento e um coliseu que ocupa metade do porto.', ambience: ['amb_sea', 'amb_crowd'], arch: 'marble', specialty: ['sword', 'dagger'], bookSpecialty: ['feint', 'shadow_step', 'mend'],
+      palette: { skyTop: '#27406b', skyMid: '#6d8fbf', skyLow: '#f4c58a', ground: '#cdbb98', ground2: '#b3a07c', wall: '#eadfc6', wall2: '#cbbd9d', roof: '#b4553a', accent: '#2f6fb0', night: '#0f1a33' }, music: 'hub_day' },
+    gorkhal: { id: 'gorkhal', name: 'Fortaleza de Gorkhal', origin: 'orc', arena: 'O Fosso de Gorkhal', blurb: 'Rocha vermelha, fumaça de forja e bandeiras com caveiras de troféu.', ambience: ['amb_fire', 'amb_wind'], arch: 'rock', specialty: ['axe', 'hammer'], bookSpecialty: ['warcry', 'power_strike', 'shoulder_charge'],
+      palette: { skyTop: '#3a1d1a', skyMid: '#8c4a30', skyLow: '#e08a3c', ground: '#8a5a3c', ground2: '#6f4730', wall: '#a8614a', wall2: '#7c4636', roof: '#3a2a22', accent: '#d6483f', night: '#1a0c0b' }, music: 'hub_day' },
+    sylvaneth: { id: 'sylvaneth', name: 'Santuário de Sylvaneth', origin: 'elfo', arena: 'A Clareira Anelar', blurb: 'Casas nas raízes, lanternas entre as folhas e um silêncio que ouve você.', ambience: ['amb_birds', 'amb_wind'], arch: 'wood', specialty: ['bow', 'staff'], bookSpecialty: ['volley', 'fireball', 'frost_lance'],
+      palette: { skyTop: '#1f3a35', skyMid: '#5f9a7a', skyLow: '#e8d8a0', ground: '#8a8b5a', ground2: '#6f7448', wall: '#c9b98a', wall2: '#a1936a', roof: '#4a7a52', accent: '#6dbb8a', night: '#0b1a16' }, music: 'hub_day' },
+    kharzum: { id: 'kharzum', name: 'Reino de Kharzum', origin: 'anao', arena: 'A Câmara de Fogo', blurb: 'Salões escavados na montanha, forjas que nunca esfriam e martelos que cantam.', ambience: ['amb_fire', 'amb_crowd'], arch: 'stone', specialty: ['hammer', 'shield'], bookSpecialty: ['bash', 'arcane_shield', 'set_trap'],
+      palette: { skyTop: '#1c1c26', skyMid: '#4a4c63', skyLow: '#b88a5a', ground: '#6a6a6e', ground2: '#555559', wall: '#8a8a92', wall2: '#64646d', roof: '#3a3a44', accent: '#e0933a', night: '#0a0a10' }, music: 'hub_day' },
+  };
+  D.cityOrder = ['porto', 'gorkhal', 'sylvaneth', 'kharzum'];
+
+  // ---------- ligas ----------
+  D.leagues = [
+    { id: 'bronze', name: 'Bronze', levels: [1, 6], tier: 0, intro: 'Todo gladiador começa na areia. Aqui você aprende a distância, a guarda e a ler o inimigo.', theme: 'sand', crowd: 0.5 },
+    { id: 'ferro', name: 'Ferro', levels: [7, 12], tier: 1, intro: 'Os adversários agora sabem o que fazem. Armadilhas, esquivas e escudos que respondem.', theme: 'dusk', crowd: 0.65 },
+    { id: 'aco', name: 'Aço', levels: [13, 18], tier: 2, intro: 'A multidão já conhece seu nome. Magia, lanças e punhos que quebram ossos.', theme: 'torch', crowd: 0.8 },
+    { id: 'mithril', name: 'Mithril', levels: [19, 24], tier: 3, intro: 'Aqui a luta é um idioma. Cada passo é uma frase.', theme: 'moon', crowd: 0.92 },
+    { id: 'lendaria', name: 'Lendária', levels: [25, 30], tier: 4, intro: 'O Imperador observa do camarote. Só resta um nome acima do seu.', theme: 'gold', crowd: 1 },
+  ];
+
+  // ---------- moradores: papéis fixos na praça + passantes ----------
+  const L = (...a) => a;
+  D.npcRoles = {
+    smith:     { name: 'Ferreiro',          icon: 'anvil',   building: 'forge',  verb: 'Ver armas' },
+    armorer:   { name: 'Armeiro',           icon: 'armor',   building: 'armory', verb: 'Ver armaduras' },
+    tavern:    { name: 'Taverneiro',        icon: 'mug',     building: 'tavern', verb: 'Entrar' },
+    arcanist:  { name: 'Arcanista',         icon: 'sparkle', building: 'arcane', verb: 'Ver o mercado' },
+    trainer:   { name: 'Mestre de Estilos', icon: 'book',    building: 'school', verb: 'Treinar' },
+    board:     { name: 'Quadro de Contratos', icon: 'scroll', building: 'board', verb: 'Ver contratos' },
+    gate:      { name: 'Guarda do Portão',  icon: 'gate',    building: 'gate',   verb: 'Viajar' },
+    arena:     { name: 'Mestre da Arena',   icon: 'trophy',  building: 'arena',  verb: 'Entrar na arena' },
+  };
+  D.npcs = {
+    porto: {
+      smith: { name: 'Demétrio', look: { skin: '#c99a73', hair: '#3a2a22', tint: '#7a4a2a' }, lines: L('Aço bom não tem pressa. Cliente com pressa leva ferro ruim.', 'Quem escolhe espada pelo brilho aprende a lição na primeira estocada.') },
+      armorer: { name: 'Pelágia', look: { skin: '#d9ae88', hair: '#8a4a2a', tint: '#5a6a8a' }, lines: L('Armadura leve te faz dançar; pesada te faz ficar. Escolha o que você é.', 'Cada amassado aqui é uma história que o dono não viveu para contar.') },
+      tavern: { name: 'Nicandro', look: { skin: '#b98660', hair: '#cfc9bd', tint: '#a84a3a' }, lines: L('Descansar também é uma estratégia. Os melhores dormem bem.', 'Cerveja, ensopado e fofoca: o cardápio completo.') },
+      arcanist: { name: 'Zenóbia', look: { skin: '#e0bd9b', hair: '#6a3a7a', tint: '#6a4a9a' }, lines: L('Magia não é truque. É aritmética que se recusa a obedecer.', 'Amuleto bom não brilha: sussurra.') },
+      trainer: { name: 'Mestre Aristo', look: { skin: '#bf9068', hair: '#e8e2d4', tint: '#8a7a3a' }, lines: L('Um estilo é uma pergunta. A arena é a resposta.', 'Quem aprende tudo ao mesmo tempo não aprende nada.') },
+      gate: { name: 'Capitão Leandro', look: { skin: '#c4936a', hair: '#2a2a2a', tint: '#8a2a2a' }, lines: L('A caravana parte quando o sol permite.', 'Viaje leve. O que importa você leva na cabeça.') },
+      arena: { name: 'Arauto Cleon', look: { skin: '#d2a47c', hair: '#8a6a2a', tint: '#c49a3a' }, lines: L('A areia espera. A multidão também.', 'Seu nome ainda é pequeno nos cartazes. Vamos mudar isso.') },
+      citizens: [{ name: 'Mercador de Peixe', look: { skin: '#b98660', hair: '#4a3a2a', tint: '#4a7a8a' }, lines: L('Hoje a pesca foi boa — mas o dono do coliseu pagou mais pelos leões.', 'Já viu um tubarão? É como o Imperador: só aparece quando sente sangue.') }, { name: 'Guarda do Cais', look: { skin: '#c4936a', hair: '#2a2a2a', tint: '#6a6a7a' }, lines: L('Aqui ninguém briga na rua. Brigam na arena e cobram ingresso.', 'Cuidado com os gatos do porto: roubam mais que os ladrões.') }, { name: 'Menino do Porto', look: { skin: '#d9ae88', hair: '#6a4a2a', tint: '#b86a4a' }, lines: L('Quando eu crescer vou ser gladiador! Ou pescador. Ou os dois.', 'Você é de verdade? Posso ver sua espada?') }] },
+    gorkhal: {
+      smith: { name: 'Grakka Mão-de-Brasa', look: { skin: '#6a8a4a', hair: '#1a1a1a', tint: '#7a3a2a' }, lines: L('Machado sem fome é só um pedaço de ferro.', 'Rápido não paga. Forte paga.') },
+      armorer: { name: 'Morgul Casco-Grosso', look: { skin: '#5f7f42', hair: '#2a1a1a', tint: '#4a4a4a' }, lines: L('Isso não é cicatriz. É teste de qualidade.', 'Se está doendo, a armadura está funcionando — em você, não nela.') },
+      tavern: { name: 'Zugga', look: { skin: '#71914f', hair: '#3a2a1a', tint: '#8a4a2a' }, lines: L('Carne, cerveja e silêncio. Escolha dois.', 'Quem derrotou o Touro bebe de graça. Ninguém bebeu ainda.') },
+      arcanist: { name: 'Xeka, a Xamã', look: { skin: '#5f8a5a', hair: '#e8dcc8', tint: '#2a6a6a' }, lines: L('Os espíritos dos ancestrais cobram juros.', 'Tem coisa que pedra não explica. É aí que eu entro.') },
+      trainer: { name: 'Mestre Dorgak', look: { skin: '#6a8a4a', hair: '#1a1a1a', tint: '#7a2a2a' }, lines: L('Força é o que sobra depois que a técnica falha.', 'Aprenda a levar um soco antes de aprender a dar.') },
+      gate: { name: 'Vigia Ruk', look: { skin: '#6a8a4a', hair: '#2a2a2a', tint: '#5a4a3a' }, lines: L('A estrada é longa. O orc é paciente.', 'Se voltar vivo, traga história.') },
+      arena: { name: 'Arauto Brogh', look: { skin: '#71914f', hair: '#3a1a1a', tint: '#aa3a2a' }, lines: L('No Fosso, não há segunda chance — só segunda luta.', 'Os ancestrais assistem.') },
+      citizens: [{ name: 'Ferreiro Aprendiz', look: { skin: '#6a8a4a', hair: '#1a1a1a', tint: '#8a5a3a' }, lines: L('Ainda não derreti nada que não devia. Hoje.', 'O mestre diz que meu martelo tem alma. Eu acho que está cansado.') }, { name: 'Guerreira Veterana', look: { skin: '#5f7f42', hair: '#b8b0a0', tint: '#6a3a3a' }, lines: L('Vi o Touro cair uma vez. Não sobrou arena inteira.', 'Não confie em quem não tem cicatrizes. Confie menos em quem esconde.') }, { name: 'Filhote Orc', look: { skin: '#7a9a5a', hair: '#2a2a2a', tint: '#a86a3a' }, lines: L('Vou ser maior que o Touro!', 'Meu pai disse que você é fraco. Mostra que ele errou.') }] },
+    sylvaneth: {
+      smith: { name: 'Aelindra', look: { skin: '#e4c9a8', hair: '#c8d8a0', tint: '#4a7a5a' }, lines: L('A lâmina deve ouvir o vento antes de cortá-lo.', 'Fazemos poucas, e fazemos para durar três vidas.') },
+      armorer: { name: 'Thaleon', look: { skin: '#e8d0b0', hair: '#9aa070', tint: '#6a8a6a' }, lines: L('Leve não significa frágil. Significa que você decide quando ser alcançado.', 'Couro e folha: o que o bosque nos dá, devolvemos em forma.') },
+      tavern: { name: 'Mirenel', look: { skin: '#ecd5b8', hair: '#a8b888', tint: '#8a7a4a' }, lines: L('Chá de raiz, mel de abelha-prateada, pão de bolota.', 'Aqui o ritmo é o das estações. Aproveite.') },
+      arcanist: { name: 'Eldoriel', look: { skin: '#eadcc4', hair: '#d8e0f0', tint: '#5a6aaa' }, lines: L('Magia é conversar com o que já existe.', 'Esse amuleto escolheu o último dono. Talvez escolha você.') },
+      trainer: { name: 'Mestra Silvani', look: { skin: '#e0c7a4', hair: '#b0c090', tint: '#4a8a6a' }, lines: L('O arqueiro paciente nunca erra — só atrasa.', 'Cada passo para trás é uma flecha a mais.') },
+      gate: { name: 'Sentinela Faelar', look: { skin: '#e4c9a8', hair: '#8a9a6a', tint: '#4a6a4a' }, lines: L('As trilhas escolhem quem passa.', 'Vá com cuidado: a floresta tem boa memória.') },
+      arena: { name: 'Voz da Clareira', look: { skin: '#ecd5b8', hair: '#c8d8a0', tint: '#6aaa8a' }, lines: L('A clareira se abre para quem sabe esperar.', 'Respire. Depois lute.') },
+      citizens: [{ name: 'Colhedora de Mel', look: { skin: '#e8d0b0', hair: '#a8b888', tint: '#c8a84a' }, lines: L('As abelhas gostam de você. Isso é raro.', 'Se ouvir zumbido, fique parado. É respeito.') }, { name: 'Jovem Arqueiro', look: { skin: '#e0c7a4', hair: '#9aa070', tint: '#4a7a5a' }, lines: L('Treino desde o amanhecer. Ainda erro o terceiro galho.', 'Você luta de perto? Que coragem... ou desespero.') }, { name: 'Ancião Antigo', look: { skin: '#e8dcc4', hair: '#f0f0f0', tint: '#7a6a9a' }, lines: L('Vi gladiadores nascerem e árvores caírem. As árvores demoraram mais.', 'A pressa é um vício dos jovens e dos mortos.') }] },
+    kharzum: {
+      smith: { name: 'Borin Barba-de-Fogo', look: { skin: '#d0a07a', hair: '#8a3a1a', tint: '#8a4a2a' }, lines: L('Martelo bom canta quando acerta. O seu está cantando?', 'Temperar é paciência. Quebrar é só uma tarde.') },
+      armorer: { name: 'Hilda Placa-Sólida', look: { skin: '#d9ae88', hair: '#6a4a2a', tint: '#6a6a7a' }, lines: L('Um escudo bom não impede o golpe. Impede você de pensar nele.', 'Eu faço armadura para quem vai voltar para casa.') },
+      tavern: { name: 'Gorim', look: { skin: '#c99a73', hair: '#b86a2a', tint: '#7a4a2a' }, lines: L('Cerveja anã é como armadura: pesada e você aprende a gostar.', 'Descanse. A montanha não vai a lugar nenhum.') },
+      arcanist: { name: 'Runa Pedra-Dourada', look: { skin: '#d6a981', hair: '#cfc6a8', tint: '#aa7a3a' }, lines: L('Rúnas não são mágicas: são promessas gravadas.', 'Quer proteção? Pague com paciência ou com ouro.') },
+      trainer: { name: 'Mestre Thrain', look: { skin: '#c99a73', hair: '#5a3a1a', tint: '#8a6a2a' }, lines: L('Escudo levanta rápido, escudo cai devagar. Pense nisso.', 'O bom defensor não recua: escolhe onde ficar.') },
+      gate: { name: 'Vigia Dolgrim', look: { skin: '#c99a73', hair: '#7a5a3a', tint: '#5a5a6a' }, lines: L('O portão só abre para quem sabe onde vai.', 'Traga ouro. A caravana não aceita gratidão.') },
+      arena: { name: 'Mestre da Câmara', look: { skin: '#d0a07a', hair: '#8a5a2a', tint: '#aa4a2a' }, lines: L('Dentro da Câmara de Fogo, só há uma regra: levante o escudo.', 'A montanha escuta cada golpe.') },
+      citizens: [{ name: 'Minerador Cansado', look: { skin: '#b98660', hair: '#4a3a2a', tint: '#5a5a4a' }, lines: L('Hoje cavei mais fundo que o Imperador consegue sonhar.', 'Encontrei uma pedra brilhante. Era só mica. Como sempre.') }, { name: 'Aprendiz de Runas', look: { skin: '#d6a981', hair: '#8a5a2a', tint: '#5a7aaa' }, lines: L('Estou aprendendo a escrever palavras que as pedras entendem.', 'Cuidado: aquela runa só funciona de manhã.') }, { name: 'Criança Anã', look: { skin: '#d9ae88', hair: '#a86a2a', tint: '#aa6a4a' }, lines: L('Quando eu crescer, minha barba vai tocar o chão!', 'Papai disse que quem derrotou o Imperador ganha uma montanha.') }] },
+  };
+
+  // ---------- boatos da taverna (pistas reais sobre rivais) ----------
+  D.rumors = [
+    'Dizem que Marcus, o Recruta, ainda treme antes de cada golpe pesado. Guardar na hora certa vira o jogo.',
+    'Quem enfrenta uma lança precisa de coragem para chegar PERTO. Colado nela, a ponta não alcança.',
+    'Arqueiros odeiam ser acuados. Avançar de dois em dois passos corta o espaço deles.',
+    'Quando o inimigo "ergue a arma" ou "recua o martelo", ele está carregando. Há um turno para decidir: guardar, sair do alcance ou atordoar.',
+    'Armadilhas só pegam quem anda no escuro: olhe a pista antes de avançar.',
+    'Um golpe que erra o alvo deixa o atacante exposto por um turno. É a hora de bater forte.',
+    'Combos são frágeis: um soco errado e acabou. Mas dez acertos seguidos fazem o chão tremer.',
+    'A Dança das Lâminas não evita os golpes: dança ao redor deles. Cada esquiva alimenta a próxima.',
+    'Muralha de Ferro paga em paciência: quanto mais você bloqueia, mais o próximo golpe volta para eles.',
+    'O Predador nunca corre atrás. Espera. Cada passo para trás vale uma flecha.',
+  ];
+
+  // ---------- contratos diários (3 por dia, semeados pelo dia) ----------
+  D.contractTemplates = [
+    { id: 'wins', name: 'Sangue na Areia', text: 'Vença {n} duelo(s) hoje.', icon: 'sword', n: [2, 3, 4], metric: 'wins' },
+    { id: 'flawless', name: 'Sem um Arranhão', text: 'Vença um duelo sem cair abaixo de 60% da vida.', icon: 'heart', n: [1], metric: 'flawless' },
+    { id: 'counters', name: 'Mestre das Respostas', text: 'Neutralize {n} golpes telegrafados (guardar, sair do alcance ou atordoar).', icon: 'guard', n: [2, 3, 4], metric: 'counters' },
+    { id: 'quick', name: 'Espetáculo Curto', text: 'Vença um duelo em até {n} turnos.', icon: 'hourglass', n: [8, 10], metric: 'quick' },
+    { id: 'noitems', name: 'Sem Truques', text: 'Vença {n} duelo(s) sem usar itens.', icon: 'bag', n: [1, 2], metric: 'noitems' },
+    { id: 'signature', name: 'Assinatura do Mestre', text: 'Use a habilidade de assinatura do seu estilo {n} vez(es).', icon: 'star', n: [1, 2, 3], metric: 'signature' },
+    { id: 'ranged', name: 'Mão no Gatilho', text: 'Acerte {n} ataques de longe (3 casas ou mais).', icon: 'bow', n: [4, 6], metric: 'ranged' },
+  ];
+
+  // ---------- dicas de tutorial: aparecem uma vez, no momento em que importam ----------
+  D.tips = {
+    move: 'Use as setas ou WASD para andar. Segure Shift para correr.',
+    npc: 'Chegue perto de alguém e aperte E para conversar ou entrar.',
+    arena: 'A Arena fica no centro da praça. Ela leva ao Quadro de Duelos.',
+    range: 'Cada arma tem alcance. Se o inimigo estiver fora dele, avance ou recue para ajustar a distância.',
+    telegraph: 'O inimigo está CARREGANDO um golpe pesado. Você tem um turno: Guardar, sair do alcance ou atordoar.',
+    guard: 'Guardar reduz o dano e anula críticos. Ótimo contra golpes telegrafados.',
+    resource: 'Seu estilo tem um recurso próprio. Veja a barra abaixo da vida — gaste na habilidade de assinatura.',
+    exposed: 'O inimigo errou um golpe grande e está EXPOSTO: dano extra neste turno.',
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

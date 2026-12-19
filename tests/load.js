@@ -1,0 +1,9 @@
+/* Carrega só os arquivos puros (dados + regras) no Node, na mesma ordem do jogo. Usado por verify.js e bots.js. */
+'use strict';
+const path = require('path'), fs = require('fs');
+const root = path.join(__dirname, '..');
+global.window = undefined; delete global.window;
+const FILES = ['src/core/util.js', 'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js',
+  'src/game/itemrules.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js'];
+for (const f of FILES) { const code = fs.readFileSync(path.join(root, f), 'utf8'); (0, eval)(code); }
+module.exports = globalThis.AoB;

@@ -1,0 +1,77 @@
+/* IA dos inimigos — pontuação de utilidade com personalidades. Cada rival tem uma `ai` que muda COMO ele ocupa a pista:
+ * brutos avançam e telegrafam, caçadores abrem distância, duelistas esquivam e contra-atacam, magos mantêm distância e fazem barreiras,
+ * cautelosos guardam, táticos armam armadilhas. Ruído aleatório (±25%) evita que seja decorável, sempre via o RNG semeado da luta. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, D = AoB.Data, Game = AoB.Game = AoB.Game || {};
+  const { clamp } = AoB;
+
+  // aggr: apetite de bater; guard: apetite de guardar; kite: quer manter distância; heavy: frequência de golpes pesados; trap: armadilhas; evade: esquivas; reads: chance de "ler" a guarda do jogador
+  const PERS = {
+    bruto:     { aggr: 1.15, guard: 0.15, kite: 0.0, heavy: 1.3, trap: 0.3, evade: 0.1, reads: 0.3, trapAware: 0.0 },
+    cauteloso: { aggr: 0.7,  guard: 0.7,  kite: 0.1, heavy: 0.8, trap: 0.4, evade: 0.2, reads: 0.55, trapAware: 0.7 },
+    cacador:   { aggr: 0.85, guard: 0.2,  kite: 1.0, heavy: 1.0, trap: 0.8, evade: 0.4, reads: 0.4, trapAware: 0.6 },
+    duelista:  { aggr: 0.95, guard: 0.2,  kite: 0.2, heavy: 0.9, trap: 0.3, evade: 0.9, reads: 0.5, trapAware: 0.5 },
+    mago:      { aggr: 0.85, guard: 0.15, kite: 0.8, heavy: 1.1, trap: 0.3, evade: 0.4, reads: 0.45, trapAware: 0.5 },
+    tatico:    { aggr: 0.9,  guard: 0.35, kite: 0.3, heavy: 1.0, trap: 1.0, evade: 0.5, reads: 0.6, trapAware: 0.8 },
+  };
+  const idealRange = f => {
+    const r = f.d.range, cls = f.d.W.cls;
+    if (cls === 'bow') return [3, 6]; if (cls === 'staff') return [2, 4]; if (cls === 'spear') return [2, 3];
+    return [Math.max(1, r[0]), r[1]];
+  };
+
+  function choose(B, f) {
+    const C = Game.Combat, o = f.side === 'p' ? B.e : B.p, W = PERS[f.ai] || PERS.tatico, aggr = W.aggr + f.aggr;
+    const d = C.dist(B), hpr = f.hp / f.d.hpMax, ohpr = o.hp / o.d.hpMax, ideal = idealRange(f), sc = [];
+    const push = (a, s) => sc.push({ a, s: s * B.rng.float(0.75, 1.25) });
+    const readsGuard = o.guard && B.rng.chance(W.reads);                // enxergou a guarda do jogador
+    const atkMul = readsGuard ? 0.4 : 1;
+    const lastHeavy = f.flags.lastHeavyRound === undefined ? -9 : f.flags.lastHeavyRound;
+    const heavyOk = B.round - lastHeavy >= 2;                            // nunca spamma golpe pesado: precisa de um respiro entre eles
+    const hasTrapOwn = B.traps.some(t => t.owner === f.side);
+    const opts = C.options(B, f);
+
+    for (const op of opts) {
+      if (!op.ok) continue;
+      if (op.type === 'strike') push(op, (d >= ideal[0] && d <= ideal[1] ? 52 : 40) * aggr * atkMul);
+      else if (op.type === 'skill') {
+        const sk = D.skills[op.id];
+        if (sk.heavy) { if (heavyOk && !o.status.stun) push(op, 78 * W.heavy * aggr * atkMul * (hpr < 0.3 ? 0.8 : 1)); continue; }
+        if (sk.special) { push(op, 90 * atkMul); continue; }                // assinaturas do estilo, quando liberadas pelo recurso
+        if (sk.kind === 'heal') { if (hpr < 0.45) push(op, 95); continue; }
+        if (sk.kind === 'buff' && sk.barrier) { if (!f.status.barrier) push(op, 38 * (f.ai === 'mago' || f.ai === 'cauteloso' ? 1.4 : 0.8)); continue; }
+        if (sk.kind === 'buff') { if (!f.status.fury && d <= 5) push(op, 36); continue; }
+        if (sk.kind === 'move') { if (hpr < 0.55 || d <= 1 && W.kite > 0.5) push(op, 34 * W.evade); continue; }
+        if (sk.kind === 'trap') { if (!hasTrapOwn && d >= 3) push(op, 46 * W.trap); continue; }
+        // ataque comum com habilidade: custa recurso, então vale um pouco mais que o golpe simples
+        const m = sk.mult * (sk.hits || 1); push(op, (48 + 14 * m) * aggr * atkMul);
+      }
+      else if (op.type === 'guard') push(op, 16 * W.guard + (hpr < 0.35 ? 22 * W.guard : 0) - (f.flags.lastGuard ? 22 : 0) + (o.charging ? 0 : 0));
+      else if (op.type === 'advance') {
+        const need = !C.strikeLegal(B, f).ok && d > ideal[1];
+        let s = need ? 78 * (1 - W.kite * 0.85) : (W.kite > 0.5 ? 0 : 10);
+        if (need && B.traps.some(t => t.owner !== f.side && t.cell > Math.min(f.pos, o.pos) && t.cell < Math.max(f.pos, o.pos)) && B.rng.chance(W.trapAware)) s *= 0.15;
+        push(op, s);
+      }
+      else if (op.type === 'retreat') {
+        let s = 0;
+        if (d < ideal[0]) s = 80 * (0.4 + W.kite);                         // perto demais para a arma (arco, lança, cajado)
+        else if (W.kite > 0.5 && d <= ideal[0] + 0 && d < 4) s = 55 * W.kite;
+        if (hpr < 0.3 && W.guard > 0.4) s += 14;
+        push(op, s);
+      }
+      else if (op.type === 'hold') {
+        let s = (d >= ideal[0] && d <= ideal[1]) ? 12 : 4; if (f.style === 'predador') s += 28;
+        push(op, s);
+      }
+    }
+    if (!sc.length) return { type: 'guard', id: 'guard' };
+    let best = sc[0]; for (const x of sc) if (x.s > best.s) best = x;
+    const a = best.a;
+    if (a.type === 'guard') f.flags.lastGuard = true; else f.flags.lastGuard = false;
+    if (a.type === 'skill' && D.skills[a.id].heavy) f.flags.lastHeavyRound = B.round;
+    return { type: a.type, id: a.id };
+  }
+  Game.AI = { choose, PERS };
+})(typeof window !== 'undefined' ? window : globalThis);
