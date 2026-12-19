@@ -203,7 +203,7 @@
       if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a });
       if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a });
       resEvent(B, a, 'hit', { crit, skill: sk }); resEvent(B, d, 'hurt');
-      if (guarded) { resEvent(B, d, 'blocked'); if (d.side === 'p') B.stats.blocks++; } else resEvent(B, d, 'unblockedHit');
+      if (guarded) { resEvent(B, d, 'blocked'); if (d.side === 'p') B.stats.blocks++; } else { resEvent(B, d, 'unblockedHit'); if (o.heavy && d.side === 'p') B.stats.heavyTaken++; }
       const hctx = { B, f: d, a, dmg, heavy: !!o.heavy, rt: 0 };
       for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && !B.over) { hctx.rt = r.rt; if (def.onHurt) def.onHurt(hctx); if (guarded && def.onBlock && !o.noReact) def.onBlock(hctx); } }
       if (guarded && !o.noReact && !B.over && d.d.pass.counterBlock && B.rng.chance(d.d.pass.counterBlock) && inRangeOf(B, d, weaponRange(d))) freeStrike(B, d, a, 0.6, 'resposta');
@@ -352,7 +352,7 @@
   // ---------- API ----------
   function create(o) {
     const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
-      extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
+      extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, heavyTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
       foeDef: o.foeDef || null, arena: o.arena || null };
     B.dist = () => dist(B); B.inRange = (f, t) => inRangeOf(B, f, weaponRange(f)); B.addStatus = (f, id, turns, x) => addStatus(B, f, id, turns, x);
     B.heal = (f, n, s) => heal(B, f, n, s); B.addBarrier = (f, fr) => addBarrier(B, f, fr); B.freeStrike = (f, t, m, s) => freeStrike(B, f, t, m, s); B.reflect = (f, a, n) => reflect(B, f, a, n);

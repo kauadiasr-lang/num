@@ -191,7 +191,7 @@ input:focus-visible + .switch { outline: 2px solid var(--marble); outline-offset
 .banner__sub { margin-top: .35rem; font: 600 clamp(.85rem, 2vw, 1.1rem) var(--font-title); letter-spacing: .22em; text-transform: uppercase; color: var(--marble); text-shadow: 0 1px 3px #000; }
 .banner--crimson .banner__title { color: #ffd9d2; text-shadow: 0 2px 0 #000, 0 0 24px rgba(214,72,63,.7); border-color: rgba(214,72,63,.7); }
 .banner--laurel .banner__title { color: var(--laurel-2); text-shadow: 0 2px 0 #000, 0 0 24px rgba(109,187,138,.6); border-color: rgba(109,187,138,.6); }
-#caption { position: absolute; left: 50%; bottom: 5.6rem; transform: translateX(-50%); max-width: 80vw; padding: .3rem .8rem; border-radius: 4px; background: rgba(14,11,9,.82); color: var(--marble); font: 500 .95rem var(--font-body); pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 55; }
+#caption { position: absolute; left: 50%; bottom: var(--cap-bottom, 5.6rem); transform: translateX(-50%); max-width: 80vw; padding: .3rem .8rem; border-radius: 4px; background: rgba(14,11,9,.82); color: var(--marble); font: 500 .95rem var(--font-body); pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 55; }
 #caption.is-in { opacity: 1; } #caption:empty { display: none; }
 #tooltip { position: fixed; left: 0; top: 0; z-index: 90; max-width: 18rem; padding: .45rem .7rem; border-radius: 6px; background: #0e0b09; border: 1px solid var(--bronze-2); color: var(--marble); font-size: .9rem; pointer-events: none; opacity: 0; transition: opacity .12s; box-shadow: var(--shadow-1); }
 #tooltip.is-on { opacity: 1; }

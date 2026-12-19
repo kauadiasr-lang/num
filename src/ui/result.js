@@ -1,0 +1,83 @@
+/* Tela de resultado da luta e dicas de primeira vez.
+ * Resultado: números sobem contando (som de tique), nível novo ganha faixa própria, o drop revela com a cor da raridade — e a derrota
+ * nomeia a CAUSA com uma dica que serve ("aprenda com o erro", nunca só "você perdeu"). */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, UI = AoB.UI, el = AoB.el, D = AoB.Data, doc = g.document;
+
+  // ---------- dicas de primeira vez (uma vez por jogador; ficam guardadas junto das configurações) ----------
+  const Tips = AoB.Tips = {
+    _el: null, _q: [],
+    /** Mostra a dica uma única vez. Some sozinha em ~9 s ou ao clicar, e nunca bloqueia o jogo. */
+    maybe(id, text, o = {}) {
+      if (AoB.Settings.get('tips') === false || AoB.Settings.seen(id)) return false;
+      AoB.Settings.markSeen(id); this.show(text, o); return true;
+    },
+    show(text, o = {}) {
+      this.hide(true);
+      const ok = UI.btn('Entendi', { variant: 'ghost', cls: 'btn--sm', sfx: 'back', onClick: () => this.hide() });
+      const c = el('div', { class: 'coach', role: 'status' }, el('span', { html: AoB.Icons.svg(o.icon || 'info', 22) }), el('p', null, text), ok);
+      (doc.getElementById('hud') || doc.body).append(c); this._el = c;
+      requestAnimationFrame(() => c.classList.add('is-in'));
+      AoB.Audio.play('ui_toast', { vol: 0.6 });
+      g.clearTimeout(this._t); this._t = g.setTimeout(() => this.hide(), o.ms || 9000);
+    },
+    hide(now) {
+      const c = this._el; if (!c) return; this._el = null; g.clearTimeout(this._t);
+      c.classList.remove('is-in'); g.setTimeout(() => c.remove(), now ? 0 : 260);
+    },
+  };
+
+  // ---------- dica de derrota: a causa mais provável, medida pela própria luta ----------
+  function defeatTip(B, state) {
+    const s = B.stats, hero = state.hero;
+    if (s.heavyTaken >= 1) return { icon: 'bolt', text: `Você levou ${s.heavyTaken} golpe${s.heavyTaken > 1 ? 's' : ''} pesado${s.heavyTaken > 1 ? 's' : ''} sem se defender. Quando aparecer o aviso vermelho (triângulo "!"), faça um destes: Guardar, sair das casas vermelhas ou atordoar.` };
+    if (s.hits < 2 && B.round > 4) return { icon: 'sword', text: 'Quase não acertou nada. Confira as casas douradas: elas mostram até onde a sua arma alcança. Avance ou recue até o rival cair numa delas.' };
+    if (!s.blocks && B.round > 6) return { icon: 'guard', text: 'Você não guardou nenhuma vez. Guardar corta o dano e impede críticos — use quando o rival estiver em alcance.' };
+    if (s.items === 0 && hero.inventory && Object.keys(hero.inventory).length) return { icon: 'potion', text: 'Você terminou a luta com poções na bolsa. Beba quando a vida chegar perto de 40%, não depois.' };
+    return { icon: 'hourglass', text: 'Luta apertada. Treine num duelo rápido para subir de nível, ou melhore o equipamento no ferreiro e no armeiro.' };
+  }
+
+  const RESULT_TEXT = {
+    win: ['Vitória', 'A arena é sua por hoje.'],
+    lose: ['Derrota', 'A areia é fria, mas você ainda respira.'],
+    yield: ['Você se rendeu', 'Viver para lutar outro dia também é estratégia.'],
+    draw: ['Empate', 'Ninguém caiu. A plateia vaia e cobra uma revanche.'],
+  };
+
+  AoB.ResultUI = {
+    /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action) recebe 'plaza' | 'rematch' */
+    show(r) {
+      const { state, foe, B, rewards: rw, result } = r, win = result === 'win', [title, sub] = RESULT_TEXT[result] || RESULT_TEXT.lose;
+      const hero = state.hero, body = el('div', { class: `res res--${win ? 'win' : 'lose'}` });
+      body.append(el('div', { class: 'res__head' }, el('h2', { class: 'res__title' }, title), el('p', { class: 'res__sub' }, win ? (foe.defeat || sub) : sub)));
+      const stat = (label, icon) => { const b = el('b', null, '0'); return { b, node: el('div', { class: 'res__stat' }, el('span', { html: AoB.Icons.svg(icon, 20) }), b, el('small', null, label)) }; };
+      const grid = el('div', { class: 'res__grid' }); const counters = [];
+      const add = (label, icon, val, o = {}) => { const s = stat(label, icon); grid.append(s.node); counters.push({ s, val, o }); };
+      if (win) { add('Experiência', 'star', rw.xp, { fmt: n => '+' + Math.round(n) }); add('Ouro', 'coin', rw.gold, { fmt: n => '+' + Math.round(n) }); }
+      else add('Ouro perdido', 'coin', rw.penalty, { fmt: n => '−' + Math.round(n) });
+      add('Rodadas', 'hourglass', B.round, {}); add('Dano causado', 'sword', B.stats.damageDealt, {});
+      body.append(grid);
+      for (const lv of rw.levels) body.append(el('div', { class: 'res__lvl' }, el('span', { html: AoB.Icons.svg('sparkle', 24) }), el('div', null, el('b', null, `Nível ${lv}!`), el('div', { class: 'item__meta' }, '+3 pontos de atributo e +1 ponto de estilo para gastar na Ficha.'))));
+      if (rw.drop) {
+        const it = D.item(rw.drop) || { name: rw.drop, rarity: 'common', icon: 'bag' };
+        body.append(el('div', { class: `res__drop rar--${it.rarity || 'common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'bag', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, `${(D.rarityNames && D.rarityNames[it.rarity]) || it.rarity || ''} · novo no seu baú`))));
+      }
+      for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro de Contratos.')))); }
+      if (!win) { const tip = defeatTip(B, state); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
+      if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
+
+      const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot }, { cx: 0.5, cy: 0.6 }); };
+      const foot = [UI.btn('Voltar à praça', { variant: 'primary', onClick: () => done('plaza') })];
+      if (!foe.quick && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', onClick: () => done('rematch') }));
+      const h = UI.open({ id: 'result', title: win ? 'Fim da luta' : 'Fim da luta', icon: win ? 'trophy' : 'skull', width: '34rem', body, footer: foot, closable: false, cls: 'panel--result', silent: true });
+      AoB.Audio.play(win ? (foe.champion ? 'fanfare_boss' : 'fanfare_win') : 'defeat', { vol: 0.9 });
+      // contagem em sequência: um número por vez, para o olho acompanhar
+      let t = 350; counters.forEach(c => { g.setTimeout(() => UI.countUp(c.s.b, 0, c.val, 700, { fmt: c.o.fmt || (n => String(Math.round(n))) }), t); t += 420; });
+      if (rw.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 1 }); UI.banner(`Nível ${rw.levels[rw.levels.length - 1]}`, 'Você ficou mais forte', { kind: 'gold', ms: 1800 }); }, t + 100);
+      if (rw.drop) g.setTimeout(() => AoB.Audio.play(({ uncommon: 'reveal_uncommon', rare: 'reveal_rare', epic: 'reveal_rare', legend: 'reveal_legend' })[(D.item(rw.drop) || {}).rarity] || 'pickup'), t + 300);
+      AoB.Engine.crumb('resultado ' + result);
+      return h;
+    },
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -28,7 +28,7 @@
         const sfx = b.dataset.sfx; if (sfx === 'none') return;
         AoB.Audio.play(sfx ? 'ui_' + sfx : 'ui_click', { vol: 0.9 });
       }, true);
-      doc.addEventListener('focusin', e => this._tipFor(e.target)); doc.addEventListener('focusout', () => this.hideTip());
+      doc.addEventListener('focusin', e => { if (!this._quiet) this._tipFor(e.target); }); doc.addEventListener('focusout', () => this.hideTip());
       doc.addEventListener('pointerover', e => this._tipFor(e.target)); doc.addEventListener('pointerout', e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('[data-tip]')) this.hideTip(); });
       AoB.bus.on('caption', t => this.caption(t));
       AoB.bus.on('storage-fail', () => { if (!this._warnedStorage) { this._warnedStorage = true; this.toast('Não foi possível gravar no navegador: o progresso desta sessão não será salvo.', { icon: 'info', kind: 'warn', ms: 7000 }); } });
@@ -92,7 +92,7 @@
     top() { return this.stack[this.stack.length - 1] || null; },
     focusFirst(root) {
       const f = root.querySelector('[autofocus],.btn--primary:not([aria-disabled="true"]),.btn:not([aria-disabled="true"]):not(.btn--icon),input,button');
-      if (f && AoB.Input.mode !== 'touch') f.focus({ preventScroll: true });
+      if (f && AoB.Input.mode !== 'touch') this.focusQuiet(f);
     },
     confirm(o) {
       return new Promise(res => {
@@ -194,6 +194,8 @@
       x = AoB.clamp(x, 6, g.innerWidth - tr.width - 6); tip.style.transform = `translate(${x}px, ${y}px)`;
     },
     hideTip() { this._tipEl.classList.remove('is-on'); },
+    /** Foco dado pelo jogo (não pelo jogador) não deve abrir dica: ela cobriria a tela sem ninguém ter pedido. */
+    focusQuiet(node) { this._quiet = true; try { node.focus({ preventScroll: true }); } finally { this._quiet = false; } },
     tipHtml(node, html) { node.dataset.tip = html; return node; },
 
     // ---------- controles de configuração ----------

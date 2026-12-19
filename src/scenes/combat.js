@@ -1,0 +1,341 @@
+/* Cena de combate — anima o fluxo de eventos do motor puro (Game.Combat) e entrega o turno ao jogador.
+ * Regra de ouro: o motor decide TUDO e devolve eventos; esta cena só os apresenta, no ritmo da animação (o golpe só "acerta" no quadro em que
+ * a arma chega). O HUD é DOM (nunca treme); a pista, os gladiadores e os efeitos são canvas. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, el = AoB.el, doc = g.document, { clamp, lerp, damp } = AoB;
+  const C = () => Game.Combat;
+
+  const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', throw: 'swing_light' };
+  const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', throw: 'fire_hit' };
+  const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge' };
+  const RES_NAME = { combo: 'Combo', flow: 'Fluxo', stance: 'Postura', tension: 'Tensão' };
+  const STATUS_TURNS = {};
+
+  AoB.Scenes.combat = function () {
+    const S = { id: 'combat' };
+    let P, B, hero, foe, pu, arena, fx, w = 960, h = 540, L = { x0: 0, cell: 0, gy: 0, sc: 1 };
+    let queue = [], wait = 0, waitFor = null, phase = 'intro', introT = 0, impacted = false, time = 0, cam = { z: 1.07, x: 480 }, hud = {}, disp, busyUntilIdle = false, endT = 0, preview = null, tele = null, hitCount = 0, lastHitAt = -9;
+    const cleanups = [];
+
+    // ---------- geometria da pista ----------
+    const cellX = i => L.x0 + (i + 0.5) * L.cell;
+    const pos = side => (side === 'p' ? B.p.pos : B.e.pos);
+    const puppetOf = side => (side === 'p' ? pu.p : pu.e);
+
+    S.enter = function (params) {
+      P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.fighterFromFoe(P.foe);
+      hero = hf; foe = ff;
+      B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe });
+      const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
+      arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel') });
+      fx = new R.FX();
+      const mk = (f, side, isHero) => new R.Puppet({ look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: R.equipLook(f.equip), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
+      pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
+      disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
+      AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
+      AoB.Music.play(P.foe.champion ? 'boss' : 'combat'); AoB.Audio.ambience({ amb_crowd: 0.5 });
+      buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
+      pu.p.x = pu.p.px = pu.p.tx = cellX(hf.pos); pu.e.x = pu.e.px = pu.e.tx = cellX(ff.pos); pu.p.y = pu.e.y = L.gy;
+      // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
+      phase = 'intro'; introT = 0; arena.roar(0.6);
+      const intro = AoB.Engine.sceneParams && P.foe.intro; if (intro) UI.caption(intro);
+      UI.banner(P.foe.name, P.foe.title || '', { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });
+      AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
+      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S };
+      // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
+      cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
+    };
+    S.exit = function () { for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
+
+    function snapshot(f) { return { hp: f.hp, hpMax: f.d.hpMax, mp: f.mp, mpMax: f.d.mpMax, res: f.res, resMax: (f.style && D.styles[f.style] && D.styles[f.style].res.max) || 0, status: {}, charging: null }; }
+
+    // ---------- HUD (DOM) ----------
+    function plate(side) {
+      const f = side === 'p' ? hero : foe, st = f.style && D.styles[f.style], root = el('div', { class: `plate cb-plate cb-plate--${side}` });
+      const name = el('div', { class: 'plate__name' }, f.name, el('small', null, 'Nv ' + f.level));
+      const hp = UI.bar(side === 'p' ? 'hp' : 'foe', { cls: 'bar--lg' }); const parts = [name, hp];
+      let mp = null, res = null, resLabel = null;
+      if (side === 'p') { mp = UI.bar('mp', { cls: 'bar--sm' }); parts.push(mp); }
+      if (st) { res = UI.bar('res', { cls: 'bar--sm' }); resLabel = el('span', { class: 'cb-reslabel' }, st.res.name); const wrap = el('div', { class: 'cb-res' }, resLabel, res); parts.push(wrap); }
+      const sts = el('div', { class: 'cb-status' }); parts.push(sts); root.append(...parts);
+      return { root, hp, mp, res, sts, name };
+    }
+    function buildHud() {
+      const root = el('div', { class: 'cb' }), pp = plate('p'), pe = plate('e');
+      const mid = el('div', { class: 'cb-mid' }), round = el('div', { class: 'cb-round' }), dist = el('div', { class: 'cb-dist' }), tel = el('div', { class: 'cb-tell', hidden: true });
+      mid.append(round, dist, tel);
+      const top = el('div', { class: 'cb-top' }, pp.root, mid, pe.root);
+      const bar = el('div', { class: 'cb-bar', hidden: true });
+      root.append(top, bar); doc.getElementById('hud').append(root);
+      hud = { root, pp, pe, round, dist, tel, bar };
+      syncAll(true);
+    }
+    function syncSide(side, first) {
+      const d = disp[side], p = side === 'p' ? hud.pp : hud.pe;
+      UI.setBar(p.hp, d.hp, d.hpMax); if (p.mp) UI.setBar(p.mp, d.mp, d.mpMax, `${Math.round(d.mp)} PM`);
+      if (p.res) UI.setBar(p.res, d.res, d.resMax, `${d.res} / ${d.resMax}`);
+    }
+    function syncAll(first) { syncSide('p', first); syncSide('e', first); }
+    function setStatusIcon(side, id, on, turns, stacks) {
+      const d = disp[side]; if (on) d.status[id] = { turns, stacks: stacks || 1 }; else delete d.status[id];
+      const box = (side === 'p' ? hud.pp : hud.pe).sts; box.innerHTML = '';
+      for (const sid in d.status) {
+        const def = D.statuses[sid]; if (!def) continue; const s = d.status[sid];
+        const chip = el('span', { class: `status status--${def.kind === 'good' ? 'good' : 'bad'}${s.turns <= 1 && s.turns < 90 ? ' is-ending' : ''}`, 'data-tip': `<b>${def.name}</b><br>${def.desc}` });
+        chip.insertAdjacentHTML('beforeend', AoB.Icons.svg(def.icon, 14)); chip.append(el('span', null, (s.stacks > 1 ? '×' + s.stacks + ' ' : '') + (s.turns < 90 ? s.turns : '')));
+        box.append(chip);
+      }
+    }
+    function setTelegraph(on, ev) {
+      const t = hud.tel; if (!on) { t.hidden = true; tele = null; return; }
+      const sk = D.skills[ev.skill]; tele = { skill: ev.skill, range: sk.range, at: time };
+      t.hidden = false; t.innerHTML = ''; t.classList.remove('is-in'); void t.offsetWidth; t.classList.add('is-in');
+      t.insertAdjacentHTML('beforeend', AoB.Icons.svg('bolt', 20)); t.append(el('div', { class: 'cb-tell__t' }, el('b', null, `${foe.name} prepara ${sk.name}`), el('span', null, `${ev.tell || sk.tell} · Guarde (↓), saia do alcance ou atordoe`)));
+    }
+
+    // ---------- barra de ações ----------
+    function skillSub(sk) { const bits = []; if (sk.cost && sk.cost.mp) bits.push(sk.cost.mp + ' PM'); if (sk.cost && sk.cost.res) bits.push(sk.cost.res + ' ' + (RES_NAME[(D.styles[hero.style] || { res: {} }).res.id] || 'rec.')); return bits.join(' · '); }
+    function actBtn(o) {
+      const b = el('button', { class: `act ${o.cls || ''}`, type: 'button', 'data-sfx': o.sfx || 'click' });
+      b.insertAdjacentHTML('beforeend', AoB.Icons.svg(o.icon, o.big ? 26 : 22, 'act__ico'));
+      b.append(el('span', { class: 'act__t' }, o.label)); if (o.sub) b.append(el('small', { class: 'act__s' }, o.sub));
+      if (o.key) b.append(UI.keycap(o.key));
+      b.dataset.tip = o.tip || ''; b.onclick = () => doAction(o.action, b);
+      b.onpointerenter = b.onfocus = () => { preview = o.action; }; b.onpointerleave = b.onblur = () => { if (preview === o.action) preview = null; };
+      b._o = o; return b;
+    }
+    function buildBar() {
+      const bar = hud.bar; bar.innerHTML = ''; hud.btns = [];
+      const opts = C().options(B, B.p), find = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id));
+      const group = (title, ...kids) => el('div', { class: 'cb-grp' }, el('div', { class: 'cb-grp__t' }, title), el('div', { class: 'cb-grp__b' }, ...kids));
+      const mk = (type, id, o) => { const op = find(type, id), b = actBtn(Object.assign({ action: { type, id: id || type } }, o)); b._op = op; hud.btns.push(b); return b; };
+      const wr = B.p.d.range; const move = group('Posição', mk('retreat', null, { icon: 'retreat', label: 'Recuar', key: 'left', tip: `Anda ${Math.max(1, B.p.d.moveRet)} casas para trás. Sai do alcance de golpes pesados.` }), mk('advance', null, { icon: 'advance', label: 'Avançar', key: 'right', tip: `Anda ${B.p.d.moveAdv} casas para a frente.` }), mk('hold', null, { icon: 'hold', label: 'Segurar', key: 'up', tip: 'Não faz nada: recupera um pouco de mana e acumula o recurso do seu estilo.' }));
+      const atk = group('Ataque', mk('strike', null, { icon: B.p.d.W.cls, label: 'Golpear', key: 'confirm', cls: 'act--hero', big: true, sub: `alcance ${wr[0] === wr[1] ? wr[0] : wr[0] + '–' + wr[1]}`, tip: 'Golpe básico com a arma. Só acerta se o rival estiver dentro do alcance.' }));
+      B.p.skills.forEach((id, i) => { const sk = D.skills[id]; if (!sk || sk.kind === 'passive' || i > 5) return; atk.querySelector('.cb-grp__b').append(mk('skill', id, { icon: sk.icon, label: sk.name, key: 'skill' + (i + 1), sub: skillSub(sk), tip: `<b>${sk.name}</b><br>${sk.desc}${sk.cd ? `<br><i>Recarga: ${sk.cd} turnos</i>` : ''}` })); });
+      const oth = group('Defesa', mk('guard', null, { icon: 'guard', label: 'Guardar', key: 'down', tip: 'Reduz muito o dano do próximo golpe e impede críticos. É a resposta ao golpe pesado avisado.' }), actBtn({ action: { type: 'items' }, icon: 'bag', label: 'Itens', key: 'item', tip: 'Poções e itens de combate.' }), actBtn({ action: { type: 'yield' }, icon: 'flag', label: 'Render', cls: 'act--quiet', tip: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }));
+      bar.append(move, atk, oth); hud.btns.push(...[...oth.querySelectorAll('.act')].filter(b => !hud.btns.includes(b)));
+      refreshBar();
+    }
+    function refreshBar() {
+      if (!hud.btns || phase !== 'input') return; const opts = C().options(B, B.p);
+      for (const b of hud.btns) {
+        const a = b._o.action; if (a.type === 'items' || a.type === 'yield') continue;
+        const op = opts.find(o => o.type === a.type && (a.type !== 'skill' || o.id === a.id)); b._op = op; const ok = op && op.ok;
+        b.setAttribute('aria-disabled', ok ? 'false' : 'true'); b.dataset.why = ok ? '' : ((op && op.why) || 'Indisponível agora');
+        if (a.type === 'skill') { const cd = B.p.cd[a.id] || 0; const sk = D.skills[a.id]; b.querySelector('.act__s').textContent = cd > 0 ? `recarga ${cd}` : skillSub(sk); }
+      }
+    }
+    function openItems() {
+      const inv = Object.keys(B.p.bag).filter(id => B.p.bag[id] > 0 && D.consumables[id]); const body = el('div', { class: 'stack' });
+      if (!inv.length) body.append(el('p', { class: 'prose muted' }, 'Você não leva nenhum item. Compre poções na taverna da cidade.'));
+      const opts = C().options(B, B.p);
+      for (const id of inv) { const it = D.consumables[id], op = opts.find(o => o.type === 'item' && o.id === id); const row = el('button', { class: 'card card--btn row', type: 'button', 'aria-disabled': op && op.ok ? 'false' : 'true', 'data-why': (op && op.why) || '' }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon, 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, it.desc)), UI.chip(null, '×' + B.p.bag[id]));
+        row.onclick = () => { if (op && op.ok) { UI.closeAll(); doAction({ type: 'item', id }); } }; body.append(row); }
+      UI.open({ id: 'cb-items', title: 'Itens de combate', icon: 'bag', width: '30rem', body });
+    }
+
+    // ---------- entrada do jogador ----------
+    function doAction(a, btn) {
+      if (phase !== 'input') return;
+      if (a.type === 'items') { openItems(); return; }
+      if (a.type === 'yield') { UI.confirm({ title: 'Render-se?', text: 'A luta termina agora. Você perde metade do que perderia numa derrota.', yes: 'Render-se', no: 'Continuar lutando', danger: true }).then(ok => { if (ok) submit(a); }); return; }
+      const op = C().options(B, B.p).find(o => o.type === a.type && (a.type === 'strike' || a.type === 'guard' || a.type === 'advance' || a.type === 'retreat' || a.type === 'hold' || o.id === a.id));
+      if (!op || !op.ok) { if (btn) { UI.shake(btn); AoB.Audio.play('ui_deny'); UI.toast((op && op.why) || 'Não dá para fazer isso agora.', { icon: 'info', kind: 'warn', ms: 1800 }); } return; }
+      submit(a);
+    }
+    function submit(a) {
+      phase = 'anim'; hud.bar.classList.add('is-busy'); preview = null;
+      const evs = C().step(B, a); enqueue(evs);
+    }
+    function enqueue(evs) { for (const e of evs) queue.push(e); }
+
+    // ---------- resposta visual aos eventos ----------
+    const tipOf = side => puppetOf(side).anchor('tip', 1);
+    const chestOf = side => puppetOf(side).anchor('chest', 1);
+    const headOf = side => { const p = puppetOf(side); return { x: p.anchor('chest', 1).x, y: p.y - p.height * 1.08 }; };
+    function swingKindFor(ev, f) {
+      if (ev.magic || (D.skills[ev.skill] && D.skills[ev.skill].kind === 'cast')) return 'magic';
+      const sk = D.skills[ev.skill]; if (sk && sk.dash) return 'dash';
+      return R.ATTACK_KIND[ev.cls] || 'slash';
+    }
+    function process(ev) {
+      const side = ev.side || ev.src, p = side ? puppetOf(side) : null;
+      switch (ev.t) {
+        case 'turn': disp.turn = ev.side; disp.round = ev.round; hud.round.textContent = `Rodada ${ev.round}`; hud.round.dataset.turn = ev.side; waitFor = idle; break;
+        case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption('Ação extra'); break;
+        case 'attack': {
+          impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f), heavy = !!ev.heavy, sk = D.skills[ev.skill];
+          const magic = kind === 'magic'; const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[ev.cls] || 'swing_light'));
+          AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: side === 'p' ? -0.2 : 0.2 }); if (magic) AoB.Audio.play('cast', { vol: 0.5 });
+          if (sk && sk.dash) fx.dust(p.anchor('feet', 1).x, p.y, 8);
+          p.attack(kind, { speed: heavy ? 0.78 : 1, heavy, onHit: () => { impacted = true; const t = p.anchor('tip', 1); if (ev.cls === 'bow' && !magic) { const tg = chestOf(side === 'p' ? 'e' : 'p'); fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: 3, bend: 0 }); } else { const bk = p.facing; fx.slash(t.x - bk * 70, t.y - 38, t.x, t.y + 6, { life: 0.2, width: heavy ? 14 : 9, color: magic ? '#bfe4ff' : '#fff6dc' }); } } });
+          waitFor = () => impacted || p.state !== 'swing'; hitCount = 0; break;
+        }
+        case 'cast': { const pp = p; AoB.Audio.play(SPELL_SND[ev.skill] || 'cast', { vol: 0.9 }); pp.attack('use', {}); fx.glow(pp.anchor('chest', 1).x, pp.anchor('chest', 1).y, { r: 80, life: 0.5, color: ev.skill === 'frost_lance' ? '150,210,255' : '255,210,120' }); wait = 0.35; const sk = D.skills[ev.skill]; if (sk) fx.text(headOf(side).x, headOf(side).y - 10, sk.name, { color: '#bfe4ff', size: 22, life: 1.2 }); break; }
+        case 'hit': hitEvent(ev); break;
+        case 'miss': {
+          const d = puppetOf(ev.dst); if (ev.evaded) { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Esquivou', { color: '#9fd0ff', size: 24 }); } else { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Errou', { color: '#cfc4ad', size: 24 }); }
+          d.setState('dodge'); AoB.Audio.play('dodge', { vol: 0.8 }); AoB.Audio.play('whiff', { vol: 0.5 }); fx.dust(d.anchor('feet', 1).x, d.y, 4); wait = 0.22; break;
+        }
+        case 'whiff': { fx.text(headOf(side).x, headOf(side).y, 'No ar!', { color: '#cfc4ad', size: 24 }); AoB.Audio.play('whiff', { vol: 0.9 }); wait = 0.3; setTelegraph(false); break; }
+        case 'move': {
+          const nx = cellX(ev.to); const mover = puppetOf(ev.side), dir = Math.sign(ev.to - ev.from) * mover.facing;
+          mover.moveTo(nx); if (ev.kind !== 'dash') mover.setState('walk', { dir: dir || 1 }); mover.stT = 0;
+          AoB.Audio.play('step_dirt', { vol: 0.7, rate: 1 + (ev.kind === 'retreat' ? 0.08 : 0) }); fx.dust(mover.anchor('feet', 1).x, mover.y, 5);
+          waitFor = () => Math.abs(mover.x - nx) < 4; if (ev.kind === 'dash') wait = 0.04; break;
+        }
+        case 'telegraph': {
+          if (side === 'e' || true) { p.setState('charge'); setTelegraph(true, ev); AoB.Audio.play('telegraph', { vol: 1 }); fx.ring(headOf(side).x, headOf(side).y + 20, { r1: 90, color: '#ff6a4a', life: 0.5, width: 4 }); fx.flash('#ff4a2a', 0.14, 160); AoB.Engine.shake(0.18); wait = 0.55; if (ev.second) UI.caption('Segundo golpe a caminho!'); } break;
+        }
+        case 'release': { setTelegraph(false); if (p.state === 'charge') p.setState('idle'); wait = 0.04; break; }
+        case 'charge_broken': { setTelegraph(false); p.setState('stun'); fx.text(headOf(side).x, headOf(side).y, 'Interrompido!', { color: '#ffe08a', size: 28 }); AoB.Audio.play('stun'); AoB.Engine.shake(0.3); wait = 0.4; break; }
+        case 'stun_skip': { fx.text(headOf(side).x, headOf(side).y, 'Atordoado', { color: '#ffe08a', size: 24 }); p.setState('stun'); AoB.Audio.play('stun', { vol: 0.8 }); wait = 0.5; break; }
+        case 'guard': { p.setState('guard'); AoB.Audio.play('guard', { vol: 0.9 }); fx.ring(chestOf(side).x + p.facing * 22, chestOf(side).y, { r1: 38, color: '#9fc2e8', life: 0.3 }); wait = 0.3; break; }
+        case 'hold': { p.setState('hold'); AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.7 }); fx.ring(p.anchor('feet', 1).x, p.y - 4, { r0: 30, r1: 6, color: '#b79bea', life: 0.35, width: 2 }); wait = 0.32; break; }
+        case 'item': { const it = D.consumables[ev.id]; p.attack('use', {}); AoB.Audio.play('potion', { vol: 0.9 }); if (it) fx.text(headOf(side).x, headOf(side).y - 8, it.name, { color: '#bfe4ff', size: 20, life: 1.3 }); wait = 0.5; break; }
+        case 'heal': { disp[ev.side].hp = ev.hp; syncSide(ev.side); AoB.Audio.play('heal', { vol: 0.9 }); fx.text(headOf(ev.side).x, headOf(ev.side).y, '+' + ev.amount, { color: '#7ee2a0', size: 30, kind: 'heal' }); fx.spark(chestOf(ev.side).x, chestOf(ev.side).y, { n: 12, color: '#9fe0b6', speed: 90, gravity: -80, life: 0.8, size: 3, dir: -1.57, spread: 1.4 }); fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 70, life: 0.5, color: '140,230,170' }); wait = 0.3; break; }
+        case 'mana': disp[ev.side].mp = ev.mp; syncSide(ev.side); break;
+        case 'res': { const d = disp[ev.side]; const up = ev.value > d.res; d.res = ev.value; d.resMax = ev.max; syncSide(ev.side); const bar = (ev.side === 'p' ? hud.pp : hud.pe).res; if (bar) { bar.classList.remove('heal'); void bar.offsetWidth; if (up) bar.classList.add('heal'); } if (up && ev.side === 'p') AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.9 + ev.value * 0.06 }); break; }
+        case 'status': { setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
+        case 'text': fx.text(headOf(side).x, headOf(side).y, ev.text, { color: '#ffe08a', size: 22 }); wait = 0.2; break;
+        case 'trap_set': { AoB.Audio.play('trap_set', { vol: 0.8 }); fx.dust(cellX(ev.cell), L.gy + 10, 6); wait = 0.25; break; }
+        case 'trap_trigger': { AoB.Audio.play('trap_trigger', { vol: 1 }); fx.spark(cellX(ev.cell), L.gy, { n: 14, color: '#d6c8a8', dir: -1.57, speed: 300 }); AoB.Engine.shake(0.3); fx.text(cellX(ev.cell), L.gy - 90, 'Armadilha!', { color: '#ffb36a', size: 26 }); wait = 0.3; break; }
+        case 'counter': { fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }
+        case 'thorns': { disp[ev.dst].hp = ev.hp; syncSide(ev.dst); fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: '#ffb36a', size: 22 }); break; }
+        case 'phase': { setTelegraph(false); UI.banner(ev.banner, ev.sub, { kind: 'crimson', ms: 2400, sound: 'drum_deep' }); fx.flash('#ff3a2a', 0.2, 260); AoB.Engine.shake(0.6); AoB.Engine.punchZoom(1); arena.roar(1); AoB.Audio.play('gasp', { vol: 0.8 }); wait = 1.1; break; }
+        case 'lowhp': { AoB.Audio.play('heartbeat', { vol: 0.9 }); UI.caption('Vida baixa'); break; }
+        case 'end': finish(ev); break;
+        default: break;
+      }
+    }
+    const idle = () => pu.p.state !== 'swing' && pu.e.state !== 'swing' && !(pu.p.state === 'walk' && Math.abs(pu.p.tx - pu.p.x) > 3) && !(pu.e.state === 'walk' && Math.abs(pu.e.tx - pu.e.x) > 3);
+
+    function hitEvent(ev) {
+      const d = puppetOf(ev.dst), a = puppetOf(ev.src), dd = disp[ev.dst], sk = D.skills[ev.skill] || { id: 'strike' };
+      const cls = (ev.src === 'p' ? hero : foe).d.W.cls, magic = sk.stat === 'int' || sk.kind === 'cast';
+      const frac = ev.real / Math.max(1, dd.hpMax), heavy = !!sk.heavy || frac > 0.2, weight = clamp(frac * 3.2 + (ev.crit ? 0.35 : 0) + (sk.heavy ? 0.3 : 0), 0.15, 1);
+      const c = chestOf(ev.dst);
+      // multi-golpe: cada golpe extra espera um instante, com sua própria batida
+      const gap = performance.now() - lastHitAt; lastHitAt = performance.now();
+      dd.hp = ev.hp; syncSide(ev.dst);
+      if (ev.kind === 'bleed' || ev.kind === 'burn') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'burn' ? '#ff9a3a' : '#e8594e', size: 20 }); AoB.Audio.play(ev.kind, { vol: 0.6 }); d.setState('hurt'); wait = 0.3; return; }
+      if (ev.guarded) {
+        AoB.Audio.play('block', { vol: 1 }); AoB.Audio.play('guard', { vol: 0.5 }); fx.spark(c.x + d.facing * 24, c.y, { n: 12, color: '#bfd8f4', dir: d.facing > 0 ? 0 : Math.PI, speed: 300 }); fx.ring(c.x + d.facing * 24, c.y, { r1: 46, color: '#9fc2e8', life: 0.26 });
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y, `Bloqueado ${ev.dmg}`, { color: '#9fc2e8', size: 24 }); AoB.Engine.shake(0.14 + weight * 0.2); AoB.Engine.hitstop(30 + weight * 40); wait = 0.22; return;
+      }
+      const hs = SND_FOR(cls, magic, sk, ev); AoB.Audio.play(hs.s, { vol: 0.5 + weight * 0.5, pan: ev.dst === 'p' ? -0.25 : 0.25 }); if (hs.s2) AoB.Audio.play(hs.s2, { vol: 0.6 });
+      if (ev.crit) { AoB.Audio.play('crit_accent', { vol: 0.9 }); fx.flash('#fff1c0', 0.18, 120); AoB.Engine.punchZoom(0.7); arena.roar(0.4); }
+      fx.spark(c.x, c.y, { n: 8 + Math.round(weight * 14), color: ev.crit ? '#ffd36b' : magic ? '#bfe4ff' : '#ffe9b0', dir: ev.src === 'p' ? 0 : Math.PI, spread: 2.0, speed: 280 + weight * 260 });
+      fx.ring(c.x, c.y, { r1: 30 + weight * 50, color: ev.crit ? '#ffd36b' : '#fff', life: 0.22 }); if (weight > 0.5) fx.glow(c.x, c.y, { r: 90 + weight * 60, life: 0.3 });
+      fx.text(headOf(ev.dst).x + (ev.i ? ev.i * 12 : 0), headOf(ev.dst).y - (ev.i || 0) * 14, (ev.crit ? '' : '') + ev.dmg + (ev.crit ? '!' : ''), { color: ev.crit ? '#ffd36b' : ev.dst === 'p' ? '#ff8c7a' : '#ffffff', size: ev.crit ? 40 : 24 + weight * 14, kind: ev.crit ? 'crit' : 'dmg' });
+      if (ev.absorbed > 0) fx.text(headOf(ev.dst).x + 36, headOf(ev.dst).y + 20, `(${ev.absorbed} barreira)`, { color: '#9fd0ff', size: 16 });
+      d.setState('hurt'); d.stT = 0; if (d.state === 'hurt') d.from = Object.assign({}, d.pose);
+      AoB.Engine.shake(0.18 + weight * 0.5, a.facing * 0.5, 0); AoB.Engine.hitstop(28 + weight * 70);
+      if (weight > 0.6) { AoB.Engine.punchZoom(0.5 + weight * 0.5); AoB.Input.rumble(0.4 + weight * 0.4, 140); }
+      if (ev.dst === 'p' && weight > 0.45) fx.flash('#c01818', 0.16, 180);
+      wait = gap < 350 ? 0.16 : 0.12; void gap; hitCount++;
+    }
+    function SND_FOR(cls, magic, sk, ev) {
+      if (magic) return { s: sk.id === 'frost_lance' ? 'ice' : 'fire_hit' };
+      const base = HIT_SND[cls] || 'hit_flesh'; return { s: sk.heavy ? 'hit_heavy' : base, s2: ev.crit ? null : 'hit_flesh' };
+    }
+
+    // ---------- fim da luta ----------
+    function finish(ev) {
+      phase = 'ending'; endT = 0; setTelegraph(false); hud.bar.hidden = true; const lose = ev.loser;
+      queue.length = 0; const loser = puppetOf(lose), winnerSide = lose === 'p' ? 'e' : 'p';
+      if (ev.result === 'win' || ev.result === 'lose') {
+        loser.die(); AoB.Audio.play('death', { vol: 1 }); puppetOf(winnerSide).setState('victory'); arena.roar(1.4);
+        AoB.Engine.slowmo(0.35, 0.9); AoB.Engine.punchZoom(1); AoB.Engine.shake(0.5); fx.flash('#fff', 0.2, 200);
+        AoB.Audio.play(ev.result === 'win' ? 'cheer' : 'boo', { vol: 0.9 }); AoB.Audio.play('applause', { vol: 0.5 });
+      }
+      S.result = ev.result; wait = 0; waitFor = null; queue.length = 0;
+    }
+    function toResult() {
+      phase = 'over'; const state = P.state;
+      Game.commitBag(state.hero, hero);
+      const rw = Game.applyFightResult(state, B, P.foe, B.result, !!P.assist);
+      AoB.Save.write(P.slot, state);
+      AoB.ResultUI.show({ state, foe: P.foe, B, rewards: rw, slot: P.slot, assist: !!P.assist, result: B.result, ret: P.ret });
+    }
+
+    // ---------- laço ----------
+    S.update = function (dt) {
+      time += dt; arena.update(dt); fx.update(dt); pu.p.update(dt); pu.e.update(dt);
+      // câmera: acompanha o ponto médio com atraso e aproxima quando os dois estão perto (nunca prende no alvo)
+      const mid = (pu.p.x + pu.e.x) / 2, dst = Math.abs(pu.p.x - pu.e.x) / L.cell; cam.x = damp(cam.x, mid, 5, dt); cam.z = damp(cam.z, clamp(1.17 - dst * 0.012, 1.07, 1.17), 3, dt);
+      if (phase === 'intro') { introT += dt; if (introT > 1.7) { phase = 'anim'; enqueue(C().begin(B)); enqueue(C().advance(B)); } return; }
+      if (phase === 'ending') { endT += dt; if (endT > 2.2 && S.result !== undefined) { toResult(); } return; }
+      if (phase === 'over') return;
+      // fila de eventos
+      if (wait > 0) { wait -= dt; return; }
+      if (waitFor) { if (!waitFor() ) { return; } waitFor = null; wait = Math.max(wait, 0.02); return; }
+      const ev = queue.shift();
+      if (ev) { try { process(ev); } catch (e) { AoB.Engine.fail(e, 'evento ' + ev.t); } return; }
+      if (phase === 'anim' && B.waiting && !B.over) { phase = 'input'; hud.bar.hidden = false; hud.bar.classList.remove('is-busy'); if (!hud.btns || !hud.btns.length) buildBar(); else buildBar(); onTurnReady(); }
+      else if (phase === 'anim' && B.over) { /* aguarda o evento 'end' já processado */ }
+      // entrada
+      if (phase === 'input') {
+        const I = AoB.Input; if (I.blocked) return;
+        const map = [['confirm', { type: 'strike', id: 'strike' }], ['left', { type: 'retreat', id: 'retreat' }], ['right', { type: 'advance', id: 'advance' }], ['up', { type: 'hold', id: 'hold' }], ['down', { type: 'guard', id: 'guard' }]];
+        for (const [act, a] of map) if (I.pressed(act)) { doAction(a, hud.btns.find(b => b._o.action.type === a.type)); return; }
+        B.p.skills.forEach((id, i) => { if (i < 6 && I.pressed('skill' + (i + 1))) doAction({ type: 'skill', id }, hud.btns.find(b => b._o.action.id === id)); });
+        if (I.pressed('item')) doAction({ type: 'items' });
+      }
+    };
+    function onTurnReady() {
+      // dica de primeira vez: a distância e o aviso são o coração do jogo
+      AoB.Tips && AoB.Tips.maybe('combat_range', 'Cada arma tem um alcance. Avance ou recue para que seu golpe alcance o rival — e fique fora do alcance dele quando ele carregar um golpe pesado.');
+      if (B.e.charging) AoB.Tips && AoB.Tips.maybe('combat_telegraph', 'O rival está carregando um golpe pesado. Guarde, recue para fora do alcance ou atordoe-o: quem erra um golpe grande fica Exposto.');
+      refreshBar();
+      if (AoB.Input.mode !== 'touch') { const hb = hud.bar.querySelector('.act--hero'); if (hb && !doc.activeElement.closest('.cb-bar')) UI.focusQuiet(hb); }
+    }
+
+    // ---------- desenho ----------
+    function resize(W, H) {
+      w = W; h = H; L.sc = clamp(h / 540 * 1.22, 0.75, 2.5); L.x0 = w * 0.05; L.cell = w * 0.9 / 10; arena.resize(w, h, AoB.Engine.dpr); L.gy = arena.groundY + h * 0.04;
+      if (pu) { pu.p.y = pu.e.y = L.gy; pu.p.scale = pu.e.scale = L.sc; pu.p.tx = pu.p.x = pu.p.px = cellX(B.p.pos); pu.e.tx = pu.e.x = pu.e.px = cellX(B.e.pos); }
+    }
+    S.resize = resize;
+    S.draw = function (c, alpha, W, H) {
+      // O recorte da câmera nunca pode sair da arena (senão aparece uma faixa preta na borda): o deslocamento lateral é limitado pelo que o zoom sobra.
+      const maxPan = w / 2 * (1 - 1 / cam.z), pan = clamp((cam.x - w / 2) * 0.55, -maxPan, maxPan);
+      c.save(); c.translate(w / 2, L.gy); c.scale(cam.z, cam.z); c.translate(-(w / 2 + pan), -L.gy);
+      arena.draw(c);
+      drawLane(c);
+      // sombra no chão e gladiadores; quem está mais perto do jogador desenha por cima
+      const order = [pu.p, pu.e]; for (const p of order) p.draw(c, alpha);
+      drawTraps(c);
+      fx.drawWorld(c); fx.drawText(c);
+      c.restore();
+      fx.drawTop(c, W, H);
+      // vinheta
+      const gr = c.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.95); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.45)'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
+      if (B.p.hp / B.p.d.hpMax < 0.25 && !B.over) { c.globalAlpha = 0.18 + Math.sin(time * 6) * 0.08; const lg = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9); lg.addColorStop(0, 'rgba(160,0,0,0)'); lg.addColorStop(1, 'rgba(160,0,0,1)'); c.fillStyle = lg; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
+      hud.dist && (hud.dist.textContent = `Distância ${C().dist(B)}`);
+    };
+    function drawLane(c) {
+      const y = L.gy + 4, th = Math.max(10, h * 0.034), hp = B.p.pos, ep = B.e.pos;
+      const wr = B.p.d.range, myCells = new Set(), foeCells = new Set(), ghost = new Set();
+      if (phase === 'input' || phase === 'anim') for (let i = 0; i < 10; i++) { const d = Math.abs(i - hp); if (i !== hp && d >= wr[0] && d <= wr[1]) myCells.add(i); }
+      if (tele) { const r = Array.isArray(tele.range) ? tele.range : foe.d.range; for (let i = 0; i < 10; i++) { const d = Math.abs(i - ep); if (i !== ep && d >= r[0] && d <= r[1]) foeCells.add(i); } }
+      if (preview && phase === 'input') { const a = preview; if (a.type === 'advance') ghost.add(clamp(hp + Math.sign(ep - hp) * Math.min(B.p.d.moveAdv, Math.abs(ep - hp) - 1), 0, 9)); if (a.type === 'retreat') ghost.add(clamp(hp - Math.sign(ep - hp) * B.p.d.moveRet, 0, 9)); }
+      for (let i = 0; i < 10; i++) {
+        const x = L.x0 + i * L.cell + 2, cw = L.cell - 4;
+        c.fillStyle = 'rgba(255,240,210,.06)'; c.fillRect(x, y, cw, th);
+        if (myCells.has(i)) { c.fillStyle = 'rgba(230,191,90,.28)'; c.fillRect(x, y, cw, th); c.fillStyle = '#e6bf5a'; c.fillRect(x, y, cw, 3); }
+        if (foeCells.has(i)) { const pulse = 0.35 + Math.sin(time * 9) * 0.12; c.fillStyle = `rgba(214,72,63,${pulse})`; c.fillRect(x, y, cw, th); c.save(); c.beginPath(); c.rect(x, y, cw, th); c.clip(); c.strokeStyle = 'rgba(255,200,180,.55)'; c.lineWidth = 2; for (let k = -th; k < cw; k += 9) { c.beginPath(); c.moveTo(x + k, y + th); c.lineTo(x + k + th, y); c.stroke(); } c.restore(); }
+        if (ghost.has(i)) { c.strokeStyle = '#ffffff'; c.setLineDash([5, 4]); c.lineWidth = 2; c.strokeRect(x + 1, y + 1, cw - 2, th - 2); c.setLineDash([]); }
+        c.fillStyle = 'rgba(255,240,210,.45)'; c.font = `600 ${Math.max(10, h * 0.022)}px "Barlow Condensed", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'top';
+        if (i !== hp) c.fillText(String(Math.abs(i - hp)), x + cw / 2, y + th + 2);
+      }
+      // marca "!" sobre o rival que carrega golpe pesado (forma + cor + texto, nunca só cor)
+      if (tele) { const hd = puppetOf('e'), px = hd.x, py = hd.y - hd.height - 26 + Math.sin(time * 10) * 3; c.fillStyle = '#14100d'; c.beginPath(); c.moveTo(px, py - 22); c.lineTo(px + 20, py + 12); c.lineTo(px - 20, py + 12); c.closePath(); c.fill(); c.fillStyle = '#ff6a4a'; c.beginPath(); c.moveTo(px, py - 17); c.lineTo(px + 15, py + 9); c.lineTo(px - 15, py + 9); c.closePath(); c.fill(); c.fillStyle = '#14100d'; c.font = '700 20px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', px, py + 2); }
+    }
+    function drawTraps(c) {
+      for (const t of B.traps) { const x = cellX(t.cell), y = L.gy + 8, s = L.sc * 8; c.fillStyle = t.owner === 'p' ? '#e6bf5a' : '#ff8a6a'; c.strokeStyle = '#14100d'; c.lineWidth = 2; for (let k = -1; k <= 1; k++) { c.beginPath(); c.moveTo(x + k * s * 1.2 - s * 0.6, y + 4); c.lineTo(x + k * s * 1.2, y - s * 1.8); c.lineTo(x + k * s * 1.2 + s * 0.6, y + 4); c.closePath(); c.fill(); c.stroke(); } }
+    }
+    return S;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

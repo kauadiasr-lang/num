@@ -6,14 +6,33 @@
 
   // Ordem importa: dados puros → regras puras (rodam também no Node) → desenho → cenas.
   AoB.GAME_SCRIPTS = [
+    'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js',
+    'src/game/itemrules.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js',
+    'src/render/gladiator.js', 'src/render/fx.js', 'src/render/arena.js',
+    'src/ui/result.js', 'src/scenes/combat.js',
   ];
+
+  /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus abre uma luta direto, sem passar pela criação. */
+  function qaStart() {
+    const q = new URLSearchParams(g.location.search), go = q.get('go'); if (!AoB.qa || !go) return;
+    AoB.gameReady.then(() => {
+      const G = AoB.Game, D = AoB.Data, style = q.get('style') || 'colosso', lvl = Math.max(1, Math.min(30, +q.get('level') || 1));
+      const origin = { colosso: 'orc', danca: 'humano', muralha: 'anao', predador: 'elfo' }[style] || 'humano';
+      const st = G.newHero({ name: q.get('name') || 'Teste', origin, styleId: style, alloc: { for: 2, agi: 2, int: 0, def: 2, pre: 1, sor: 1 }, seed: +q.get('seed') || 7 });
+      if (lvl > 1) { st.hero.level = lvl; st.hero.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 0, def: 3, pre: 3, sor: 1 }, lvl, origin); st.hero.stylePoints = lvl; }
+      if (go === 'combat') {
+        const foe = D.rivals[q.get('foe') || 'marcus'] || D.rivals[D.rivalOrder[0]];
+        AoB.Engine.go('combat', { state: st, foe, slot: 1, assist: q.get('assist') === '1' }, { instant: true });
+      }
+    });
+  }
 
   function start() {
     AoB.Settings.load(); AoB.Input.init(); AoB.UI.init(); AoB.Engine.init(); AoB.Settings.apply();
     const pb = doc.getElementById('btn-pause'); pb.innerHTML = AoB.Icons.svg('pause', 20); pb.onclick = () => AoB.bus.emit('pause-request');
     AoB.bus.on('audio-unlocked', () => { AoB.Audio.loadAll(); });
     AoB.gameReady = AoB.loadScripts(AoB.GAME_SCRIPTS).then(() => { AoB.bus.emit('game-ready'); }).catch(e => { AoB.Engine.fail(e, 'carregamento do jogo'); throw e; });
-    AoB.gameReady.catch(() => {});
+    AoB.gameReady.catch(() => {}); qaStart();
     const fontsReady = doc.fonts && doc.fonts.ready ? Promise.race([doc.fonts.ready, new Promise(r => g.setTimeout(r, 1800))]) : Promise.resolve();
     fontsReady.then(() => AoB.Engine.go('title', {}, { instant: true })).then(() => {
       const b = doc.getElementById('boot'); b.classList.add('is-done'); g.setTimeout(() => b.remove(), 700);
