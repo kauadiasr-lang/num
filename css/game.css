@@ -69,3 +69,12 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
   .res { gap: .5rem; } .res__title { font-size: 1.35rem; } .res__sub { font-size: .85rem; margin: 0; } .res__grid { grid-template-columns: repeat(4, 1fr); gap: .4rem; } .res__stat { padding: .3rem .25rem; } .res__stat svg { display: none; }
   .res__stat b { font-size: 1.15rem; } .res__stat small { font-size: .6rem; } .res__tip, .res__lvl, .res__drop { padding: .4rem .6rem; font-size: .85rem; }
 }
+
+/* ---------- Painéis (lojas, ficha, estilos, arena) ---------- */
+.is-dim { opacity: .55; }
+.panel--tall { --panel-h: min(88vh, 50rem); }
+.panel--tall .panel__body { min-height: min(60vh, 32rem); }
+.card.row { align-items: center; } .card .item { min-width: 0; } .card .item__name { overflow-wrap: anywhere; }
+.sheet-grid { align-items: start; }
+@media (max-width: 760px) { .sheet-grid { grid-template-columns: 1fr; } }
+.chip--sm { font-size: .78rem; }

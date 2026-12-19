@@ -1,0 +1,179 @@
+/* Painéis do jogo (lojas, taverna, contratos, portão). Tudo é DOM sobre o canvas; a regra vive em Game.* (puro e testado) —
+ * aqui só se mostra, se explica o custo ANTES de pagar e se responde com som e movimento a cada compra. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, Game = AoB.Game, D = AoB.Data, UI = AoB.UI, el = AoB.el, I = () => AoB.Icons;
+
+  // ---------- partida em andamento ----------
+  const Run = AoB.Run = {
+    state: null, slot: 0, dirtyAt: 0,
+    set(state, slot) { this.state = state; this.slot = slot; AoB.Settings.set('lastSlot', slot); },
+    /** Grava logo após recompensas e compras (seção 12). Nunca grava de um estado que acabou de falhar (Save.write cuida disso). */
+    save() { if (!this.state) return false; const now = performance.now(); this.dirtyAt = now; return AoB.Save.write(this.slot, this.state); },
+  };
+  g.addEventListener('pagehide', () => { if (Run.state && AoB.Engine.sceneId === 'plaza') Run.save(); });
+  g.document.addEventListener('visibilitychange', () => { if (g.document.hidden && Run.state && AoB.Engine.sceneId === 'plaza') Run.save(); });
+
+  const P = AoB.Panels = {};
+  const coin = n => UI.chip('coin', AoB.fmt(n), 'chip--gold');
+  P.coin = coin;
+
+  // ---------- descrição de itens (raridade tem forma E cor; a regra do item é sempre dita em texto) ----------
+  P.ruleOf = it => { const r = it && it.rule && Game.ITEM_RULES[it.rule]; return r ? { name: r.name, text: typeof r.desc === 'function' ? r.desc(it.tier || 0) : r.desc } : null; };
+  P.statsOf = it => {
+    if (!it) return '';
+    if (it.slot === 'weapon') { const cls = D.weaponClasses && D.weaponClasses[it.cls]; return `Dano ${it.dmg} · alcance ${it.range[0] === it.range[1] ? it.range[0] : it.range[0] + '–' + it.range[1]}${cls ? ' · ' + cls.name : ''}`; }
+    if (it.slot === 'body') return `Armadura ${it.armor} · esquiva ${it.dodge >= 0 ? '+' : ''}${it.dodge}`;
+    if (it.slot === 'head') return `Armadura ${it.armor}`;
+    if (it.slot === 'offhand') return it.kind === 'shield' ? `Armadura ${it.armor} · guarda +${Math.round(it.guardBonus * 100)}%` : `Inteligência +${it.attrs.int} · mana +${it.mp}`;
+    if (it.slot === 'charm') return it.blurb || '';
+    if (it.slot === 'book') return 'Ensina uma habilidade nova';
+    if (it.slot === 'consumable') return it.desc;
+    return '';
+  };
+  /** Valor de comparação para o delta na loja ("+4" frente ao que está equipado). */
+  const power = it => !it ? 0 : it.slot === 'weapon' ? it.dmg : (it.armor || 0) + (it.attrs ? it.attrs.int * 2 : 0);
+  P.itemRow = function (id, o = {}) {
+    const it = D.item(id); if (!it) return el('div');
+    const rar = it.rarity || 'common', stats = o.stats !== false ? P.statsOf(it) : '', rule = P.ruleOf(it);
+    const cur = o.compare ? Run.state.hero.equipment[it.slot] : null, delta = o.compare && it.slot !== 'charm' && it.slot !== 'book' ? power(it) - power(D.item(cur)) : null;
+    const badge = el('span', { class: `rar-badge rar--${rar}` }, el('span', { html: I().svg((D.rarityIcon && D.rarityIcon[rar]) || 'minus', 12) }), (D.rarityNames && D.rarityNames[rar]) || rar);
+    const main = el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name, ' ', badge), el('div', { class: 'item__meta' }, stats),
+      rule ? el('div', { class: 'item__meta', style: { color: 'var(--bronze-4)' } }, `${rule.name}: ${rule.text}`) : null);
+    const ico = el('span', { class: 'item__ico', html: I().svg(it.icon || 'bag', 24) });
+    const row = el('div', { class: `item rar rar--${rar}${rar === 'legend' ? ' item--legend' : ''}` }, ico, main);
+    if (delta !== null && delta !== 0) row.append(el('span', { class: delta > 0 ? 'delta-up' : 'delta-down', 'data-tip': delta > 0 ? 'Melhor que o equipado' : 'Pior que o equipado' }, el('span', { html: I().svg(delta > 0 ? 'chevron' : 'minus', 14) }), (delta > 0 ? '+' : '') + delta));
+    return row;
+  };
+
+  // ---------- compra e venda ----------
+  function buyButton(price, why, onClick) {
+    const hero = Run.state.hero, short = hero.gold < price;
+    return UI.btn(String(AoB.fmt(price)), { variant: 'primary', cls: 'btn--sm', icon: 'coin', disabled: short || !!why, why: why || (short ? `Faltam ${AoB.fmt(price - hero.gold)} de ouro.` : ''), sfx: 'none', onClick });
+  }
+  function doBuy(id, price, redraw) {
+    const state = Run.state, it = D.item(id);
+    if (!Game.buy(state, id, price)) { AoB.Audio.play('ui_deny'); UI.toast('Não consegui comprar: bolsa cheia ou limite do item.', { icon: 'lock', kind: 'warn' }); return; }
+    AoB.Audio.play('buy'); AoB.Audio.play(price >= 400 ? 'coin_big' : 'coin', { delay: 0.05 }); AoB.bus.emit('gold-changed');
+    UI.toast(it.slot === 'book' ? `Você aprendeu ${D.skills[it.skill].name}.` : `${it.name} comprado${it.slot === 'consumable' ? '' : ' — está na sua bolsa'}.`, { icon: 'check' });
+    if (it.rarity === 'legend') AoB.Audio.play('reveal_legend'); else if (it.rarity === 'rare' || it.rarity === 'epic') AoB.Audio.play('reveal_rare'); else if (it.rarity === 'uncommon') AoB.Audio.play('reveal_uncommon');
+    Run.save(); redraw();
+  }
+
+  function sellList(redraw) {
+    const hero = Run.state.hero, box = el('div', { class: 'stack' });
+    if (!hero.bag.length) box.append(el('p', { class: 'prose muted' }, 'A bolsa está vazia. O que você comprar e o que cair das lutas aparece aqui.'));
+    hero.bag.forEach(id => {
+      const it = D.item(id), row = el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(id, { compare: true })),
+        UI.btn('Equipar', { variant: 'ghost', cls: 'btn--sm', onClick: () => { if (Game.equip(hero, id)) { AoB.Audio.play('equip'); Run.save(); redraw(); } } }),
+        UI.btn('Vender ' + it.sell, { variant: 'quiet', cls: 'btn--sm', icon: 'coin', sfx: 'none', onClick: async () => {
+          if (it.rarity !== 'common' && it.rarity !== 'uncommon' && !(await UI.confirm({ title: 'Vender item raro?', text: `${it.name} vale ${it.sell} de ouro. Vender é definitivo.`, yes: 'Vender', danger: true }))) return;
+          Game.sell(hero, id); AoB.Audio.play('coin'); Run.save(); redraw(); } }));
+      box.append(row);
+    });
+    return box;
+  }
+
+  const SHOPS = {
+    smith: { title: 'Ferraria', icon: 'anvil', intro: 'Armas forjadas hoje. O estoque muda a cada dia; peças vendidas não voltam até amanhã.' },
+    armorer: { title: 'Armaria', icon: 'armor', intro: 'Armaduras, elmos e escudos. Armadura pesada protege mais e deixa você mais lento para esquivar.' },
+    arcane: { title: 'Mercado Arcano', icon: 'sparkle', intro: 'Amuletos com regras próprias e livros que ensinam habilidades novas.' },
+  };
+  P.shop = function (kind) {
+    const state = Run.state, def = SHOPS[kind], npc = (D.npcs[state.world.city] || {})[kind];
+    const gold = el('div', { class: 'row', style: { justifyContent: 'flex-end' } });
+    const upd = () => { gold.innerHTML = ''; gold.append(UI.chip('coin', AoB.fmt(state.hero.gold) + ' de ouro', 'chip--gold')); };
+    const h = UI.open({ id: 'shop', title: def.title, icon: def.icon, width: '42rem', body: el('div', { class: 'stack' }), cls: 'panel--tall' });
+    const draw = () => {
+      upd();
+      const stockBox = () => {
+        const box = el('div', { class: 'stack' });
+        if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[AoB.cosmetic.int(0, npc.lines.length - 1)]));
+        box.append(el('p', { class: 'prose muted' }, def.intro));
+        const stock = Game.shopStock(state, kind);
+        if (!stock.length) box.append(el('p', { class: 'prose' }, 'Hoje não há mais nada. Volte amanhã.'));
+        for (const s of stock) {
+          const it = D.item(s.id), isBook = it.slot === 'book', known = isBook && Game.knownSkills(state.hero).includes(it.skill);
+          const row = el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(s.id, { compare: true })));
+          if (s.featured) row.prepend(UI.chip('star', 'Raro do dia', 'chip--gold'));
+          row.append(buyButton(s.price, known ? 'Você já sabe esta habilidade.' : (state.hero.bag.length >= 60 && !isBook ? 'Bolsa cheia.' : ''), () => doBuy(s.id, s.price, draw)));
+          box.append(row);
+        }
+        return box;
+      };
+      const tabs = UI.tabs([{ id: 'buy', label: 'Comprar', icon: 'coin', render: stockBox }, { id: 'sell', label: 'Bolsa e venda', icon: 'bag', render: () => sellList(draw) }], { initial: tabs_cur() });
+      h.body.innerHTML = ''; h.body.append(gold, tabs); h._tabs = tabs;
+    };
+    const tabs_cur = () => (h._tabs && h._tabs.current && h._tabs.current()) || 'buy';
+    draw(); return h;
+  };
+
+  // ---------- taverna ----------
+  P.tavern = function () {
+    const state = Run.state, hero = state.hero, npc = (D.npcs[state.world.city] || {}).tavern, restCost = 10 + hero.level * 3;
+    const h = UI.open({ id: 'tavern', title: 'Taverna', icon: 'mug', width: '40rem', body: el('div'), cls: 'panel--tall' });
+    const draw = () => {
+      const tabs = UI.tabs([
+        { id: 'rest', label: 'Descansar', icon: 'bed', render: () => {
+          const box = el('div', { class: 'stack' });
+          if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
+          box.append(el('div', { class: 'card' }, el('div', { class: 'item__name' }, 'Dormir até o amanhecer'), el('p', { class: 'prose muted' }, `Um novo dia: contratos, estoque das lojas e duelos mudam. Você ganha o estado Descansado nas próximas 3 lutas (mais vida e mana no começo). Hoje é dia ${state.world.day}, ${Math.floor(state.world.time)}h.`),
+            el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Descansar', { variant: 'primary', icon: 'bed', sfx: 'none', disabled: hero.gold < restCost, why: `Faltam ${restCost - hero.gold} de ouro.`, onClick: async () => {
+              hero.gold -= restCost; AoB.Audio.play('coin'); await AoB.Engine.fade(0.9, () => { Game.sleepUntilMorning(state); }); AoB.Audio.play('door_open', { vol: 0.5 }); UI.banner('Novo dia', `Dia ${state.world.day}`, { kind: 'gold', ms: 1600 }); Run.save(); AoB.bus.emit('world-changed'); h.close(); } }),
+              el('span', { class: 'price' }, el('span', { html: I().svg('coin', 16) }), String(restCost)))));
+          return box; } },
+        { id: 'supply', label: 'Suprimentos', icon: 'potion', render: () => {
+          const box = el('div', { class: 'stack' });
+          for (const s of Game.supplyStock(state)) {
+            const it = D.consumables[s.id], have = hero.inventory[s.id] || 0;
+            box.append(el('div', { class: 'card row' }, el('div', { class: 'grow' }, el('div', { class: 'item' }, el('span', { class: 'item__ico', html: I().svg(it.icon, 22) }), el('div', null, el('div', { class: 'item__name' }, it.name, have ? el('small', { class: 'muted' }, ` · você tem ${have}`) : null), el('div', { class: 'item__meta' }, it.desc)))),
+              buyButton(s.price, have >= 9 ? 'Limite de 9 por item.' : '', () => doBuy(s.id, s.price, draw))));
+          }
+          return box; } },
+        { id: 'rumor', label: 'Boatos', icon: 'scroll', render: () => {
+          const r = AoB.dailyRng(state.seed, state.world.day, 'rumor'), list = D.rumors.slice(), picks = []; for (let i = 0; i < 3; i++) picks.push(list.splice(r.int(0, list.length - 1), 1)[0]);
+          return el('div', { class: 'stack' }, el('p', { class: 'prose muted' }, 'A taverna sabe de tudo. Hoje, três conversas ouvidas:'), ...picks.map(t => el('div', { class: 'card row' }, el('span', { html: I().svg('info', 20) }), el('p', { class: 'prose grow', style: { margin: 0 } }, t))));
+        } }], { initial: h._cur || 'rest', onChange: id => { h._cur = id; } });
+      h.body.innerHTML = ''; h.body.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.chip('coin', AoB.fmt(hero.gold) + ' de ouro', 'chip--gold')), tabs);
+    };
+    AoB.bus.on('gold-changed', draw); draw(); return h;
+  };
+
+  // ---------- quadro de contratos ----------
+  P.board = function () {
+    const state = Run.state, h = UI.open({ id: 'board', title: 'Quadro de Contratos', icon: 'scroll', width: '40rem', body: el('div', { class: 'stack' }) });
+    const draw = () => {
+      const box = h.body; box.innerHTML = '';
+      box.append(el('p', { class: 'prose muted' }, 'Três contratos por dia. Aceite os que combinam com seu jeito de lutar; o progresso conta em qualquer luta, na arena ou nos duelos rápidos.'));
+      state.world.contracts.list.forEach((c, i) => {
+        const t = D.contractTemplates.find(x => x.id === c.tpl), st = c.state;
+        const pct = c.progress / c.n, bar = UI.bar('xp'); UI.setBar(bar, c.progress, c.n, `${c.progress}/${c.n}`);
+        const act = st === 'open' ? UI.btn('Aceitar', { variant: 'primary', cls: 'btn--sm', onClick: () => { c.state = 'accepted'; Run.save(); draw(); } })
+          : st === 'done' ? UI.btn('Receber', { variant: 'primary', cls: 'btn--sm', icon: 'coin', sfx: 'none', onClick: () => { const r = Game.claimContract(state, i); if (r) { AoB.Audio.play('coin_big'); UI.toast(`+${r.gold} de ouro, +${r.xp} de experiência`, { icon: 'check' }); if (r.levels.length) { AoB.Audio.play('levelup'); UI.banner(`Nível ${r.levels[r.levels.length - 1]}`, 'Você ficou mais forte', { kind: 'gold' }); } Run.save(); AoB.bus.emit('gold-changed'); draw(); } } })
+          : st === 'claimed' ? UI.chip('check', 'Recebido') : UI.chip('hourglass', 'Em andamento');
+        void pct;
+        box.append(el('div', { class: `card${st === 'claimed' ? ' is-dim' : ''}` }, el('div', { class: 'row' }, el('span', { class: 'item__ico', html: I().svg(t ? t.icon : 'scroll', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, t ? t.name : '?'), el('div', { class: 'item__meta' }, Game.contractText(c))), act),
+          st === 'accepted' || st === 'done' ? el('div', { style: { marginTop: '.5rem' } }, bar) : null,
+          el('div', { class: 'row', style: { marginTop: '.4rem' } }, coin(c.gold), UI.chip('star', c.xp + ' XP'))));
+      });
+    };
+    draw(); return h;
+  };
+
+  // ---------- portão: viagem entre as quatro cidades ----------
+  P.gate = function () {
+    const state = Run.state, hero = state.hero, h = UI.open({ id: 'gate', title: 'Portão da Cidade', icon: 'gate', width: '40rem', body: el('div', { class: 'stack' }) }), box = h.body;
+    const cost = 60 + hero.level * 6, npc = (D.npcs[state.world.city] || {}).gate;
+    if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
+    box.append(el('p', { class: 'prose muted' }, `A caravana leva você a outra cidade em 6 horas (${cost} de ouro). Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
+    for (const id of D.cityOrder) {
+      const c = D.cities[id], here = id === state.world.city, seen = state.world.visited.includes(id), pal = c.palette;
+      const btn = here ? UI.chip('pin', 'Você está aqui') : UI.btn('Viajar', { variant: 'primary', cls: 'btn--sm', icon: 'advance', disabled: hero.gold < cost, why: `Faltam ${cost - hero.gold} de ouro.`, onClick: async () => {
+        hero.gold -= cost; AoB.Audio.play('coin'); h.close();
+        await AoB.Engine.fade(1.1, () => { state.world.city = id; if (!state.world.visited.includes(id)) state.world.visited.push(id); Game.advanceTime(state, 6); Game.refreshWorld(state); });
+        Run.save(); AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true }, { instant: true }); } });
+      box.append(el('div', { class: `card row${here ? ' is-selected' : ''}`, style: { borderLeft: `6px solid ${pal.accent}` } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, c.name, ' ', UI.chip(D.origins[c.origin].icon, D.origins[c.origin].name)), el('div', { class: 'item__meta' }, c.blurb), el('div', { class: 'item__meta' }, `Especialidade: ${c.specialty.map(s => (D.weaponClasses && D.weaponClasses[s] && D.weaponClasses[s].name) || (s === 'shield' ? 'Escudos' : s)).join(', ')}${seen ? '' : ' · nunca visitada'}`)), btn));
+    }
+    return h;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

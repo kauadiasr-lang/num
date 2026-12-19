@@ -107,6 +107,18 @@
       });
     },
 
+    /** Escurece, roda `mid` (troca de dia, de cidade…) no escuro e clareia. Resolve quando a tela voltou. */
+    fade(dur, mid) {
+      return new Promise(resolve => {
+        if (this.busy) { try { mid && mid(); } catch (e) { this.fail(e, 'transição'); } resolve(false); return; }
+        this.busy = true; const half = Math.max(0.1, (AoB.Settings.get('reduceMotion') ? 0.25 : dur) / 2);
+        this.iris = { phase: 'close', t: 0, dur: half, cx: 0.5, cy: 0.5, fade: true, done: () => {
+          try { mid && mid(); } catch (e) { this.fail(e, 'transição'); }
+          this.iris = { phase: 'open', t: 0, dur: half, cx: 0.5, cy: 0.5, fade: true, done: () => { this.iris = null; this.busy = false; resolve(true); } };
+        } };
+      });
+    },
+
     // ---------- laço ----------
     _loop(now) {
       this._raf = requestAnimationFrame(t => this._loop(t));

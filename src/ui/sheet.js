@@ -1,0 +1,147 @@
+/* Ficha do herói, Mestre de Estilos e arena (escada de ligas + duelos rápidos).
+ * Regra de ouro dos três: mostrar o efeito de uma escolha ANTES de pagar por ela (ponto, ouro ou uma luta). */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, Game = AoB.Game, D = AoB.Data, UI = AoB.UI, el = AoB.el, P = AoB.Panels, Run = AoB.Run, I = () => AoB.Icons;
+  const SLOT_NAME = { weapon: 'Arma', offhand: 'Mão secundária', body: 'Armadura', head: 'Elmo', charm: 'Amuleto' };
+  const SLOT_ICON = { weapon: 'sword', offhand: 'shield', body: 'armor', head: 'helm', charm: 'charm' };
+
+  const derived = hero => Game.fighterFromHero(hero).d;
+
+  // ---------- ficha ----------
+  P.sheet = function (tab) {
+    const state = Run.state, hero = state.hero, h = UI.open({ id: 'sheet', title: hero.name, icon: 'crown', width: '46rem', body: el('div'), cls: 'panel--tall' });
+    const head = () => {
+      const xpb = UI.bar('xp'); UI.setBar(xpb, hero.xp, Game.xpToNext(hero.level), `${hero.xp} / ${Game.xpToNext(hero.level)} XP`);
+      const st = D.styles[hero.styleId];
+      return el('div', { class: 'stack' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
+        hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
+    };
+    const draw = () => {
+      const tabs = UI.tabs([
+        { id: 'attrs', label: 'Atributos', icon: 'heart', render: () => attrsTab(draw) },
+        { id: 'gear', label: 'Equipamento', icon: 'armor', render: () => gearTab(draw) },
+        { id: 'skills', label: 'Habilidades', icon: 'bolt', render: () => skillsTab(draw) }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
+      h.body.innerHTML = ''; h.body.append(head(), el('div', { style: { height: '.6rem' } }), tabs);
+    };
+    function attrsTab(redraw) {
+      const d = derived(hero), box = el('div', { class: 'grid cols-2 sheet-grid' }), col = el('div', { class: 'stack' }), stats = el('div', { class: 'stack' });
+      for (const k of D.attrs) {
+        const row = el('div', { class: 'stat-row', 'data-tip': D.attrHints[k] }, el('span', null, D.attrNames[k]), el('span', { class: 'row' }, el('b', null, String(hero.attrs[k])),
+          hero.unspent > 0 ? UI.btn('', { variant: 'ghost', cls: 'btn--sm btn--icon', icon: 'plus', sfx: 'none', tip: `Gastar 1 ponto em ${D.attrNames[k]}`, onClick: () => { if (Game.spendAttr(hero, k)) { AoB.Audio.play('ui_tick', { rate: 1.3 }); AoB.Audio.play('buff', { vol: 0.35 }); Run.save(); redraw(); } } }) : null));
+        col.append(row);
+      }
+      if (hero.unspent === 0) col.append(el('p', { class: 'prose muted', style: { fontSize: '.85rem' } }, 'Cada nível dá 3 pontos de atributo e 1 de estilo.'));
+      const line = (name, val, tip) => el('div', { class: 'stat-row', 'data-tip': tip }, el('span', null, name), el('b', null, val));
+      stats.append(line('Vida', d.hpMax, 'Vida máxima.'), line('Mana', d.mpMax, 'Mana máxima.'), line('Ataque', Math.round(d.atk), 'Dano base do golpe com a arma (antes de rolagem e armadura do rival).'), line('Defesa', Math.round(d.def), 'Reduz o dano recebido.'),
+        line('Esquiva', Math.round(d.dodge) + '%', 'Chance de evitar um golpe.'), line('Precisão', Math.round(d.acc) + '%', 'Chance base de acertar.'), line('Crítico', Math.round(d.crit) + '%', 'Chance de golpe crítico.'), line('Alcance', d.range[0] === d.range[1] ? d.range[0] : d.range[0] + '–' + d.range[1], 'Casas da pista em que sua arma acerta.'));
+      box.append(col, stats); return box;
+    }
+    function gearTab(redraw) {
+      const box = el('div', { class: 'stack' });
+      for (const slot of ['weapon', 'offhand', 'body', 'head', 'charm']) {
+        const id = hero.equipment[slot], row = el('div', { class: 'card row' }, el('span', { class: 'chip', style: { minWidth: '8.5rem' } }, el('span', { html: I().svg(SLOT_ICON[slot], 15) }), SLOT_NAME[slot]));
+        row.append(id ? el('div', { class: 'grow' }, P.itemRow(id)) : el('div', { class: 'grow muted' }, slot === 'weapon' ? 'Punhos (sem arma)' : 'Vazio'));
+        if (id) row.append(UI.btn('Remover', { variant: 'quiet', cls: 'btn--sm', onClick: () => { Game.unequip(hero, slot); AoB.Audio.play('equip', { rate: 0.85 }); Run.save(); redraw(); } }));
+        box.append(row);
+      }
+      box.append(el('div', { class: 'h-eyebrow' }, `Bolsa (${hero.bag.length}/60)`));
+      if (!hero.bag.length) box.append(el('p', { class: 'prose muted' }, 'Nada na bolsa. Compre equipamento na ferraria e na armaria, ou ganhe peças dos campeões.'));
+      for (const id of hero.bag) box.append(el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(id, { compare: true })), UI.btn('Equipar', { variant: 'primary', cls: 'btn--sm', sfx: 'none', onClick: () => { if (Game.equip(hero, id)) { AoB.Audio.play('equip'); Run.save(); redraw(); } } })));
+      const cons = Object.keys(hero.inventory).filter(k => hero.inventory[k] > 0 && D.consumables[k]);
+      if (cons.length) { box.append(el('div', { class: 'h-eyebrow' }, 'Itens de combate')); box.append(el('div', { class: 'row wrap' }, ...cons.map(k => UI.chip(D.consumables[k].icon, `${D.consumables[k].name} ×${hero.inventory[k]}`)))); }
+      return box;
+    }
+    function skillsTab(redraw) {
+      const known = Game.knownSkills(hero), load = Game.loadoutOf(hero), box = el('div', { class: 'stack' });
+      box.append(el('p', { class: 'prose muted' }, `Escolha até 6 habilidades para levar à luta (${load.length}/6). Elas ocupam as teclas 1 a 6 na ordem em que você as ativa.`));
+      for (const id of known) {
+        const sk = D.skills[id], on = load.includes(id), full = !on && load.length >= 6;
+        const row = el('button', { class: `card card--btn row${on ? ' is-selected' : ''}`, type: 'button', 'aria-pressed': on ? 'true' : 'false', 'aria-disabled': full ? 'true' : 'false', 'data-why': full ? 'Você já levou 6. Desative uma antes.' : '', 'data-sfx': 'tab',
+          onclick: () => { Game.setLoadout(hero, on ? load.filter(x => x !== id) : load.concat(id)); Run.save(); redraw(); } },
+          el('span', { class: 'item__ico', html: I().svg(sk.icon, 22) }),
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, sk.name, sk.heavy ? ' ' : '', sk.special ? UI.chip('star', 'Assinatura') : null), el('div', { class: 'item__meta' }, sk.desc),
+            el('div', { class: 'item__meta' }, [sk.cost && sk.cost.mp ? sk.cost.mp + ' PM' : '', sk.cost && sk.cost.res ? sk.cost.res + ' de ' + ((D.styles[hero.styleId] || { res: { name: 'recurso' } }).res.name) : '', sk.cd ? 'recarga ' + sk.cd : '', sk.range ? 'alcance ' + (Array.isArray(sk.range) ? sk.range.join('–') : sk.range) : ''].filter(Boolean).join(' · '))),
+          UI.chip(on ? 'check' : 'plus', on ? 'Na luta · tecla ' + (load.indexOf(id) + 1) : 'Fora da luta'));
+        box.append(row);
+      }
+      return box;
+    }
+    draw(); return h;
+  };
+
+  // ---------- Mestre de Estilos ----------
+  P.school = function () {
+    const state = Run.state, hero = state.hero, h = UI.open({ id: 'school', title: 'Mestre de Estilos', icon: 'book', width: '48rem', body: el('div'), cls: 'panel--tall' });
+    const npc = (D.npcs[state.world.city] || {}).trainer;
+    const draw = () => {
+      const box = el('div', { class: 'stack' });
+      if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
+      box.append(el('div', { class: 'row wrap' }, UI.chip('book', `${hero.stylePoints} ponto(s) de estilo`), P.coin(hero.gold)));
+      const cards = el('div', { class: 'grid cols-2' });
+      for (const id of Object.keys(D.styles)) {
+        const s = D.styles[id], cur = hero.styleId === id, cost = Game.styleSwitchCost(hero);
+        cards.append(el('div', { class: `card${cur ? ' is-selected' : ''}` }, el('div', { class: 'item' }, el('span', { class: 'item__ico', html: I().svg(s.icon, 24) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, s.name), el('div', { class: 'item__meta' }, s.needs))),
+          el('p', { class: 'prose', style: { margin: '.4rem 0' } }, s.summary), el('div', { class: 'item__meta' }, `${s.res.name}: ${s.res.desc}`),
+          el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '.5rem' } }, cur ? UI.chip('check', 'Seu estilo') : UI.btn(`Trocar (${cost} de ouro)`, { variant: 'ghost', cls: 'btn--sm', icon: 'swap', disabled: hero.gold < cost, why: `Faltam ${cost - hero.gold} de ouro.`, onClick: async () => {
+            if (await UI.confirm({ title: `Trocar para ${s.name}?`, text: `Custa ${cost} de ouro. Seus pontos de estilo continuam, mas as técnicas aprendidas ficam guardadas até você voltar a este estilo.`, yes: 'Trocar' })) { if (Game.setStyle(hero, id)) { AoB.Audio.play('unlock'); Run.save(); AoB.bus.emit('gold-changed'); draw(); } } } }))));
+      }
+      box.append(cards);
+      const st = D.styles[hero.styleId];
+      if (st) {
+        box.append(el('div', { class: 'h-eyebrow' }, `Técnicas de ${st.name}`));
+        const tree = el('div', { class: 'stack' });
+        for (const n of st.tree) {
+          const state2 = Game.nodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
+          const label = { learned: 'Aprendida', available: 'Aprender', poor: 'Faltam pontos', locked: 'Bloqueada' }[state2];
+          const btn = state2 === 'learned' ? UI.chip('check', 'Aprendida') : UI.btn(label + (state2 === 'available' ? ` (${n.cost})` : ''), { variant: state2 === 'available' ? 'primary' : 'ghost', cls: 'btn--sm', icon: state2 === 'locked' ? 'lock' : null, disabled: state2 !== 'available',
+            why: state2 === 'locked' ? 'Aprenda a técnica anterior primeiro.' : `Esta técnica custa ${n.cost} ponto(s) de estilo.`, sfx: 'none', onClick: () => { if (Game.learnNode(hero, n.id)) { AoB.Audio.play('unlock'); AoB.Audio.play('buff', { vol: 0.4 }); UI.toast(`${n.name} aprendida.`, { icon: 'check' }); Run.save(); draw(); } } });
+          tree.append(el('div', { class: `card row${state2 === 'learned' ? ' is-selected' : ''}${state2 === 'locked' ? ' is-dim' : ''}` }, el('span', { class: 'item__ico', html: I().svg(n.icon || (sk && sk.icon) || 'star', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${n.tier}. ${n.name}`, n.skill === st.signature ? ' ' : '', n.skill === st.signature ? UI.chip('star', 'Assinatura') : null), el('div', { class: 'item__meta' }, n.desc || (sk ? sk.desc : ''))), btn));
+        }
+        box.append(tree);
+      }
+      h.body.innerHTML = ''; h.body.append(box);
+    };
+    AoB.bus.on('gold-changed', draw); draw(); return h;
+  };
+
+  // ---------- arena: escada e duelos rápidos ----------
+  function startFight(foe) {
+    const state = Run.state; UI.closeAll();
+    const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'), ret: what => { if (what === 'rematch') go(f); else AoB.Engine.go('plaza', { state, slot: Run.slot }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
+    Run.save(); go(foe);
+  }
+  P.arena = function () {
+    const state = Run.state, hero = state.hero, city = D.cities[state.world.city], npc = (D.npcs[state.world.city] || {}).arena;
+    const h = UI.open({ id: 'arena', title: city.arena, icon: 'trophy', width: '46rem', body: el('div'), cls: 'panel--tall' });
+    const diffHint = lv => { const d = lv - hero.level; return d <= -2 ? ['Folgado', 'chevron'] : d >= 3 ? ['Muito perigoso', 'skull'] : d >= 1 ? ['Difícil', 'bolt'] : ['Parelho', 'sword']; };
+    const draw = () => {
+      const tabs = UI.tabs([
+        { id: 'ladder', label: 'Escada de ligas', icon: 'trophy', render: () => {
+          const box = el('div', { class: 'stack' }), L = Game.unlockedLeague(state);
+          if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
+          for (let li = 0; li <= Math.min(L, D.leagues.length - 1); li++) {
+            const lg = D.leagues[li]; box.append(el('div', { class: 'h-eyebrow' }, `Liga ${lg.name} · níveis ${lg.levels[0]}–${lg.levels[1]}`), el('p', { class: 'prose muted', style: { margin: 0 } }, lg.intro));
+            for (const id of Game.leagueRivals(li)) {
+              const r = D.rivals[id], rs = Game.rivalState(state, id), [hint, hicon] = diffHint(r.level), taught = rs !== 'locked' ? r.taughtBy : 'Vença os outros da liga para desafiar o campeão.';
+              const go = rs === 'locked' ? UI.btn('Bloqueado', { variant: 'ghost', cls: 'btn--sm', icon: 'lock', disabled: true, why: 'Derrote os outros gladiadores desta liga primeiro.' })
+                : UI.btn(rs === 'beaten' ? 'Revanche' : 'Lutar', { variant: rs === 'beaten' ? 'ghost' : 'primary', cls: 'btn--sm', icon: 'sword', onClick: () => startFight(r) });
+              box.append(el('div', { class: `card row${rs === 'locked' ? ' is-dim' : ''}` }, el('span', { class: 'item__ico', html: I().svg(r.champion ? 'crown' : 'helm', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, r.name, r.champion ? ' ' : '', r.champion ? UI.chip('crown', 'Campeão') : null, rs === 'beaten' ? UI.chip('check', 'Vencido') : null), el('div', { class: 'item__meta' }, `${r.title} · nível ${r.level}`),
+                el('div', { class: 'item__meta' }, taught)), rs === 'locked' ? null : UI.chip(hicon, hint), go));
+            }
+          }
+          if (L < D.leagues.length - 1) box.append(el('p', { class: 'prose muted' }, `Derrote todos da liga ${D.leagues[L].name} para abrir a próxima.`));
+          return box; } },
+        { id: 'quick', label: 'Duelos rápidos', icon: 'sword', render: () => {
+          const box = el('div', { class: 'stack' }); box.append(el('p', { class: 'prose muted' }, 'Desafiantes do quadro, no seu nível. Valem ouro e experiência, sem história — ótimos para treinar. A lista muda depois de cada luta.'));
+          for (const f of Game.quickDuels(state)) {
+            const est = Game.rewardFor(hero, f, null), [hint, hicon] = diffHint(f.level), cls = D.weaponClasses[f.weapon.split('_')[1]];
+            box.append(el('div', { class: 'card row' }, el('span', { class: 'item__ico', html: I().svg(cls ? cls.icon : 'sword', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `${f.title} · nível ${f.level} · ${cls ? cls.name : ''}`), el('div', { class: 'row wrap', style: { marginTop: '.25rem' } }, UI.chip('coin', '~' + est.gold, 'chip--gold'), UI.chip('star', '~' + est.xp + ' XP'))), UI.chip(hicon, hint),
+              UI.btn('Lutar', { variant: 'primary', cls: 'btn--sm', icon: 'sword', onClick: () => startFight(f) })));
+          }
+          return box; } }], { initial: h._cur || 'ladder', onChange: id => { h._cur = id; } });
+      h.body.innerHTML = ''; h.body.append(tabs);
+    };
+    draw(); return h;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
