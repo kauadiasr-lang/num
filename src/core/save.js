@@ -27,6 +27,7 @@
         const m = MIGRATIONS[cur.v]; if (!m) throw new Error(`sem migração a partir da v${cur.v}`);
         cur = m(cur); if (!cur || typeof cur.v !== 'number') throw new Error('migração falhou');
       }
+      if (!AoB.Game || !AoB.Game.sanitize) throw new Error('regras do jogo ainda não carregaram');
       const clean = AoB.Game.sanitize(cur); // lança se não der pra salvar a partida
       return clean;
     },
@@ -43,6 +44,7 @@
       return { state: null, error: err };
     },
     summary(n) {
+      if (!AoB.Game || !AoB.Game.sanitize) return { loading: true, slot: n };
       const r = this.read(n); if (!r.state) return { empty: true, damaged: !!r.error, slot: n };
       const s = r.state, h = s.hero;
       return { empty: false, slot: n, name: h.name, level: h.level, origin: h.origin, style: h.styleId, league: s.ladder.league, day: s.world.day, city: s.world.city,
@@ -50,6 +52,7 @@
     },
     /** Grava com backup. Retorna true/false; em falha de armazenamento o jogo segue e avisa (evento 'storage-fail'). */
     write(n, state) {
+      if (AoB.Engine && AoB.Engine.halted) return false; // nunca grava a partir de um estado que acabou de falhar
       try {
         state.v = AoB.SAVE_VERSION; state.savedAt = Date.now();
         const json = JSON.stringify(state);

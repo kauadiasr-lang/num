@@ -1,0 +1,238 @@
+/* Motor — passo fixo de 60 Hz com desenho interpolado, gerenciador de cenas com transição em íris,
+ * tremor/zoom/hit-stop do mundo (o HUD é DOM e nunca treme), medição de desempenho e o cartão de erro.
+ * Um erro dentro de update/draw/enter NUNCA congela o jogo: vira um cartão amigável com tentar de novo / menu / copiar detalhes. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, doc = g.document;
+  const STEP = 1 / 60, MAX_STEPS = 5;
+
+  const Engine = {
+    STEP,
+    canvas: null, ctx: null, w: 960, h: 540, dpr: 1, maxDpr: 2,
+    scene: null, sceneId: null, sceneParams: null,
+    time: 0, frame: 0, acc: 0, _last: 0, _raf: 0,
+    halted: false, busy: false,            // halted: erro em andamento; busy: transição em andamento
+    _pauseReasons: new Set(),
+    trauma: 0, kickX: 0, kickY: 0, punch: 0, hitstopT: 0, timeScale: 1, _slowT: 0,
+    crumbs: [], lastError: null, errorCount: 0,
+    perf: { work: [], gaps: [], worst: 0, lastWorstAt: 0, dprDrops: 0 },
+    iris: null, _tick: 0,
+    qa: false,
+
+    init() {
+      this.canvas = doc.getElementById('stage'); this.ctx = this.canvas.getContext('2d', { alpha: false });
+      this.qa = /[?&]qa=1/.test(g.location.search); AoB.qa = this.qa;
+      if (this.qa) { g.__aob = AoB; this._qaOverlay(); }
+      this.maxDpr = g.matchMedia && g.matchMedia('(pointer: coarse)').matches ? 1.5 : 2;
+      this.resize(); g.addEventListener('resize', () => this.resize());
+      if (g.visualViewport) g.visualViewport.addEventListener('resize', () => this.resize());
+      doc.addEventListener('visibilitychange', () => {
+        if (doc.hidden) { this._pauseReasons.add('hidden'); AoB.bus.emit('background'); }
+        else { this._pauseReasons.delete('hidden'); this._last = performance.now(); }
+      });
+      g.addEventListener('pagehide', () => AoB.bus.emit('background'));
+      const mq = g.matchMedia && g.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 820px)');
+      if (mq) { const f = () => { if (mq.matches) this._pauseReasons.add('rotate'); else this._pauseReasons.delete('rotate'); this._last = performance.now(); }; (mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f)); f(); }
+      g.addEventListener('error', e => this.fail(e.error || new Error(e.message), 'janela'));
+      g.addEventListener('unhandledrejection', e => this.fail(e.reason instanceof Error ? e.reason : new Error(String(e.reason)), 'promessa'));
+      // primeiro toque/tecla: libera o áudio e (no celular) entra em tela cheia
+      const first = e => {
+        AoB.Audio.unlock();
+        if (e.type === 'pointerdown' && e.pointerType === 'touch' && AoB.Settings.get('fullscreenOnTap')) this.enterFullscreen();
+      };
+      doc.addEventListener('pointerdown', first, true); doc.addEventListener('keydown', first, true);
+      doc.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'touch' && AoB.Settings.get('fullscreenOnTap') && !doc.fullscreenElement) this.enterFullscreen();
+      }, true);
+      this._last = performance.now(); this._raf = requestAnimationFrame(t => this._loop(t));
+    },
+    enterFullscreen() {
+      const r = doc.documentElement; if (!r.requestFullscreen || doc.fullscreenElement) return;
+      try { const p = r.requestFullscreen({ navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (e) { /* ignorado */ }
+      try { const o = g.screen && g.screen.orientation; if (o && o.lock) o.lock('landscape').catch(() => {}); } catch (e) { /* ignorado */ }
+    },
+    crumb(msg) { this.crumbs.push(`${Math.round(this.time)}s ${msg}`); if (this.crumbs.length > 24) this.crumbs.shift(); },
+
+    // ---------- tela ----------
+    resize() {
+      const root = doc.getElementById('app'), r = root.getBoundingClientRect();
+      this.w = Math.max(320, Math.round(r.width)); this.h = Math.max(200, Math.round(r.height));
+      const cap = Math.min(g.devicePixelRatio || 1, this.maxDpr); if (!this._dprCap || this._dprCap > cap) this._dprCap = cap; this.dpr = Math.min(cap, this._dprCap);
+      this.canvas.width = Math.round(this.w * this.dpr); this.canvas.height = Math.round(this.h * this.dpr);
+      this.canvas.style.width = this.w + 'px'; this.canvas.style.height = this.h + 'px';
+      doc.body.classList.toggle('compact', this.h < 460 || this.w < 700);
+      if (this.scene && this.scene.resize) this.scene.resize(this.w, this.h);
+      AoB.bus.emit('resize', this.w, this.h);
+    },
+    /** Pausa/retoma o mundo por um motivo nomeado (painel de pausa, cartão de girar o celular...). */
+    setPaused(reason, on) { if (on) this._pauseReasons.add(reason); else this._pauseReasons.delete(reason); },
+    get paused() { return this._pauseReasons.size > 0; },
+
+    // ---------- feedback global ----------
+    /** Tremor de câmera: trauma ao quadrado, vence o maior (max, nunca soma). */
+    shake(amount, kx = 0, ky = 0) {
+      const k = AoB.Settings.get('shake') / 100; if (k <= 0) return;
+      this.trauma = Math.max(this.trauma, Math.min(1, amount * k));
+      if (kx || ky) { const m = 14 * k; this.kickX = AoB.clamp(this.kickX + kx * m, -22, 22); this.kickY = AoB.clamp(this.kickY + ky * m, -22, 22); }
+    },
+    punchZoom(a) { if (AoB.Settings.get('reduceMotion')) return; this.punch = Math.max(this.punch, a); },
+    /** Congela o mundo por alguns milissegundos num impacto. Só o mundo: UI e sons seguem em tempo real. */
+    hitstop(ms) { if (AoB.Settings.get('reduceMotion')) ms *= 0.4; this.hitstopT = Math.max(this.hitstopT, ms / 1000); },
+    slowmo(scale, sec) { if (AoB.Settings.get('reduceMotion')) return; this.timeScale = scale; this._slowT = sec; },
+
+    // ---------- cenas ----------
+    /** Troca de cena com íris. cx/cy (0..1) = de onde a íris fecha/abre (ex.: o prédio em que se entrou). */
+    go(id, params, o = {}) {
+      return new Promise(resolve => {
+        if (this.busy) { resolve(false); return; }
+        const factory = AoB.Scenes[id]; if (!factory) { this.fail(new Error('Cena inexistente: ' + id), 'go'); resolve(false); return; }
+        this.crumb('cena → ' + id); this.busy = true;
+        const swap = () => {
+          try {
+            if (this.scene && this.scene.exit) this.scene.exit();
+            const sc = typeof factory === 'function' ? factory() : factory;
+            this.scene = sc; this.sceneId = id; this.sceneParams = params; this.trauma = 0; this.kickX = this.kickY = 0; this.hitstopT = 0; this.timeScale = 1;
+            AoB.Input.releaseAll(); AoB.Input.blocked = 0 + AoB.UI.stack.length;
+            if (AoB.qa && AoB.qaThrow === 'enter') { AoB.qaThrow = null; throw new Error('QA: erro proposital ao entrar na cena'); }
+            if (sc.enter) sc.enter(params || {}, this);
+            if (sc.resize) sc.resize(this.w, this.h);
+            doc.body.dataset.scene = id; AoB.bus.emit('scene', id);
+          } catch (e) { this.fail(e, 'entrada da cena ' + id); }
+        };
+        if (o.instant || !this.scene) { swap(); this.busy = false; this.iris = null; resolve(true); return; }
+        const quick = AoB.Settings.get('reduceMotion');
+        this.iris = { phase: 'close', t: 0, dur: quick ? 0.12 : (o.dur || 0.34), cx: o.cx === undefined ? 0.5 : o.cx, cy: o.cy === undefined ? 0.5 : o.cy, fade: quick,
+          done: () => { swap(); this.iris = { phase: 'open', t: 0, dur: quick ? 0.12 : (o.dur || 0.34) * 1.15, cx: o.cx === undefined ? 0.5 : o.cx, cy: o.cy === undefined ? 0.5 : o.cy, fade: quick, done: () => { this.iris = null; this.busy = false; resolve(true); } }; } };
+        AoB.Audio.play(o.sound || 'swing_light', { vol: 0.32, rate: 0.7 });
+      });
+    },
+
+    // ---------- laço ----------
+    _loop(now) {
+      this._raf = requestAnimationFrame(t => this._loop(t));
+      let dt = (now - this._last) / 1000; this._last = now; if (!(dt > 0)) return; if (dt > 0.25) dt = 0.25;
+      const t0 = performance.now();
+      try {
+        AoB.Input.poll();
+        if (!this.halted) this._advance(dt);
+        this._draw();
+      } catch (e) { this.fail(e, 'laço'); }
+      const work = performance.now() - t0; this._perf(work, dt * 1000);
+      this._adaptDpr();
+    },
+    _advance(dt) {
+      this.frame++;
+      // UI e efeitos em tempo real: continuam durante hit-stop e câmera lenta
+      this.trauma = Math.max(0, this.trauma - dt * 1.6); this.punch = Math.max(0, this.punch - dt * 1.8);
+      const kd = Math.exp(-14 * dt); this.kickX *= kd; this.kickY *= kd;
+      if (this._slowT > 0) { this._slowT -= dt; if (this._slowT <= 0) this.timeScale = 1; }
+      if (this.iris) this._stepIris(dt);
+      if (this._pauseReasons.size) { AoB.Input.step(); AoB.UI.pollNav(); return; }
+      if (this.hitstopT > 0) { this.hitstopT -= dt; AoB.Input.step(); AoB.UI.pollNav(); return; }
+      this.acc += dt * this.timeScale;
+      let n = 0;
+      while (this.acc >= STEP && n < MAX_STEPS) {
+        AoB.Input.step(); AoB.UI.pollNav();
+        this.time += STEP; this.acc -= STEP; n++;
+        if (this.scene && this.scene.update && !this.busy) {
+          if (AoB.qa && AoB.qaThrow === 'update') { AoB.qaThrow = null; throw new Error('QA: erro proposital no update'); }
+          this.scene.update(STEP, this);
+        }
+        if (this.halted) return;
+      }
+      if (n === MAX_STEPS) this.acc = 0;               // depois de uma pausa longa, descarta o atraso
+    },
+    _stepIris(dt) {
+      const i = this.iris; i.t += dt;
+      if (i.t >= i.dur) { const d = i.done; i.t = i.dur; if (d) { i.done = null; d(); } }
+    },
+    _draw() {
+      const c = this.ctx, w = this.w, h = this.h;
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      c.fillStyle = '#14100d'; c.fillRect(0, 0, w, h);
+      if (this.scene && this.scene.draw && !this.halted) {
+        const alpha = this.paused || this.hitstopT > 0 ? 0 : this.acc / STEP;
+        const tr = this.trauma * this.trauma, sx = (Math.random() * 2 - 1) * tr * 16 + this.kickX, sy = (Math.random() * 2 - 1) * tr * 12 + this.kickY;
+        const zoom = 1 + this.punch * 0.035 + (tr > 0 ? 0.012 : 0);
+        c.save(); c.translate(w / 2 + sx, h / 2 + sy); c.scale(zoom, zoom); c.translate(-w / 2, -h / 2);
+        if (AoB.qa && AoB.qaThrow === 'draw') { AoB.qaThrow = null; c.restore(); throw new Error('QA: erro proposital no draw'); }
+        this.scene.draw(c, alpha, w, h, this);
+        c.restore();
+      }
+      if (this.iris) this._drawIris(c, w, h);
+    },
+    _drawIris(c, w, h) {
+      const i = this.iris, k = AoB.clamp(i.t / i.dur, 0, 1), e = i.phase === 'close' ? AoB.easeInCubic(k) : 1 - AoB.easeOutCubic(k);   // e: 0 = aberto, 1 = fechado
+      if (i.fade) { c.globalAlpha = e; c.fillStyle = '#0b0806'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; return; }
+      const cx = i.cx * w, cy = i.cy * h, far = Math.hypot(Math.max(cx, w - cx), Math.max(cy, h - cy)) * 1.02, r = far * (1 - e);
+      c.fillStyle = '#0b0806'; c.beginPath(); c.rect(0, 0, w, h); if (r > 0.5) c.arc(cx, cy, r, 0, Math.PI * 2, true); c.fill('evenodd');
+      if (r > 0.5 && r < far) { c.strokeStyle = 'rgba(224,180,92,.55)'; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke(); }   // aro de bronze na borda
+    },
+
+    // ---------- desempenho ----------
+    _perf(work, gap) {
+      const p = this.perf; p.work.push(work); p.gaps.push(gap); if (p.work.length > 600) { p.work.shift(); p.gaps.shift(); }
+      if (work > p.worst) { p.worst = work; p.lastWorstAt = this.time; }
+      if (this.qa && this._qaEl && (++this._tick % 20 === 0)) {
+        const s = this.stats(); this._qaEl.textContent = `quadro ${s.medianWork.toFixed(1)} ms · p99 ${s.p99Work.toFixed(1)} · pior ${s.worstWork.toFixed(1)} · dpr ${this.dpr} · cena ${this.sceneId} · seed ${AoB.runSeed || '-'} · erros ${this.errorCount}`;
+      }
+    },
+    stats() {
+      const w = this.perf.work.slice().sort((a, b) => a - b), n = w.length || 1;
+      const q = f => w[Math.min(n - 1, Math.floor(n * f))] || 0;
+      const gaps = this.perf.gaps; const avgGap = gaps.reduce((a, b) => a + b, 0) / Math.max(1, gaps.length);
+      return { frames: w.length, medianWork: q(0.5), p99Work: q(0.99), worstWork: w[n - 1] || 0, avgFrame: avgGap, dpr: this.dpr, dprDrops: this.perf.dprDrops };
+    },
+    resetStats() { this.perf.work.length = 0; this.perf.gaps.length = 0; this.perf.worst = 0; },
+    /** Se o trabalho por quadro fica alto por 1 s, baixa a resolução de desenho em 0,25 (a UI continua nítida). */
+    _adaptDpr() {
+      const p = this.perf; if (p.work.length < 60 || this.frame % 60 !== 0 || this.dpr <= 1) return;
+      const last = p.work.slice(-60), avg = last.reduce((a, b) => a + b, 0) / 60;
+      if (avg > 12) { this._dprCap = Math.max(1, this.dpr - 0.25); p.dprDrops++; this.resize(); p.work.length = 0; }
+    },
+    _qaOverlay() { this._qaEl = AoB.el('div', { id: 'qa-overlay' }); doc.body.append(this._qaEl); },
+
+    // ---------- erro ----------
+    fail(err, where) {
+      this.errorCount++;
+      const info = { message: String(err && err.message || err), stack: String(err && err.stack || '').split('\n').slice(0, 6).join('\n'), where,
+        version: AoB.VERSION, scene: this.sceneId, seed: AoB.runSeed || null, time: Math.round(this.time), crumbs: this.crumbs.slice(-12), ua: g.navigator.userAgent };
+      this.lastError = info; try { console.error('[AoB]', where, err); } catch (e) { /* ignorado */ }
+      if (this.halted) return;
+      this.halted = true; this.busy = false; this.iris = null;
+      AoB.Audio.silenceAmbience && AoB.Audio.silenceAmbience(); AoB.Music && AoB.Music.stop(0.4);
+      this._showErrorCard(info);
+    },
+    _showErrorCard(info) {
+      const card = doc.getElementById('error-card'); if (!card) return;
+      card.querySelector('.err__msg').textContent = 'Algo deu errado nesta tela. Seu progresso salvo está intacto.';
+      card.querySelector('.err__where').textContent = `${info.where} · ${info.message}`.slice(0, 180);
+      card.hidden = false; requestAnimationFrame(() => card.classList.add('is-open'));
+      const btnRetry = card.querySelector('[data-err=retry]'), btnMenu = card.querySelector('[data-err=menu]'), btnCopy = card.querySelector('[data-err=copy]');
+      btnRetry.onclick = () => this._recover(false); btnMenu.onclick = () => this._recover(true);
+      btnCopy.onclick = () => {
+        const txt = JSON.stringify(this.lastError, null, 2);
+        const done = () => { btnCopy.querySelector('.btn__label').textContent = 'Copiado'; };
+        if (g.navigator.clipboard && g.navigator.clipboard.writeText) g.navigator.clipboard.writeText(txt).then(done, () => this._fallbackCopy(txt, done));
+        else this._fallbackCopy(txt, done);
+      };
+      btnRetry.focus();
+    },
+    _fallbackCopy(txt, done) { const t = AoB.el('textarea', { style: { position: 'fixed', opacity: 0 } }); t.value = txt; doc.body.append(t); t.select(); try { doc.execCommand('copy'); done(); } catch (e) { /* ignorado */ } t.remove(); },
+    async _recover(toMenu) {
+      const card = doc.getElementById('error-card'); card.classList.remove('is-open'); card.hidden = true;
+      this.halted = false; this.busy = false; this.iris = null; AoB.UI.closeAll(); AoB.Input.releaseAll(); AoB.Input.blocked = 0; this._pauseReasons.clear();
+      const id = toMenu || !this.sceneId ? 'title' : this.sceneId, params = toMenu ? {} : this.sceneParams; this.scene = null;
+      try { await this.go(id, params, { instant: true }); } catch (e) { this.fail(e, 'recuperação'); }
+      if (this.halted && id !== 'title') { this.halted = false; this.scene = null; await this.go('title', {}, { instant: true }); }
+    },
+  };
+  AoB.Engine = Engine;
+
+  /** Carregador de scripts em sequência (o título aparece antes do resto do jogo terminar de carregar). */
+  AoB.loadScripts = function (list) {
+    return list.reduce((p, src) => p.then(() => new Promise((res, rej) => {
+      const s = doc.createElement('script'); s.src = src; s.async = false; s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar ' + src)); doc.head.append(s);
+    })), Promise.resolve());
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

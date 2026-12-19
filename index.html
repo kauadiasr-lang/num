@@ -2,18 +2,65 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Arena of Blades — em reconstrução</title>
-<style>
-  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14100d;color:#f1e8d6;font-family:Georgia,serif;text-align:center;padding:24px}
-  a{color:#d9a94f}
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14100d">
+<meta name="description" content="Arena of Blades — RPG de gladiadores por turnos com a distância como mecânica central.">
+<title>Arena of Blades</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/cinzel-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-  <main>
-    <h1>Arena of Blades</h1>
-    <p>A nova versão está sendo construída nesta pasta.</p>
-    <p>Enquanto isso, a versão anterior continua jogável: <a href="legacy/index.html">jogar a versão anterior</a>.</p>
-  </main>
+<body data-scene="boot" data-input="kbd">
+<div id="app">
+  <canvas id="stage" aria-label="Arena"></canvas>
+  <div id="hud"></div>
+  <div id="banner" aria-live="polite"></div>
+  <div id="caption" aria-live="polite"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="panels"></div>
+  <div id="touch-controls" data-layout="none">
+    <div id="stick-zone" aria-label="Direcional"><div id="stick-knob"></div></div>
+    <button class="tbtn" id="tb-run" data-act="run" type="button" aria-label="Correr">Correr</button>
+    <button class="tbtn" id="tb-interact" data-act="interact" type="button" aria-label="Interagir">Usar</button>
+  </div>
+  <button class="btn btn--icon btn--quiet" id="btn-pause" type="button" aria-label="Pausar" hidden></button>
+</div>
+
+<div id="rotate-card" role="alert">
+  <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>
+  <div class="boot__mark" style="font-size:1.3rem">Gire o celular</div>
+  <p class="prose muted">Arena of Blades é jogado na horizontal.</p>
+</div>
+
+<div id="error-card" hidden role="alertdialog" aria-label="Erro">
+  <section class="panel panel--small">
+    <header class="panel__head"><h2 class="panel__title">Tropeçamos na areia</h2></header>
+    <div class="panel__body"><p class="prose err__msg"></p><p class="err__where"></p></div>
+    <footer class="panel__foot">
+      <button class="btn btn--ghost btn--sm" data-err="copy" type="button"><span class="btn__label">Copiar detalhes</span></button>
+      <button class="btn btn--quiet" data-err="menu" type="button"><span class="btn__label">Menu</span></button>
+      <button class="btn btn--primary" data-err="retry" type="button"><span class="btn__label">Tentar de novo</span></button>
+    </footer>
+  </section>
+</div>
+
+<div id="boot"><div class="boot__mark">Arena of Blades</div><div class="boot__bar"></div></div>
+
+<noscript><p style="position:fixed;inset:0;display:grid;place-items:center;background:#14100d;color:#f1e8d6;font:1.2rem sans-serif;text-align:center;padding:2rem">Arena of Blades precisa de JavaScript ativado para rodar.</p></noscript>
+
+<!-- Núcleo: o suficiente para o título aparecer. O resto do jogo carrega por trás (src/boot.js). -->
+<script src="src/core/util.js"></script>
+<script src="src/core/settings.js"></script>
+<script src="src/core/input.js"></script>
+<script src="src/core/audio.js"></script>
+<script src="src/core/music.js"></script>
+<script src="src/core/save.js"></script>
+<script src="src/core/icons.js"></script>
+<script src="src/core/ui.js"></script>
+<script src="src/core/settings-ui.js"></script>
+<script src="src/core/engine.js"></script>
+<script src="src/data/audio-manifest.js"></script>
+<script src="src/scenes/title.js"></script>
+<script src="src/boot.js"></script>
 </body>
 </html>
