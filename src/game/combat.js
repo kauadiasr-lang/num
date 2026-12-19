@@ -144,7 +144,7 @@
   }
 
   const isClose = (B, a, sk) => (sk.range === 'weapon' || sk.id === 'strike') && dist(B) < weaponRange(a)[0];
-  function accOf(B, a, sk) { return a.d.acc + (sk.accBonus || 0) - (B.assist && a.side === 'e' ? 6 : 0) - (isClose(B, a, sk) ? 15 : 0); }
+  function accOf(B, a, sk) { return a.d.acc + (sk.accBonus || 0) - (B.assist && a.side === 'e' ? 6 : 0) - (isClose(B, a, sk) ? 10 : 0); }
   function dodgeOf(B, d) {
     let v = d.d.dodge; const P = d.d.pass;
     if (d.style === 'danca') v += d.res * (4 + (P.flowDodge || 0) * 100);
@@ -170,7 +170,7 @@
     }
     // ---- dano ----
     const magic = sk.stat === 'int' || sk.kind === 'cast';
-    let dmg = (magic ? A.spellBase * (1 + A.m.magicMul) : A.atk) * sk.mult * (o.mulMul || 1) * (isClose(B, a, sk) ? 0.55 : 1);
+    let dmg = (magic ? A.spellBase * (1 + A.m.magicMul) : A.atk) * sk.mult * (o.mulMul || 1) * (isClose(B, a, sk) ? 0.7 : 1);
     if (o.flat) dmg += o.flat;
     let bon = 1;
     if (has(a, 'fury')) bon += 0.25;
@@ -237,9 +237,11 @@
     f.guard = false; f.flags.held = false;
     f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpRegen); emit(B, { t: 'turn', side: f.side, round: B.round });
     // dano ao longo do tempo
+    // sangramento/queimadura respeitam o ajuste de dano de quem os causou (senão o ajuste fino dos rivais não valeria para DOT)
+    const dotMul = (B2, st) => (st.src && B2[st.src] ? B2[st.src].dmgMul : 1);
     const bleed = f.status.bleed, burn = f.status.burn;
-    if (bleed) { const n = Math.max(1, Math.round(f.d.hpMax * bleed.power * bleed.stacks * (f.origin === 'anao' ? 0.9 : 1))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'bleed' }); if (B.over) return 'dead'; }
-    if (burn) { const n = Math.max(1, Math.round(f.d.hpMax * burn.power * (f.origin === 'anao' ? 0.9 : 1))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'burn' }); if (B.over) return 'dead'; }
+    if (bleed) { const n = Math.max(1, Math.round(f.d.hpMax * bleed.power * bleed.stacks * (f.origin === 'anao' ? 0.9 : 1) * dotMul(B, bleed))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'bleed' }); if (B.over) return 'dead'; }
+    if (burn) { const n = Math.max(1, Math.round(f.d.hpMax * burn.power * (f.origin === 'anao' ? 0.9 : 1) * dotMul(B, burn))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'burn' }); if (B.over) return 'dead'; }
     for (const k in f.cd) if (f.cd[k] > 0) f.cd[k]--;
     if ((f.flags.stunImmune || 0) > 0) f.flags.stunImmune--;
     const stunned = has(f, 'stun');

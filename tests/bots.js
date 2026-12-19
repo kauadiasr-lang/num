@@ -40,7 +40,8 @@ function chooseSkilled(B) {
   }
   // 4) estilos que constroem recurso com uma ação específica
   if (p.style === 'muralha' && p.res < 4 && d <= e.d.range[1] + 1 && !e.charging && C.strikeLegal(B, p).ok && p.hp > p.d.hpMax * 0.4 && B.rng.chance(0.4)) return { type: 'guard', id: 'guard' };
-  if (p.style === 'predador' && p.res < 4 && d >= 3 && p.hp > p.d.hpMax * 0.5 && ok('hold')) return { type: 'hold', id: 'hold' };
+  if (p.style === 'predador' && ok('skill', 'set_trap') && !B.traps.some(t => t.side === 'p') && d >= 3 && d <= 6) return { type: 'skill', id: 'set_trap' };      // armadilha antes de o rival fechar a distância
+  if (p.style === 'predador' && p.res < 3 && d >= 6 && p.hp > p.d.hpMax * 0.5 && ok('hold')) return { type: 'hold', id: 'hold' };
   // 5) posição: precisa de alcance
   const strike = ok('strike');
   if (!strike) {
@@ -50,7 +51,7 @@ function chooseSkilled(B) {
     return { type: ok('retreat') ? 'retreat' : 'guard', id: ok('retreat') ? 'retreat' : 'guard' };
   }
   // arco/lança: manter distância ideal em vez de colar
-  if ((p.d.W.cls === 'bow' || p.d.W.cls === 'spear') && d <= W[0] && ok('retreat') && !e.charging) return { type: 'retreat', id: 'retreat' };
+  if ((p.d.W.cls === 'bow' || p.d.W.cls === 'spear') && d < W[0] && p.pos >= 2 && ok('retreat') && !e.charging) return { type: 'retreat', id: 'retreat' };   // atira, recua, atira; encostado na parede luta de perto
   // 6) habilidades de dano: a de maior multiplicador disponível, se o mana permitir
   let best = null, bs = 1.0;
   for (const o of opts) if (o.type === 'skill' && o.ok) { const sk = D.skills[o.id]; if (sk.kind !== 'attack' && sk.kind !== 'cast') continue; if (sk.special) continue; const s = sk.mult * (sk.hits || 1) * (sk.status.length ? 1.15 : 1); if (s > bs && p.mp >= (sk.cost.mp || 0) + 4) { bs = s; best = o; } }
@@ -118,8 +119,9 @@ function campaign(style, botName, seed, opt = {}) {
     manage(state, style, botName);
     const next = D.rivalOrder.find(id => Game.rivalState(state, id) === 'open'); if (!next) break;
     const rival = D.rivals[next], lvlGap = rival.level - state.hero.level;
-    // se estiver muito abaixo, treina em duelos rápidos (política dos bots: nunca mais que 3 níveis abaixo)
-    if (lvlGap > 2 && botName !== 'careless' || lvlGap > 5) {
+    // política dos bots: o card do rival mostra o nível recomendado; quem não é descuidado treina em duelos até ficar a 1 nível dele, e treina mais a cada par de derrotas (pessoa real faria o mesmo)
+    const lost = log.rivalLosses[next] || 0, patience = botName === 'careless' ? 4 : 2, need = lvlGap + Math.floor(lost / patience);   // cada 2 derrotas seguidas (4 se descuidado) o bot pede mais 1 nível de folga
+    if (need > 1 && botName !== 'careless' || need > 4) {
       const duel = Game.quickDuels(state)[1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
     }
     const B = fight(state, rival, botName, opt.assist); Game.applyFightResult(state, B, rival, B.result, opt.assist);

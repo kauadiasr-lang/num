@@ -184,17 +184,17 @@
   /** Três duelos rápidos do dia (semente = dia + sequência), na faixa de nível do herói. */
   Game.quickDuels = function (state) {
     const w = state.world, r = AoB.dailyRng(state.seed, w.day * 100 + w.duelSeq, 'duels'), hero = state.hero, out = [];
-    const diffs = [{ id: 'easy', name: 'Fácil', dl: -2, mul: 0.8 }, { id: 'normal', name: 'Normal', dl: 0, mul: 1 }, { id: 'hard', name: 'Difícil', dl: 2, mul: 1.3 }];
+    const diffs = [{ id: 'easy', name: 'Fácil', dl: -2, mul: 0.8, hp: 1.0, dm: 0.9 }, { id: 'normal', name: 'Normal', dl: 0, mul: 1, hp: 1.2, dm: 1.15 }, { id: 'hard', name: 'Difícil', dl: 2, mul: 1.3, hp: 1.4, dm: 1.3 }];
     const styleW = ['bruto', 'cauteloso', 'cacador', 'duelista', 'mago', 'tatico'];
     for (const df of diffs) {
-      const level = clamp(hero.level + df.dl, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), originId = r.pick(D.originOrder);
+      const level = clamp(hero.level + df.dl, 1, Game.MAX_LEVEL), ramp = Math.min(1, level * 0.14), tier = Math.min(4, Math.floor((level - 1) / 6)), originId = r.pick(D.originOrder);
       const cls = r.pick(['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'staff', 'fist']), kind = r.pick(['light', 'medium', 'heavy']), ai = cls === 'bow' ? 'cacador' : cls === 'staff' ? 'mago' : r.pick(styleW);
       const prof = { for: r.int(1, 4), agi: r.int(1, 4), def: r.int(1, 4), pre: r.int(1, 3), int: cls === 'staff' ? 5 : 0, sor: r.int(0, 2) };
       const skills = []; if (cls === 'staff') skills.push('fireball', 'arcane_shield'); else if (cls === 'bow') skills.push('volley'); else if (cls === 'dagger') skills.push('deep_cut'); else skills.push('power_strike');
       const heavies = { sword: 'h_cleave', axe: 'h_cleave', hammer: 'h_crush', dagger: 'h_knives', spear: 'h_pierce', bow: 'h_volley', staff: 'h_inferno', fist: 'h_cleave' }; skills.push(heavies[cls]);
       out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames.first)} ${r.pick(D.duelNames.epithet)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
-        body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: df.mul === 0.8 ? 0.9 : 1.0, dmgMul: df.mul === 0.8 ? 0.85 : df.mul === 1.3 ? 1.05 : 0.95,
-        look: { skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 0.6, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+        body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: +(1 + (df.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (df.dm - 1) * ramp).toFixed(2),
+        look: { skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
     }
     return out;
   };

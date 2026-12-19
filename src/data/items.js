@@ -21,9 +21,9 @@
     sword:  { name: 'Espada',   icon: 'sword',  range: [1, 2], acc: 0,  crit: 0,  mult: 1.0,  stat: 'for', desc: 'Equilibrada. Alcança uma casa além do corpo a corpo.' },
     axe:    { name: 'Machado',  icon: 'axe',    range: [1, 2], acc: -4, crit: 4,  mult: 1.12, stat: 'for', desc: 'Pesado e brutal, um pouco menos preciso.' },
     hammer: { name: 'Martelo',  icon: 'hammer', range: [1, 2], acc: -8, crit: 0,  mult: 1.28, stat: 'for', desc: 'O maior dano por golpe; atordoa em críticos.' },
-    spear:  { name: 'Lança',    icon: 'spear',  range: [2, 3], acc: 2,  crit: 0,  mult: 1.0,  stat: 'for', desc: 'Domina a distância média, mas não acerta quem está colado.' },
+    spear:  { name: 'Lança',    icon: 'spear',  range: [2, 3], acc: 2,  crit: 0,  mult: 1.0,  stat: 'for', desc: 'Domina a distância média e recua 3 casas. Colado no alvo, perde dano e precisão.' },
     staff:  { name: 'Cajado',   icon: 'staff',  range: [1, 4], acc: 0,  crit: 2,  mult: 0.95, stat: 'int', desc: 'Golpes e magias usam Inteligência.' },
-    bow:    { name: 'Arco',     icon: 'bow',    range: [3, 7], acc: -2, crit: 3,  mult: 0.95, stat: 'pre', desc: 'Atira de longe; fica sem poder acertar quem chega perto.' },
+    bow:    { name: 'Arco',     icon: 'bow',    range: [3, 7], acc: -2, crit: 3,  mult: 0.95, stat: 'pre', desc: 'Atira de longe e recua 3 casas. Colado no alvo, o tiro perde dano e precisão.' },
   };
 
   // nomes por classe e nível (cinco por classe)

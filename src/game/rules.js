@@ -9,6 +9,8 @@
   const MAX_LEVEL = 30;
   const BARE = { id: 'bare', name: 'Punhos nus', slot: 'weapon', cls: 'fist', dmg: 6, range: [1, 1], acc: 0, crit: 0, stat: 'for', rule: null, tier: 0, icon: 'fist' };
 
+  // escala global de dano: calibrada pelos bots para as lutas durarem ~8–16 turnos (antes eram 20–35, cansativas)
+  const DMG_SCALE = 1.45; Game.DMG_SCALE = DMG_SCALE;
   Game.LANE = LANE; Game.MAX_LEVEL = MAX_LEVEL; Game.BARE = BARE;
   Game.xpToNext = L => Math.round(40 + 22 * L + 3 * L * L);
   Game.attrBudget = L => 36 + 3 * (L - 1);
@@ -62,10 +64,10 @@
       def: at.def * 3 + armor,
       acc: 88 + at.pre * 1.2 + (W.acc || 0) + m.acc,
       crit: 5 + at.sor * 0.7 + at.pre * 0.3 + (W.crit || 0) + m.crit,
-      atk: (W.dmg || 0) + (at[stat] || 0) * 1.3,
-      spellBase: 6 + f.level * 1.4 + at.int * 1.6,
+      atk: ((W.dmg || 0) + (at[stat] || 0) * 1.3) * DMG_SCALE,
+      spellBase: (6 + f.level * 1.4 + at.int * 1.6) * DMG_SCALE,
       guardRed: 0.5 + ((off && off.guardBonus) || 0) + m.guardBonus + (pass.guardBonus || 0),
-      moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet,
+      moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet + (W.cls === 'bow' || W.cls === 'spear' ? 1 : 0),   // armas de distância recuam 3: sem isso é impossível "atirar e sair" (todos andam 2)
       pass, isShield: !!(off && off.kind === 'shield'), isBow: W.cls === 'bow',
     };
     return d;
@@ -73,7 +75,7 @@
 
   // ---------- construção de lutadores ----------
   const baseFighter = (side, o) => ({ side, name: o.name, level: o.level, origin: o.origin, attrs: o.attrs, equip: o.equip, style: o.style || null, nodes: o.nodes || [], skills: o.skills || [], look: o.look || null,
-    pos: side === 'p' ? 3 : 6, hp: 0, mp: 0, res: 0, stored: 0, status: {}, cd: {}, guard: false, charging: null, flags: {}, bag: o.bag || {}, ai: o.ai || null, dmgMul: o.dmgMul || 1, hpMul: o.hpMul || 1, defMul: 1, aggr: 0, onHitStatus: null, id: o.id || null, champion: !!o.champion, phases: o.phases || [] });
+    pos: side === 'p' ? 2 : 7, hp: 0, mp: 0, res: 0, stored: 0, status: {}, cd: {}, guard: false, charging: null, flags: {}, bag: o.bag || {}, ai: o.ai || null, dmgMul: o.dmgMul || 1, hpMul: o.hpMul || 1, defMul: 1, aggr: 0, onHitStatus: null, id: o.id || null, champion: !!o.champion, phases: o.phases || [] });
   Game.finalize = function (f) { f.d = Game.derive(f); f.d.hpMax = Math.round(f.d.hpMax * f.hpMul); f.hp = f.hp > 0 ? Math.min(f.hp, f.d.hpMax) : f.d.hpMax; f.mp = f.mp > 0 ? Math.min(f.mp, f.d.mpMax) : f.d.mpMax; return f; };
 
   Game.fighterFromHero = function (hero) {
@@ -99,7 +101,8 @@
     const gold = Math.round(goldBase * (1 + ruleMods.goldMul) * (1 + ((hero.attrs.sor || 0) * 0.004)));
     return { xp, gold };
   };
-  Game.lossPenalty = hero => Math.min(hero.gold, Math.round(hero.gold * 0.08));
+  // derrota custa 5% do ouro, mas nunca esvazia a bolsa de quem está começando: abaixo de 60 de ouro não se perde nada (sem espiral de pobreza)
+  Game.lossPenalty = hero => (hero.gold < 60 ? 0 : Math.min(hero.gold, Math.round(hero.gold * 0.05)));
 
   /** Aplica XP: sobe de nível quantas vezes couber. Retorna lista de níveis ganhos (para a tela de resultado). */
   Game.gainXp = function (hero, xp) {

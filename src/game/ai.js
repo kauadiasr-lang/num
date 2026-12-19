@@ -56,9 +56,11 @@
       }
       else if (op.type === 'retreat') {
         let s = 0;
-        if (d < ideal[0]) s = 80 * (0.4 + W.kite);                         // perto demais para a arma (arco, lança, cajado)
-        else if (W.kite > 0.5 && d <= ideal[0] + 0 && d < 4) s = 55 * W.kite;
-        if (hpr < 0.3 && W.guard > 0.4) s += 14;
+        // recuar só vale se há espaço atrás (parede não deixa fugir) e, mesmo assim, só em parte das vezes: um atirador que foge
+        // sempre nunca atira — o jogador o persegue de graça. Perto demais, atirar com penalidade também é uma escolha válida.
+        const room = f.side === 'p' ? f.pos : Game.LANE - 1 - f.pos;
+        if (d < ideal[0] && room >= 2) s = 80 * (0.4 + W.kite) * (B.rng.chance(0.45) ? 1 : 0.3);
+        if (hpr < 0.3 && W.guard > 0.4 && room >= 2) s += 14;
         push(op, s);
       }
       else if (op.type === 'hold') {
