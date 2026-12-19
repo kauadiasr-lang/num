@@ -20,6 +20,9 @@
 
     // ---------- geometria da pista ----------
     const cellX = i => L.x0 + (i + 0.5) * L.cell;
+    // Os corpos são largos: na mesma casa-vizinha eles se sobrepunham como numa luta de agarre. Cada lutador é empurrado um pouco
+    // para o seu lado da arena (só no desenho; a lógica continua nas casas), assim a distância 1 ainda mostra os dois inteiros.
+    const bodyX = (side, i) => cellX(i) + (side === 'p' ? -1 : 1) * 15 * L.sc;
     const pos = side => (side === 'p' ? B.p.pos : B.e.pos);
     const puppetOf = side => (side === 'p' ? pu.p : pu.e);
 
@@ -36,7 +39,7 @@
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
       AoB.Music.play(P.foe.champion ? 'boss' : 'combat'); AoB.Audio.ambience({ amb_crowd: 0.5 });
       buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
-      pu.p.x = pu.p.px = pu.p.tx = cellX(hf.pos); pu.e.x = pu.e.px = pu.e.tx = cellX(ff.pos); pu.p.y = pu.e.y = L.gy;
+      pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;
       // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
       phase = 'intro'; introT = 0; arena.roar(0.6);
       const intro = AoB.Engine.sceneParams && P.foe.intro; if (intro) UI.caption(intro);
@@ -180,7 +183,7 @@
         }
         case 'whiff': { fx.text(headOf(side).x, headOf(side).y, 'No ar!', { color: '#cfc4ad', size: 24 }); AoB.Audio.play('whiff', { vol: 0.9 }); wait = 0.3; setTelegraph(false); break; }
         case 'move': {
-          const nx = cellX(ev.to); const mover = puppetOf(ev.side), dir = Math.sign(ev.to - ev.from) * mover.facing;
+          const nx = bodyX(ev.side, ev.to); const mover = puppetOf(ev.side), dir = Math.sign(ev.to - ev.from) * mover.facing;
           mover.moveTo(nx); if (ev.kind !== 'dash') mover.setState('walk', { dir: dir || 1 }); mover.stT = 0;
           AoB.Audio.play('step_dirt', { vol: 0.7, rate: 1 + (ev.kind === 'retreat' ? 0.08 : 0) }); fx.dust(mover.anchor('feet', 1).x, mover.y, 5);
           waitFor = () => Math.abs(mover.x - nx) < 4; if (ev.kind === 'dash') wait = 0.04; break;
@@ -294,8 +297,9 @@
 
     // ---------- desenho ----------
     function resize(W, H) {
-      w = W; h = H; L.sc = clamp(h / 540 * 1.22, 0.75, 2.5); L.x0 = w * 0.05; L.cell = w * 0.9 / 10; arena.resize(w, h, AoB.Engine.dpr); L.gy = arena.groundY + h * 0.04;
-      if (pu) { pu.p.y = pu.e.y = L.gy; pu.p.scale = pu.e.scale = L.sc; pu.p.tx = pu.p.x = pu.p.px = cellX(B.p.pos); pu.e.tx = pu.e.x = pu.e.px = cellX(B.e.pos); }
+      // lutadores grandes: o rosto e a personalização precisam ser vistos de longe
+      w = W; h = H; L.sc = clamp(h / 540 * 1.52, 0.9, 2.8); L.x0 = w * 0.05; L.cell = w * 0.9 / 10; arena.resize(w, h, AoB.Engine.dpr); L.gy = arena.groundY + h * 0.04;
+      if (pu) { pu.p.y = pu.e.y = L.gy; pu.p.scale = pu.e.scale = L.sc; pu.p.tx = pu.p.x = pu.p.px = bodyX('p', B.p.pos); pu.e.tx = pu.e.x = pu.e.px = bodyX('e', B.e.pos); }
     }
     S.resize = resize;
     S.draw = function (c, alpha, W, H) {

@@ -26,7 +26,7 @@
     const known = [origin.skill, 'power_strike'].filter((v, i, a) => a.indexOf(v) === i);
     const st = {
       v: AoB.SAVE_VERSION, seed, rngState: seed, createdAt: Date.now(), savedAt: Date.now(), playSeconds: 0,
-      hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
+      hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: origin.weapon, offhand: origin.offhand, body: origin.body, head: null, charm: null }, bag: [], rested: 0 },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
@@ -71,7 +71,7 @@
     const inv = {}; if (h.inventory && typeof h.inventory === 'object') for (const id in h.inventory) if (D.consumables[id]) { const n = Math.round(num(h.inventory[id], 0, 0, 99)); if (n > 0) inv[id] = n; }
     const look = h.look && typeof h.look === 'object' ? h.look : {};
     const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
-    out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, 3)) },
+    out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, 5)), beard: Math.round(num(look.beard, 0, 0, 2)) },
       level: Math.round(num(h.level, 1, 1, Game.MAX_LEVEL)), xp: Math.round(num(h.xp, 0, 0, 1e9)), attrs, unspent: Math.round(num(h.unspent, 0, 0, 999)), styleId, stylePoints: Math.round(num(h.stylePoints, 0, 0, 999)), styleNodes: nodes,
       skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable').slice(0, 60) : [], rested: Math.round(num(h.rested, 0, 0, 9)) };
     const w = s.world || {};
@@ -194,7 +194,7 @@
       const heavies = { sword: 'h_cleave', axe: 'h_cleave', hammer: 'h_crush', dagger: 'h_knives', spear: 'h_pierce', bow: 'h_volley', staff: 'h_inferno', fist: 'h_cleave' }; skills.push(heavies[cls]);
       out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames.first)} ${r.pick(D.duelNames.epithet)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
         body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: +(1 + (df.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (df.dm - 1) * ramp).toFixed(2),
-        look: { skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+        look: { skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: r.int(0, 2), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
     }
     return out;
   };

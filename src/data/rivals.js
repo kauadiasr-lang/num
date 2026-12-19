@@ -88,6 +88,11 @@
     ], taughtBy: 'Final: três fases. Cada uma muda a luta — leia os avisos.', look: { skin: '#bf9068', hair: '#e8e2d4', tint: '#8a2a2a', plume: '#e6bf5a', scale: 1.1 },
     intro: 'Valerius desce do camarote. A multidão se levanta inteira.', defeat: 'A coroa... pesava demais, afinal.', reward: { gold: 8000, xp: 2.0 }, drop: { item: 'c_anel', chance: 1 } });
 
+  // Personalidade visual de cada rival (o que o jogador reconhece de longe): [penteado, barba].
+  // Penteado: 0 curto, 1 crista, 2 longo, 3 rabo, 4 careca, 5 chamas. Barba: 0 nenhuma, 1 cavanhaque, 2 cheia.
+  const FACES = { marcus: [0, 0], dagna: [3, 1], kael: [3, 1], brutus: [1, 2], lyra: [3, 0], thorin: [4, 2], vex: [2, 1], selene: [2, 0], orgrim: [4, 1], isolde: [2, 0], nyx: [5, 0], ragnar: [1, 2], eldrin: [2, 0], baldur: [0, 2], zara: [5, 0], mithras: [2, 1], cassius: [0, 1], morgana: [2, 0], titan: [4, 2], valerius: [0, 2] };
+  for (const id in FACES) if (R[id]) { R[id].look.hairStyle = FACES[id][0]; R[id].look.beard = FACES[id][1]; }
+
   // tomos de habilidade como itens
   for (const sid of D.skillBooks) {
     const s = D.skills[sid], price = D.bookPrice[sid];
