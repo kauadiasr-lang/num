@@ -19,20 +19,27 @@
   const valid = { origin: id => !!D.origins[id], city: id => !!D.cities[id], style: id => !!D.styles[id], skill: id => !!D.skills[id] && D.skills[id].kind !== 'passive', item: id => !!D.item(id), rival: id => !!D.rivals[id] };
 
   // ---------- criação ----------
+  /** Kit inicial: a arma da origem só vale se combinar com o estilo escolhido. Um orc que escolhe Predador começa com arco, não com machado;
+   * um Colosso luta de punhos. Assim, qualquer combinação origem × estilo nasce jogável e a primeira luta já mostra a mecânica do estilo. */
+  Game.startKit = function (originId, styleId) {
+    const O = D.origins[originId] || D.origins.humano, S = D.styles[styleId] || D.styles[O.suggest], cls = O.weapon.split('_')[1];
+    const fallback = { colosso: 'w_fist_0', danca: 'w_sword_0', muralha: 'w_sword_0', predador: 'w_bow_0' };
+    return { weapon: S.weapon.includes(cls) ? O.weapon : fallback[S.id], offhand: S.offhand === 'shield' ? 's_0' : null, body: O.body };
+  };
   Game.newHero = function (o) {
     const origin = D.origins[o.origin] || D.origins.humano, seed = (o.seed >>> 0) || (AoB.hashStr(String(o.name) + Date.now()) >>> 0) || 1;
     const attrs = {}; for (const k of D.attrs) attrs[k] = 4 + (origin.bonus[k] || 0) + (o.alloc && o.alloc[k] || 0);
-    const style = valid.style(o.styleId) ? o.styleId : origin.suggest;
+    const style = valid.style(o.styleId) ? o.styleId : origin.suggest, kit = Game.startKit(origin.id, style);
     const known = [origin.skill, 'power_strike'].filter((v, i, a) => a.indexOf(v) === i);
     const st = {
       v: AoB.SAVE_VERSION, seed, rngState: seed, createdAt: Date.now(), savedAt: Date.now(), playSeconds: 0,
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
-        inventory: { pot_hp_s: 3 }, equipment: { weapon: origin.weapon, offhand: origin.offhand, body: origin.body, head: null, charm: null }, bag: [], rested: 0 },
+        inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null }, bag: [], rested: 0 },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
-      flags: { finished: false, assistUsed: false, imported: false }, codex: { rivals: [], items: [origin.weapon, origin.body].concat(origin.offhand ? [origin.offhand] : []), styles: [style] },
+      flags: { finished: false, assistUsed: false, imported: false }, codex: { rivals: [], items: [kit.weapon, kit.body].concat(kit.offhand ? [kit.offhand] : []), styles: [style] },
       records: { normal: { fewestTurns: 0, flawless: 0 }, assist: { fewestTurns: 0, flawless: 0 } },
     };
     Game.refreshWorld(st); return st;
