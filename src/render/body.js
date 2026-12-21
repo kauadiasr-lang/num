@@ -15,6 +15,13 @@
   const PIV = { legB_up: 'hipB', legB_lo: 'knB', legF_up: 'hipF', legF_lo: 'knF', armB_up: 'shB', armB_lo: 'elB', armF_up: 'shF', armF_lo: 'elF', torso: 'pelvis', head: 'neck' };
   const WX = { humano: 1, orc: 1.2, elfo: 0.9, anao: 1.2 };   // alargamento horizontal por origem (o desenho é humano; orc e anão ficam largos, elfo esguio)
   const SKULL = { m: [66, 52], f: [60, 48] };              // centro do crânio em px da peça "head" (medido no desenho)
+  // Roupa de baixo do gladiador, em px da figura na moldura do tronco (medida no desenho). O cinto (balteus) cobre a cintura fina e a borda de
+  // cima da sunga cavada do rascunho; a aba da tanga (subligaculum) cobre o "V" da sunga. belt/panel = [alto-esq, alto-dir, baixo-dir, baixo-esq];
+  // cx = frente do corpo (umbigo); hem = onde a faixa de pano termina na coxa (fração do osso quadril→joelho).
+  const WAIST = {
+    m: { belt: [[100, 239], [185, 232], [196, 268], [94, 277]], cx: 156, panel: [[118, 272], [187, 265], [176, 352], [131, 356]], hem: 0.27 },
+    f: { belt: [[97, 238], [177, 234], [186, 254], [85, 260]], cx: 147, panel: [[106, 257], [183, 252], [168, 318], [124, 322]], hem: 0.25 },
+  };
   // De longe para perto. O rascunho é de frente: as peças "F" (lado direito da tela) são o lado ESQUERDO do lutador, que fica longe da
   // câmera quando ele olha para a direita; por isso o braço "F" vem antes do tronco e o braço "B" (direito, o da arma) vem por último.
   const ORDER = ['legF_up', 'legF_lo', 'legB_up', 'legB_lo', 'armF_up', 'armF_lo', 'torso', 'head', 'armB_up', 'armB_lo'];
@@ -162,7 +169,7 @@
   // Tudo aqui é pintado em px da figura, na pose de repouso, uma peça por vez, e depois recortado pela silhueta (pele + pano) daquela peça:
   // o couro/metal nunca passa do contorno do membro e não deixa vão. O traço do rascunho (músculos, joelhos) continua por cima, como relevo.
   // Direção: equipamento de gladiador romano, ASSIMÉTRICO e com poucas peças grandes (o que dá personalidade e não polui):
-  //   leve   = cueca do desenho + cinto largo + faixas nos pulsos + sandálias;
+  //   leve   = tanga de gladiador (faixa no quadril + aba na frente) + cinto largo + faixas nos pulsos + sandálias;
   //   médio  = + manica (braço da arma em lâminas) + ombreira + uma caneleira (perna da frente);
   //   pesado = + couraça musculada (o músculo do desenho vira o relevo) + saiote + duas caneleiras.
   // Cada peça: cor chapada com volume suave, uma borda escura nas pontas e no máximo um brilho. Nada de rebites, costuras ou listras.
@@ -193,16 +200,13 @@
   const GEAR = {
     torso(q, g) {
       const { J, kind, tb, mt } = g, nk = J.neck, sB = J.shB, sF = J.shF, pv = J.pelvis;
-      const top = nk[1] + 10, b0 = pv[1] - 36, b1 = pv[1] - 10, x0 = sB[0] - 40, x1 = sF[0] + 50;
+      const top = nk[1] + 10, b0 = pv[1] - 34, x0 = sB[0] - 40, x1 = sF[0] + 50;   // a couraça desce até sumir sob o cinto
       if (kind === 'heavy') {                                    // couraça musculada: cor chapada, uma gola escura e o relevo do próprio desenho
         q.fillStyle = hgrad(q, sB[0] + 10, sF[0] + 10, mt, 0.26, -0.26); q.fillRect(x0, top, x1 - x0, b0 - top + 2);
         q.strokeStyle = INK; q.lineWidth = 3.8; q.lineCap = 'butt'; q.beginPath(); q.moveTo(x0, top); q.quadraticCurveTo(nk[0] + 4, top + 16, x1, top); q.stroke();
         q.strokeStyle = shade(mt, 0.6); q.globalAlpha = 0.45; q.lineWidth = 7; q.lineCap = 'round'; q.beginPath(); q.moveTo(sB[0] + 30, top + 30); q.quadraticCurveTo(sB[0] + 26, top + 64, sB[0] + 36, b0 - 20); q.stroke(); q.globalAlpha = 1;
       }
-      // cinto largo de couro (todas as roupas) com uma placa de fivela
-      q.fillStyle = BELT; q.fillRect(x0, b0, x1 - x0, b1 - b0); q.strokeStyle = INK; q.lineWidth = 3.6; q.lineCap = 'butt';
-      for (const y of [b0, b1]) { q.beginPath(); q.moveTo(x0, y); q.lineTo(x1, y); q.stroke(); }
-      q.fillStyle = kind === 'light' ? BRASS : mt; q.beginPath(); q.roundRect(pv[0] + 2, b0 - 3, 30, b1 - b0 + 6, 5); q.fill(); q.strokeStyle = INK; q.lineWidth = 3.2; q.stroke();
+      // o cinto não é assado: o traço do rascunho (umbigo, borda da sunga) ficaria por cima dele. Ver _waistArt.
     },
   };
   for (const s of ['B', 'F']) {
@@ -216,6 +220,10 @@
       if (!far && g.kind !== 'light') plateSeg(q, el, ha, -0.2, 0.74, g.mt, 28, [0.16, 0.45], [0.74]);              // manica: continua até o pulso
       else wrap(q, el, ha, 0.5, 0.72, dk(g.tint));                                                                    // faixa de pano no pulso
     };
+    GEAR['leg' + s + '_up'] = (q, g) => {                      // tanga: o pano cobre o quadril e o alto da coxa, com barra reta (nada de corte cavado)
+      const hp = g.J['hip' + s], kn = g.J['kn' + s], t1 = WAIST[g.sx].hem;
+      seg(q, hp, kn, -0.8, t1, cyl(q, hp, kn, dk(shade(g.tint, -0.2)), 44)); cut(q, hp, kn, t1, INK, 3.8);
+    };
     GEAR['leg' + s + '_lo'] = (q, g) => {
       const kn = g.J['kn' + s], an = g.J['an' + s];
       if (g.kind === 'heavy' || (g.kind === 'medium' && !far)) plateSeg(q, kn, an, -0.1, 0.8, dk(g.mt), 30);       // ocrea: cobre o joelho e a canela (no médio, só a perna de perto)
@@ -226,7 +234,7 @@
   /** Pinta a camada de roupa de todo o atlas (uma vez por visual de herói): cada peça recebe só o que cabe nela, multiplicado pelo sombreado da pele e recortado pela silhueta. */
   function bake(S, sx, kind, tb, tint) {
     const [w, h] = S.meta.atlas, mk = () => { const k = doc.createElement('canvas'); k.width = w; k.height = h; return k; };
-    const L = mk(), q = L.getContext('2d'), g = { J: S.meta.joints, kind, tb, mt: METAL[tb], mtd: METAL_D[tb], tint };
+    const L = mk(), q = L.getContext('2d'), g = { J: S.meta.joints, sx, kind, tb, mt: METAL[tb], mtd: METAL_D[tb], tint };
     for (const name in S.meta.parts) {
       const fn = GEAR[name]; if (!fn) continue; const p = S.meta.parts[name];
       q.save(); q.beginPath(); q.rect(p.x, p.y, p.w, p.h); q.clip(); q.translate(p.x - p.ox, p.y - p.oy); q.lineJoin = 'round'; fn(q, g); q.restore();
@@ -364,16 +372,45 @@
     _torsoGear(c, ctx) {
       const { S, T, J, tint, kind } = ctx, sB = J.shB, sF = J.shF, nk = J.neck, pv = J.pelvis, hB = J.hipB, hF = J.hipF;
       frame(c, S, T, 'torso', () => {
+        if (kind !== 'heavy') this._panelArt(c, ctx);
         if (kind === 'heavy') {                                  // saiote de pano na cor do herói: uma forma só, barra reta e duas dobras
-          const y0 = pv[1] - 12, len = 50, sw = Math.sin(this.t * 3 + this.x * 0.03) * 3 - this.pose.lean * 30, xa = hB[0] - 16, xb = hF[0] + 16;
+          const y0 = pv[1] - 12, len = 64, sw = Math.sin(this.t * 3 + this.x * 0.03) * 3 - this.pose.lean * 30, xa = hB[0] - 16, xb = hF[0] + 16;
           const p = new Path2D(); p.moveTo(xa, y0); p.lineTo(xb, y0); p.lineTo(xb + 12 + sw, y0 + len); p.quadraticCurveTo((xa + xb) / 2 + sw, y0 + len + 8, xa - 12 + sw, y0 + len); p.closePath();
           fs(c, p, hgrad(c, xa, xb, tint, 0.16, -0.26), 4.2);
           c.strokeStyle = shade(tint, -0.4); c.lineWidth = 3; c.lineCap = 'round';
           for (const f of [0.36, 0.66]) { const x = xa + (xb - xa) * f; c.beginPath(); c.moveTo(x, y0 + 8); c.lineTo(x + (f - 0.5) * 16 + sw * 0.8, y0 + len - 12); c.stroke(); }
           c.strokeStyle = shade(tint, -0.45); c.lineWidth = 6; c.beginPath(); c.moveTo(xa - 10 + sw, y0 + len - 7); c.quadraticCurveTo((xa + xb) / 2 + sw, y0 + len + 1, xb + 10 + sw, y0 + len - 7); c.stroke();   // barra mais escura
         }
+        this._beltArt(c, ctx);
         if (this.champion) { c.strokeStyle = '#e6bf5a'; c.lineWidth = 4; c.beginPath(); c.moveTo(sB[0] + 6, sB[1] + 10); c.quadraticCurveTo(nk[0], nk[1] + 4, sF[0] - 6, sF[1] + 6); c.stroke(); }
       });
+    },
+    // Aba da tanga (subligaculum) na cor do herói: cobre o "V" da sunga cavada do rascunho, que lia como roupa de banho (e deixava o homem
+    // com cara de mulher). Desenhada depois do tronco, então tapa o traço da sunga; balança um pouco com o passo e a inclinação.
+    _panelArt(c, ctx) {
+      const { tint, sx } = ctx, W = WAIST[sx], [a, b, d, e] = W.panel, sw = Math.sin(this.t * 3 + this.x * 0.03) * 2.5 - this.pose.lean * 26;
+      const cx = (d[0] + e[0]) / 2 + sw, cy = Math.max(d[1], e[1]) + 6;
+      const hem = (k) => { k.moveTo(e[0] + sw - 12, e[1] - 2); k.quadraticCurveTo(cx, cy, d[0] + sw + 12, d[1] - 2); };
+      const p = new Path2D(); p.moveTo(a[0], a[1]); p.lineTo(b[0], b[1]); p.lineTo(d[0] + sw, d[1]); p.quadraticCurveTo(cx, cy, e[0] + sw, e[1]); p.closePath();
+      c.lineJoin = 'round'; c.lineCap = 'round'; c.fillStyle = vgrad(c, a[1], e[1], tint, -0.22, -0.12); c.fill(p);
+      c.save(); c.clip(p);
+      c.strokeStyle = shade(tint, -0.4); c.lineWidth = 20; c.beginPath(); hem(c); c.stroke();                       // barra mais escura
+      c.strokeStyle = shade(tint, -0.32); c.lineWidth = 3.4; c.beginPath(); c.moveTo(W.cx - 8, a[1] + 10); c.lineTo(W.cx - 10 + sw * 0.7, cy - 22); c.stroke();   // uma dobra
+      c.strokeStyle = shade(tint, 0.28); c.globalAlpha = 0.45; c.lineWidth = 4; c.beginPath(); c.moveTo(a[0] + 10, a[1] + 14); c.lineTo(e[0] + 8 + sw * 0.8, e[1] - 18); c.stroke(); c.globalAlpha = 1;
+      c.restore();
+      c.strokeStyle = INK; c.lineWidth = LWP; c.stroke(p);
+    },
+    // Cinto largo de couro (balteus) com placa na frente: fecha a cintura fina do desenho num tronco mais reto. Por cima do traço (cobre umbigo e
+    // a borda da sunga), por isso não é assado no atlas.
+    _beltArt(c, ctx) {
+      const { sx, kind, mt } = ctx, W = WAIST[sx], [tl, tr, br, bl] = W.belt, cx = W.cx;
+      const ty = (tl[1] + tr[1]) / 2 + 3, by = (bl[1] + br[1]) / 2 + 4;
+      const p = new Path2D(); p.moveTo(tl[0], tl[1]); p.quadraticCurveTo(cx, ty + 3, tr[0], tr[1]); p.lineTo(br[0], br[1]); p.quadraticCurveTo(cx, by + 4, bl[0], bl[1]); p.closePath();
+      fs(c, p, vgrad(c, ty - 6, by, BELT, 0.24, -0.34), LWP);
+      c.strokeStyle = shade(BELT, 0.5); c.globalAlpha = 0.45; c.lineWidth = 3; c.beginPath(); c.moveTo(tl[0] + 9, tl[1] + 6); c.quadraticCurveTo(cx, ty + 9, tr[0] - 9, tr[1] + 6); c.stroke(); c.globalAlpha = 1;
+      const pl = kind === 'light' || !kind ? BRASS : mt, h = by - ty + 6;
+      const r = new Path2D(); r.roundRect(cx - 15, ty - 3, 30, h, 6); fs(c, r, vgrad(c, ty - 3, ty - 3 + h, pl, 0.36, -0.3), 3.6);
+      c.strokeStyle = shade(pl, -0.5); c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx - 7, ty - 3 + h / 2); c.lineTo(cx + 7, ty - 3 + h / 2); c.stroke();
     },
     _backArt(c, ctx) {                                          // aljava, cachecol e capa ficam atrás do tronco
       const { S, T, J, plume, tint } = ctx, P = this.pose, nk = J.neck, sw = Math.sin(this.t * 4.2 + this.x * 0.02) * 6;

@@ -54,7 +54,7 @@ multiplica pelo sombreado da pele e recorta pela silhueta (pele ∪ pano). O tra
 Resultado: encaixa em qualquer pose e **não custa nenhum desenho extra por quadro**.
 
 **Redesenho (usuário: "genéricas, feias e poluídas"; braço de trás na frente do tronco; capacete tapando o olho).**
-- Direção: equipamento de gladiador romano, **assimétrico e com poucas peças grandes**. Leve = cueca do desenho + cinto largo + faixa nos pulsos + sandálias.
+- Direção: equipamento de gladiador romano, **assimétrico e com poucas peças grandes**. Leve = tanga de gladiador + cinto largo + faixa nos pulsos + sandálias.
   Médio = + *manica* (braço da arma em lâminas, do ombro ao pulso) + ombreira de duas lâminas + uma caneleira (perna da frente).
   Pesado = + couraça musculada (o músculo do próprio desenho vira o relevo) + saiote na cor do herói + duas caneleiras. O nível do item muda o metal.
 - Cada peça: cor chapada com volume suave, borda escura nas pontas e no máximo um brilho. Saíram rebites, costuras, listras, correia no peito, gola, coxotes, joelheiras e as 6 tiras do saiote.
@@ -64,6 +64,14 @@ Resultado: encaixa em qualquer pose e **não custa nenhum desenho extra por quad
   - braço de trás = esquerdo = peças "F": desenhado **antes do tronco**, nunca aparece por cima dele; segura escudo ou arco, senão fica solto ao lado do corpo;
   - pernas: a "F" (longe) primeiro, a "B" (perto) por cima. Manica, ombreira e a caneleira única do médio foram para o lado "B".
   - A mão da arma mira o mesmo ponto das poses e só recua o necessário (até 14 un.) para o braço não esticar; com escudo, o escudo vai na frente do peito, atrás do braço da arma.
+- **Roupa de baixo (usuário: "o homem parece mulher").** A sunga cavada do rascunho, com a cintura fina e o quadril largo do desenho, lia como roupa de banho feminina.
+  Agora, em todos os kits e nos dois sexos:
+  - *subligaculum*: faixa de pano no quadril e no alto da coxa, com barra reta (assada nas coxas, acompanha as pernas), na cor do herói, mais escura;
+  - aba da frente na cor do herói, com barra escura e uma dobra; cobre o "V" da sunga e balança com o passo e a inclinação;
+  - *balteus*: cinto largo de couro com placa na frente (latão no leve, metal do nível nos outros). Fecha a cintura fina num tronco mais reto.
+  - A aba e o cinto são desenhados por cima do tronco, não assados: assim tapam o traço da sunga e o umbigo, que ficariam por cima de uma pintura assada.
+    As formas estão em px da figura na tabela `WAIST` de body.js (medidas no desenho). O saiote do pesado ficou mais comprido para cobrir a barra da faixa.
+  - O top da mulher continua o do rascunho.
 - Olhando para a esquerda o desenho inteiro é espelhado, então vale o mesmo com os lados trocados (o braço de trás é o direito).
 - Capacete **aberto**: a borda da frente fica acima das sobrancelhas e só desce atrás do olho, sobre a orelha; nenhum nível cobre os olhos.
   Cada nível muda a silhueta: gorro de couro → galea com nuca → crista curta → crista de murmilão → penacho alto com suporte dourado.
