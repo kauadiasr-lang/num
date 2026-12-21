@@ -76,6 +76,23 @@ Resultado: encaixa em qualquer pose e **não custa nenhum desenho extra por quad
 - Capacete **aberto**: a borda da frente fica acima das sobrancelhas e só desce atrás do olho, sobre a orelha; nenhum nível cobre os olhos.
   Cada nível muda a silhueta: gorro de couro → galea com nuca → crista curta → crista de murmilão → penacho alto com suporte dourado.
 - Continuam por código (passam do contorno ou balançam): ombreira, saiote, capacete, escudo, aljava/capa.
+**Cabelo, barba e metal no traço do rascunho (usuário: "melhore os cabelos e armaduras, combinando mais com o estilo"; "as barbas e os cabelos
+não encaixam e vazam o rosto").**
+- Causa do vazamento: cabelo e barba eram formas soltas, desenhadas a olho, sem relação com o desenho. A franja e a barba passavam da frente
+  do rosto, o cavanhaque ficava pendurado fora do queixo e a barba cheia descia 46 unidades abaixo dele.
+- Agora tudo parte de medidas tiradas do próprio desenho (varri a máscara da cabeça no atlas; os números ficam em `body.js`, `SKR`):
+  - raio do contorno do crânio a cada 10° nos dois corpos (o feminino tem a nuca mais curta e a testa do mesmo tamanho);
+  - orelha (x −64..−44), boca (de (−14,44) a (14,53)), olhos (o de perto termina em y≈34; a sobrancelha começa em y≈0) e maxilar (da orelha ao queixo em (20,71)).
+- Cabelo = contorno do crânio + uma espessura. A mecha da frente termina em cima do contorno da testa, a franja para em y ≤ −8 (acima da
+  sobrancelha brava), atrás o cabelo assenta sobre a orelha e a costeleta para antes do olho. Comprido e rabo de cavalo têm uma parte
+  que cai por trás do tronco.
+- Barba presa ao maxilar, com poucas unidades de volume. O bigode passa acima da boca, a bochecha de longe fica de fora (sem isso a barba
+  virava máscara) e a boca do desenho é redesenhada por cima, no mesmo lugar. Anão: barba longa com presilha de ouro.
+- Pintura igual à do rascunho: cor chapada, UMA sombra dura (luz do alto e da frente, então a sombra fica nas costas e embaixo), no máximo
+  um brilho sólido, linhas internas como traço de pincel (grossas no meio, finas nas pontas) e contorno preto. Os degradês saíram de tudo:
+  cabelo, capacete, plumas, escudo, ombreira, cinto, aba, saiote, couraça, manica e caneleiras.
+- Couraça: decote em U com aro, para a pele do pescoço aparecer acima dela (antes as bordas coincidiam com o contorno do corpo e a couraça
+  lia como pele pintada). Ptérugos de couro pendurados no cinto, sobre o saiote.
 Custo medido (Chromium sem GPU): ≈11 ms por visual novo (5 ms sem roupa, 3 níveis de filtragem), feito no construtor do Puppet, nunca durante o quadro; cache de 20 atlas (≈1 MB cada).
 
 **Bug corrigido (registrado):** os "muros" virtuais que separam braço de tronco atravessavam o vão do sovaco do homem e fechavam um bolsão de fundo
@@ -87,7 +104,7 @@ Custo medido (Chromium sem GPU): ≈11 ms por visual novo (5 ms sem roupa, 3 ní
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
 
-- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma), orelhas de elfo/orc e presas de orc.
+- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma), orelhas de elfo/orc e presas de orc: agora encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código.
 - Couraça, manica, ombreira, caneleiras, cinto, saiote, faixas, sandálias, escudo, aljava, cachecol e capa (o recorte vem do contorno do desenho, mas as peças em si são código).
 - Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
 - Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, presas, barba); não têm corpo desenhado à parte.

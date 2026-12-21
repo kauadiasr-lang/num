@@ -155,8 +155,63 @@
   }
   function poly(pts) { const p = new Path2D(); p.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]); p.closePath(); return p; }
   function fs(c, path, fill, lw) { c.lineJoin = 'round'; c.lineCap = 'round'; c.fillStyle = fill; c.fill(path); c.strokeStyle = INK; c.lineWidth = lw || LWP; c.stroke(path); }
-  function vgrad(c, y0, y1, m, hi, lo) { const gr = c.createLinearGradient(0, y0, 0, y1); gr.addColorStop(0, shade(m, hi === undefined ? 0.3 : hi)); gr.addColorStop(0.55, m); gr.addColorStop(1, shade(m, lo === undefined ? -0.32 : lo)); return gr; }
-  function hgrad(c, x0, x1, m, hi, lo) { const gr = c.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, shade(m, hi === undefined ? 0.3 : hi)); gr.addColorStop(0.55, m); gr.addColorStop(1, shade(m, lo === undefined ? -0.32 : lo)); return gr; }
+  // ---------- cabelo e barba presos ao desenho ----------
+  // Raio do contorno do crânio (borda de FORA do traço) medido no desenho a cada 10°, de -180° (nuca) a 0° (testa); -90° é o topo.
+  // Cabelo = esse contorno + uma espessura. Por isso ele assenta na cabeça dos dois corpos (a feminina tem a nuca mais curta,
+  // a testa do mesmo tamanho) e a mecha da frente termina em cima do contorno da testa, sem sobrar para fora do rosto.
+  const SKR = {
+    m: [53.5, 53.8, 55.2, 56.5, 57.2, 56, 55.2, 54.2, 53.8, 52.8, 53.8, 52.5, 51.8, 52, 51.2, 50.8, 50, 51.8, 52.8],
+    f: [47, 47.5, 48.8, 49.5, 49.8, 49.8, 49.5, 48.8, 49.8, 48.8, 49.8, 50, 50.8, 51.2, 51.2, 51.8, 51, 51.8, 50.8]
+  };
+  function onSkull(sx, deg, add) {
+    const T = SKR[sx], f = clamp((deg + 180) / 10, 0, T.length - 1), i = Math.min(T.length - 2, Math.floor(f)), r = T[i] + (T[i + 1] - T[i]) * (f - i) + (add || 0), a = deg * Math.PI / 180;
+    return [Math.cos(a) * r, Math.sin(a) * r];
+  }
+  /** Arco do contorno do crânio de d0 a d1 graus, afastado add(t) (t vai de 0 a 1 ao longo do arco). */
+  function skullArc(sx, d0, d1, add) {
+    const n = Math.max(2, Math.ceil(Math.abs(d1 - d0) / 9)), pts = [];
+    for (let i = 0; i <= n; i++) { const t = i / n; pts.push(onSkull(sx, d0 + (d1 - d0) * t, typeof add === 'function' ? add(t) : add || 0)); }
+    return pts;
+  }
+  /** Perfil de espessura ao longo de um arco: valores igualmente espaçados em t (0..1). */
+  function ramp(v) { return t => { const f = clamp(t, 0, 1) * (v.length - 1), i = Math.min(v.length - 2, Math.floor(f)); return v[i] + (v[i + 1] - v[i]) * (f - i); }; }
+  /** Caminho fechado feito de trechos suaves (Catmull-Rom). Onde um trecho acaba e o próximo começa fica uma quina:
+   *  é assim que as pontas das mechas saem afiadas enquanto o resto do contorno fica redondo. */
+  function runs(list) {
+    const p = new Path2D(); p.moveTo(list[0][0][0], list[0][0][1]);
+    for (const pts of list) for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i - 1] || pts[i], b = pts[i], q = pts[i + 1], d = pts[i + 2] || q;
+      p.bezierCurveTo(b[0] + (q[0] - a[0]) / 6, b[1] + (q[1] - a[1]) / 6, q[0] - (d[0] - b[0]) / 6, q[1] - (d[1] - b[1]) / 6, q[0], q[1]);
+    }
+    p.closePath(); return p;
+  }
+  /** Região à esquerda (atrás) de uma curva: é onde cai a sombra, com a luz vindo do alto e da frente. */
+  function behind(cv) { const a = cv[0], z = cv[cv.length - 1]; return runs([cv, [z, [-400, z[1]]], [[-400, z[1]], [-400, a[1]]]]); }
+  /** Faixa que acompanha uma curva de 3 pontos; hw(t) dá a meia-largura. */
+  function strip(pts, hw) {
+    const [a, m, b] = pts, cx = 2 * m[0] - (a[0] + b[0]) / 2, cy = 2 * m[1] - (a[1] + b[1]) / 2, L = [], R = [], n = 12;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, u = 1 - t, x = u * u * a[0] + 2 * u * t * cx + t * t * b[0], y = u * u * a[1] + 2 * u * t * cy + t * t * b[1];
+      const dx = 2 * u * (cx - a[0]) + 2 * t * (b[0] - cx), dy = 2 * u * (cy - a[1]) + 2 * t * (b[1] - cy), l = Math.hypot(dx, dy) || 1, w = hw(t);
+      L.push([x - dy / l * w, y + dx / l * w]); R.push([x + dy / l * w, y - dx / l * w]);
+    }
+    return poly(L.concat(R.reverse()));
+  }
+  /** Traço de pincel (grosso no meio, fino nas pontas), como as linhas de dentro da orelha e da sobrancelha do rascunho. */
+  function taper(c, pts, w) { c.fillStyle = INK; c.fill(strip(pts, t => w * 0.5 * Math.pow(Math.sin(Math.PI * t), 0.7))); }
+  /** Pintura do rascunho: cor chapada + UMA sombra dura (+ no máximo um brilho), linhas finas por dentro e contorno grosso por cima.
+   *  Sem degradê: o desenho do usuário não tem nenhum, e o degradê era o que fazia o cabelo parecer de outro jogo. */
+  function cel(c, path, col, o) {
+    c.lineJoin = 'round'; c.lineCap = 'round'; c.fillStyle = col; c.fill(path);
+    if (o && (o.shadow || o.hi || o.lines)) {
+      c.save(); c.clip(path);
+      if (o.shadow) { c.fillStyle = shade(col, -0.3); c.fill(o.shadow); }
+      if (o.hi) { c.fillStyle = shade(col, 0.24); c.fill(o.hi); }
+      if (o.lines) for (const s of o.lines) taper(c, s, o.lw || 2.6);
+      c.restore();
+    }
+    c.strokeStyle = INK; c.lineWidth = LWP; c.stroke(path);
+  }
   /** Faixa ao longo de um osso (a→b, em px da figura) entre as frações t0..t1, com meia-largura w0..w1. */
   function band(a, b, t0, t1, w0, w1) {
     const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
@@ -172,27 +227,30 @@
   //   leve   = tanga de gladiador (faixa no quadril + aba na frente) + cinto largo + faixas nos pulsos + sandálias;
   //   médio  = + manica (braço da arma em lâminas) + ombreira + uma caneleira (perna da frente);
   //   pesado = + couraça musculada (o músculo do desenho vira o relevo) + saiote + duas caneleiras.
-  // Cada peça: cor chapada com volume suave, uma borda escura nas pontas e no máximo um brilho. Nada de rebites, costuras ou listras.
+  // Cada peça no traço do rascunho: cor chapada, UMA sombra dura no lado de trás (a luz vem do alto e da frente, como no cabelo),
+  // no máximo um brilho sólido, bordas e lâminas em tinta preta. Sem degradê, rebites, costuras ou listras.
   const BELT = '#5a3d24', BRASS = '#c9a24a';
-  /** Volume suave: luz à esquerda, sombra à direita, atravessando a largura w do membro (normal ao osso a→b). */
-  function cyl(q, a, b, col, w) {
-    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, g = q.createLinearGradient(a[0] + nx * w, a[1] + ny * w, a[0] - nx * w, a[1] - ny * w);
-    g.addColorStop(0, shade(col, 0.22)); g.addColorStop(0.5, col); g.addColorStop(1, shade(col, -0.22)); return g;
+  /** Lado de trás de um trecho do osso a→b (a normal à esquerda do osso aponta para as costas nos braços e pernas em repouso e para baixo
+   *  no antebraço deitado): de "off" para fora; a silhueta recorta o excesso. */
+  function side(q, a, b, t0, t1, off, fill) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, p0 = [a[0] + dx * t0, a[1] + dy * t0], p1 = [a[0] + dx * t1, a[1] + dy * t1];
+    q.fillStyle = fill; q.fill(poly([[p0[0] + nx * off, p0[1] + ny * off], [p1[0] + nx * off, p1[1] + ny * off], [p1[0] + nx * 90, p1[1] + ny * 90], [p0[0] + nx * 90, p0[1] + ny * 90]]));
   }
   /** Trecho do osso a→b entre as frações t0..t1, bem mais largo que o membro (a silhueta recorta o excesso). */
   function seg(q, a, b, t0, t1, fill) { q.fillStyle = fill; q.fill(poly(band(a, b, t0, t1, 90, 90))); }
   /** Linha atravessando o membro na fração t do osso. */
   function cut(q, a, b, t, col, lw) { const e = band(a, b, t, t, 90, 90); q.strokeStyle = col; q.lineWidth = lw; q.lineCap = 'butt'; q.beginPath(); q.moveTo(e[0][0], e[0][1]); q.lineTo(e[3][0], e[3][1]); q.stroke(); }
-  /** Um brilho fino no lado da luz (esquerda), a uma distância off do eixo do osso. */
+  /** Um brilho fino e sólido a uma distância off do eixo do osso (off negativo = lado da frente, o da luz). */
   function shine(q, a, b, t0, t1, off, col) {
     const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * off, ny = dx / L * off;
-    q.strokeStyle = col; q.globalAlpha = 0.5; q.lineWidth = 4; q.lineCap = 'round'; q.beginPath(); q.moveTo(a[0] + dx * t0 + nx, a[1] + dy * t0 + ny); q.lineTo(a[0] + dx * t1 + nx, a[1] + dy * t1 + ny); q.stroke(); q.globalAlpha = 1;
+    q.strokeStyle = col; q.lineWidth = 3.4; q.lineCap = 'round'; q.beginPath(); q.moveTo(a[0] + dx * t0 + nx, a[1] + dy * t0 + ny); q.lineTo(a[0] + dx * t1 + nx, a[1] + dy * t1 + ny); q.stroke();
   }
-  /** Peça de metal em volta de um osso: volume, borda escura nas duas pontas, um brilho e (manica) lâminas finas. */
+  /** Peça de metal em volta de um osso: cor chapada, sombra dura atrás, um brilho na frente, lâminas e bordas em tinta. */
   function plateSeg(q, a, b, t0, t1, col, w, lames, rims) {
-    seg(q, a, b, t0, t1, cyl(q, a, b, col, w));
-    for (const t of lames || []) cut(q, a, b, t, shade(col, -0.38), 2.6);
-    shine(q, a, b, t0 + (t1 - t0) * 0.12, t1 - (t1 - t0) * 0.12, w * 0.42, shade(col, 0.6));
+    seg(q, a, b, t0, t1, col);
+    side(q, a, b, t0, t1, w * 0.28, shade(col, -0.3));
+    shine(q, a, b, t0 + (t1 - t0) * 0.14, t1 - (t1 - t0) * 0.14, -w * 0.5, shade(col, 0.45));
+    for (const t of lames || []) cut(q, a, b, t, INK, 2.6);
     for (const t of rims || [t0, t1]) cut(q, a, b, t, INK, 3.8);
   }
   /** Faixa de pano (pulso): cor do herói com borda escura. */
@@ -201,10 +259,17 @@
     torso(q, g) {
       const { J, kind, tb, mt } = g, nk = J.neck, sB = J.shB, sF = J.shF, pv = J.pelvis;
       const top = nk[1] + 10, b0 = pv[1] - 34, x0 = sB[0] - 40, x1 = sF[0] + 50;   // a couraça desce até sumir sob o cinto
-      if (kind === 'heavy') {                                    // couraça musculada: cor chapada, uma gola escura e o relevo do próprio desenho
-        q.fillStyle = hgrad(q, sB[0] + 10, sF[0] + 10, mt, 0.26, -0.26); q.fillRect(x0, top, x1 - x0, b0 - top + 2);
-        q.strokeStyle = INK; q.lineWidth = 3.8; q.lineCap = 'butt'; q.beginPath(); q.moveTo(x0, top); q.quadraticCurveTo(nk[0] + 4, top + 16, x1, top); q.stroke();
-        q.strokeStyle = shade(mt, 0.6); q.globalAlpha = 0.45; q.lineWidth = 7; q.lineCap = 'round'; q.beginPath(); q.moveTo(sB[0] + 30, top + 30); q.quadraticCurveTo(sB[0] + 26, top + 64, sB[0] + 36, b0 - 20); q.stroke(); q.globalAlpha = 1;
+      if (kind === 'heavy') {                                    // couraça musculada: cor chapada, sombra dura nas costas, um brilho no peito; o relevo é o próprio traço do desenho
+        // decote em U com aro de reforço: a pele do pescoço e da clavícula aparece acima dele. Sem isso a couraça lia como pele pintada,
+        // porque as bordas dela coincidiam com o contorno do corpo.
+        const neck = (dy) => { q.beginPath(); q.moveTo(x0, sB[1] - 8 + dy); q.quadraticCurveTo(nk[0] + 6, nk[1] + 44 + dy, x1, sF[1] - 10 + dy); };
+        q.save(); neck(0); q.lineTo(x1, b0 + 2); q.lineTo(x0, b0 + 2); q.closePath(); q.clip();
+        q.fillStyle = mt; q.fillRect(x0, top, x1 - x0, b0 - top + 2);
+        q.fillStyle = shade(mt, -0.3); q.beginPath(); q.moveTo(x0, top); q.lineTo(sB[0] + 30, top); q.quadraticCurveTo(sB[0] + 16, (top + b0) / 2, sB[0] + 28, b0 + 2); q.lineTo(x0, b0 + 2); q.closePath(); q.fill();
+        q.strokeStyle = shade(mt, 0.45); q.lineWidth = 6; q.lineCap = 'round'; q.beginPath(); q.moveTo(sF[0] - 20, sF[1] + 8); q.quadraticCurveTo(sF[0] - 4, sF[1] + 34, sF[0] - 16, sF[1] + 64); q.stroke();
+        q.strokeStyle = shade(mt, -0.18); q.lineWidth = 9; neck(5); q.stroke();      // aro
+        q.restore();
+        q.strokeStyle = INK; q.lineWidth = 4.2; q.lineCap = 'butt'; neck(0); q.stroke();
       }
       // o cinto não é assado: o traço do rascunho (umbigo, borda da sunga) ficaria por cima dele. Ver _waistArt.
     },
@@ -222,7 +287,7 @@
     };
     GEAR['leg' + s + '_up'] = (q, g) => {                      // tanga: o pano cobre o quadril e o alto da coxa, com barra reta (nada de corte cavado)
       const hp = g.J['hip' + s], kn = g.J['kn' + s], t1 = WAIST[g.sx].hem;
-      seg(q, hp, kn, -0.8, t1, cyl(q, hp, kn, dk(shade(g.tint, -0.2)), 44)); cut(q, hp, kn, t1, INK, 3.8);
+      const cl = dk(shade(g.tint, -0.2)); seg(q, hp, kn, -0.8, t1, cl); side(q, hp, kn, -0.8, t1, 14, shade(cl, -0.26)); cut(q, hp, kn, t1, INK, 3.8);
     };
     GEAR['leg' + s + '_lo'] = (q, g) => {
       const kn = g.J['kn' + s], an = g.J['an' + s];
@@ -295,76 +360,160 @@
         }
       });
     },
-    _hairBack(c, ctx) {                                         // cabelo comprido/rabo: cai por trás do tronco, desenhado antes dele
-      const hs = this.look.hairStyle | 0; if (this.equip.head >= 0 && hs !== 2 && hs !== 3) return; if (hs !== 2 && hs !== 3) return;
-      const { hair } = ctx, sw = Math.sin(this.t * 3.2) * 6 + this.pose.lean * -20;
+    _hairBack(c, ctx) {                                         // cabelo comprido e rabo de cavalo: caem por trás do tronco, desenhados antes dele
+      const hs = this.look.hairStyle | 0; if (hs !== 2 && hs !== 3) return;
+      const { hair, sx } = ctx, E = ctx.fe ? 0.9 : 1, sw = Math.sin(this.t * 3.2) * 6 + this.pose.lean * -20, X = (x, y) => [x * E, y];
       this._headFrame(c, ctx, () => {
-        if (hs === 2) { fs(c, smooth([[-30, -30], [-58, -4], [-74 + sw, 50], [-70 + sw * 1.4, 118], [-40 + sw, 132], [-22, 60], [-16, 10]]), vgrad(c, -30, 130, hair, 0.18, -0.3)); }
-        else { fs(c, smooth([[-46, -20], [-80, -8], [-96 + sw, 36], [-90 + sw * 1.5, 78], [-72 + sw, 82], [-70, 30], [-44, 4]]), vgrad(c, -20, 80, hair, 0.18, -0.3)); c.fillStyle = ctx.plume; c.fillRect(-72, -6, 16, 9); c.strokeStyle = INK; c.lineWidth = 2.6; c.strokeRect(-72, -6, 16, 9); }
+        if (hs === 2) {                                         // cai atrás da orelha e do pescoço até as costas e termina em três pontas
+          const p = runs([[X(-30, -24), onSkull(sx, -160, 9), X(-70 + sw * 0.3, 16), X(-73 + sw, 66), X(-66 + sw * 1.3, 112), X(-58 + sw * 1.4, 134)],
+            [X(-58 + sw * 1.4, 134), X(-52 + sw, 116)], [X(-52 + sw, 116), X(-42 + sw * 1.2, 128)], [X(-42 + sw * 1.2, 128), X(-36 + sw * 0.8, 108)],
+            [X(-36 + sw * 0.8, 108), X(-30 + sw * 0.6, 118)], [X(-30 + sw * 0.6, 118), X(-26, 84), X(-24, 30), X(-30, -24)]]);
+          cel(c, p, hair, { shadow: behind([X(-50, -40), X(-56 + sw * 0.5, 30), X(-54 + sw, 90), X(-50 + sw * 1.3, 150)]), lines: [[X(-60, 24), X(-62 + sw * 0.8, 70), X(-56 + sw * 1.2, 112)], [X(-40, 40), X(-42 + sw * 0.6, 80), X(-40 + sw, 112)]] });
+        } else {                                                // rabo de cavalo: nasce do laço na nuca e balança com o passo
+          const p = runs([[X(-50, -42), X(-68, -42), X(-86 + sw * 0.5, -28), X(-98 + sw, 4), X(-100 + sw * 1.3, 44), X(-90 + sw * 1.5, 90)],
+            [X(-90 + sw * 1.5, 90), X(-84 + sw * 1.1, 52), X(-80 + sw * 0.6, 14), X(-68, -14), X(-52, -22)]]);
+          cel(c, p, hair, { shadow: behind([X(-64, -50), X(-88 + sw * 0.6, -14), X(-94 + sw * 1.1, 40), X(-90 + sw * 1.5, 100)]), lines: [[X(-72, -30), X(-88 + sw * 0.8, 4), X(-92 + sw * 1.2, 46)]] });
+        }
       });
     },
+    /** Cabelo da frente, todo medido a partir do crânio (SKR) e das feições do desenho:
+     *  - a franja para em y ≤ -8: a sobrancelha brava começa em y≈0 e é a personalidade do boneco;
+     *  - a mecha da frente termina EM CIMA do contorno da testa (o traço do cabelo continua o do crânio);
+     *  - atrás, o cabelo assenta sobre a orelha (y≈-2); a costeleta desce na frente dela e para antes do olho (x < -30). */
     _hairArt(c, ctx, hs, sw) {
-      const { hair, plume } = ctx, d = shade(hair, -0.34), l = shade(hair, 0.3);
-      const cap = () => { const p = new Path2D(); p.moveTo(-42, 4); p.bezierCurveTo(-62, -10, -60, -54, -20, -60); p.bezierCurveTo(12, -66, 52, -54, 58, -12); p.bezierCurveTo(59, -6, 55, 0, 50, 2); p.bezierCurveTo(38, -14, 12, -22, -8, -14); p.bezierCurveTo(-24, -8, -34, -2, -42, 4); p.closePath(); return p; };
-      if (hs === 4) {                                            // careca: só uma faixa na cor do herói, na testa
-        const band = new Path2D(); band.moveTo(-50, -8); band.bezierCurveTo(-30, -30, 24, -34, 54, -14); band.lineTo(56, -2); band.bezierCurveTo(26, -22, -28, -18, -50, 6); band.closePath(); fs(c, band, plume); return;
+      const { hair, plume, sx } = ctx, E = ctx.fe ? 0.9 : 1, t = this.t, X = (x, y) => [x * E, y];
+      const bearded = !ctx.fe && ((this.look.beard | 0) > 0 || this.origin === 'anao');
+      const F = onSkull(sx, -22), cap = behind([[-6, -96], [-24, -50], [-33, -22], [-36, 0], [-38, 80]]);
+      // borda de baixo, comum aos penteados curtos: da nuca, por cima da orelha, até a têmpora (com costeleta se não houver barba)
+      const lower = (tb) => {
+        const B = onSkull(sx, -172, tb), r = [[B, X(-52, -3), X(-46, -1)]];
+        if (bearded) r.push([X(-46, -1), X(-40, 3), X(-34, -2)]);  // com barba, a costeleta é a própria barba: o cabelo só encosta nela
+        else r.push([X(-46, -1), X(-45, 10), X(-41, 22)], [X(-41, 22), X(-36, 10), X(-34, -2)]);
+        return r;
+      };
+      // franja de três mechas penteadas para a frente; cada ponta é uma quina
+      const locks = () => [[X(-34, -2), X(-30, -10), [-18, -15], [-8, -17]], [[-8, -17], [-4, -10], [3, -8]], [[3, -8], [6, -17]],
+        [[6, -17], [16, -10], [23, -8]], [[23, -8], [27, -18]], [[27, -18], [36, -12], [41, -10]], [[41, -10], F]];
+      const shine = (k) => poly(skullArc(sx, -112, -56, u => 1.5 + k * Math.sin(Math.PI * u)).concat(skullArc(sx, -56, -112, u => 1.5 - 0.4 * k * Math.sin(Math.PI * u))));
+      if (hs === 4) {                                            // careca: faixa na cor do herói em volta da cabeça, com as pontas do nó soltas atrás
+        const K = onSkull(sx, -166, -3);
+        for (const [dy, len] of [[-3, 1], [4, 0.8]]) {
+          const a = [K[0], K[1] + dy], m = [K[0] - 13 * len + sw * 0.4, K[1] + dy + 4], b = [K[0] - 26 * len + sw, K[1] + dy + 12 + len * 4];
+          cel(c, strip([a, m, b], u => 3.4 * (1 - u * 0.45)), plume);
+        }
+        const band = runs([[[56, -23], [0, -31], [-62, -21]], [[-62, -21], [-62, -9]], [[-62, -9], [0, -20], [58, -12]], [[58, -12], [56, -23]]]);
+        const head = poly(skullArc(sx, -186, 6, -4));          // por dentro do traço do crânio: o contorno do desenho fica inteiro por cima das pontas da faixa
+        c.save(); c.clip(head); cel(c, band, plume, { shadow: runs([[[-70, -13], [0, -23.5], [70, -15]], [[70, -15], [70, 0]], [[70, 0], [-70, 0]]]) }); c.restore();
+        c.fillStyle = plume; c.beginPath(); c.arc(K[0] + 1, K[1], 5.2, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 3.4; c.stroke();
+        return;
       }
-      if (hs === 1) {                                           // espetado
-        const sp = new Path2D(); sp.moveTo(-44, 4);
-        const xs = [-46, -30, -12, 8, 28, 48]; xs.forEach((x, i) => { const hgt = 66 + (i === 2 || i === 3 ? 18 : 0) + Math.sin(this.t * 6 + i) * 1.5; sp.lineTo(x - 7, -34 - (hgt - 66) * 0.3); sp.lineTo(x + 2, -hgt - 12); });
-        sp.lineTo(58, -12); sp.bezierCurveTo(38, -14, 12, -22, -8, -14); sp.bezierCurveTo(-24, -8, -34, -2, -42, 4); sp.closePath(); fs(c, sp, vgrad(c, -90, 0, hair, 0.22, -0.3)); return;
+      if (hs === 1) {                                            // crista: seis espetos jogados para trás, maiores no alto da cabeça
+        const L = [14, 24, 30, 30, 24, 16], r = [[F, onSkull(sx, -26, 1), onSkull(sx, -30, 2)]];
+        for (let i = 0; i < 6; i++) {
+          const a = -30 - 23 * i, b = a - 23, len = L[i] + Math.sin(t * 6 + i) * 1.2, tip = onSkull(sx, a - 25, 2 + len);
+          r.push([onSkull(sx, a, 2), onSkull(sx, a - 9, 2 + len * 0.58), tip], [tip, onSkull(sx, b + 1, 2 + len * 0.42), onSkull(sx, b, 2)]);
+        }
+        r.push([onSkull(sx, -168, 2), onSkull(sx, -172, 4)]);
+        const lw = lower(4); lw[0][0] = onSkull(sx, -172, 4);
+        const p = runs(r.concat(lw, locks()));
+        const sp = (i, k) => onSkull(sx, -30 - 23 * i - 4 - 16 * k, L[i] * k);
+        cel(c, p, hair, { shadow: cap, lines: [[sp(2, 0.05), sp(2, 0.4), sp(2, 0.75)], [sp(3, 0.05), sp(3, 0.4), sp(3, 0.75)]] });
+        return;
       }
-      if (hs === 5) {                                           // crista de fogo
-        const f = new Path2D(); f.moveTo(-46, -8); [[-40, -58], [-24, -52], [-30, -92], [-6, -62], [0, -108], [14, -66], [34, -90], [34, -50], [54, -56], [50, -14]].forEach(([x, y], i) => f.lineTo(x + Math.sin(this.t * 7 + i) * 2, y - Math.sin(this.t * 6 + i * 1.7) * 3));
-        f.bezierCurveTo(38, -14, 12, -22, -8, -14); f.bezierCurveTo(-24, -8, -34, -2, -42, 4); f.closePath(); fs(c, f, vgrad(c, -108, 0, hair, 0.3, -0.25)); return;
+      if (hs === 5) {                                            // chamas: moicano de cinco línguas de fogo sobre o meio da cabeça; os lados ficam raspados
+        const L = [20, 32, 42, 34, 22], r = [[onSkull(sx, -40, -7), onSkull(sx, -40, 1)]], inner = [];
+        for (let i = 0; i < 5; i++) {
+          const a = -40 - 23 * i, b = a - 23, len = L[i] + Math.sin(t * 7 + i * 1.7) * 2.5, tip = onSkull(sx, a - 32, len);
+          r.push([onSkull(sx, a, 1), onSkull(sx, a - 12, len * 0.55), tip], [tip, onSkull(sx, b - 6, len * 0.4), onSkull(sx, b, 1)]);
+          inner.push(runs([[onSkull(sx, a - 6, 0), onSkull(sx, a - 13, len * 0.4), onSkull(sx, a - 26, len * 0.68)], [onSkull(sx, a - 26, len * 0.68), onSkull(sx, b - 2, len * 0.22), onSkull(sx, b + 2, 0)]]));
+        }
+        r.push([onSkull(sx, -155, 1), onSkull(sx, -155, -7)], skullArc(sx, -155, -40, -7));
+        const p = runs(r), hi = new Path2D(); inner.forEach(q => hi.addPath(q));
+        cel(c, p, hair, { shadow: behind([[-20, -120], [-36, -60], [-40, -30]]), hi });
+        return;
       }
-      // curto / franja: calota + mechas que descem pela testa (a sobrancelha brava do desenho continua visível)
-      const q = new Path2D(); q.moveTo(-44, 12); q.bezierCurveTo(-62, -8, -60, -54, -20, -60); q.bezierCurveTo(12, -66, 52, -54, 58, -10);
-      q.quadraticCurveTo(52, 0, 44, 2); q.quadraticCurveTo(38, -10, 30, -12); q.quadraticCurveTo(24, -2, 14, -2); q.quadraticCurveTo(8, -14, -4, -14);
-      q.quadraticCurveTo(-18, -10, -24, -2); q.quadraticCurveTo(-34, 4, -42, 20); q.closePath(); fs(c, q, vgrad(c, -62, 4, hair, 0.22, -0.34));
-      c.strokeStyle = l; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(-30, -46); c.quadraticCurveTo(0, -58, 34, -42); c.stroke();
-      c.strokeStyle = d; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-6, -50); c.quadraticCurveTo(10, -34, 8, -20); c.moveTo(22, -46); c.quadraticCurveTo(34, -34, 38, -22); c.moveTo(-26, -40); c.quadraticCurveTo(-34, -20, -36, 0); c.stroke();
-      void cap;
+      if (hs === 2) {                                            // comprido: cobre a orelha e desce até o maxilar; o resto cai por trás (ver _hairBack)
+        const p = runs([skullArc(sx, -22, -172, ramp([0, 5, 8, 9, 10, 10])), [onSkull(sx, -172, 10), X(-66, 8), X(-65, 34), X(-60, 54)],
+          [X(-60, 54), X(-54, 44)], [X(-54, 44), X(-47, 58)], [X(-47, 58), X(-41, 46), X(-36, 28), X(-34, 8), X(-34, -2)]].concat(locks()));
+        cel(c, p, hair, { shadow: cap, hi: shine(4), lines: [[[-18, -44], [-4, -34], [2, -22]], [[6, -50], [20, -42], [26, -28]], [X(-52, -2), X(-54, 22), X(-50, 44)]] });
+        return;
+      }
+      if (hs === 3) {                                            // rabo de cavalo: puxado para trás, sem franja, preso por um laço na nuca
+        const p = runs([skullArc(sx, -22, -172, ramp([0, 3, 4, 4.5, 4.5, 4]))].concat(lower(4), [[X(-34, -2), X(-30, -10), [-14, -17], [12, -21], [30, -21], F]]));
+        cel(c, p, hair, { shadow: cap, hi: shine(2.6), lines: [[[34, -30], [10, -42], [-16, -42]], [[22, -22], [0, -30], [-26, -28]]] });
+        const k = onSkull(sx, -152, 3); c.save(); c.translate(k[0], k[1]); c.rotate(-0.45);
+        const tie = new Path2D(); tie.roundRect ? tie.roundRect(-5, -7.5, 10, 15, 3) : tie.rect(-5, -7.5, 10, 15);
+        cel(c, tie, plume); c.restore();
+        return;
+      }
+      // curto: calota rente ao crânio, franja de três mechas e costeleta
+      const p = runs([skullArc(sx, -22, -172, ramp([0, 5, 7, 7.5, 7, 5]))].concat(lower(5), locks()));
+      cel(c, p, hair, { shadow: cap, hi: shine(4), lines: [[[-18, -44], [-4, -34], [2, -22]], [[6, -50], [20, -42], [26, -28]]] });
     },
+    /** Barba presa ao maxilar medido no desenho (crânio masculino): boca de (-14,44) a (14,53); olho de perto termina em y≈34;
+     *  maxilar da orelha (-46,45) ao queixo (20,71); frente do rosto em x≈42..46 (y 15..43). A barba acompanha essas linhas com
+     *  poucas unidades de volume e nunca passa por cima dos olhos; a boca brava é redesenhada por cima, no mesmo lugar. */
     _beardArt(c, ctx, kind, sw) {
-      const { hair } = ctx, d = shade(hair, -0.34), dw = this.origin === 'anao', long = dw && kind >= 2;
-      if (kind <= 1 && !dw) {                                    // cavanhaque: só o queixo e um bigode curto
-        fs(c, smooth([[0, 56], [22, 60], [42, 52], [46, 66], [32, 84], [10, 80]]), hair, 3.6); return;
+      const { hair } = ctx, dw = this.origin === 'anao', long = dw && kind >= 2;
+      if (kind <= 1 && !dw) {                                    // cavanhaque: bigode logo acima da boca + tufo no queixo
+        const tuft = runs([[[-2, 55], [12, 58], [27, 61], [31, 70], [24 + sw * 0.15, 90]], [[24 + sw * 0.15, 90], [12, 76], [2, 64], [-2, 55]]]);
+        const mu = runs([[[-17, 47], [-12, 39], [0, 38], [14, 41], [22, 47], [24, 56]], [[24, 56], [14, 49], [0, 45.5], [-10, 43], [-17, 47]]]);
+        cel(c, tuft, hair, { shadow: behind([[8, 50], [10, 70], [18, 100]]), lines: [[[12, 64], [16, 72], [20, 82]]], lw: 2.2 });
+        cel(c, mu, hair, { shadow: runs([[[-30, 44], [0, 44], [30, 50]], [[30, 50], [30, 70]], [[30, 70], [-30, 70]]]) });
+        return;
       }
-      const ln = long ? 110 : kind >= 2 ? 26 : 12;
-      // contorno externo acompanha o maxilar (da orelha ao queixo); o interno sobe até a altura da boca nas bochechas e volta por baixo dela
-      const out = [[-42, 20], [-48, 46], [-32, 72 + ln * 0.2], [-6, 86 + ln * 0.6], [24, 90 + ln], [46, 76 + ln * 0.6], [54, 52]];
-      const inn = [[42, 64], [22, 68], [0, 64], [-20, 58], [-34, 46], [-36, 28]];
-      const pts = out.map(([x, y], i) => [x + (i >= 3 ? sw * 0.35 : 0), y]).concat(inn);
-      fs(c, smooth(pts), vgrad(c, 30, 96 + ln, hair, 0.12, -0.34), 3.8);
-      c.strokeStyle = d; c.lineWidth = 2.2; c.lineCap = 'round'; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(-14 + i * 22, 70); c.quadraticCurveTo(-10 + i * 22, 78 + ln * 0.5, -14 + i * 22 + sw * 0.2, 84 + ln * 0.85); c.stroke(); }
-      if (long) { c.fillStyle = INK; c.fillRect(-4, 118, 40, 16); c.fillStyle = '#e6bf5a'; c.fillRect(0, 121, 32, 10); }
+      const s1 = sw * 0.2, s2 = sw * 0.35;
+      const out = long ? [[41, 49], [45, 62], [44, 86], [36 + s1, 112], [20 + s2, 150]] : [[41, 49], [40, 57], [36, 65], [30, 74], [22, 81], [12, 83]];
+      const back = long ? [[20 + s2, 150], [6 + s1, 116], [-10, 92], [-26, 74], [-40, 60], [-50, 45]] : [[12, 83], [-2, 80], [-18, 73], [-31, 65], [-43, 56], [-50, 45]];
+      const p = runs([
+        [[-46, -1], [-41, -7], [-35, -1]],                       // topo arredondado: some sob o cabelo e, na careca, vira uma costeleta
+        [[-35, -1], [-33, 18], [-28, 33], [-20, 42]],             // desce na frente da orelha, rente ao canto do olho de perto
+        [[-20, 42], [-11, 40], [0, 39.5], [10, 41], [17, 45], [19, 52]],   // bigode por cima da boca, caindo sobre o canto dela
+        [[19, 52], [29, 51.5], [41, 49]],                         // a bochecha de longe fica de fora (sem isso a barba vira máscara)
+        out, back,
+        [[-50, 45], [-48, 28], [-47, 10], [-46, -1]]             // borda de trás, na frente da orelha
+      ]);
+      const lines = [[[-38, 8], [-37, 26], [-32, 42]], [[-20, 52], [-14, 62], [-6, 72]], [[12, 56], [16, 66], [18, 76]]];
+      if (long) lines.push([[24, 90], [26 + s1, 110], [22 + s2, 136]], [[4, 90], [8 + s1, 106], [10 + s2, 128]]);
+      const shadow = long ? poly([[-70, 24], [-36, 54], [-10, 66], [2, 84], [12 + s2, 156], [-70, 160]]) : runs([[[-70, 26], [-36, 52], [-10, 64], [14, 68], [34, 62], [56, 50]], [[56, 50], [56, 120]], [[56, 120], [-70, 120]]]);
+      cel(c, p, hair, { shadow, lines, lw: 2.4 });
+      if (long) {                                                // presilha de ouro do anão: um anel em volta da ponta da barba
+        const cl = runs([[[1 + s1, 108], [20 + s1, 111], [40 + s1, 108]], [[40 + s1, 108], [35 + s1, 127]], [[35 + s1, 127], [20 + s1, 129], [6 + s1, 127]], [[6 + s1, 127], [1 + s1, 108]]]);
+        cel(c, cl, '#e6bf5a', { shadow: poly([[-10, 120], [60, 120], [60, 140], [-10, 140]]), lines: [[[6 + s1, 117], [20 + s1, 119.5], [37 + s1, 117]]], lw: 1.8 });
+      }
+      taper(c, [[-15, 44], [0, 48.6], [15, 53]], 4.4);           // a boca do desenho, de volta por cima da barba
     },
-    /** Capacete ABERTO: a borda da frente fica acima das sobrancelhas (y ≤ -8 em coordenadas do crânio) e só desce atrás do olho, sobre a orelha.
-     *  Os olhos bravos do desenho são a personalidade do boneco: nenhum nível pode cobri-los. Um nível = uma silhueta nova
-     *  (gorro de couro → elmo com aba → crista curta → crista de murmilão → penacho imperial), não mais enfeites na mesma forma. */
+    /** Capacete ABERTO, assentado no contorno medido do crânio (SKR), no traço do rascunho (cor chapada, uma sombra dura, um brilho, tinta preta):
+     *  a borda da frente fica acima das sobrancelhas (y ≤ -8) e só desce atrás do olho, sobre a orelha. Os olhos bravos do desenho são a
+     *  personalidade do boneco: nenhum nível pode cobri-los. Um nível = uma silhueta nova (gorro de couro → galea com botão → crista curta →
+     *  barbatana de murmilão → penacho imperial), não mais enfeites na mesma forma. */
     _helmArt(c, ctx, t, sw) {
-      const m = t === 0 ? '#8a6038' : METAL[t], { plume } = ctx, top = ctx.fe ? -50 : -55, gold = t === 4, pd = shade(plume, -0.38);
-      // calota única: borda da frente reta acima das sobrancelhas; atrás, a nuca abre num protetor inclinado (galea romana) a partir do nível 1
-      const nape = t >= 1 ? (t >= 3 ? 14 : 8) : 0, cap = new Path2D();
-      cap.moveTo(-34, -8); cap.lineTo(58, -14); cap.bezierCurveTo(60, top + 14, 30, top - 2, -6, top); cap.bezierCurveTo(-44, top + 2, -66, top + 26, -64, 0);
-      cap.lineTo(-64 - nape, 26 + nape * 0.4); cap.quadraticCurveTo(-60 - nape, 34 + nape * 0.4, -48, 30); cap.lineTo(-38, 24); cap.closePath();   // desce só atrás do olho (x < -34): cobre a orelha
-      const bristles = (pts) => { c.strokeStyle = pd; c.lineWidth = 2.6; c.lineCap = 'round'; c.beginPath(); for (const [x0, y0, x1, y1] of pts) { c.moveTo(x0, y0); c.lineTo(x1, y1); } c.stroke(); };
-      // crista de crina (atrás da calota): leque curto (2), barbatana de murmilão (3), penacho que cai para trás (4)
-      if (t === 2) { const p = new Path2D(); p.moveTo(-32, top + 10); p.lineTo(-46, top - 12); p.quadraticCurveTo(-8, top - 34, 34, top - 16); p.lineTo(26, top + 6); p.closePath(); fs(c, p, vgrad(c, top - 30, top + 8, plume, 0.25, -0.25), 4);
-        bristles([[-28, top + 2, -36, top - 14], [-12, top, -14, top - 22], [6, top, 8, top - 22], [20, top + 2, 24, top - 14]]); }
-      if (t === 3) { const p = new Path2D(); p.moveTo(-36, top + 12); p.bezierCurveTo(-70 + sw * 0.3, top - 10, -60, top - 46, -16, top - 40); p.quadraticCurveTo(22, top - 34, 30, top - 6); p.lineTo(20, top + 6); p.closePath(); fs(c, p, vgrad(c, top - 44, top + 10, plume, 0.3, -0.25), 4.2);
-        bristles([[-28, top + 4, -50, top - 16], [-12, top, -30, top - 32], [6, top, 0, top - 32], [18, top + 2, 20, top - 18]]); }
-      if (t === 4) { const p = new Path2D(); p.moveTo(-34, top + 12); p.bezierCurveTo(-58 + sw * 0.3, top - 30, -40, top - 70, 0, top - 70); p.bezierCurveTo(36, top - 70, 46, top - 34, 30, top + 4); p.closePath();      // penacho alto de crina
-        fs(c, p, vgrad(c, top - 70, top + 8, plume, 0.34, -0.26), 4.2); bristles([[-26, top + 4, -40, top - 34], [-12, top, -20, top - 56], [4, top, 2, top - 60], [18, top + 2, 26, top - 40]]);
-        fs(c, poly([[-30, top + 8], [26, top + 2], [24, top - 6], [-30, top]]), '#e6bf5a', 3.4); }                                                                                  // suporte dourado da crista
-      fs(c, cap, hgrad(c, -60, 56, m, 0.34, -0.26), 4.4);
-      if (t === 0) { c.fillStyle = ctx.tint; c.beginPath(); c.moveTo(-34, -8); c.lineTo(56, -14); c.lineTo(57, -26); c.lineTo(-36, -20); c.closePath(); c.fill(); c.strokeStyle = INK; c.lineWidth = 3.2; c.stroke(); return; }   // gorro de couro com faixa na cor do herói
-      fs(c, poly([[-34, -8], [62, -14], [64, -24], [-32, -19]]), shade(m, -0.1), 3.6);                                              // reforço da testa: uma faixa na borda, não uma aba de boné
-      if (t === 1) { c.fillStyle = m; c.beginPath(); c.arc(-4, top - 3, 7, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 3.2; c.stroke(); }  // botão no topo
-      if (t >= 3) { c.strokeStyle = shade(m, -0.35); c.lineWidth = 3; c.beginPath(); c.moveTo(-30, -14); c.quadraticCurveTo(-6, top + 2, 40, -18); c.stroke(); }  // aresta da calota
-      c.strokeStyle = shade(m, 0.62); c.globalAlpha = 0.55; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(-50, -8); c.quadraticCurveTo(-44, top + 10, -14, top + 7); c.stroke(); c.globalAlpha = 1;
-      if (gold) { c.strokeStyle = '#e6bf5a'; c.lineWidth = 4; c.beginPath(); c.moveTo(-32, -13); c.lineTo(54, -19); c.stroke(); }
+      const m = t === 0 ? '#8a6038' : METAL[t], { plume, sx } = ctx, E = ctx.fe ? 0.9 : 1, X = (x, y) => [x * E, y], gold = t === 4;
+      const nape = t >= 1 ? (t >= 3 ? 14 : 8) : 0, back = behind([[-2, -130], [-24, -56], [-30, -20], [-34, 10], [-40, 70]]);
+      const bristle = (as, r0, r1, bend) => as.map(a => [onSkull(sx, a, r0), onSkull(sx, a - bend * 0.5, (r0 + r1) / 2), onSkull(sx, a - bend, r1)]);
+      // crista de crina atrás da calota (a base fica escondida sob ela)
+      if (t === 2) {                                             // leque curto e reto
+        const p = runs([skullArc(sx, -58, -134, 3), [onSkull(sx, -134, 3), onSkull(sx, -137, 21)], skullArc(sx, -137, -58, u => 21 + 5 * Math.sin(Math.PI * u)), [onSkull(sx, -58, 21), onSkull(sx, -58, 3)]]);
+        cel(c, p, plume, { shadow: back, lines: bristle([-74, -90, -106, -122], 8, 22, 2), lw: 2.4 });
+      } else if (t === 3) {                                      // barbatana de murmilão: baixa na testa, alta e jogada para trás na nuca
+        const k = sw * 0.3, p = runs([[onSkull(sx, -50, 3), onSkull(sx, -62, 22), onSkull(sx, -90, 40), onSkull(sx, -122, 47), onSkull(sx, -150, 38), (q => [q[0] + k, q[1]])(onSkull(sx, -174, 22))],
+          [(q => [q[0] + k, q[1]])(onSkull(sx, -174, 22)), onSkull(sx, -166, 3)], skullArc(sx, -166, -50, 3)]);
+        cel(c, p, plume, { shadow: back, lines: bristle([-78, -102, -126, -150], 9, 34, 6), lw: 2.4 });
+      } else if (t === 4) {                                      // penacho alto de crina que cai para trás e balança
+        const k = sw * 0.45, p = runs([[onSkull(sx, -68, 4), onSkull(sx, -72, 40), onSkull(sx, -88, 66), onSkull(sx, -110, 72), onSkull(sx, -132, 62), (q => [q[0] + k, q[1]])(onSkull(sx, -152, 40))],
+          [(q => [q[0] + k, q[1]])(onSkull(sx, -152, 40)), onSkull(sx, -138, 14), onSkull(sx, -128, 4)], skullArc(sx, -128, -68, 4)]);
+        cel(c, p, plume, { shadow: back, lines: bristle([-82, -100, -118], 12, 58, 14), lw: 2.4 });
+      }
+      // calota: casca rente ao crânio; a borda da testa é uma reta acima das sobrancelhas; atrás desce sobre a orelha e abre na nuca (galea)
+      const F = onSkull(sx, -12, 4), cap = runs([skullArc(sx, -12, -176, ramp([4, 6, 7, 7, 6.5, 6])), [onSkull(sx, -176, 6), X(-64 - nape, 22 + nape * 0.4)],
+        [X(-64 - nape, 22 + nape * 0.4), X(-60 - nape * 0.7, 32 + nape * 0.4), X(-48, 30)], [X(-48, 30), X(-38, 24), X(-34, 8), X(-32, -8)], [X(-32, -8), F]]);
+      const hi = poly(skullArc(sx, -118, -52, u => -1 + 4.5 * Math.sin(Math.PI * u)).concat(skullArc(sx, -52, -118, u => -1 - 0.8 * Math.sin(Math.PI * u))));
+      cel(c, cap, m, { shadow: back, hi, lines: t >= 3 ? [[X(-28, -18), [-4, -44], [34, -24]]] : null, lw: 2.8 });
+      // faixa da testa: no gorro, pano na cor do herói; no metal, um reforço (dourado no imperial). Recortada pela calota: nunca passa dela.
+      const band = poly([X(-34, -7.5), [56, -10.6], [54, -22], X(-32, -18)]);
+      c.save(); c.clip(cap); cel(c, band, t === 0 ? ctx.tint : gold ? '#e6bf5a' : shade(m, -0.12)); c.restore();
+      if (t === 1) { const k = onSkull(sx, -96, 10); c.fillStyle = m; c.beginPath(); c.arc(k[0], k[1], 6.5, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 3.4; c.stroke(); }   // botão no topo
+      if (gold) cel(c, poly([onSkull(sx, -72, 5), onSkull(sx, -73, 13), onSkull(sx, -124, 13), onSkull(sx, -125, 5)]), '#e6bf5a');                                            // suporte dourado do penacho
     },
 
     // ---------- tronco ----------
@@ -376,10 +525,17 @@
         if (kind === 'heavy') {                                  // saiote de pano na cor do herói: uma forma só, barra reta e duas dobras
           const y0 = pv[1] - 12, len = 64, sw = Math.sin(this.t * 3 + this.x * 0.03) * 3 - this.pose.lean * 30, xa = hB[0] - 16, xb = hF[0] + 16;
           const p = new Path2D(); p.moveTo(xa, y0); p.lineTo(xb, y0); p.lineTo(xb + 12 + sw, y0 + len); p.quadraticCurveTo((xa + xb) / 2 + sw, y0 + len + 8, xa - 12 + sw, y0 + len); p.closePath();
-          fs(c, p, hgrad(c, xa, xb, tint, 0.16, -0.26), 4.2);
-          c.strokeStyle = shade(tint, -0.4); c.lineWidth = 3; c.lineCap = 'round';
-          for (const f of [0.36, 0.66]) { const x = xa + (xb - xa) * f; c.beginPath(); c.moveTo(x, y0 + 8); c.lineTo(x + (f - 0.5) * 16 + sw * 0.8, y0 + len - 12); c.stroke(); }
-          c.strokeStyle = shade(tint, -0.45); c.lineWidth = 6; c.beginPath(); c.moveTo(xa - 10 + sw, y0 + len - 7); c.quadraticCurveTo((xa + xb) / 2 + sw, y0 + len + 1, xb + 10 + sw, y0 + len - 7); c.stroke();   // barra mais escura
+          const folds = [0.36, 0.66].map(f => { const x = xa + (xb - xa) * f, x1 = x + (f - 0.5) * 16 + sw * 0.8; return [[x, y0 + 8], [(x + x1) / 2, y0 + len / 2], [x1, y0 + len - 12]]; });
+          cel(c, p, tint, { shadow: behind([[xa + (xb - xa) * 0.3, y0 - 10], [xa + (xb - xa) * 0.26 + sw * 0.6, y0 + len / 2], [xa + (xb - xa) * 0.22 + sw, y0 + len + 20]]), lines: folds, lw: 2.6 });
+          c.save(); c.clip(p); c.strokeStyle = shade(tint, -0.45); c.lineWidth = 8; c.beginPath(); c.moveTo(xa - 14 + sw, y0 + len - 3); c.quadraticCurveTo((xa + xb) / 2 + sw, y0 + len + 5, xb + 14 + sw, y0 + len - 3); c.stroke(); c.restore();   // barra mais escura
+          c.strokeStyle = INK; c.lineWidth = LWP; c.stroke(p);
+          // ptérugos: tiras de couro penduradas do cinto sobre o saiote, o que se reconhece de longe como armadura romana
+          const [, , br, bl] = WAIST[ctx.sx].belt, n = 5;
+          for (let i = 0; i < n; i++) {
+            const a = mix(bl, br, (i + 0.1) / n), b = mix(bl, br, (i + 0.9) / n), L = 30 + (i % 2) * 5, k = sw * (0.5 + i * 0.1), mid = [(a[0] + b[0]) / 2 + k, Math.max(a[1], b[1]) + L + 4];
+            const tab = runs([[a, b], [b, [b[0] + k, b[1] + L]], [[b[0] + k, b[1] + L], mid, [a[0] + k, a[1] + L]], [[a[0] + k, a[1] + L], a]]);
+            cel(c, tab, shade(BELT, 0.14), { shadow: poly([[a[0] - 30, a[1] + L * 0.6], [b[0] + 30, b[1] + L * 0.6], [b[0] + 30, b[1] + L + 30], [a[0] - 30, a[1] + L + 30]]) });
+          }
         }
         this._beltArt(c, ctx);
         if (this.champion) { c.strokeStyle = '#e6bf5a'; c.lineWidth = 4; c.beginPath(); c.moveTo(sB[0] + 6, sB[1] + 10); c.quadraticCurveTo(nk[0], nk[1] + 4, sF[0] - 6, sF[1] + 6); c.stroke(); }
@@ -392,11 +548,10 @@
       const cx = (d[0] + e[0]) / 2 + sw, cy = Math.max(d[1], e[1]) + 6;
       const hem = (k) => { k.moveTo(e[0] + sw - 12, e[1] - 2); k.quadraticCurveTo(cx, cy, d[0] + sw + 12, d[1] - 2); };
       const p = new Path2D(); p.moveTo(a[0], a[1]); p.lineTo(b[0], b[1]); p.lineTo(d[0] + sw, d[1]); p.quadraticCurveTo(cx, cy, e[0] + sw, e[1]); p.closePath();
-      c.lineJoin = 'round'; c.lineCap = 'round'; c.fillStyle = vgrad(c, a[1], e[1], tint, -0.22, -0.12); c.fill(p);
+      c.lineJoin = 'round'; c.lineCap = 'round'; c.fillStyle = shade(tint, -0.08); c.fill(p);                      // cor chapada
       c.save(); c.clip(p);
-      c.strokeStyle = shade(tint, -0.4); c.lineWidth = 20; c.beginPath(); hem(c); c.stroke();                       // barra mais escura
-      c.strokeStyle = shade(tint, -0.32); c.lineWidth = 3.4; c.beginPath(); c.moveTo(W.cx - 8, a[1] + 10); c.lineTo(W.cx - 10 + sw * 0.7, cy - 22); c.stroke();   // uma dobra
-      c.strokeStyle = shade(tint, 0.28); c.globalAlpha = 0.45; c.lineWidth = 4; c.beginPath(); c.moveTo(a[0] + 10, a[1] + 14); c.lineTo(e[0] + 8 + sw * 0.8, e[1] - 18); c.stroke(); c.globalAlpha = 1;
+      c.strokeStyle = shade(tint, -0.4); c.lineWidth = 20; c.beginPath(); hem(c); c.stroke();                       // barra mais escura (a única sombra)
+      taper(c, [[W.cx - 8, a[1] + 10], [W.cx - 9 + sw * 0.35, (a[1] + cy) / 2 - 6], [W.cx - 10 + sw * 0.7, cy - 22]], 2.6);   // uma dobra, em tinta
       c.restore();
       c.strokeStyle = INK; c.lineWidth = LWP; c.stroke(p);
     },
@@ -406,11 +561,10 @@
       const { sx, kind, mt } = ctx, W = WAIST[sx], [tl, tr, br, bl] = W.belt, cx = W.cx;
       const ty = (tl[1] + tr[1]) / 2 + 3, by = (bl[1] + br[1]) / 2 + 4;
       const p = new Path2D(); p.moveTo(tl[0], tl[1]); p.quadraticCurveTo(cx, ty + 3, tr[0], tr[1]); p.lineTo(br[0], br[1]); p.quadraticCurveTo(cx, by + 4, bl[0], bl[1]); p.closePath();
-      fs(c, p, vgrad(c, ty - 6, by, BELT, 0.24, -0.34), LWP);
-      c.strokeStyle = shade(BELT, 0.5); c.globalAlpha = 0.45; c.lineWidth = 3; c.beginPath(); c.moveTo(tl[0] + 9, tl[1] + 6); c.quadraticCurveTo(cx, ty + 9, tr[0] - 9, tr[1] + 6); c.stroke(); c.globalAlpha = 1;
+      const low = (y) => { const k = new Path2D(); k.moveTo(-400, y); k.quadraticCurveTo(cx, y + 6, 400, y); k.lineTo(400, 900); k.lineTo(-400, 900); k.closePath(); return k; };   // metade de baixo, à sombra
+      cel(c, p, BELT, { shadow: low((ty + by) / 2 + 1) });
       const pl = kind === 'light' || !kind ? BRASS : mt, h = by - ty + 6;
-      const r = new Path2D(); r.roundRect(cx - 15, ty - 3, 30, h, 6); fs(c, r, vgrad(c, ty - 3, ty - 3 + h, pl, 0.36, -0.3), 3.6);
-      c.strokeStyle = shade(pl, -0.5); c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx - 7, ty - 3 + h / 2); c.lineTo(cx + 7, ty - 3 + h / 2); c.stroke();
+      const r = new Path2D(); r.roundRect(cx - 15, ty - 3, 30, h, 6); cel(c, r, pl, { shadow: low(ty - 3 + h * 0.58), lines: [[[cx - 8, ty - 3 + h / 2], [cx, ty - 3 + h / 2 + 0.5], [cx + 8, ty - 3 + h / 2]]], lw: 2.6 });
     },
     _backArt(c, ctx) {                                          // aljava, cachecol e capa ficam atrás do tronco
       const { S, T, J, plume, tint } = ctx, P = this.pose, nk = J.neck, sw = Math.sin(this.t * 4.2 + this.x * 0.02) * 6;
@@ -435,9 +589,9 @@
         const big = kind === 'heavy', w = big ? 31 : 27, h = big ? 17 : 14;
         c.save(); c.translate(sh[0] - 10, sh[1] - 2); c.rotate(-0.36);
         const lame = (dy, k) => { const p = new Path2D(); p.moveTo(-w * k, dy + 14); p.quadraticCurveTo(-w * k * 1.05, dy - h * k, 0, dy - h * k); p.quadraticCurveTo(w * k * 1.05, dy - h * k, w * k, dy + 14); p.quadraticCurveTo(0, dy + 22, -w * k, dy + 14); p.closePath(); return p; };
-        fs(c, lame(13, 0.9), vgrad(c, -h, 30, shade(mt, -0.08), 0.3, -0.3), 4.2);
-        fs(c, lame(0, 1), vgrad(c, -h, 16, mt, 0.36, -0.28), 4.2);
-        c.strokeStyle = shade(mt, 0.6); c.globalAlpha = 0.5; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(-w * 0.62, 2); c.quadraticCurveTo(-w * 0.5, -h * 0.75, -w * 0.08, -h * 0.86); c.stroke(); c.globalAlpha = 1;
+        const under = (dy) => runs([[[-60, dy + 3], [0, dy + 9], [60, dy + 3]], [[60, dy + 3], [60, dy + 50]], [[60, dy + 50], [-60, dy + 50]]]);   // sombra dura na barra de baixo de cada lâmina
+        cel(c, lame(13, 0.9), shade(mt, -0.08), { shadow: under(15) });
+        cel(c, lame(0, 1), mt, { shadow: under(2), hi: strip([[-w * 0.62, 2], [-w * 0.5, -h * 0.72], [-w * 0.08, -h * 0.86]], u => 2.4 * Math.sin(Math.PI * u)) });
         c.restore();
       });
     },
@@ -447,9 +601,14 @@
       const r = 19, tier = this.equip.shieldTier || 0, m = METAL[clamp(tier, 0, 4)], d = METAL_D[clamp(tier, 0, 4)], tint = ctx.tint;
       c.save(); c.translate(x + P.shield * 4, y - P.shield * 3); c.lineWidth = 1.1; c.lineJoin = 'round';
       const e = (rx, ry) => { const p = new Path2D(); p.ellipse(0, 0, rx, ry, 0, 0, 6.283); return p; };
+      // traço do rascunho: contorno preto, face chapada na cor do herói com UMA sombra em crescente (luz do alto e da frente), aro e umbo de metal
+      const face = e(r * 0.62, r);
       c.fillStyle = INK; c.fill(e(r * 0.62 + 1.2, r + 1.2));
-      const gr = c.createLinearGradient(-r * 0.6, -r, r * 0.6, r); gr.addColorStop(0, shade(tint, 0.2)); gr.addColorStop(1, shade(tint, -0.35)); c.fillStyle = gr; c.fill(e(r * 0.62, r));
-      c.strokeStyle = m; c.lineWidth = 1.7; c.stroke(e(r * 0.62 - 1.1, r - 1.1)); c.fillStyle = m; c.beginPath(); c.arc(0, 0, 3.6, 0, 6.283); c.fill(); c.fillStyle = d; c.beginPath(); c.arc(0.5, 0.5, 1.8, 0, 6.283); c.fill();
+      c.fillStyle = shade(tint, -0.3); c.fill(face);
+      c.save(); c.clip(face); c.fillStyle = tint; c.beginPath(); c.ellipse(1.6, -2.4, r * 0.62, r, 0, 0, 6.283); c.fill(); c.restore();
+      c.strokeStyle = m; c.lineWidth = 2; c.stroke(e(r * 0.62 - 1.2, r - 1.2)); c.strokeStyle = INK; c.lineWidth = 0.6; c.stroke(e(r * 0.62 - 2.4, r - 2.4));   // aro
+      c.fillStyle = m; c.beginPath(); c.arc(0, 0, 3.8, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 0.9; c.stroke();                      // umbo
+      c.fillStyle = shade(m, 0.5); c.beginPath(); c.arc(0.9, -1.2, 1.2, 0, 6.283); c.fill(); void d;
       c.restore();
     },
   });
