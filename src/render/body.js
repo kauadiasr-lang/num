@@ -14,7 +14,10 @@
   const Body = R.Body = { ready: false, sets: {}, U, debugRest: false };
   const PIV = { legB_up: 'hipB', legB_lo: 'knB', legF_up: 'hipF', legF_lo: 'knF', armB_up: 'shB', armB_lo: 'elB', armF_up: 'shF', armF_lo: 'elF', torso: 'pelvis', head: 'neck' };
   const WX = { humano: 1, orc: 1.2, elfo: 0.9, anao: 1.2 };   // alargamento horizontal por origem (o desenho é humano; orc e anão ficam largos, elfo esguio)
-  const SKULL = { m: [66, 52], f: [60, 48] };               // centro do crânio em px da peça "head" (medido no desenho)
+  const SKULL = { m: [66, 52], f: [60, 48] };              // centro do crânio em px da peça "head" (medido no desenho)
+  // De longe para perto. O rascunho é de frente: as peças "F" (lado direito da tela) são o lado ESQUERDO do lutador, que fica longe da
+  // câmera quando ele olha para a direita; por isso o braço "F" vem antes do tronco e o braço "B" (direito, o da arma) vem por último.
+  const ORDER = ['legF_up', 'legF_lo', 'legB_up', 'legB_lo', 'armF_up', 'armF_lo', 'torso', 'head', 'armB_up', 'armB_lo'];
   const LWP = 4.6;                                        // contorno do equipamento em px do atlas (≈1 unidade): o traço do rascunho mede ~5 px
 
   // ---------- carregamento ----------
@@ -102,21 +105,26 @@
     const Pv = { x: r.pelvis.x, y: r.pelvis.y + drop + bob };
     const rot = (n, k) => { const a = lean * k, cs = Math.cos(a), sn = Math.sin(a), dx = r[n].x - r.pelvis.x, dy = r[n].y - r.pelvis.y; return { x: Pv.x + dx * cs - dy * sn, y: Pv.y + dx * sn + dy * cs }; };       // tronco e quadril giram em torno da pelve
     const SF = rot('shF', 1), SB = rot('shB', 1), NK = rot('neck', 1), hipF = rot('hipF', 0.5), hipB = rot('hipB', 0.5);
-    // braço da frente: mão em relação ao ombro (mesma convenção das poses de ataque)
-    const fh = dbg ? { x: SF.x + r.haF.x - r.shF.x, y: SF.y + r.haF.y - r.shF.y } : { x: SF.x + (P.fx - 15) * PS + 14, y: SF.y + 24 + (P.fy - 7) * PS };
-    const jF = ik2(SF.x, SF.y, fh.x, fh.y, r.len.uaF, r.len.laF, 1);
-    // braço de trás: pendurado ao lado do corpo, a menos que segure escudo/arco ou esteja em pose de ação
+    // Lutador destro olhando para a direita: o braço direito dele (lado ESQUERDO da tela, peças "B") é o de PERTO — segura a arma e passa
+    // na frente do tronco; o esquerdo (lado para onde ele olha, peças "F") é o de LONGE — fica atrás do tronco, com escudo/arco ou pendurado.
+    // A mão da arma mira o mesmo ponto das poses (definidas a partir do ombro "F"). Como o ombro de perto fica ~25 un. mais longe, o alvo recua
+    // só o necessário para o braço não esticar à toa (no máximo 14 un.): na guarda, com a mão alta, quase não recua e a espada não cobre o rosto.
+    const t0 = { x: SF.x + (P.fx - 15) * PS + 14, y: SF.y + 24 + (P.fy - 7) * PS }, maxD = (r.len.uaB + r.len.laB) * 0.92, dyW = t0.y - SB.y;
+    const back = Math.abs(dyW) < maxD ? clamp(t0.x - SB.x - Math.sqrt(maxD * maxD - dyW * dyW), 0, 14) : 14;
+    const fh = dbg ? { x: SB.x + r.haB.x - r.shB.x, y: SB.y + r.haB.y - r.shB.y } : { x: t0.x - back, y: t0.y };
+    const jW = ik2(SB.x, SB.y, fh.x, fh.y, r.len.uaB, r.len.laB, 1);
+    // braço de longe: pendurado ao lado do corpo, a menos que segure escudo/arco ou esteja em pose de ação
     const hang = dbg || (!eq.shield && eq.cls !== 'bow' && (pup.state === 'idle' || pup.state === 'walk' || pup.state === 'hold'));
-    const bh = hang ? { x: SB.x + (r.haB.x - r.shB.x) + 1.5 - P.stride * 0.25, y: SB.y + (r.haB.y - r.shB.y) - 1.2 + (dbg ? 0 : Math.sin(pup.t * 2.3 + 1) * 0.9) } : { x: SB.x + (P.bx - 9) * PS + 20, y: SB.y + 26 + (P.by - 11) * PS };
-    const jB = ik2(SB.x, SB.y, bh.x, bh.y, r.len.uaB, r.len.laB, 1);
+    const bh = hang ? { x: SF.x + (r.haF.x - r.shF.x) - 1.5 + P.stride * 0.25, y: SF.y + (r.haF.y - r.shF.y) - 1.2 + (dbg ? 0 : Math.sin(pup.t * 2.3 + 1) * 0.9) } : { x: SF.x + (P.bx - 9) * PS + 6, y: SF.y + 26 + (P.by - 11) * PS };
+    const jO = ik2(SF.x, SF.y, bh.x, bh.y, r.len.uaF, r.len.laF, 1);
     const lF = ik2(hipF.x, hipF.y + drop, ankF.x, ankF.y, eF[0], eF[1], -1), lB = ik2(hipB.x, hipB.y + drop, ankB.x, ankB.y, eB[0], eB[1], -1);
     const set = (n, x, y, a) => { const t = T[n] || (T[n] = {}); t.x = x; t.y = y; t.a = a; };
     set('torso', Pv.x, Pv.y, lean); set('head', NK.x, NK.y, dbg ? 0 : lean * 0.7 + P.tilt);
-    set('armF_up', SF.x, SF.y, ang(SF.x, SF.y, jF.kx, jF.ky) - r.ang.uaF); set('armF_lo', jF.kx, jF.ky, ang(jF.kx, jF.ky, jF.x, jF.y) - r.ang.laF);
-    set('armB_up', SB.x, SB.y, ang(SB.x, SB.y, jB.kx, jB.ky) - r.ang.uaB); set('armB_lo', jB.kx, jB.ky, ang(jB.kx, jB.ky, jB.x, jB.y) - r.ang.laB);
+    set('armB_up', SB.x, SB.y, ang(SB.x, SB.y, jW.kx, jW.ky) - r.ang.uaB); set('armB_lo', jW.kx, jW.ky, ang(jW.kx, jW.ky, jW.x, jW.y) - r.ang.laB);
+    set('armF_up', SF.x, SF.y, ang(SF.x, SF.y, jO.kx, jO.ky) - r.ang.uaF); set('armF_lo', jO.kx, jO.ky, ang(jO.kx, jO.ky, jO.x, jO.y) - r.ang.laF);
     set('legF_up', hipF.x, hipF.y + drop, ang(hipF.x, hipF.y + drop, lF.kx, lF.ky) - r.ang.ulF); set('legF_lo', lF.kx, lF.ky, ang(lF.kx, lF.ky, lF.x, lF.y) - r.ang.llF);
     set('legB_up', hipB.x, hipB.y + drop, ang(hipB.x, hipB.y + drop, lB.kx, lB.ky) - r.ang.ulB); set('legB_lo', lB.kx, lB.ky, ang(lB.kx, lB.ky, lB.x, lB.y) - r.ang.llB);
-    rig.hand = jF; rig.bhand = jB; rig.legF = lF; rig.legB = lB; rig.lean = lean; rig.drop = drop; rig.sh = SF; rig.shB = SB; rig.neck = NK;
+    rig.hand = jW; rig.bhand = jO; rig.legF = lF; rig.legB = lB; rig.lean = lean; rig.drop = drop; rig.sh = SB; rig.shB = SF; rig.neck = NK;
     return rig;
   };
 
@@ -198,10 +206,10 @@
     },
   };
   for (const s of ['B', 'F']) {
-    const far = s === 'B', dk = c => far ? shade(c, -0.22) : c;
+    const far = s === 'F', dk = c => far ? shade(c, -0.22) : c;                  // F = lado de longe (atrás do tronco), mais escuro
     GEAR['arm' + s + '_up'] = (q, g) => {
       const sh = g.J['sh' + s], el = g.J['el' + s];
-      if (!far && g.kind !== 'light') plateSeg(q, sh, el, -0.5, 1.02, g.mt, 30, [0.3, 0.56, 0.82], [1.02]);          // manica: lâminas do ombro ao cotovelo
+      if (!far && g.kind !== 'light') plateSeg(q, sh, el, -0.5, 1.02, g.mt, 30, [0.3, 0.56, 0.82], [1.02]);          // manica no braço da arma (o de perto): lâminas do ombro ao cotovelo
     };
     GEAR['arm' + s + '_lo'] = (q, g) => {
       const el = g.J['el' + s], ha = g.J['ha' + s];
@@ -210,7 +218,7 @@
     };
     GEAR['leg' + s + '_lo'] = (q, g) => {
       const kn = g.J['kn' + s], an = g.J['an' + s];
-      if (g.kind === 'heavy' || (g.kind === 'medium' && !far)) plateSeg(q, kn, an, -0.1, 0.8, dk(g.mt), 30);       // ocrea: cobre o joelho e a canela
+      if (g.kind === 'heavy' || (g.kind === 'medium' && !far)) plateSeg(q, kn, an, -0.1, 0.8, dk(g.mt), 30);       // ocrea: cobre o joelho e a canela (no médio, só a perna de perto)
       const a = mix(kn, an, 0.9), b = mix(kn, an, 1.03), st = far ? '#3b2a1a' : '#6a4a2e'; q.lineCap = 'round';   // sandália: uma tira no tornozelo e um X no peito do pé
       for (const [lw, col] of [[7, INK], [3.6, st]]) { q.strokeStyle = col; q.lineWidth = lw; q.beginPath(); q.moveTo(a[0] - 24, a[1] - 6); q.lineTo(a[0] + 24, a[1] - 6); q.moveTo(a[0] - 16, a[1] - 4); q.lineTo(b[0] + 18, b[1] + 6); q.moveTo(a[0] + 18, a[1] - 4); q.lineTo(b[0] - 14, b[1] + 6); q.stroke(); }
     };
@@ -239,21 +247,24 @@
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
       const atlas = Body.atlas(sx, skin, tint, lvl, { kind: eq.body || 'light', tb }), rig = Body.solve(this, P, sx), T = rig.T, wx = WX[o] || 1;
       const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body };
-      // O braço de trás fica SEMPRE atrás do tronco (como no desenho). O escudo é que vem para a frente do peito: desenhado depois da cabeça,
-      // na mão de trás, cobre o antebraço que passa por trás do corpo.
+      // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
+      // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
       c.save(); c.scale(wx, 1);
-      for (const n of S.meta.order) {
-        if (n === 'armB_up') this._backArt(c, ctx);
+      for (const n of ORDER) {
+        if (n === 'armF_up') this._backArt(c, ctx);
         if (n === 'torso' && this._hairBack) this._hairBack(c, ctx);
+        if (n === 'armB_lo') {                                   // a arma passa POR BAIXO da mão que a segura (o punho cobre o cabo)
+          const h = rig.hand; c.save(); c.scale(1 / wx, 1);
+          if (eq.cls === 'fist') this._tipLocal = { x: h.x * wx + 6, y: h.y };   // o punho do desenho já está lá: só guardamos a ponta para faíscas e rastros
+          else this._weapon(c, h.x * wx, h.y, P, wmt, shade(wmt, -0.4), skin, rig.bhand.x * wx, rig.bhand.y, rig.sh.x * wx, rig.sh.y);
+          c.restore();
+        }
         part(c, S, atlas, lvl, T, n);
         if (n === 'torso') this._torsoGear(c, ctx);
         else if (n === 'head') { this._headGear(c, ctx, P); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
-        else if (n === 'armF_up') this._armGear(c, ctx);
+        else if (n === 'armB_up') this._armGear(c, ctx);
       }
       c.restore();
-      const h = rig.hand;
-      if (eq.cls === 'fist') this._tipLocal = { x: h.x * wx + 6, y: h.y };            // o punho do desenho já está lá: só guardamos a ponta para faíscas e rastros
-      else this._weapon(c, h.x * wx, h.y, P, wmt, shade(wmt, -0.4), skin, rig.bhand.x * wx, rig.bhand.y, rig.sh.x * wx, rig.sh.y);
     },
 
     // ---------- cabeça: cabelo, barba, orelhas, capacete ----------
@@ -381,11 +392,11 @@
     // ---------- membros ----------
     /** Ombreira do braço da arma (médio e pesado): duas lâminas que abraçam o ombro e passam um pouco do contorno, por isso é desenhada por código. */
     _armGear(c, ctx) {
-      const { S, T, J, mt, kind } = ctx, sh = J.shF;
+      const { S, T, J, mt, kind } = ctx, sh = J.shB;
       if (kind === 'light') return;
-      frame(c, S, T, 'armF_up', () => {
+      frame(c, S, T, 'armB_up', () => {
         const big = kind === 'heavy', w = big ? 31 : 27, h = big ? 17 : 14;
-        c.save(); c.translate(sh[0] + 10, sh[1] - 2); c.rotate(0.36);
+        c.save(); c.translate(sh[0] - 10, sh[1] - 2); c.rotate(-0.36);
         const lame = (dy, k) => { const p = new Path2D(); p.moveTo(-w * k, dy + 14); p.quadraticCurveTo(-w * k * 1.05, dy - h * k, 0, dy - h * k); p.quadraticCurveTo(w * k * 1.05, dy - h * k, w * k, dy + 14); p.quadraticCurveTo(0, dy + 22, -w * k, dy + 14); p.closePath(); return p; };
         fs(c, lame(13, 0.9), vgrad(c, -h, 30, shade(mt, -0.08), 0.3, -0.3), 4.2);
         fs(c, lame(0, 1), vgrad(c, -h, 16, mt, 0.36, -0.28), 4.2);

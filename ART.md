@@ -58,7 +58,13 @@ Resultado: encaixa em qualquer pose e **não custa nenhum desenho extra por quad
   Médio = + *manica* (braço da arma em lâminas, do ombro ao pulso) + ombreira de duas lâminas + uma caneleira (perna da frente).
   Pesado = + couraça musculada (o músculo do próprio desenho vira o relevo) + saiote na cor do herói + duas caneleiras. O nível do item muda o metal.
 - Cada peça: cor chapada com volume suave, borda escura nas pontas e no máximo um brilho. Saíram rebites, costuras, listras, correia no peito, gola, coxotes, joelheiras e as 6 tiras do saiote.
-- O braço de trás é desenhado **sempre atrás do tronco**, como no rascunho; com escudo, o escudo é que vai na frente do peito (desenhado depois da cabeça).
+- **Papéis dos braços (corrigido depois: "o braço de trás ainda passa o tórax").** Olhando para a direita, o braço de trás é o ESQUERDO do lutador,
+  que no rascunho de frente fica no lado direito da tela (peças "F"). Antes ele segurava a arma e cruzava o peito. Agora:
+  - braço da arma = direito do lutador = peças "B" (perto da câmera): desenhado por último, pode cruzar o peito; a arma passa **por baixo** da mão, então o punho cobre o cabo;
+  - braço de trás = esquerdo = peças "F": desenhado **antes do tronco**, nunca aparece por cima dele; segura escudo ou arco, senão fica solto ao lado do corpo;
+  - pernas: a "F" (longe) primeiro, a "B" (perto) por cima. Manica, ombreira e a caneleira única do médio foram para o lado "B".
+  - A mão da arma mira o mesmo ponto das poses e só recua o necessário (até 14 un.) para o braço não esticar; com escudo, o escudo vai na frente do peito, atrás do braço da arma.
+- Olhando para a esquerda o desenho inteiro é espelhado, então vale o mesmo com os lados trocados (o braço de trás é o direito).
 - Capacete **aberto**: a borda da frente fica acima das sobrancelhas e só desce atrás do olho, sobre a orelha; nenhum nível cobre os olhos.
   Cada nível muda a silhueta: gorro de couro → galea com nuca → crista curta → crista de murmilão → penacho alto com suporte dourado.
 - Continuam por código (passam do contorno ou balançam): ombreira, saiote, capacete, escudo, aljava/capa.
