@@ -46,15 +46,25 @@ a frente; altura da figura masculina = 140 unidades (a mesma do boneco por códi
 - Luta completa em 1280 × 720 e 844 × 390, 0 erros de console. Sob simulação de celular (844 × 390, DPR 3, CPU 4× mais lenta) o jogo mede `quadro 4,0 ms` de trabalho próprio (a taxa de quadros do navegador sem GPU não é representativa).
 - Reserva: sem a arte (falha de carregamento, ou `?qa=1&proc=1`) o jogo volta ao desenho por código sem erro.
 
+**Roupa e armadura "assadas" no atlas (corrigido: "as roupas estão todas bugadas").** A primeira versão desenhava couraça, coxotes e caneleiras como polígonos
+calculados a partir das juntas; no corpo do rascunho (mais estreito, pernas inclinadas) eles ficavam deslocados, com vãos e pele aparecendo por baixo.
+Agora cada peça recebe a sua roupa dentro do **contorno da própria peça**: `bake()` em `src/render/body.js` pinta, uma vez por visual de herói
+(`Body.atlas(sx, pele, pano, nível, {kind, tb})`), os trechos de couro/metal por osso na pose de repouso (cilindro de luz, bordas escuras, brilho, costuras/placas),
+multiplica pelo sombreado da pele e recorta pela silhueta (pele ∪ pano). O traço do rascunho (músculos, joelhos) fica por cima como relevo da armadura.
+Resultado: encaixa em qualquer pose e **não custa nenhum desenho extra por quadro**. Só ficam por código o que passa do contorno ou balança: ombreiras (cúpula), joelheiras, saiote de tiras, faixa de campeão, escudo, aljava/capa.
+Custo medido (Chromium sem GPU): +≈6 ms por visual novo (11 ms contra 5 ms sem roupa, 3 níveis de filtragem), feito no construtor do Puppet, nunca durante o quadro; cache de 20 atlas (≈1 MB cada).
+
 **Bug corrigido (registrado):** os "muros" virtuais que separam braço de tronco atravessavam o vão do sovaco do homem e fechavam um bolsão de fundo
 (3 548 px) que era pintado como pele *fora* do contorno; pedaços de muro dentro do fundo também viravam riscos. O fundo agora é calculado sem os muros.
+
+**Conhecido, não corrigido:** o rascunho tem uns riscos finos de lápis entre o braço de trás e o tronco (continuação do contorno da cintura); aparecem como um fio escuro de ~1 px de tela. São traço do usuário, então ficaram.
 
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
 
 - Cabelo (6 estilos), barba, capacete (5 níveis, com pluma), orelhas de elfo/orc e presas de orc.
-- Couraça (couro e placas), ombreiras, braçadeiras, coxotes, caneleiras, joelheiras, cinto, saiote, faixa de peito/busto, sandálias, escudo, aljava, cachecol e capa.
+- Couraça (couro e placas), ombreiras, braçadeiras, coxotes, caneleiras, joelheiras, cinto, saiote, correia, sandálias, escudo, aljava, cachecol e capa (o recorte já vem do contorno do desenho, mas o desenho das peças em si é código).
 - Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
 - Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, presas, barba); não têm corpo desenhado à parte.
 - Uma única pose no desenho → movimento de "recorte" (peças rígidas girando em juntas). Expressões: só o olho de "X" quando morto.

@@ -50,14 +50,18 @@
     const k = doc.createElement('canvas'); k.width = w; k.height = h; const q = k.getContext('2d');
     q.fillStyle = col; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'multiply'; q.drawImage(mask, 0, 0); q.globalCompositeOperation = 'destination-in'; q.drawImage(mask, 0, 0); return k;
   }
-  /** Atlas já pintado. lvl 0 = tamanho cheio; 1 e 2 = metade e um quarto (filtrados uma vez, para o desenho em tela pequena não cintilar). */
-  Body.atlas = function (sx, skin, cloth, lvl) {
-    const key = sx + skin + cloth; let e = cache.get(key);
+  /** Atlas já pintado. lvl 0 = tamanho cheio; 1 e 2 = metade e um quarto (filtrados uma vez, para o desenho em tela pequena não cintilar).
+   *  gear = {kind, tb}: a roupa/armadura é "assada" no atlas, peça por peça, DENTRO da silhueta de cada peça do desenho — por isso ela encaixa em qualquer pose
+   *  e não custa nenhum desenho extra por quadro. */
+  Body.atlas = function (sx, skin, cloth, lvl, gear) {
+    const key = sx + skin + cloth + (gear ? gear.kind + gear.tb : ''); let e = cache.get(key);
     if (!e) {
       const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = doc.createElement('canvas'); cv.width = w; cv.height = h; const t = cv.getContext('2d');
-      t.drawImage(tinted(S, skin, S.skin, w, h), 0, 0); t.drawImage(tinted(S, cloth, S.cloth, w, h), 0, 0); t.drawImage(S.ink, 0, 0);
+      t.drawImage(tinted(S, skin, S.skin, w, h), 0, 0); t.drawImage(tinted(S, cloth, S.cloth, w, h), 0, 0);
+      if (gear) t.drawImage(bake(S, sx, gear.kind, gear.tb, cloth), 0, 0);
+      t.drawImage(S.ink, 0, 0);
       e = [cv]; cache.set(key, e);
-      if (cache.size > 14) cache.delete(cache.keys().next().value);              // no máximo ~14 corpos pintados na memória (≈1 MB cada)
+      if (cache.size > 20) cache.delete(cache.keys().next().value);              // no máximo ~20 atlas pintados na memória (≈1 MB cada)
     }
     while (e.length <= lvl) {
       const prev = e[e.length - 1], cv = doc.createElement('canvas'); cv.width = Math.ceil(prev.width / 2); cv.height = Math.ceil(prev.height / 2);
@@ -69,7 +73,7 @@
   /** Pinta o corpo de um lutador antes do primeiro desenho (evita um engasgo no primeiro quadro da cena). */
   Body.warm = function (pup) {
     const lk = pup.look || {}, sx = lk.sex === 'f' ? 'f' : 'm';
-    Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2);
+    const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, { kind: eq.body || 'light', tb: clamp(eq.bodyTier | 0, 0, 4) });
   };
 
   // ---------- pose → esqueleto ----------
@@ -146,6 +150,100 @@
   }
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
+  // ---------- roupa e armadura "assadas" no atlas ----------
+  // Tudo aqui é pintado em px da figura, na pose de repouso, uma peça por vez, e depois recortado pela silhueta (pele + pano) daquela peça:
+  // o couro/metal nunca passa do contorno do membro e não deixa vão. O traço do rascunho (músculos, joelhos) continua por cima, como relevo da armadura.
+  const LEA = '#7b5436', LEA_D = '#5a3d28', STITCH = '#3a2615', STRAP = '#6a4a2e', GOLD = '#c9a24a';
+  /** Pintura em cilindro: luz à esquerda, sombra à direita, atravessando a largura w do membro (normal ao osso a→b). */
+  function cyl(q, a, b, col, w) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, g = q.createLinearGradient(a[0] + nx * w, a[1] + ny * w, a[0] - nx * w, a[1] - ny * w);
+    g.addColorStop(0, shade(col, 0.3)); g.addColorStop(0.5, col); g.addColorStop(1, shade(col, -0.3)); return g;
+  }
+  /** Trecho do osso a→b entre as frações t0..t1, bem mais largo que o membro (a silhueta recorta o excesso). */
+  function seg(q, a, b, t0, t1, fill) { q.fillStyle = fill; q.fill(poly(band(a, b, t0, t1, 90, 90))); }
+  /** Linha atravessando o membro na fração t do osso. */
+  function cut(q, a, b, t, col, lw) { const e = band(a, b, t, t, 90, 90); q.strokeStyle = col; q.lineWidth = lw; q.lineCap = 'butt'; q.beginPath(); q.moveTo(e[0][0], e[0][1]); q.lineTo(e[3][0], e[3][1]); q.stroke(); }
+  /** Faixa de brilho no lado da luz (esquerda), a uma distância off do eixo do osso. */
+  function shine(q, a, b, t0, t1, off, col, w) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L * off, ny = dx / L * off;
+    q.strokeStyle = col; q.globalAlpha = 0.55; q.lineWidth = w || 6; q.lineCap = 'round'; q.beginPath(); q.moveTo(a[0] + dx * t0 + nx, a[1] + dy * t0 + ny); q.lineTo(a[0] + dx * t1 + nx, a[1] + dy * t1 + ny); q.stroke(); q.globalAlpha = 1;
+  }
+  /** Peça rígida de armadura em volta de um osso: corpo em cilindro, duas bordas escuras e um brilho. */
+  function plateSeg(q, a, b, t0, t1, col, w, lines, lineCol) {
+    seg(q, a, b, t0, t1, cyl(q, a, b, col, w)); cut(q, a, b, t0, INK, 3.8); cut(q, a, b, t1, INK, 3.8); shine(q, a, b, t0 + (t1 - t0) * 0.1, t1 - (t1 - t0) * 0.1, w * 0.45, shade(col, 0.55), 5);
+    for (const t of lines || []) cut(q, a, b, t, lineCol || shade(col, -0.42), 3);
+  }
+  /** Quanto cada tipo de roupa cobre. Lado de trás (B) fica mais escuro, como o braço e a perna que estão longe da luz. */
+  const GEAR = {
+    torso(q, g) {
+      const { J, kind, tb, mt, mtd, tint } = g, nk = J.neck, sB = J.shB, sF = J.shF, pv = J.pelvis, hB = J.hipB, hF = J.hipF;
+      const top = nk[1] + 8, b0 = pv[1] - 34, b1 = pv[1] - 8, x0 = sB[0] - 40, x1 = sF[0] + 50, mid = (sB[0] + sF[0]) / 2;
+      const sheet = (y0, y1, f) => { q.fillStyle = f; q.fillRect(x0, y0, x1 - x0, y1 - y0); };
+      const line = (y, col, lw, bow) => { q.strokeStyle = col; q.lineWidth = lw; q.lineCap = 'round'; q.beginPath(); q.moveTo(x0, y); q.quadraticCurveTo(mid, y + bow, x1, y); q.stroke(); };
+      if (kind === 'light') {                                    // peito nu: uma correia de couro atravessando o peito
+        const A = [sB[0] + 22, sB[1] - 10], B = [pv[0] + 34, b0 + 8], st = band(A, B, 0, 1, 11, 11);       // termina por baixo do cinto
+        q.fillStyle = STRAP; q.fill(poly(st)); q.strokeStyle = INK; q.lineWidth = 3.4; q.lineCap = 'butt';
+        q.beginPath(); q.moveTo(st[0][0], st[0][1]); q.lineTo(st[1][0], st[1][1]); q.moveTo(st[3][0], st[3][1]); q.lineTo(st[2][0], st[2][1]); q.stroke();
+        const c = mix(A, B, 0.5); q.fillStyle = tb >= 2 ? mt : GOLD; q.beginPath(); q.arc(c[0], c[1], 9, 0, 6.283); q.fill(); q.strokeStyle = INK; q.lineWidth = 3; q.stroke();
+      } else {
+        const heavy = kind === 'heavy', col = heavy ? mt : LEA, lo = heavy ? mtd : STITCH;
+        sheet(top, b0, hgrad(q, sB[0] + 6, sF[0] + 14, col, heavy ? 0.4 : 0.2, heavy ? -0.34 : -0.3));
+        for (let y = top + (heavy ? 30 : 36); y < b0 - 6; y += heavy ? 24 : 30) line(y, lo, 3.2, heavy ? 5 : 7);              // placas/costuras acompanhando o peito
+        if (heavy) { q.strokeStyle = lo; q.lineWidth = 3; q.beginPath(); q.moveTo(mid + 4, top + 12); q.quadraticCurveTo(mid + 16, (top + b0) / 2, mid + 6, b0 - 4); q.stroke(); }
+        q.fillStyle = heavy ? shade(mt, 0.55) : mt; for (const [x, y] of heavy ? [[sB[0] + 30, top + 34], [sF[0] - 14, top + 36], [sB[0] + 26, top + 82], [sF[0] - 10, top + 84]] : [[mid - 14, top + 30], [mid + 14, top + 32]]) { q.beginPath(); q.arc(x, y, heavy ? 3.4 : 4.6, 0, 6.283); q.fill(); }
+                sheet(b1, b1 + 120, heavy ? shade(mt, -0.12) : LEA_D);                                                                    // fraldão sobre a cueca
+        q.strokeStyle = lo; q.lineWidth = 3; q.lineCap = 'round'; for (const dx of [-30, -4, 24]) { q.beginPath(); q.moveTo(pv[0] + dx, b1); q.lineTo(pv[0] + dx - 3, b1 + 70); q.stroke(); }
+        q.fillStyle = tint; q.beginPath(); q.moveTo(nk[0] - 70, top - 8); q.lineTo(nk[0] + 70, top - 8); q.lineTo(nk[0] + 70, top + 12); q.lineTo(nk[0], top + 36); q.lineTo(nk[0] - 70, top + 12); q.closePath(); q.fill();
+        q.strokeStyle = INK; q.lineWidth = 3.4; q.beginPath(); q.moveTo(nk[0] - 70, top + 12); q.lineTo(nk[0], top + 36); q.lineTo(nk[0] + 70, top + 12); q.stroke();     // gola na cor do herói
+      }
+      // cinto (todas as roupas) com fivela
+      sheet(b0, b1, '#5a3d24'); q.strokeStyle = INK; q.lineWidth = 3.6; q.lineCap = 'butt'; for (const y of [b0, b1]) { q.beginPath(); q.moveTo(x0, y); q.lineTo(x1, y); q.stroke(); }
+      q.fillStyle = kind !== 'light' || tb >= 1 ? mt : GOLD; q.beginPath(); q.roundRect(pv[0] + 6, b0 + 2, 28, b1 - b0 - 4, 4); q.fill(); q.strokeStyle = INK; q.lineWidth = 3; q.stroke();
+      q.fillStyle = INK; q.fillRect(pv[0] + 17, b0 + 9, 6, b1 - b0 - 18);
+    },
+  };
+  for (const s of ['B', 'F']) {
+    const far = s === 'B', dk = c => far ? shade(c, -0.22) : c;
+    GEAR['arm' + s + '_up'] = (q, g) => {
+      const sh = g.J['sh' + s], el = g.J['el' + s];
+      if (g.kind === 'heavy') plateSeg(q, sh, el, -0.45, 0.97, dk(g.mt), 30, [0.3, 0.6]);       // começa antes do ombro: cobre também a emenda que fica por baixo do tronco
+      else if (g.kind === 'medium') { seg(q, sh, el, 0.5, 0.64, dk(g.tint)); cut(q, sh, el, 0.5, INK, 3.2); cut(q, sh, el, 0.64, INK, 3.2); }
+    };
+    GEAR['arm' + s + '_lo'] = (q, g) => {
+      const el = g.J['el' + s], ha = g.J['ha' + s];
+      if (g.kind === 'light') { for (let i = 0; i < 3; i++) { const t0 = 0.2 + i * 0.17; seg(q, el, ha, t0, t0 + 0.11, dk(i % 2 ? shade(g.tint, 0.1) : g.tint)); cut(q, el, ha, t0, INK, 2.8); cut(q, el, ha, t0 + 0.11, INK, 2.8); } }
+      else plateSeg(q, el, ha, 0.06, 0.78, dk(g.mt), 28, [0.46]);
+    };
+    GEAR['leg' + s + '_up'] = (q, g) => {
+      const hip = g.J['hip' + s], kn = g.J['kn' + s];
+      if (g.kind === 'heavy') plateSeg(q, hip, kn, 0.12, 0.9, dk(g.mt), 40, [0.36, 0.64]);
+      else if (g.kind === 'medium') plateSeg(q, hip, kn, 0.12, 0.9, dk(LEA), 40, [0.36, 0.64], STITCH);
+    };
+    GEAR['leg' + s + '_lo'] = (q, g) => {
+      const kn = g.J['kn' + s], an = g.J['an' + s];
+      if (g.kind !== 'light' || g.tb >= 3) plateSeg(q, kn, an, 0.2, 0.84, dk(g.kind === 'light' ? g.mt : g.kind === 'medium' ? shade(g.mt, -0.05) : g.mt), 32, [0.5]);
+      if (g.kind !== 'heavy') {                                  // tiras da sandália de gladiador
+        const a = mix(kn, an, 0.86), b = mix(kn, an, 1.02); q.lineCap = 'round';
+        for (const [lw, col] of [[8, INK], [4.2, far ? '#3b2a1a' : STRAP]]) { q.strokeStyle = col; q.lineWidth = lw; q.beginPath(); q.moveTo(a[0] - 20, a[1] - 14); q.lineTo(b[0] + 20, b[1] + 2); q.moveTo(a[0] + 20, a[1] - 14); q.lineTo(b[0] - 20, b[1] + 2); q.stroke(); }
+        q.strokeStyle = INK; q.lineWidth = 8; q.beginPath(); q.moveTo(a[0] - 22, a[1] - 14); q.lineTo(a[0] + 22, a[1] - 14); q.stroke(); q.strokeStyle = far ? '#3b2a1a' : STRAP; q.lineWidth = 4.2; q.stroke();
+      }
+    };
+  }
+  /** Pinta a camada de roupa de todo o atlas (uma vez por visual de herói): cada peça recebe só o que cabe nela, multiplicado pelo sombreado da pele e recortado pela silhueta. */
+  function bake(S, sx, kind, tb, tint) {
+    const [w, h] = S.meta.atlas, mk = () => { const k = doc.createElement('canvas'); k.width = w; k.height = h; return k; };
+    const L = mk(), q = L.getContext('2d'), g = { J: S.meta.joints, kind, tb, mt: METAL[tb], mtd: METAL_D[tb], tint };
+    for (const name in S.meta.parts) {
+      const fn = GEAR[name]; if (!fn) continue; const p = S.meta.parts[name];
+      q.save(); q.beginPath(); q.rect(p.x, p.y, p.w, p.h); q.clip(); q.translate(p.x - p.ox, p.y - p.oy); q.lineJoin = 'round'; fn(q, g); q.restore();
+    }
+    const A = mk(); A.getContext('2d').drawImage(L, 0, 0);                  // onde há roupa (multiply pintaria o sombreado também onde não há)
+    const sil = mk(), sq = sil.getContext('2d'); sq.drawImage(S.skin, 0, 0); sq.drawImage(S.cloth, 0, 0);
+    q.globalCompositeOperation = 'multiply'; q.drawImage(S.skin, 0, 0); q.drawImage(S.cloth, 0, 0);
+    q.globalCompositeOperation = 'destination-in'; q.drawImage(A, 0, 0); q.drawImage(sil, 0, 0);
+    return L;
+  }
+
   Object.assign(R.Puppet.prototype, {
     /** Corpo feito do desenho do usuário. Mesma assinatura do _body procedural: o resto do Puppet (poses, ataques, âncoras) não muda. */
     _bodyArt(c, P, B) {
@@ -153,7 +251,7 @@
       const skin = lk.skin || R.SKIN0[o] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c';
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
-      const atlas = Body.atlas(sx, skin, tint, lvl), rig = Body.solve(this, P, sx), T = rig.T, wx = WX[o] || 1;
+      const atlas = Body.atlas(sx, skin, tint, lvl, { kind: eq.body || 'light', tb }), rig = Body.solve(this, P, sx), T = rig.T, wx = WX[o] || 1;
       const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body };
       const late = !!eq.shield || eq.cls === 'bow';                 // com escudo/arco o braço de trás vem por cima do tronco
       const order = S.meta.order.filter(n => late ? !n.startsWith('armB') : true); if (late) order.splice(order.indexOf('head') + 1, 0, 'armB_up', 'armB_lo');
@@ -255,37 +353,16 @@
     },
 
     // ---------- tronco ----------
+    /** Só o que se mexe: saiote de tiras que balança sobre as coxas e a faixa de campeão. Peitoral, cinto e correia já estão no atlas (ver bake). */
     _torsoGear(c, ctx) {
-      const { S, T, J, mt, mtd, tint, kind, fe } = ctx, nk = J.neck, sB = J.shB, sF = J.shF, pv = J.pelvis, hB = J.hipB, hF = J.hipF, tb = ctx.tb;
+      const { S, T, J, mt, tint, kind } = ctx, sB = J.shB, sF = J.shF, nk = J.neck, pv = J.pelvis, hB = J.hipB, hF = J.hipF;
       frame(c, S, T, 'torso', () => {
-        const top = nk[1] + 12, midY = (nk[1] + pv[1]) / 2 + 6, hemY = pv[1] - 12;
-        if (kind === 'light') {                                  // peito nu: uma correia de couro atravessando o peito
-          const st = poly([[sB[0] + 6, sB[1] + 4], [sB[0] + 26, sB[1] - 4], [hF[0] + 4, pv[1] - 36], [hF[0] - 20, pv[1] - 30]]); fs(c, st, '#6a4a2e', 4);
-          c.fillStyle = tb >= 2 ? mt : '#c9a24a'; c.beginPath(); c.arc(pv[0] + 8, (nk[1] + pv[1]) / 2 + 4, 8, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.6; c.stroke();
-        } else {
-          const body = smooth([[nk[0] - 22, top], [nk[0] + 26, top + 2], [sF[0] - 4, sF[1] + 8], [sF[0] + 4, midY], [hF[0] + 6, hemY], [hB[0] - 8, hemY], [sB[0] + 18, midY], [sB[0] + 12, sB[1] + 10]]);
-          if (kind === 'medium') {
-            fs(c, body, hgrad(c, sB[0], sF[0], '#7b5436', 0.18, -0.32));
-            c.strokeStyle = '#3a2615'; c.lineWidth = 3; c.lineCap = 'round'; for (let i = 0; i < 4; i++) { const y = top + 30 + i * 36; c.beginPath(); c.moveTo(sB[0] + 22, y); c.quadraticCurveTo(pv[0], y + 8, sF[0] - 2, y - 2); c.stroke(); }
-            c.fillStyle = mt; for (const [x, y] of [[nk[0] - 6, top + 18], [nk[0] + 18, top + 20]]) { c.beginPath(); c.arc(x, y, 4.5, 0, 6.283); c.fill(); }
-            fs(c, poly([[hB[0] - 6, hemY - 12], [hF[0] + 8, hemY - 12], [hF[0] + 8, hemY + 4], [hB[0] - 6, hemY + 4]]), mt, 3.6);
-          } else {
-            fs(c, body, hgrad(c, sB[0], sF[0], mt, 0.42, -0.34));
-            c.strokeStyle = mtd; c.lineWidth = 3; c.lineCap = 'round'; for (let i = 0; i < 4; i++) { const y = midY - 10 + i * 20; c.beginPath(); c.moveTo(sB[0] + 22, y); c.lineTo(sF[0] + 2, y - 3); c.stroke(); }
-            c.beginPath(); c.moveTo(pv[0] + 4, top + 12); c.quadraticCurveTo(pv[0] + 16, midY, pv[0] + 8, hemY - 10); c.stroke();
-            c.fillStyle = shade(mt, 0.55); for (const [x, y] of [[sB[0] + 36, top + 24], [sF[0] - 12, top + 26], [sB[0] + 32, top + 70], [sF[0] - 8, top + 72]]) { c.beginPath(); c.arc(x, y, 3.2, 0, 6.283); c.fill(); }
-          }
-          c.fillStyle = tint; c.fillRect(nk[0] - 22, top - 2, 48, 8); c.strokeStyle = INK; c.lineWidth = 2.6; c.strokeRect(nk[0] - 22, top - 2, 48, 8);
+        if (kind !== 'light') {
+          const bx0 = hB[0] - 14, bx1 = hF[0] + 16, n = 6, wd = (bx1 - bx0) / n;
+          c.save(); c.translate(0, pv[1] - 8); c.rotate(Math.sin(this.t * 3 + this.x * 0.03) * 0.03 - this.pose.lean * 0.4);
+          for (let i = 0; i < n; i++) { const x = bx0 + i * wd, len = 50 + (i === 2 || i === 3 ? 10 : 0) - Math.abs(i - 2.5) * 4, sw = Math.sin(this.t * 3 + i) * 2; fs(c, poly([[x + 1, 0], [x + wd - 1, 0], [x + wd - 3 + sw, len], [x + 3 + sw, len]]), vgrad(c, 0, len, kind === 'heavy' ? mt : tint, 0.12, -0.36), 3.4); }
+          c.restore();
         }
-        if (fe && kind === 'light') { const bb = smooth([[sB[0] + 18, sB[1] + 40], [sF[0] - 2, sF[1] + 40], [sF[0] + 4, sF[1] + 72], [sB[0] + 20, sB[1] + 74]]); fs(c, bb, hgrad(c, sB[0], sF[0], tint, 0.22, -0.3), 4); }   // faixa de busto na cor do herói
-        // cinto e saiote de tiras na cor do herói (metal nas pesadas)
-        const bx0 = hB[0] - 14, bx1 = hF[0] + 14, by = pv[1] - 20;
-        const sk = this.t;
-        c.save(); c.translate(0, by + 12); c.rotate(Math.sin(this.t * 3 + this.x * 0.03) * 0.03 - this.pose.lean * 0.4);
-        if (kind !== 'light' || tb >= 1) { const n = 5, wd = (bx1 - bx0) / n; for (let i = 0; i < n; i++) { const x = bx0 + i * wd, len = 54 + (i === 2 ? 8 : 0) - Math.abs(i - 2) * 5, sw = Math.sin(this.t * 3 + i) * 2; fs(c, poly([[x + 1, 0], [x + wd - 1, 0], [x + wd - 4 + sw, len], [x + 4 + sw, len]]), vgrad(c, 0, len, kind === 'heavy' ? mt : tint, 0.12, -0.36), 3.4); } }
-        c.restore();
-        fs(c, poly([[bx0, by], [bx1, by - 4], [bx1, by + 14], [bx0, by + 18]]), '#5a3d24', 3.8);
-        c.fillStyle = tb >= 1 || kind !== 'light' ? mt : '#c9a24a'; c.beginPath(); c.roundRect(pv[0] + 4, by - 3, 26, 22, 4); c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
         if (this.champion) { c.strokeStyle = '#e6bf5a'; c.lineWidth = 4; c.beginPath(); c.moveTo(sB[0] + 6, sB[1] + 10); c.quadraticCurveTo(nk[0], nk[1] + 4, sF[0] - 6, sF[1] + 6); c.stroke(); }
       });
     },
@@ -304,34 +381,29 @@
     },
 
     // ---------- membros ----------
+    /** Ombreira: cúpula que passa um pouco do contorno do ombro (por isso é desenhada por código; o resto da roupa do braço está no atlas). */
     _armGear(c, ctx, side) {
-      const { S, T, J, mt, mtd, tint, kind, tb } = ctx, sh = J['sh' + side], el = J['el' + side], ha = J['ha' + side], far = side === 'B';
-      if (kind !== 'light' || tb >= 2) frame(c, S, T, 'arm' + side + '_up', () => {            // ombreira
-        const big = kind === 'heavy', rx = big ? 34 : 27, ry = big ? 26 : 20, m = far ? shade(mt, -0.2) : mt; c.save(); c.translate(sh[0], sh[1] - 4); c.rotate(-0.12);
-        const p = new Path2D(); p.ellipse(0, 0, rx, ry, 0, Math.PI, 0); p.lineTo(rx, 10); p.lineTo(-rx, 10); p.closePath(); fs(c, p, vgrad(c, -ry, 8, m, 0.4, -0.3), 4);
-        c.strokeStyle = mtd; c.lineWidth = 2.6; c.beginPath(); c.moveTo(-rx * 0.4, -ry * 0.9); c.lineTo(-rx * 0.4, 8); c.moveTo(rx * 0.4, -ry * 0.9); c.lineTo(rx * 0.4, 8); c.stroke();
-        if (tb >= 2 || big) { c.fillStyle = INK; for (const dx of [-0.35, 0.35]) { c.beginPath(); c.moveTo(dx * rx - 7, -ry + 2); c.lineTo(dx * rx, -ry - (big ? 24 : 16)); c.lineTo(dx * rx + 7, -ry + 2); c.fill(); } }
+      const { S, T, J, mt, mtd, kind, tb } = ctx, sh = J['sh' + side], far = side === 'B';
+      if (kind === 'light' && tb < 3) return;
+      frame(c, S, T, 'arm' + side + '_up', () => {
+        const big = kind === 'heavy', rx = big ? 36 : 29, ry = big ? 29 : 23, m = far ? shade(mt, -0.2) : mt;
+        c.save(); c.translate(sh[0] + (far ? -4 : 4), sh[1] + 4); c.rotate(far ? -0.18 : 0.14);
+        const p = new Path2D(); p.moveTo(-rx, 18); p.lineTo(-rx, 0); p.ellipse(0, 0, rx, ry, 0, Math.PI, 0); p.lineTo(rx, 18); p.quadraticCurveTo(0, 26, -rx, 18); p.closePath();
+        fs(c, p, vgrad(c, -ry, 20, m, 0.42, -0.32), 4.4);
+        c.strokeStyle = mtd; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(-rx * 0.42, -ry * 0.92); c.quadraticCurveTo(-rx * 0.5, 4, -rx * 0.38, 20); c.moveTo(rx * 0.42, -ry * 0.92); c.quadraticCurveTo(rx * 0.5, 4, rx * 0.38, 20); c.stroke();
+        c.strokeStyle = shade(m, 0.55); c.lineWidth = 4; c.globalAlpha = 0.6; c.beginPath(); c.moveTo(-rx * 0.8, -4); c.quadraticCurveTo(-rx * 0.6, -ry * 0.8, -rx * 0.2, -ry * 0.95); c.stroke(); c.globalAlpha = 1;
+        if (tb >= 4) { c.fillStyle = INK; for (const dx of [-0.3, 0.3]) { c.beginPath(); c.moveTo(dx * rx - 7, -ry + 3); c.lineTo(dx * rx, -ry - 20); c.lineTo(dx * rx + 7, -ry + 3); c.fill(); } }
         c.restore();
       });
-      frame(c, S, T, 'arm' + side + '_lo', () => {
-        if (kind === 'light') { for (let i = 0; i < 3; i++) { const q = mix(el, ha, 0.26 + i * 0.13), a = Math.atan2(ha[1] - el[1], ha[0] - el[0]); c.save(); c.translate(q[0], q[1]); c.rotate(a); fs(c, poly([[-3, -17], [3, -17], [3, 17], [-3, 17]]), i % 2 ? shade(tint, 0.1) : tint, 2.8); c.restore(); } }
-        else fs(c, poly(band(el, ha, 0.24, 0.8, 20, 17)), vgrad(c, el[1], ha[1], far ? shade(mt, -0.2) : mt, 0.34, -0.3), 4);
-      });
     },
+    /** Joelheira da armadura pesada: redonda e um pouco à frente do joelho. O resto das pernas está no atlas. */
     _legGear(c, ctx, side) {
-      const { S, T, J, mt, mtd, kind, tb } = ctx, hip = J['hip' + side], kn = J['kn' + side], an = J['an' + side], far = side === 'B', m = far ? shade(mt, -0.2) : mt;
-      if (kind !== 'light') frame(c, S, T, 'leg' + side + '_up', () => {      // coxote: couro com cintas (médio) ou placa (pesado)
-        fs(c, poly(band(hip, kn, 0.1, 0.9, 34, 26)), kind === 'heavy' ? vgrad(c, hip[1], kn[1], m, 0.3, -0.3) : vgrad(c, hip[1], kn[1], far ? '#5a3d28' : '#7b5436', 0.2, -0.3), 4);
-        c.strokeStyle = kind === 'heavy' ? mtd : '#3a2615'; c.lineWidth = 3; c.lineCap = 'round';
-        for (const q of [0.34, 0.64]) { const a = mix(hip, kn, q), w = 33 - q * 8; c.beginPath(); c.moveTo(a[0] - w, a[1]); c.lineTo(a[0] + w, a[1]); c.stroke(); }
-      });
+      const { S, T, J, mt, kind } = ctx, kn = J['kn' + side], m = side === 'B' ? shade(mt, -0.2) : mt;
+      if (kind !== 'heavy') return;
       frame(c, S, T, 'leg' + side + '_lo', () => {
-        if (kind !== 'light' || tb >= 3) fs(c, poly(band(kn, an, 0.2, 0.86, 25, 19)), vgrad(c, kn[1], an[1], m, 0.34, -0.3), 4);
-        if (kind === 'heavy') { c.fillStyle = INK; c.beginPath(); c.arc(kn[0] + 6, kn[1] - 2, 25, 0, 6.283); c.fill(); c.fillStyle = m; c.beginPath(); c.arc(kn[0] + 6, kn[1] - 2, 20, 0, 6.283); c.fill(); c.fillStyle = shade(mt, 0.5); c.beginPath(); c.arc(kn[0] + 2, kn[1] - 8, 7, 0, 6.283); c.fill(); }
-        if (kind !== 'heavy') {                                  // tiras da sandália de gladiador
-          c.strokeStyle = INK; c.lineWidth = 8; c.lineCap = 'round'; const a = mix(kn, an, 0.78), b = mix(kn, an, 0.97); c.beginPath(); c.moveTo(a[0] - 18, a[1]); c.lineTo(b[0] + 18, b[1] + 4); c.moveTo(a[0] + 18, a[1]); c.lineTo(b[0] - 18, b[1] + 4); c.stroke();
-          c.strokeStyle = far ? '#3b2a1a' : '#5a3d24'; c.lineWidth = 4.2; c.stroke();
-        }
+        c.fillStyle = INK; c.beginPath(); c.ellipse(kn[0] + 5, kn[1] - 2, 27, 28, 0, 0, 6.283); c.fill();
+        c.fillStyle = vgrad(c, kn[1] - 28, kn[1] + 26, m, 0.36, -0.3); c.beginPath(); c.ellipse(kn[0] + 5, kn[1] - 2, 22.5, 23.5, 0, 0, 6.283); c.fill();
+        c.fillStyle = shade(mt, 0.55); c.beginPath(); c.arc(kn[0] - 1, kn[1] - 10, 6.5, 0, 6.283); c.fill();
       });
     },
 
