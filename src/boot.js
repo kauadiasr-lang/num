@@ -8,7 +8,7 @@
   AoB.GAME_SCRIPTS = [
     'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js',
     'src/game/itemrules.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js',
-    'src/render/gladiator.js', 'src/render/fx.js', 'src/render/arena.js',
+    'src/render/gladiator.js', 'assets/art/body-meta.js', 'src/render/body.js', 'src/render/fx.js', 'src/render/arena.js',
     'src/ui/result.js', 'src/scenes/combat.js',
   ];
 
@@ -31,7 +31,7 @@
     AoB.Settings.load(); AoB.Input.init(); AoB.UI.init(); AoB.Engine.init(); AoB.Settings.apply();
     const pb = doc.getElementById('btn-pause'); pb.innerHTML = AoB.Icons.svg('pause', 20); pb.onclick = () => AoB.bus.emit('pause-request');
     AoB.bus.on('audio-unlocked', () => { AoB.Audio.loadAll(); });
-    AoB.gameReady = AoB.loadScripts(AoB.GAME_SCRIPTS).then(() => { AoB.bus.emit('game-ready'); }).catch(e => { AoB.Engine.fail(e, 'carregamento do jogo'); throw e; });
+    AoB.gameReady = AoB.loadScripts(AoB.GAME_SCRIPTS).then(() => AoB.Render.Body.load()).then(() => { AoB.bus.emit('game-ready'); }).catch(e => { AoB.Engine.fail(e, 'carregamento do jogo'); throw e; });
     AoB.gameReady.catch(() => {}); qaStart();
     const fontsReady = doc.fonts && doc.fonts.ready ? Promise.race([doc.fonts.ready, new Promise(r => g.setTimeout(r, 1800))]) : Promise.resolve();
     fontsReady.then(() => AoB.Engine.go('title', {}, { instant: true })).then(() => {

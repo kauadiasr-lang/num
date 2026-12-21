@@ -167,6 +167,7 @@
     // Desenho no estilo "Swords and Sandals" visto de perfil: contorno grosso, cores chapadas com uma sombra só, torso em V,
     // membros grossos e afunilados, sandálias com tiras, rosto com expressão. Cada peça de equipamento muda a silhueta.
     _body(c, P, B) {
+      if (R.Body && R.Body.ready && !this.proc) return this._bodyArt(c, P, B);       // com a arte do usuário carregada, o corpo vem dela; o desenho por código fica de reserva
       const eq = this.equip, lk = this.look, o = this.origin;
       const skin = lk.skin || SKIN0[o] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c';
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
@@ -505,6 +506,8 @@
   }
 
   R.Puppet = Puppet; R.shade = shade; R.METAL = METAL; R.FLAIR = FLAIR; R.INK = INK;
+  // usados por render/body.js (corpo montado a partir do desenho do usuário): mesma matemática de IK, mesmas proporções de mira e de arma
+  R.ik = ik; R.METAL_D = METAL_D; R.PS = PS; R.WS = WS; R.BODY = BODY; R.SKIN0 = SKIN0; R.POSE = POSE;
   /** Converte o equipamento do herói/rival (ids de item) no que o Puppet precisa desenhar. */
   R.equipLook = function (equip) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
