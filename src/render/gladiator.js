@@ -119,8 +119,11 @@
     update(dt) {
       this.px = this.x; this.t += dt; this.stT += dt; this.auraT += dt;
       if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / 0.11);
-      const dx = this.tx - this.x; this.x += Math.abs(dx) < 0.3 ? dx : dx * Math.min(1, dt * 9);
-      if (this.state === 'walk' && Math.abs(this.tx - this.x) < 1.5 && this.stT > 0.12) this.setState('idle');
+      // driven = quem move é a cena (a praça anda em velocidade constante); sem isso o boneco desliza até tx e volta sozinho ao repouso
+      if (!this.driven) {
+        const dx = this.tx - this.x; this.x += Math.abs(dx) < 0.3 ? dx : dx * Math.min(1, dt * 9);
+        if (this.state === 'walk' && Math.abs(this.tx - this.x) < 1.5 && this.stT > 0.12) this.setState('idle');
+      }
       this.blink = this.blink > 0 ? this.blink - dt : (Math.random() < dt * 0.35 ? 0.12 : 0);
       if (this.state === 'swing' && this.swing) {
         const k = this.stT / this.swing.dur;

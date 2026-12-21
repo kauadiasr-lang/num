@@ -108,7 +108,7 @@
   // ---------- arena: escada e duelos rápidos ----------
   function startFight(foe) {
     const state = Run.state; UI.closeAll();
-    const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'), ret: what => { if (what === 'rematch') go(f); else AoB.Engine.go('plaza', { state, slot: Run.slot }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
+    const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'), ret: what => { if (what === 'rematch') go(f); else AoB.Engine.go('plaza', { state, slot: Run.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
     Run.save(); go(foe);
   }
   P.arena = function () {

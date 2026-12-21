@@ -65,7 +65,7 @@
         const card = el('button', { type: 'button', class: 'pick' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => {
           if (m.origin === id) return; m.origin = id; applyOriginDefaults();
           const keepStyle = touched.style; if (!keepStyle) { m.styleId = o.suggest; m.alloc = Object.assign({}, ALLOC[m.styleId]); }
-          AoB.Audio.play('ui_select'); refresh({ swing: true, city: true }); tabs.select('origin', true);
+          AoB.Audio.play('ui_toggle'); refresh({ swing: true, city: true }); tabs.select('origin', true);
         } },
         el('span', { class: 'pick__ico', html: AoB.Icons.svg(o.icon, 26) }),
         el('span', { class: 'pick__main' }, el('span', { class: 'pick__name' }, o.name, el('small', null, ` · começa em ${city.name}`)),
@@ -81,7 +81,7 @@
       for (const id of Object.keys(D.styles)) {
         const s = D.styles[id], on = id === m.styleId, sug = origin().suggest === id;
         box.append(el('button', { type: 'button', class: 'pick' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => {
-          if (m.styleId === id) return; m.styleId = id; touched.style = true; m.alloc = Object.assign({}, ALLOC[id]); AoB.Audio.play('ui_select'); refresh({ swing: true }); tabs.select('style', true);
+          if (m.styleId === id) return; m.styleId = id; touched.style = true; m.alloc = Object.assign({}, ALLOC[id]); AoB.Audio.play('ui_toggle'); refresh({ swing: true }); tabs.select('style', true);
         } },
         el('span', { class: 'pick__ico', html: AoB.Icons.svg(s.icon, 26) }),
         el('span', { class: 'pick__main' }, el('span', { class: 'pick__name' }, s.name, sug ? el('small', { class: 'pick__tag' }, ' · combina com ' + origin().name) : null),

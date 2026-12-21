@@ -99,7 +99,7 @@
       if (k === 'class') e.className = v;
       else if (k === 'html') e.innerHTML = v;
       else if (k === 'text') e.textContent = v;
-      else if (k === 'style' && typeof v === 'object') Object.assign(e.style, v);
+      else if (k === 'style' && typeof v === 'object') { for (const sk in v) { if (sk.startsWith('--')) e.style.setProperty(sk, v[sk]); else e.style[sk] = v[sk]; } }   // variáveis CSS (--sw, --panel-w) só entram com setProperty
       else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
       else if (k === 'dataset') Object.assign(e.dataset, v);
       else e.setAttribute(k, v === true ? '' : v);

@@ -67,7 +67,7 @@
       if (!win) { const tip = defeatTip(B, state); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
       if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
 
-      const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot }, { cx: 0.5, cy: 0.6 }); };
+      const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); };
       const foot = [UI.btn('Voltar à praça', { variant: 'primary', onClick: () => done('plaza') })];
       if (!foe.quick && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', onClick: () => done('rematch') }));
       const h = UI.open({ id: 'result', title: win ? 'Fim da luta' : 'Fim da luta', icon: win ? 'trophy' : 'skull', width: '34rem', body, footer: foot, closable: false, cls: 'panel--result', silent: true });
