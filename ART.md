@@ -1,0 +1,62 @@
+# ART.md — registro da arte (Arena of Blades: Reborn)
+
+Regra do pipeline de assets: tudo que não é arte própria do projeto é registrado aqui com fonte, tamanhos, bytes, codificação e verificações,
+e tudo que ainda é um substituto é declarado como tal.
+
+## 1. Corpo dos gladiadores — desenho do usuário (homem e mulher)
+
+**Fonte de registro:** `art/src/rascunho-base.png` — rascunho em linha preta feito pelo usuário (homem e mulher, de frente, cabeça virada 3/4,
+sem roupa além de cueca/top). 4587 × 2001 px, 1 066 499 bytes, PNG. Nada foi redesenhado: o jogo usa o traço do usuário.
+
+**Processamento:** `python3 -I tools/build-body.py [pasta_de_depuração]` (reproduzível; requer Pillow, NumPy, SciPy).
+
+| Etapa | O que faz |
+| --- | --- |
+| Recorte da figura | homem x 540–1140, mulher x 1560–2125, depois caixa justa pela tinta. Homem 552 × 1258 px, mulher 518 × 1177 px. |
+| Fundo × corpo | fundo = tudo que encosta na borda **sem** contar os muros virtuais (ver "Bug corrigido"). Regiões fechadas pelo traço = corpo, olhos (branco do olho) ou roupa (cueca/top). |
+| Divisão em peças | 10 peças por sexo: `head, torso, armB_up/lo, armF_up/lo, legB_up/lo, legF_up/lo` (B = de trás, F = da frente = lado para onde a cabeça olha). Cada região vai para a peça de alvo mais próximo do centróide. |
+| Camadas | `ink` (traço engrossado 2 px, suavizado 0,8, branco do olho), `skin` (máscara de pele com sombreado suave perto do traço e leve gradiente vertical), `cloth` (máscara da cueca/top). Pele e pano são cinza + alfa: o jogo multiplica pela cor do herói. |
+| Extensão | cada peça-filha leva 26 px (do desenho original) da peça-mãe, para as emendas não abrirem quando o membro gira. |
+| Juntas | pescoço, ombros, cotovelos, mãos, quadris, joelhos, tornozelos e pelve, calculadas das peças (não à mão). |
+| Redução | metade (S = 0,5) por média de caixa (`BOX`), com a cor estendida sob a transparência — o Lanczos criava um fio branco nas emendas. |
+| Atlas | prateleira de 1024 px de largura, uma imagem por camada e sexo + `body-meta.js` (retângulos e juntas, em px do atlas). |
+
+**Arquivos gerados (`assets/art/`):** os bytes abaixo são da última geração; `ls -l assets/art` confere.
+
+| Arquivo | Dimensões |
+| --- | --- |
+| `body_m_ink.png`, `body_m_skin.png`, `body_m_cloth.png` | 1024 × 214 |
+| `body_f_ink.png`, `body_f_skin.png`, `body_f_cloth.png` | 1024 × 201 |
+| `body-meta.js` | retângulos das peças + juntas (≈ 2,7 KB) |
+
+Total em disco ≈ 210 KB (PNG RGBA, `optimize=True`).
+
+**Memória decodificada:** 3 camadas × 1024 × 214 × 4 B ≈ 2,6 MB (homem) + 2,5 MB (mulher). Cada herói/rival pintado gera um atlas de ≈ 1,2 MB
+(3 níveis: cheio, 1/2 e 1/4); o cache guarda no máximo 14 (≈ 17 MB). Pintar um corpo novo leva ≈ 6 ms (medido, sem limitação de CPU) e é feito na criação
+do `Puppet`, não no primeiro quadro.
+
+**Em jogo (`src/render/body.js`):** pele × cor da pele e pano × cor do herói por multiplicação + máscara (sem ler pixels, funciona também por `file://`);
+peças giradas em torno das juntas por IK de 2 ossos usando os mesmos parâmetros de pose do boneco antigo; pernas retas no repouso que dobram sempre para
+a frente; altura da figura masculina = 140 unidades (a mesma do boneco por código, então armas e efeitos não mudaram de escala; a mulher mede 131, como no rascunho).
+
+**Verificações feitas**
+- Partição e juntas conferidas em imagens de depuração e a figura remontada em repouso comparada com o rascunho.
+- Pose de repouso renderizada pelo jogo (`?rest=1` na galeria) comparada ao rascunho: peças e juntas batem; sem degraus nos joelhos nem cotovelos.
+- Poses: repouso, caminhada, golpes (corte, machado, estocada, soco, tiro, magia), guarda, dano, carga, vitória, queda — sem peças soltas nem emendas abertas.
+- Luta completa em 1280 × 720 e 844 × 390, 0 erros de console. Sob simulação de celular (844 × 390, DPR 3, CPU 4× mais lenta) o jogo mede `quadro 4,0 ms` de trabalho próprio (a taxa de quadros do navegador sem GPU não é representativa).
+- Reserva: sem a arte (falha de carregamento, ou `?qa=1&proc=1`) o jogo volta ao desenho por código sem erro.
+
+**Bug corrigido (registrado):** os "muros" virtuais que separam braço de tronco atravessavam o vão do sovaco do homem e fechavam um bolsão de fundo
+(3 548 px) que era pintado como pele *fora* do contorno; pedaços de muro dentro do fundo também viravam riscos. O fundo agora é calculado sem os muros.
+
+## 2. O que ainda é substituto (código, não arte)
+
+**O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
+
+- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma), orelhas de elfo/orc e presas de orc.
+- Couraça (couro e placas), ombreiras, braçadeiras, coxotes, caneleiras, joelheiras, cinto, saiote, faixa de peito/busto, sandálias, escudo, aljava, cachecol e capa.
+- Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
+- Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, presas, barba); não têm corpo desenhado à parte.
+- Uma única pose no desenho → movimento de "recorte" (peças rígidas girando em juntas). Expressões: só o olho de "X" quando morto.
+
+**Para trocar por arte feita à mão:** basta desenhar camadas no mesmo formato (cabelo, armaduras, armas); o ponto de encaixe de cada uma já existe (juntas em `body-meta.js`).

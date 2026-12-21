@@ -22,6 +22,7 @@
   /** Carrega as camadas dos dois corpos. Se algo falhar, o jogo segue com o boneco por código (Body.ready fica falso) e avisa uma vez no console. */
   Body.load = function () {
     if (Body._p) return Body._p;
+    if (AoB.qa && /[?&]proc=1/.test(g.location.search)) return (Body._p = Promise.resolve(false));      // QA: força o desenho por código (comparar custo e testar a reserva)
     const meta = AoB.BodyMeta;
     Body._p = !meta ? Promise.resolve(false) : Promise.all(['m', 'f'].map(sx => Promise.all(['ink', 'skin', 'cloth'].map(k => img(`assets/art/body_${sx}_${k}.png`)))
       .then(([ink, skin, cloth]) => { Body.sets[sx] = { meta: meta[sx], ink, skin, cloth, mips: new Map() }; prep(sx); })))
@@ -63,6 +64,12 @@
       const t = cv.getContext('2d'); t.imageSmoothingQuality = 'high'; t.drawImage(prev, 0, 0, cv.width, cv.height); e.push(cv);
     }
     return e[lvl];
+  };
+
+  /** Pinta o corpo de um lutador antes do primeiro desenho (evita um engasgo no primeiro quadro da cena). */
+  Body.warm = function (pup) {
+    const lk = pup.look || {}, sx = lk.sex === 'f' ? 'f' : 'm';
+    Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2);
   };
 
   // ---------- pose → esqueleto ----------
@@ -181,6 +188,10 @@
         if (!fe && (bd > 0 || org === 'anao')) this._beardArt(c, ctx, org === 'anao' ? Math.max(bd, 2) : bd, sw);
         if (org === 'orc') { c.fillStyle = '#f6efd8'; c.strokeStyle = INK; c.lineWidth = 2.6; for (const [x, y] of [[14, 54], [34, 52]]) { c.beginPath(); c.moveTo(x - 6, y); c.lineTo(x, y - 24); c.lineTo(x + 6, y); c.closePath(); c.fill(); c.stroke(); } }
         if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw);
+        if (this.dead || this.state === 'dead') {                // olhos de "X": cobre os olhos bravos do desenho
+          const ey = fe ? [[-3, 20], [41, 22]] : [[-6, 18], [41, 21]]; c.strokeStyle = INK; c.lineWidth = 6; c.lineCap = 'round';
+          ey.forEach(([x, y], i) => { const r = i ? 9 : 13; c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(x, y, r + 3, 0, 6.283); c.fill(); c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); });
+        }
       });
     },
     _hairBack(c, ctx) {                                         // cabelo comprido/rabo: cai por trás do tronco, desenhado antes dele
@@ -206,19 +217,27 @@
         const f = new Path2D(); f.moveTo(-46, -8); [[-40, -58], [-24, -52], [-30, -92], [-6, -62], [0, -108], [14, -66], [34, -90], [34, -50], [54, -56], [50, -14]].forEach(([x, y], i) => f.lineTo(x + Math.sin(this.t * 7 + i) * 2, y - Math.sin(this.t * 6 + i * 1.7) * 3));
         f.bezierCurveTo(38, -14, 12, -22, -8, -14); f.bezierCurveTo(-24, -8, -34, -2, -42, 4); f.closePath(); fs(c, f, vgrad(c, -108, 0, hair, 0.3, -0.25)); return;
       }
-      const p = cap(); fs(c, p, vgrad(c, -62, 4, hair, 0.22, -0.34));
+      // curto / franja: calota + mechas que descem pela testa (a sobrancelha brava do desenho continua visível)
+      const q = new Path2D(); q.moveTo(-44, 12); q.bezierCurveTo(-62, -8, -60, -54, -20, -60); q.bezierCurveTo(12, -66, 52, -54, 58, -10);
+      q.quadraticCurveTo(52, 0, 44, 2); q.quadraticCurveTo(38, -10, 30, -12); q.quadraticCurveTo(24, -2, 14, -2); q.quadraticCurveTo(8, -14, -4, -14);
+      q.quadraticCurveTo(-18, -10, -24, -2); q.quadraticCurveTo(-34, 4, -42, 20); q.closePath(); fs(c, q, vgrad(c, -62, 4, hair, 0.22, -0.34));
       c.strokeStyle = l; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(-30, -46); c.quadraticCurveTo(0, -58, 34, -42); c.stroke();
-      c.strokeStyle = d; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-6, -50); c.quadraticCurveTo(10, -34, 8, -20); c.moveTo(22, -46); c.quadraticCurveTo(34, -34, 38, -20); c.stroke();
-      if (hs === 0) { const t = new Path2D(); t.moveTo(30, -14); t.quadraticCurveTo(52, -10, 60, 8); t.quadraticCurveTo(40, 0, 20, -8); t.closePath(); fs(c, t, hair, 3.4); }   // franja
+      c.strokeStyle = d; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-6, -50); c.quadraticCurveTo(10, -34, 8, -20); c.moveTo(22, -46); c.quadraticCurveTo(34, -34, 38, -22); c.moveTo(-26, -40); c.quadraticCurveTo(-34, -20, -36, 0); c.stroke();
+      void cap;
     },
     _beardArt(c, ctx, kind, sw) {
       const { hair } = ctx, d = shade(hair, -0.34), dw = this.origin === 'anao', long = dw && kind >= 2;
-      if (kind <= 1 && !dw) { fs(c, smooth([[10, 60], [34, 56], [50, 54], [48, 82], [30, 96], [14, 84]]), hair, 3.6); return; }
-      const ln = long ? 120 : kind >= 2 ? 36 : 22;
-      const p = smooth([[-44, 34], [-30, 62], [-6, 74], [28, 78], [52, 62], [58, 38], [46, 50], [30, 56], [6, 50], [-14, 40]].concat([[56, 62 + ln * 0.6], [30 + sw * 0.4, 76 + ln], [0 + sw * 0.5, 80 + ln * 0.9], [-26, 70 + ln * 0.3]]).slice(0, 10).concat([[48, 70 + ln * 0.5], [22 + sw * 0.4, 84 + ln], [-8 + sw * 0.5, 78 + ln * 0.8], [-34, 64 + ln * 0.2]]));
-      fs(c, p, vgrad(c, 30, 90 + ln, hair, 0.12, -0.34), 3.8);
-      c.strokeStyle = d; c.lineWidth = 2.2; c.lineCap = 'round'; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(-8 + i * 22, 60); c.quadraticCurveTo(-4 + i * 22, 70 + ln * 0.5, -10 + i * 22 + sw * 0.2, 74 + ln * 0.85); c.stroke(); }
-      if (long) { c.fillStyle = INK; c.fillRect(-12, 118, 40, 16); c.fillStyle = '#e6bf5a'; c.fillRect(-8, 121, 32, 10); }
+      if (kind <= 1 && !dw) {                                    // cavanhaque: só o queixo e um bigode curto
+        fs(c, smooth([[0, 56], [22, 60], [42, 52], [46, 66], [32, 84], [10, 80]]), hair, 3.6); return;
+      }
+      const ln = long ? 110 : kind >= 2 ? 26 : 12;
+      // contorno externo acompanha o maxilar (da orelha ao queixo); o interno sobe até a altura da boca nas bochechas e volta por baixo dela
+      const out = [[-42, 20], [-48, 46], [-32, 72 + ln * 0.2], [-6, 86 + ln * 0.6], [24, 90 + ln], [46, 76 + ln * 0.6], [54, 52]];
+      const inn = [[42, 64], [22, 68], [0, 64], [-20, 58], [-34, 46], [-36, 28]];
+      const pts = out.map(([x, y], i) => [x + (i >= 3 ? sw * 0.35 : 0), y]).concat(inn);
+      fs(c, smooth(pts), vgrad(c, 30, 96 + ln, hair, 0.12, -0.34), 3.8);
+      c.strokeStyle = d; c.lineWidth = 2.2; c.lineCap = 'round'; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(-14 + i * 22, 70); c.quadraticCurveTo(-10 + i * 22, 78 + ln * 0.5, -14 + i * 22 + sw * 0.2, 84 + ln * 0.85); c.stroke(); }
+      if (long) { c.fillStyle = INK; c.fillRect(-4, 118, 40, 16); c.fillStyle = '#e6bf5a'; c.fillRect(0, 121, 32, 10); }
     },
     _helmArt(c, ctx, t, sw) {
       const m = METAL[t], md = METAL_D[t], { plume } = ctx, L = t === 4 ? '#e6bf5a' : m;

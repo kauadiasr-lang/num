@@ -190,7 +190,12 @@ def build(sex, dbg_dir=None):
         ax, ay, pw, ph = place[p]
         for k, L in layers.items():
             crop = L[y0:y1, x0:x1].copy(); crop[~m] = 0
-            im = Image.fromarray(crop, 'RGBA').resize((max(1, int(round((x1 - x0) * S))), max(1, int(round((y1 - y0) * S)))), Image.LANCZOS)
+            # Redução por média (BOX) com a cor estendida para baixo da transparência: o Lanczos fazia "ringing" nas bordas duras das peças
+            # (um fio branco nas emendas dos joelhos/cotovelos) e a cor 0 sob o alfa 0 escurecia as bordas.
+            al = crop[..., 3]
+            if (al > 0).any() and (al == 0).any():
+                ii = ndi.distance_transform_edt(al == 0, return_distances=False, return_indices=True); crop[..., :3] = crop[..., :3][ii[0], ii[1]]
+            im = Image.fromarray(crop, 'RGBA').resize((max(1, int(round((x1 - x0) * S))), max(1, int(round((y1 - y0) * S)))), Image.BOX)
             atlas[k].paste(im, (ax + PADX, ay + PADX))
         meta[p] = dict(x=ax + PADX, y=ay + PADX, w=int(round((x1 - x0) * S)), h=int(round((y1 - y0) * S)), ox=round(x0 * S, 2), oy=round(y0 * S, 2))
     OUT.mkdir(parents=True, exist_ok=True)

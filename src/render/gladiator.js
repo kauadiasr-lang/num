@@ -105,6 +105,7 @@
       this.x = this.px = o.x || 0; this.tx = this.x; this.y = o.y || 0; this.state = 'idle'; this.t = Math.random() * 5; this.stT = 0; this.prev = null; this.mix = 1;
       this.swing = null; this.pose = Object.assign({}, BASE); this.from = Object.assign({}, BASE); this.hitCb = null; this.doneCb = null; this.tip = { x: 0, y: 0, a: 0 };
       this.walkDir = 1; this.dead = false; this.blink = 0; this.champion = !!o.champion; this.auraT = 0; this.statusFx = {};
+      if (R.Body && R.Body.ready) R.Body.warm(this);                                  // pinta o corpo agora (≈6 ms), não no primeiro quadro da luta
     }
     setState(s, o = {}) { if (this.dead || this.state === s) return; this.from = Object.assign({}, this.pose); this.state = s; this.stT = 0; this.mix = 0; this.walkDir = o.dir || 1; this.swing = null; }
     /** Ataque com janela de impacto: onHit dispara no quadro em que a arma chega, onDone quando volta à guarda. */
@@ -497,12 +498,14 @@
       const B = BODY[this.origin] || BODY.humano, sc = this.scale * (this.look.scale || 1) * B.h, wx = lerp(this.px, this.x, alpha), f = this.facing, P = this.pose;
       let lx, ly;
       if (kind === 'tip' && this._tipLocal) { lx = this._tipLocal.x + P.ox; ly = this._tipLocal.y + P.oy; }
-      else if (kind === 'head') { lx = P.ox + 6; ly = -128 + P.oy; }
+      else if (kind === 'head') { lx = P.ox + 6; ly = -0.915 * this._bodyH() + P.oy; }
       else if (kind === 'feet') { lx = 0; ly = 0; }
-      else { lx = P.ox + 6; ly = -86 + P.oy; }
+      else { lx = P.ox + 6; ly = -0.69 * this._bodyH() + P.oy; }
       return { x: wx + lx * sc * f, y: this.y + ly * sc };
     }
-    get height() { const B = BODY[this.origin] || BODY.humano; return 140 * this.scale * (this.look.scale || 1) * B.h; }
+    /** Altura da figura em unidades do boneco: 140 no desenho por código; com a arte do usuário, a mulher é um pouco mais baixa que o homem (como no rascunho). */
+    _bodyH() { const Bd = R.Body; return Bd && Bd.ready && !this.proc ? Bd.sets[this.look.sex === 'f' ? 'f' : 'm'].height : 140; }
+    get height() { const B = BODY[this.origin] || BODY.humano; return this._bodyH() * this.scale * (this.look.scale || 1) * B.h; }
   }
 
   R.Puppet = Puppet; R.shade = shade; R.METAL = METAL; R.FLAIR = FLAIR; R.INK = INK;
