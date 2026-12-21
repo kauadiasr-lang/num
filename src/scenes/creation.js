@@ -57,7 +57,7 @@
     const summaryText = () => `${origin().name} · ${D.styles[m.styleId].name}`;
 
     // ---------- painéis (um por aba) ----------
-    function chipsOf(o) { const wrap = el('div', { class: 'row wrap', style: { gap: '.3rem' } }); for (const k of D.attrs) { const v = o.bonus[k]; if (v) wrap.append(el('span', { class: 'chip chip--sm ' + (v > 0 ? 'chip--good' : 'chip--bad') }, `${v > 0 ? '▲' : '▼'} ${SIGNS(v)} ${D.attrNames[k].slice(0, 3)}`)); return wrap; }
+    function chipsOf(o) { const wrap = el('div', { class: 'row wrap', style: { gap: '.3rem' } }); for (const k of D.attrs) { const v = o.bonus[k]; if (v) wrap.append(el('span', { class: 'chip chip--sm ' + (v > 0 ? 'chip--good' : 'chip--bad') }, `${v > 0 ? '▲' : '▼'} ${SIGNS(v)} ${D.attrNames[k].slice(0, 3)}`)); } return wrap; }
     function tabOrigin() {
       const box = el('div', { class: 'stack' });
       for (const id of D.originOrder) {
@@ -124,17 +124,31 @@
       names.forEach((nm, i) => { const on = (m.look[field] | 0) === i; row.append(el('button', { type: 'button', class: 'choice' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => { m.look[field] = i; touched[field] = true; AoB.Audio.play('ui_click', { rate: 1 + i * 0.03 }); refresh({ swing: false }); tabs.select('look', true); } }, nm)); });
       return el('div', { class: 'look-row' }, el('span', { class: 'look-row__l' }, label), row);
     }
+    // Corpo: o desenho muda de verdade (ombros, cintura, quadril, rosto, faixa de busto), não é só um rótulo.
+    function bodyChoice() {
+      const row = el('div', { class: 'choices', role: 'group', 'aria-label': 'Corpo' });
+      [['m', 'Masculino'], ['f', 'Feminino']].forEach(([id, nm]) => {
+        const on = (m.look.sex || 'm') === id;
+        row.append(el('button', { type: 'button', class: 'choice' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => {
+          m.look.sex = id; touched.sex = true;
+          if (id === 'f') { m.look.beard = 0; touched.beard = true; if (!touched.hairStyle) m.look.hairStyle = 2; }          // sem barba; cabelo longo como ponto de partida
+          AoB.Audio.play('ui_click', { rate: id === 'f' ? 1.06 : 1 }); refresh({ swing: true }); tabs.select('look', true);
+        } }, nm));
+      });
+      return el('div', { class: 'look-row' }, el('span', { class: 'look-row__l' }, 'Corpo'), row);
+    }
     function tabLook() {
       const box = el('div', { class: 'stack' });
       box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Surpreenda-me', { variant: 'ghost', cls: 'btn--sm', icon: 'sparkle', onClick: () => randomLook() })));
-      box.append(choices('hairStyle', HAIR_NAMES, 'Penteado'), choices('beard', BEARD_NAMES, 'Barba'),
+      box.append(bodyChoice(), choices('hairStyle', HAIR_NAMES, 'Penteado'), ...((m.look.sex || 'm') === 'f' ? [] : [choices('beard', BEARD_NAMES, 'Barba')]),
         swatches('skin', D.looks.skin, 'Pele'), swatches('hair', D.looks.hair, 'Cabelo'), swatches('tint', D.looks.tint, 'Saiote e faixas'), swatches('plume', D.looks.plume, 'Crista do elmo'));
       return box;
     }
     function randomLook() {
       const r = AoB.cosmetic;
-      Object.assign(m.look, { skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), hairStyle: r.int(0, 5), beard: r.int(0, 2), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume) });
-      for (const k of ['skin', 'hair', 'hairStyle', 'beard', 'tint', 'plume']) touched[k] = true;
+      Object.assign(m.look, { sex: r.chance(0.5) ? 'f' : 'm', skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), hairStyle: r.int(0, 5), beard: r.int(0, 2), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume) });
+      if (m.look.sex === 'f') m.look.beard = 0;
+      for (const k of ['sex', 'skin', 'hair', 'hairStyle', 'beard', 'tint', 'plume']) touched[k] = true;
       AoB.Audio.play('reveal_rare', { vol: 0.5 }); refresh({ swing: true }); tabs.select('look', true);
     }
     function refreshStart() { if (startBtn) { const ok = !!nameIn.value.trim() && left() === 0; startBtn.toggleAttribute('aria-disabled', !ok); if (ok) delete startBtn.dataset.why; else startBtn.dataset.why = left() ? 'Distribua todos os pontos de atributo (aba Atributos).' : 'Dê um nome ao seu gladiador.'; } }
@@ -153,7 +167,7 @@
     S.enter = function (params) {
       slot = params.slot || 1; touched = {}; AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = true; AoB.Music.play('title');
       const o0 = AoB.cosmetic.pick(D.originOrder), st0 = D.origins[o0].suggest;
-      m = { name: AoB.cosmetic.pick(D.duelNames.first), origin: o0, styleId: st0, alloc: Object.assign({}, ALLOC[st0]), look: {} }; applyOriginDefaults();
+      m = { name: AoB.cosmetic.pick(D.duelNames.first), origin: o0, styleId: st0, alloc: Object.assign({}, ALLOC[st0]), look: { sex: 'm' } }; applyOriginDefaults();
       root = el('div', { class: 'cr' });
       nameIn = el('input', { class: 'input', type: 'text', maxlength: 18, value: m.name, 'aria-label': 'Nome do gladiador', placeholder: 'Nome do gladiador', autocomplete: 'off', spellcheck: 'false' });
       nameIn.addEventListener('input', refreshStart); nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!startBtn.hasAttribute('aria-disabled')) begin(); } });
