@@ -51,8 +51,18 @@ calculados a partir das juntas; no corpo do rascunho (mais estreito, pernas incl
 Agora cada peça recebe a sua roupa dentro do **contorno da própria peça**: `bake()` em `src/render/body.js` pinta, uma vez por visual de herói
 (`Body.atlas(sx, pele, pano, nível, {kind, tb})`), os trechos de couro/metal por osso na pose de repouso (cilindro de luz, bordas escuras, brilho, costuras/placas),
 multiplica pelo sombreado da pele e recorta pela silhueta (pele ∪ pano). O traço do rascunho (músculos, joelhos) fica por cima como relevo da armadura.
-Resultado: encaixa em qualquer pose e **não custa nenhum desenho extra por quadro**. Só ficam por código o que passa do contorno ou balança: ombreiras (cúpula), joelheiras, saiote de tiras, faixa de campeão, escudo, aljava/capa.
-Custo medido (Chromium sem GPU): +≈6 ms por visual novo (11 ms contra 5 ms sem roupa, 3 níveis de filtragem), feito no construtor do Puppet, nunca durante o quadro; cache de 20 atlas (≈1 MB cada).
+Resultado: encaixa em qualquer pose e **não custa nenhum desenho extra por quadro**.
+
+**Redesenho (usuário: "genéricas, feias e poluídas"; braço de trás na frente do tronco; capacete tapando o olho).**
+- Direção: equipamento de gladiador romano, **assimétrico e com poucas peças grandes**. Leve = cueca do desenho + cinto largo + faixa nos pulsos + sandálias.
+  Médio = + *manica* (braço da arma em lâminas, do ombro ao pulso) + ombreira de duas lâminas + uma caneleira (perna da frente).
+  Pesado = + couraça musculada (o músculo do próprio desenho vira o relevo) + saiote na cor do herói + duas caneleiras. O nível do item muda o metal.
+- Cada peça: cor chapada com volume suave, borda escura nas pontas e no máximo um brilho. Saíram rebites, costuras, listras, correia no peito, gola, coxotes, joelheiras e as 6 tiras do saiote.
+- O braço de trás é desenhado **sempre atrás do tronco**, como no rascunho; com escudo, o escudo é que vai na frente do peito (desenhado depois da cabeça).
+- Capacete **aberto**: a borda da frente fica acima das sobrancelhas e só desce atrás do olho, sobre a orelha; nenhum nível cobre os olhos.
+  Cada nível muda a silhueta: gorro de couro → galea com nuca → crista curta → crista de murmilão → penacho alto com suporte dourado.
+- Continuam por código (passam do contorno ou balançam): ombreira, saiote, capacete, escudo, aljava/capa.
+Custo medido (Chromium sem GPU): ≈11 ms por visual novo (5 ms sem roupa, 3 níveis de filtragem), feito no construtor do Puppet, nunca durante o quadro; cache de 20 atlas (≈1 MB cada).
 
 **Bug corrigido (registrado):** os "muros" virtuais que separam braço de tronco atravessavam o vão do sovaco do homem e fechavam um bolsão de fundo
 (3 548 px) que era pintado como pele *fora* do contorno; pedaços de muro dentro do fundo também viravam riscos. O fundo agora é calculado sem os muros.
@@ -64,7 +74,7 @@ Custo medido (Chromium sem GPU): +≈6 ms por visual novo (11 ms contra 5 ms sem
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
 
 - Cabelo (6 estilos), barba, capacete (5 níveis, com pluma), orelhas de elfo/orc e presas de orc.
-- Couraça (couro e placas), ombreiras, braçadeiras, coxotes, caneleiras, joelheiras, cinto, saiote, correia, sandálias, escudo, aljava, cachecol e capa (o recorte já vem do contorno do desenho, mas o desenho das peças em si é código).
+- Couraça, manica, ombreira, caneleiras, cinto, saiote, faixas, sandálias, escudo, aljava, cachecol e capa (o recorte vem do contorno do desenho, mas as peças em si são código).
 - Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
 - Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, presas, barba); não têm corpo desenhado à parte.
 - Uma única pose no desenho → movimento de "recorte" (peças rígidas girando em juntas). Expressões: só o olho de "X" quando morto.
