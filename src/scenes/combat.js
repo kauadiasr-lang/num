@@ -22,7 +22,7 @@
     const cellX = i => L.x0 + (i + 0.5) * L.cell;
     // Os corpos são largos: na mesma casa-vizinha eles se sobrepunham como numa luta de agarre. Cada lutador é empurrado um pouco
     // para o seu lado da arena (só no desenho; a lógica continua nas casas), assim a distância 1 ainda mostra os dois inteiros.
-    const bodyX = (side, i) => cellX(i) + (side === 'p' ? -1 : 1) * 15 * L.sc;
+    const bodyX = (side, i) => cellX(i) + (side === 'p' ? -1 : 1) * 27 * L.sc;
     const pos = side => (side === 'p' ? B.p.pos : B.e.pos);
     const puppetOf = side => (side === 'p' ? pu.p : pu.e);
 
@@ -298,7 +298,7 @@
     // ---------- desenho ----------
     function resize(W, H) {
       // lutadores grandes: o rosto e a personalização precisam ser vistos de longe
-      w = W; h = H; L.sc = clamp(h / 540 * 1.52, 0.9, 2.8); L.x0 = w * 0.05; L.cell = w * 0.9 / 10; arena.resize(w, h, AoB.Engine.dpr); L.gy = arena.groundY + h * 0.04;
+      w = W; h = H; L.sc = clamp(h / 540 * 1.3, 0.8, 2.4); L.x0 = w * 0.05; L.cell = w * 0.9 / 10; arena.resize(w, h, AoB.Engine.dpr); L.gy = arena.groundY + h * 0.04;
       if (pu) { pu.p.y = pu.e.y = L.gy; pu.p.scale = pu.e.scale = L.sc; pu.p.tx = pu.p.x = pu.p.px = bodyX('p', B.p.pos); pu.e.tx = pu.e.x = pu.e.px = bodyX('e', B.e.pos); }
     }
     S.resize = resize;

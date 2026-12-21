@@ -9,9 +9,9 @@
   const INK = '#14100d';
   const METAL = ['#a9783d', '#8d939b', '#c3cbd5', '#86c1e6', '#e6bf5a'];            // bronze, ferro, aço, mithril, imperial (por nível do equipamento)
   const METAL_D = ['#6e4a22', '#555b63', '#7d8794', '#4c86ad', '#a8822a'];
-  const BODY = { humano: { h: 1.0, w: 1.0, head: 1.0 }, orc: { h: 1.08, w: 1.3, head: 1.02 }, elfo: { h: 1.07, w: 0.86, head: 0.96 }, anao: { h: 0.84, w: 1.28, head: 1.06 } };
+  const BODY = { humano: { h: 1.0, w: 1.0, head: 1.0 }, orc: { h: 1.07, w: 1.3, head: 0.95 }, elfo: { h: 1.1, w: 0.84, head: 0.98 }, anao: { h: 0.9, w: 1.28, head: 1.1 } };
   const FLAIR = { colosso: '#d6483f', danca: '#7fc6ff', muralha: '#e0b45c', predador: '#6dbb8a' };
-  const L1 = 18.5, L2 = 18.5, T1 = 20, T2 = 20, TS = 1.04;     // pernas curtas e grossas, tronco 10% maior: o peso do desenho fica na parte de cima
+  const L1 = 21, L2 = 21, T1 = 24, T2 = 24, TS = 1.2, PS = 1.18, WS = 1.28, LS = 1.14;     // pernas curtas e grossas, tronco 10% maior: o peso do desenho fica na parte de cima
   const SKIN0 = { humano: '#e0bd9b', orc: '#6a8a4a', elfo: '#f0d2b0', anao: '#c99a73' };
   // perfil do rosto (x para a frente, y para baixo): testa, sobrancelha, nariz, boca, queixo, mandíbula. Cada origem tem o seu.
   const FACE = {
@@ -21,7 +21,7 @@
     anao: [[4, -9], [9.2, -5.4], [9.6, -2.6], [13.6, 2.8], [10.8, 4.4], [10.6, 5.8], [9.8, 7.2], [8.8, 9.6], [3, 10.8], [-3, 9.2]],
   };                                       // braço (2 ossos) e perna (2 ossos)
 
-  const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); let r = n >> 16, gg = (n >> 8) & 255, b = n & 255; if (k < 0) { r *= 1 + k; gg *= 1 + k; b *= 1 + k; } else { r += (255 - r) * k; gg += (255 - gg) * k; b += (255 - b) * k; } return `rgb(${r | 0},${gg | 0},${b | 0})`; };
+  const shade = (hex, k) => { let r, gg, b; if (hex[0] === 'r') { const m = hex.match(/\d+/g); r = +m[0]; gg = +m[1]; b = +m[2]; } else { const n = parseInt(hex.slice(1), 16); r = n >> 16; gg = (n >> 8) & 255; b = n & 255; } if (k < 0) { r *= 1 + k; gg *= 1 + k; b *= 1 + k; } else { r += (255 - r) * k; gg += (255 - gg) * k; b += (255 - b) * k; } return `rgb(${r | 0},${gg | 0},${b | 0})`; };
 
   function ik(ax, ay, tx, ty, l1, l2, dir) {                                       // cotovelo/joelho para uma mão/pé alvo
     let dx = tx - ax, dy = ty - ay, d = Math.hypot(dx, dy) || 0.001; const mx = l1 + l2 - 0.5;
@@ -58,16 +58,16 @@
   }
 
   // ---------- poses: cada estado devolve parâmetros; o Puppet mistura entre eles ----------
-  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 11, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0 };
+  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 15, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0 };
   const POSE = {
     idle: (t, k) => { const b = Math.sin(t * 2.3); return { lean: 0.05 + b * 0.012, fy: 7 + b * 0.9, by: 11 + b * 0.7, crouch: 0.6 + b * 0.5, tilt: Math.sin(t * 0.9) * 0.02, wa: -0.95 + b * 0.03 }; },
     walk: (t, k, o) => ({ lean: 0.17 * o.dir, phase: t * 9 * o.dir, stride: 13, crouch: 1.2, fx: 12, fy: 8, bx: 6, by: 9, wa: -0.8 }),
-    hold: (t) => { const b = Math.sin(t * 3.4); return { lean: -0.02, crouch: 3.5, fx: 17, fy: 2, wa: -0.4, glow: 0.35 + b * 0.15, stance: 12, by: 6 }; },
-    guard: (t) => ({ lean: 0.12, crouch: 3.5, fx: 9, fy: -6, wa: -1.55, bx: 17, by: 0, shield: 1, stance: 11, glow: 0 }),
+    hold: (t) => { const b = Math.sin(t * 3.4); return { lean: -0.02, crouch: 3.5, fx: 17, fy: 2, wa: -0.4, glow: 0.35 + b * 0.15, stance: 16, by: 6 }; },
+    guard: (t) => ({ lean: 0.12, crouch: 3.5, fx: 9, fy: -6, wa: -1.55, bx: 17, by: 0, shield: 1, stance: 15, glow: 0 }),
     hurt: (t) => { const k = 1 - clamp(t / 0.34, 0, 1); return { lean: -0.38 * k, ox: -7 * k, fx: 6, fy: 11, wa: -0.2, tilt: -0.3 * k, flash: k, crouch: 2 * k }; },
     dodge: (t) => { const k = Math.sin(clamp(t / 0.4, 0, 1) * Math.PI); return { lean: -0.32 * k, ox: -13 * k, oy: -7 * k, fx: 8, fy: 4, wa: -0.4, crouch: -1 * k, tilt: -0.1 * k }; },
     stun: (t) => ({ lean: 0.2, tilt: Math.sin(t * 9) * 0.22, fx: 6, fy: 16, bx: 3, by: 17, wa: 0.4, crouch: 2 }),
-    charge: (t) => { const s = Math.sin(t * 38) * 0.9; return { lean: -0.2, crouch: 4, fx: -9 + s * 0.3, fy: -26, wa: -2.35, bx: -3, by: -22, glow: 0.7 + Math.sin(t * 12) * 0.3, shake: 1.2, stance: 12 }; },
+    charge: (t) => { const s = Math.sin(t * 38) * 0.9; return { lean: -0.2, crouch: 4, fx: -9 + s * 0.3, fy: -26, wa: -2.35, bx: -3, by: -22, glow: 0.7 + Math.sin(t * 12) * 0.3, shake: 1.2, stance: 16 }; },
     cast: (t) => { const k = clamp(t / 0.55, 0, 1), s = Math.sin(k * Math.PI); return { lean: -0.05 + 0.15 * k, fx: 15 + 6 * k, fy: -24 * s + 4 * k, bx: 9 + 5 * k, by: -26 * s + 6 * k, wa: -1.2 + 1.1 * k, glow: s, crouch: 1.5 * (1 - k) }; },
     victory: (t) => { const b = Math.abs(Math.sin(t * 4)); return { lean: -0.06, fx: 8, fy: -34, bx: 4, by: -30, wa: -1.4, oy: -b * 2.5, tilt: -0.08 }; },
     dead: (t) => { const k = easeOutCubic(clamp(t / 0.75, 0, 1)); return { rot: -1.52 * k, oy: 9 * k, ox: -10 * k, lean: 0, fx: 4, fy: 20, bx: 4, by: 20, wa: 1.2, crouch: 5 * k, tilt: -0.3 * k }; },
@@ -84,7 +84,7 @@
     punch: { dur: 0.36, hitAt: 0.38, f: k => { const a = clamp(k / 0.28, 0, 1), s = clamp((k - 0.28) / 0.12, 0, 1), r = clamp((k - 0.4) / 0.6, 0, 1);
       return { fx: lerp(lerp(15, 4, a), 31, s) * (1 - r) + 15 * r, fy: lerp(lerp(7, 5, a), 0, s) * (1 - r) + 7 * r, wa: 0, lean: lerp(lerp(0.05, -0.12, a), 0.36, s) * (1 - r) + 0.05 * r, ox: 8 * s * (1 - r), crouch: 2 * a * (1 - r) }; } },
     shoot: { dur: 0.72, hitAt: 0.55, f: k => { const a = clamp(k / 0.5, 0, 1), s = clamp((k - 0.5) / 0.08, 0, 1), r = clamp((k - 0.6) / 0.4, 0, 1);
-      return { fx: 26, fy: -4, bx: lerp(lerp(26, 24, a), 22, s) * (1 - r) + 9 * r - 22 * a * (1 - s) * 0.55, by: -4 * (1 - r) + 11 * r, wa: 0, draw: lerp(a * (1 - s), 0, r), lean: lerp(0.0, -0.1, a) * (1 - s), crouch: 1.5, stance: 10 }; } },
+      return { fx: 26, fy: -4, bx: lerp(lerp(26, 24, a), 22, s) * (1 - r) + 9 * r - 22 * a * (1 - s) * 0.55, by: -4 * (1 - r) + 11 * r, wa: 0, draw: lerp(a * (1 - s), 0, r), lean: lerp(0.0, -0.1, a) * (1 - s), crouch: 1.5, stance: 14 }; } },
     magic: { dur: 0.7, hitAt: 0.5, f: k => { const a = clamp(k / 0.45, 0, 1), s = clamp((k - 0.45) / 0.14, 0, 1), r = clamp((k - 0.6) / 0.4, 0, 1);
       return { fx: lerp(lerp(15, 10, a), 30, s) * (1 - r) + 15 * r, fy: lerp(lerp(7, -26, a), -2, s) * (1 - r) + 7 * r, bx: lerp(9, 18, s), by: lerp(lerp(11, -28, a), -3, s) * (1 - r) + 11 * r, wa: lerp(-1.1, 0.2, s) * (1 - r) - 0.95 * r, glow: Math.sin(clamp(k / 0.7, 0, 1) * Math.PI), lean: lerp(lerp(0.05, -0.1, a), 0.25, s) * (1 - r) + 0.05 * r }; } },
     throw: { dur: 0.5, hitAt: 0.45, f: k => { const a = clamp(k / 0.35, 0, 1), s = clamp((k - 0.35) / 0.12, 0, 1), r = clamp((k - 0.5) / 0.5, 0, 1);
@@ -155,12 +155,12 @@
       c.restore();
     }
     _shadow(c, P) {
-      const k = clamp(1 + P.oy / 40, 0.5, 1); c.fillStyle = 'rgba(8,5,3,.42)'; c.beginPath(); c.ellipse(0, 1, 26 * k, 5.2 * k, 0, 0, 6.283); c.fill();
+      const k = clamp(1 + P.oy / 40, 0.5, 1); c.fillStyle = 'rgba(8,5,3,.42)'; c.beginPath(); c.ellipse(0, 1, 36 * k, 6.4 * k, 0, 0, 6.283); c.fill();
     }
     _aura(c) {
       const col = this.style && FLAIR[this.style]; if (!col && !this.champion) return;
       const a = 0.12 + Math.sin(this.auraT * 2.4) * 0.04; c.save(); c.globalAlpha = a; c.fillStyle = this.champion ? '#e6bf5a' : col;
-      c.beginPath(); c.ellipse(0, -46, 30, 52, 0, 0, 6.283); c.fill(); c.restore();
+      c.beginPath(); c.ellipse(0, -58, 38, 66, 0, 0, 6.283); c.fill(); c.restore();
     }
     // Desenho no estilo "Swords and Sandals" visto de perfil: contorno grosso, cores chapadas com uma sombra só, torso em V,
     // membros grossos e afunilados, sandálias com tiras, rosto com expressão. Cada peça de equipamento muda a silhueta.
@@ -168,19 +168,20 @@
       const eq = this.equip, lk = this.look, o = this.origin;
       const skin = lk.skin || SKIN0[o] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c';
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
-      const k = B.w, hipY = -(T1 + T2) * 0.97 - 5 + P.crouch * 0.8, lc = Math.cos(P.lean), ls = Math.sin(P.lean);
+      const k = B.w, hipY = -(T1 + T2) * 0.955 - 5 + P.crouch * 1.1, lean = P.lean - 0.075, lc = Math.cos(lean), ls = Math.sin(lean);
       const Wp = (lx, ly) => { lx *= TS; ly *= TS; return { x: lx * lc - ly * ls, y: hipY + lx * ls + ly * lc }; };          // ponto do quadro do torso → mundo
-      const mid = Wp(0, -27), nearS = Wp(6.5, -24.5), farS = Wp(-7, -25.5), hd = Wp(2.8, -42);
+      const mid = Wp(0, -27), nearS = Wp(6.5, -24.5), farS = Wp(-7, -25.5), hd = Wp(3.4, -47);
       hd.x += Math.sin(P.tilt) * 11; hd.y += (Math.cos(P.tilt) - 1) * 11;
       const ctx = { skin, hair, tint, plume, mt, mtd, k, B, tb };
       // pernas: pés no chão, fase de caminhada
       const sp = Math.sin(P.phase), cp = Math.cos(P.phase), st = P.stance, mv = P.stride > 0 ? 1 : 0;
-      const ankF = { x: st * 1.15 + sp * P.stride, y: -5 - Math.max(0, cp) * 5 * mv }, ankB = { x: -st * 1.0 - sp * P.stride, y: -5 - Math.max(0, -cp) * 5 * mv };
-      const hipB = { x: -4.6 * k, y: hipY }, hipF = { x: 4.6 * k + 0.5, y: hipY };
+      const sd = P.stride * PS, ankF = { x: st * 1.3 + sp * sd, y: -5 - Math.max(0, cp) * 7 * mv }, ankB = { x: -st * 0.95 - sp * sd, y: -5 - Math.max(0, -cp) * 7 * mv };
+      const hipB = { x: -4.6 * k, y: hipY + 2 }, hipF = { x: 4.6 * k + 0.5, y: hipY + 2 };      // o topo da coxa fica escondido sob o cinto (antes aparecia uma 'bola' acima dele)
       const jB = ik(hipB.x, hipB.y, ankB.x, ankB.y, T1, T2, -1), jF = ik(hipF.x, hipF.y, ankF.x, ankF.y, T1, T2, -1);   // joelho dobra para a frente
       this._leg(c, hipB, jB, ctx, true);
       // braço de trás (com escudo, fica na frente do torso)
-      const bhx = mid.x + P.bx + 11, bhy = mid.y + P.by - 2, fhx = mid.x + P.fx + 11, fhy = mid.y + P.fy - 2;      // mão um pouco mais à frente e acima: cotovelo dobrado, antebraço erguido
+      let bhx = mid.x + P.bx * PS + 13, bhy = mid.y + P.by * PS - 2; const fhx = mid.x + P.fx * PS + 18, fhy = mid.y + P.fy * PS - 2;
+      if (!eq.shield && eq.cls !== 'bow' && (this.state === 'idle' || this.state === 'walk' || this.state === 'hold')) { bhx = mid.x + 6 - P.stride * 0.3; bhy = mid.y + 26 + Math.sin(this.t * 2.3 + 1) * 0.9; }   // braço livre pendurado ao lado do corpo (some atrás do torso): equilíbrio, sem uma 'corcunda' escura nas costas      // mão um pouco mais à frente e acima: cotovelo dobrado, antebraço erguido
       const jBA = ik(farS.x, farS.y, bhx, bhy, L1, L2, 1);   // cotovelo dobra para baixo
       if (!eq.shield) this._arm(c, farS, jBA, ctx, true);
       this._back(c, P, ctx, Wp);
@@ -188,7 +189,7 @@
       this._leg(c, hipF, jF, ctx, false);
       this._skirt(c, P, ctx, hipY);
       // pescoço e cabeça
-      const nk = Wp(1.5, -29); tubeSet(c, [[nk.x, nk.y, 6.4 * k, hd.x - 1, hd.y + 6, 5 * k, shade(skin, -0.08)]]);
+      const nk = Wp(1.5, -29); tubeSet(c, [[nk.x, nk.y, 7.6 * k, hd.x - 1.5, hd.y + 8, 5.8 * k, shade(skin, -0.1)]]);
       this._head(c, hd.x, hd.y, P, B, ctx);
       if (eq.shield) { this._arm(c, farS, jBA, ctx, true); this._shield(c, jBA.x + 5 + P.shield * 4, jBA.y - 1 - P.shield * 3, mt, mtd, tint, P); }
       // braço da frente + arma
@@ -198,13 +199,13 @@
       this._hand(c, jFA.x, jFA.y, skin, k);
     }
     _hand(c, x, y, col, k = 1) {
-      c.fillStyle = INK; c.beginPath(); c.arc(x, y, 5.9 * k, 0, 6.283); c.fill();
-      const gr = c.createRadialGradient(x - 1.5, y - 2, 0.5, x, y, 5 * k); gr.addColorStop(0, shade(col, 0.2)); gr.addColorStop(1, shade(col, -0.18)); c.fillStyle = gr; c.beginPath(); c.arc(x, y, 4.5 * k, 0, 6.283); c.fill();
+      c.fillStyle = INK; c.beginPath(); c.arc(x, y, 7.3 * k, 0, 6.283); c.fill();
+      const gr = c.createRadialGradient(x - 1.5, y - 2, 0.5, x, y, 6 * k); gr.addColorStop(0, shade(col, 0.2)); gr.addColorStop(1, shade(col, -0.18)); c.fillStyle = gr; c.beginPath(); c.arc(x, y, 5.7 * k, 0, 6.283); c.fill();
       c.strokeStyle = shade(col, -0.45); c.lineWidth = 0.9; c.beginPath(); c.moveTo(x + 1, y - 3.4); c.lineTo(x + 1.6, y + 3.2); c.moveTo(x + 3.2, y - 2.4); c.lineTo(x + 3.4, y + 2.4); c.stroke();
     }
     _arm(c, S, J, o, far) {
       const { skin, k, mt, mtd, tint, tb } = o, eq = this.equip, col = far ? shade(skin, -0.1) : skin, kind = eq.body;
-      tubeSet(c, [[S.x, S.y, 6.4 * k, J.kx, J.ky, 5.1 * k, col, { bl: 3 * k }], [J.kx, J.ky, 5.1 * k, J.x, J.y, 4.1 * k, col, { bl: 2 }]]);
+      tubeSet(c, [[S.x, S.y, 6.6 * k * LS, J.kx, J.ky, 5.2 * k * LS, col, { bl: 4.6 * k }], [J.kx, J.ky, 5.2 * k * LS, J.x, J.y, 4.1 * k * LS, col, { bl: 3.2 * k }]]);
       // músculo: linha do bíceps e do antebraço
       c.strokeStyle = shade(col, -0.4); c.lineWidth = 1.1; c.lineCap = 'round';
       const mx = (S.x + J.kx) / 2, my = (S.y + J.ky) / 2; c.beginPath(); c.moveTo(mx - 2, my - 1); c.quadraticCurveTo(mx + 2.5, my + 2.5, mx + 1, my + 5.5); c.stroke();
@@ -224,7 +225,7 @@
       c.restore();
     }
     _pauldron(c, S, o, far) {
-      const big = this.equip.body === 'heavy', m = far ? shade(o.mt, -0.25) : o.mt, k = o.k, rx = (big ? 11 : 8.4) * k, ry = big ? 8 : 6;
+      const big = this.equip.body === 'heavy', m = far ? shade(o.mt, -0.25) : o.mt, k = o.k, rx = (big ? 13.5 : 10.4) * k, ry = big ? 9.5 : 7.4;
       c.save(); c.translate(S.x - 0.5, S.y - 0.5); c.rotate(-0.15);
       c.fillStyle = INK; c.beginPath(); c.ellipse(0, 0, rx + 1.6, ry + 1.6, 0, Math.PI, 0); c.lineTo(rx + 1.6, 3.4); c.lineTo(-rx - 1.6, 3.4); c.closePath(); c.fill();
       const g = c.createLinearGradient(0, -ry, 0, 3); g.addColorStop(0, shade(m, 0.35)); g.addColorStop(0.55, m); g.addColorStop(1, o.mtd); c.fillStyle = g;
@@ -236,12 +237,12 @@
     }
     _leg(c, hip, J, o, far) {
       const { skin, k, mt, mtd, tint, tb } = o, eq = this.equip, col = far ? shade(skin, -0.1) : skin, kind = eq.body;
-      tubeSet(c, [[hip.x, hip.y, 6.2 * k, J.kx, J.ky, 4.8 * k, col, { bl: 2.2 * k }], [J.kx, J.ky, 4.8 * k, J.x, J.y, 3.5 * k, col, { bl: 3 * k }]]);
+      tubeSet(c, [[hip.x, hip.y, 6.6 * k * LS, J.kx, J.ky, 4.9 * k * LS, col, { bl: 3.6 * k }], [J.kx, J.ky, 4.9 * k * LS, J.x, J.y, 3.5 * k * LS, col, { bl: 4.6 * k }]]);
       c.strokeStyle = shade(col, -0.4); c.lineWidth = 1.1; c.lineCap = 'round'; const tx = (hip.x + J.kx) / 2, ty = (hip.y + J.ky) / 2; c.beginPath(); c.moveTo(tx + 1, ty - 4); c.quadraticCurveTo(tx + 4, ty, tx + 1.5, ty + 4); c.stroke();
       if (kind !== 'light') {                      // coxote: couro com cintas (médio) ou placa (pesado) — a coxa não fica nua
         const f = (u, v, q) => u + (v - u) * q, ax = f(hip.x, J.kx, 0.08), ay = f(hip.y, J.ky, 0.08), bx = f(hip.x, J.kx, 0.94), by = f(hip.y, J.ky, 0.94);
         const cc = kind === 'heavy' ? (far ? shade(mt, -0.25) : mt) : (far ? '#5a3d28' : '#7b5436');
-        tubeSet(c, [[ax, ay, 7.3 * k, bx, by, 5.9 * k, cc, { bl: 1.6 * k }]]);
+        tubeSet(c, [[ax, ay, 7.8 * k * LS, bx, by, 6.1 * k * LS, cc, { bl: 2.4 * k }]]);
         c.strokeStyle = kind === 'heavy' ? mtd : '#3a2615'; c.lineWidth = 1.3; c.lineCap = 'round';
         for (const q of [0.32, 0.62]) { const cx = f(hip.x, J.kx, q), cy = f(hip.y, J.ky, q), r = (7.3 - q * 1.4) * k, ang = Math.atan2(J.ky - hip.y, J.kx - hip.x) + Math.PI / 2; c.beginPath(); c.moveTo(cx - Math.cos(ang) * r * 0.9, cy - Math.sin(ang) * r * 0.9); c.lineTo(cx + Math.cos(ang) * r * 0.9, cy + Math.sin(ang) * r * 0.9); c.stroke(); }
       }
@@ -288,7 +289,7 @@
     }
     _torso(c, P, o, hipY) {
       const eq = this.equip, { skin, tint, mt, mtd, k, tb } = o, kind = eq.body;
-      c.save(); c.translate(0, hipY); c.rotate(P.lean); c.scale(TS, TS);
+      c.save(); c.translate(0, hipY); c.rotate(P.lean - 0.075); c.scale(TS, TS);
       // silhueta em V: costas largas, peito saliente, cintura fina
       const path = new Path2D();
       path.moveTo(-8.5 * k, 4); path.bezierCurveTo(-12.5 * k, -4, -15.5 * k, -16, -12.5 * k, -24.5); path.quadraticCurveTo(-8 * k, -29.5, -3, -31);
@@ -298,11 +299,11 @@
       c.fillStyle = g; c.fill(path);
       c.save(); c.clip(path);
       if (kind === 'light') {                             // peito nu: peitoral, abdômen e uma correia de couro
-        c.strokeStyle = shade(skin, -0.42); c.lineWidth = 1.4; c.lineCap = 'round';
-        c.beginPath(); c.moveTo(14 * k, -17.5); c.quadraticCurveTo(7 * k, -11.5, 0, -15.5); c.stroke();              // sob o peitoral
-        c.beginPath(); c.moveTo(1, -26); c.quadraticCurveTo(5, -20, 3, -14); c.stroke();                              // esterno
-        for (const y of [-9, -4]) { c.beginPath(); c.moveTo(6 * k, y); c.quadraticCurveTo(9 * k, y + 0.4, 10.4 * k, y - 0.5); c.stroke(); }
-        c.fillStyle = shade(skin, 0.22); c.beginPath(); c.ellipse(9 * k, -21, 3.6, 2.2, -0.5, 0, 6.283); c.fill();
+        c.strokeStyle = shade(skin, -0.5); c.lineWidth = 2; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(16 * k, -18.5); c.quadraticCurveTo(9 * k, -9.5, -1, -15); c.stroke();                // sob o peitoral
+        c.beginPath(); c.moveTo(2, -27); c.quadraticCurveTo(6.4, -20, 3.4, -13); c.stroke();                          // esterno
+        c.lineWidth = 1.7; for (const y of [-10, -5, 0]) { c.beginPath(); c.moveTo(2.4 * k, y); c.quadraticCurveTo(7 * k, y + 1, 10.6 * k, y - 0.6); c.stroke(); } c.beginPath(); c.moveTo(4.6 * k, -13); c.lineTo(4.8 * k, 3); c.stroke();   // abdômen
+        c.fillStyle = shade(skin, 0.26); c.beginPath(); c.ellipse(10 * k, -21, 5, 3, -0.45, 0, 6.283); c.fill(); c.beginPath(); c.ellipse(-8 * k, -22, 3.4, 5, 0.3, 0, 6.283); c.fill();   // brilho do peitoral e do dorso
         c.strokeStyle = INK; c.lineWidth = 6; c.beginPath(); c.moveTo(-11 * k, -26); c.lineTo(10.4 * k, 1); c.stroke(); c.strokeStyle = '#5a3d24'; c.lineWidth = 3.6; c.beginPath(); c.moveTo(-11 * k, -26); c.lineTo(10.4 * k, 1); c.stroke();
         c.fillStyle = tb >= 2 ? mt : shade(tint, 0.1); c.beginPath(); c.arc(2.4, -13, 2.6, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 0.9; c.stroke();
       } else if (kind === 'medium') {                     // couraça de couro com placas e rebites
@@ -325,14 +326,14 @@
     /** Cinto e saiote de tiras: desenhados DEPOIS das pernas, senão a coxa nua aparecia por cima do pano, como se estivesse fora do corpo. */
     _skirt(c, P, o, hipY) {
       const eq = this.equip, { tint, mt, mtd, k, tb } = o, kind = eq.body;
-      c.save(); c.translate(0, hipY); c.rotate(P.lean); c.scale(TS, TS);
+      c.save(); c.translate(0, hipY); c.rotate(P.lean - 0.075); c.scale(TS, TS);
       // cinto e saiote de tiras (pteryges) na cor do herói; metal nas armaduras pesadas
       c.fillStyle = INK; c.fillRect(-11 * k, -3.2, 22.4 * k, 8.4); const bg = c.createLinearGradient(0, -2, 0, 4); bg.addColorStop(0, '#6a4a2e'); bg.addColorStop(1, '#3a2615'); c.fillStyle = bg; c.fillRect(-10 * k, -2.2, 20.4 * k, 6.4);
       c.fillStyle = tb >= 1 || kind !== 'light' ? mt : '#c9a24a'; c.beginPath(); c.roundRect(2.4, -2.6, 6.6, 7, 1.6); c.fill(); c.strokeStyle = INK; c.lineWidth = 1; c.stroke();
       c.save(); c.translate(0, 4); c.rotate(-P.lean * 0.75 + Math.sin(this.t * 3 + this.x * 0.03) * 0.04);
-      const n = 5, wd = (21 * k) / n;
+      const n = 5, wd = (17 * k) / n;
       for (let i = 0; i < n; i++) {
-        const sx = -10.5 * k + i * wd, len = 14 + (i === 2 ? 2 : 0) - Math.abs(i - 2) * 1.2 + (kind === 'heavy' ? 1 : 0), sway = Math.sin(this.t * 3 + i) * 0.7;
+        const sx = -8.5 * k + i * wd, len = 10.5 + (i === 2 ? 2 : 0) - Math.abs(i - 2) * 1.2 + (kind === 'heavy' ? 1 : 0), sway = Math.sin(this.t * 3 + i) * 0.7;
         c.fillStyle = INK; c.beginPath(); c.moveTo(sx - 0.6, -0.4); c.lineTo(sx + wd + 0.6, -0.4); c.lineTo(sx + wd - 0.4 + sway, len + 1.4); c.quadraticCurveTo(sx + wd / 2 + sway, len + 3.4, sx + 0.4 + sway, len + 1.4); c.closePath(); c.fill();
         const tg = c.createLinearGradient(0, 0, 0, len); const base = kind === 'heavy' ? mt : tint; tg.addColorStop(0, shade(base, 0.12)); tg.addColorStop(1, shade(base, -0.36)); c.fillStyle = tg;
         c.beginPath(); c.moveTo(sx + 0.3, 0); c.lineTo(sx + wd - 0.3, 0); c.lineTo(sx + wd - 0.9 + sway, len); c.quadraticCurveTo(sx + wd / 2 + sway, len + 2, sx + 0.9 + sway, len); c.closePath(); c.fill();
@@ -342,7 +343,7 @@
       c.restore();
     }
     _head(c, x, y, P, B, o) {
-      const { skin, hair, plume, mt, mtd } = o, org = this.origin, eq = this.equip, lk = this.look, hs = (lk.hairStyle | 0), bd = (lk.beard | 0), s = (B.head * 9.4) / 10;
+      const { skin, hair, plume, mt, mtd } = o, org = this.origin, eq = this.equip, lk = this.look, hs = (lk.hairStyle | 0), bd = (lk.beard | 0), s = (B.head * 11) / 10;
       const skinD = shade(skin, -0.3), skinL = shade(skin, 0.16), helm = eq.head >= 0, ht = clamp(eq.head, 0, 4);
       const angry = this.state === 'swing' || this.state === 'charge' || this.state === 'guard' || org === 'orc', hurt = this.state === 'hurt' || this.state === 'stun', dead = this.state === 'dead' || this.dead, shout = this.state === 'victory' || (this.state === 'swing' && this.swing && this.swing.heavy);
       c.save(); c.translate(x, y); c.rotate(P.lean * 0.5 + P.tilt); c.scale(s, s);
@@ -438,7 +439,7 @@
       }
     }
     _shield(c, x, y, mt, mtd, tint, P) {
-      const r = 15, tier = this.equip.shieldTier || 0, m = METAL[clamp(tier, 0, 4)], d = METAL_D[clamp(tier, 0, 4)];
+      const r = 19, tier = this.equip.shieldTier || 0, m = METAL[clamp(tier, 0, 4)], d = METAL_D[clamp(tier, 0, 4)];
       c.save(); c.translate(x, y);
       c.fillStyle = INK; c.beginPath(); c.ellipse(0, 0, r * 0.62 + 1.8, r + 1.8, 0, 0, 6.283); c.fill();
       const gr = c.createLinearGradient(-r * 0.6, -r, r * 0.6, r); gr.addColorStop(0, shade(tint, 0.2)); gr.addColorStop(1, shade(tint, -0.35)); c.fillStyle = gr; c.beginPath(); c.ellipse(0, 0, r * 0.62, r, 0, 0, 6.283); c.fill();
@@ -447,7 +448,7 @@
       c.restore();
     }
     _weapon(c, hx, hy, P, wm, wd, skin, bhx, bhy, shX, shY) {
-      const cls = this.equip.cls; c.save(); c.translate(hx, hy); c.rotate(P.wa);
+      const cls = this.equip.cls; c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(WS, WS);
       const blade = (len, wid, tipPt) => { c.fillStyle = INK; c.beginPath(); c.moveTo(-3, -wid - 1.4); c.lineTo(len + 2, 0); c.lineTo(-3, wid + 1.4); c.closePath(); c.fill(); const gr = c.createLinearGradient(0, -wid, 0, wid); gr.addColorStop(0, shade(wm, 0.35)); gr.addColorStop(0.5, wm); gr.addColorStop(1, wd); c.fillStyle = gr; c.beginPath(); c.moveTo(0, -wid); c.lineTo(len - (tipPt ? 0 : 3), -wid * (tipPt ? 0.35 : 0.8)); c.lineTo(len + 0.5, 0); c.lineTo(len - (tipPt ? 0 : 3), wid * (tipPt ? 0.35 : 0.8)); c.lineTo(0, wid); c.closePath(); c.fill(); };
       let tipX = 0;
       if (cls === 'sword') { blade(40, 2.6, true); c.fillStyle = INK; c.fillRect(-2, -6, 5, 12); c.fillStyle = '#c9a24a'; c.fillRect(-1, -5, 3, 10); c.fillStyle = '#4a3320'; c.fillRect(-9, -1.6, 8, 3.2); tipX = 42; }
@@ -470,7 +471,7 @@
       else if (cls === 'fist') { c.fillStyle = INK; c.beginPath(); c.arc(1, 0, 6.8, 0, 6.283); c.fill(); c.fillStyle = shade(wm, -0.1); c.beginPath(); c.arc(1, 0, 5.4, 0, 6.283); c.fill(); c.fillStyle = shade(wm, 0.4); for (let i = -1; i <= 1; i++) c.fillRect(5, i * 3 - 0.8, 2.6, 1.8); tipX = 8; }
       if (P.glow > 0.05) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(P.glow, 0, 1) * 0.55; const gr = c.createRadialGradient(tipX * 0.7, 0, 1, tipX * 0.7, 0, 22); gr.addColorStop(0, 'rgba(255,200,110,.9)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = gr; c.fillRect(tipX * 0.7 - 22, -22, 44, 44); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
       // guarda a ponta em coordenadas do puppet (antes do transform do corpo): rotação do braço + posição da mão
-      this._tipLocal = { x: hx + Math.cos(P.wa) * tipX, y: hy + Math.sin(P.wa) * tipX };
+      this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS };
       c.restore();
     }
     /** Ponta da arma e peito em coordenadas de tela (para faíscas, rastros e números flutuantes). Usa a pose atual. */
@@ -478,12 +479,12 @@
       const B = BODY[this.origin] || BODY.humano, sc = this.scale * (this.look.scale || 1) * B.h, wx = lerp(this.px, this.x, alpha), f = this.facing, P = this.pose;
       let lx, ly;
       if (kind === 'tip' && this._tipLocal) { lx = this._tipLocal.x + P.ox; ly = this._tipLocal.y + P.oy; }
-      else if (kind === 'head') { lx = P.ox + 4; ly = -86 * 1 + P.oy; }
+      else if (kind === 'head') { lx = P.ox + 6; ly = -112 + P.oy; }
       else if (kind === 'feet') { lx = 0; ly = 0; }
-      else { lx = P.ox + 4; ly = -56 + P.oy; }
+      else { lx = P.ox + 6; ly = -74 + P.oy; }
       return { x: wx + lx * sc * f, y: this.y + ly * sc };
     }
-    get height() { const B = BODY[this.origin] || BODY.humano; return 98 * this.scale * (this.look.scale || 1) * B.h; }
+    get height() { const B = BODY[this.origin] || BODY.humano; return 128 * this.scale * (this.look.scale || 1) * B.h; }
   }
 
   R.Puppet = Puppet; R.shade = shade; R.METAL = METAL; R.FLAIR = FLAIR; R.INK = INK;
