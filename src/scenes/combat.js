@@ -35,7 +35,8 @@
       const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;
       arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather });
       fx = new R.FX();
-      const mk = (f, side, isHero) => new R.Puppet({ look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: R.equipLook(f.equip), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
+      // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
+      const mk = (f, side, isHero) => new R.Puppet({ look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
@@ -206,6 +207,7 @@
         case 'res': { const d = disp[ev.side]; const up = ev.value > d.res; d.res = ev.value; d.resMax = ev.max; syncSide(ev.side); const bar = (ev.side === 'p' ? hud.pp : hud.pe).res; if (bar) { bar.classList.remove('heal'); void bar.offsetWidth; if (up) bar.classList.add('heal'); } if (up && ev.side === 'p') AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.9 + ev.value * 0.06 }); break; }
         case 'status': { setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
         case 'text': fx.text(headOf(side).x, headOf(side).y, ev.text, { color: '#ffe08a', size: 22 }); wait = 0.2; break;
+        case 'ench': enchEvent(ev); break;
         case 'trap_set': { AoB.Audio.play('trap_set', { vol: 0.8 }); fx.dust(cellX(ev.cell), L.gy + 10, 6); wait = 0.25; break; }
         case 'trap_trigger': { AoB.Audio.play('trap_trigger', { vol: 1 }); fx.spark(cellX(ev.cell), L.gy, { n: 14, color: '#d6c8a8', dir: -1.57, speed: 300 }); AoB.Engine.shake(0.3); fx.text(cellX(ev.cell), L.gy - 90, 'Armadilha!', { color: '#ffb36a', size: 26 }); wait = 0.3; break; }
         case 'counter': { fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }
@@ -218,6 +220,18 @@
     }
     const idle = () => pu.p.state !== 'swing' && pu.e.state !== 'swing' && !(pu.p.state === 'walk' && Math.abs(pu.p.tx - pu.p.x) > 3) && !(pu.e.state === 'walk' && Math.abs(pu.e.tx - pu.e.x) > 3);
 
+    // encantamentos: cada um com cor, som e partícula próprios (a explosão da Brasa, o estalo da Geada, o arco do raio...)
+    const ENCH_SND = { fogo: ['fire_hit', 1], gelo: ['ice', 1.1], raio: ['thunder', 2.2], veneno: ['debuff', 0.8], sangue: ['bleed', 1], sagrado: ['heal', 1.3], profano: ['debuff', 0.6] };
+    function enchEvent(ev) {
+      const E = D.enchants[ev.id]; if (!E) return; const dst = ev.dst || (ev.side === 'p' ? 'e' : 'p'), c = chestOf(dst), [snd, rate] = ENCH_SND[ev.id] || ['cast', 1];
+      if (ev.cost) { disp[ev.side].hp = ev.hp; syncSide(ev.side); const me = chestOf(ev.side); fx.text(headOf(ev.side).x, headOf(ev.side).y, '−' + ev.cost, { color: E.color, size: 18 }); fx.spark(me.x, me.y, { n: 6, color: E.color, speed: 120, gravity: -40 }); return; }
+      AoB.Audio.play(snd, { vol: ev.burst ? 0.85 : 0.55, rate });
+      fx.spark(c.x, c.y, { n: ev.burst ? 26 : 10, color: E.color, spread: 6.28, speed: ev.burst ? 380 : 200 });
+      if (ev.burst) { fx.ring(c.x, c.y, { r1: 90, color: E.color, life: 0.35, width: 4 }); fx.glow(c.x, c.y, { r: 130, life: 0.4, color: E.glow.slice(5, -1) }); AoB.Engine.shake(0.3); AoB.Engine.hitstop(50); fx.text(headOf(dst).x, headOf(dst).y - 26, { fogo: 'Explosão!', gelo: 'Congelado!', raio: 'Choque!', sangue: 'Ferida reaberta!' }[ev.id] || E.name, { color: E.color, size: 26 }); wait = Math.max(wait, 0.35); }
+      else if (ev.arc) { fx.slash(c.x - 40, c.y - 50, c.x + 30, c.y + 20, { color: E.color, life: 0.25 }); }
+      else if (ev.id === 'veneno') fx.text(headOf(dst).x, headOf(dst).y - 26, 'Envenenado', { color: E.color, size: 20 });
+      else if (ev.feed) fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 80, life: 0.35, color: '170,110,255' });
+    }
     function hitEvent(ev) {
       const d = puppetOf(ev.dst), a = puppetOf(ev.src), dd = disp[ev.dst], sk = D.skills[ev.skill] || { id: 'strike' };
       const cls = (ev.src === 'p' ? hero : foe).d.W.cls, magic = sk.stat === 'int' || sk.kind === 'cast';
@@ -226,6 +240,7 @@
       // multi-golpe: cada golpe extra espera um instante, com sua própria batida
       const gap = performance.now() - lastHitAt; lastHitAt = performance.now();
       dd.hp = ev.hp; syncSide(ev.dst);
+      if (ev.kind === 'poison' || ev.kind === 'shock') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'poison' ? '#8be070' : '#ffe46a', size: ev.dot ? 20 : 26 }); AoB.Audio.play(ev.kind === 'poison' ? 'debuff' : 'crit_accent', { vol: 0.6, rate: ev.kind === 'shock' ? 1.4 : 0.8 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.kind === 'bleed' || ev.kind === 'burn') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'burn' ? '#ff9a3a' : '#e8594e', size: 20 }); AoB.Audio.play(ev.kind, { vol: 0.6 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.guarded) {
         AoB.Audio.play('block', { vol: 1 }); AoB.Audio.play('guard', { vol: 0.5 }); fx.spark(c.x + d.facing * 24, c.y, { n: 12, color: '#bfd8f4', dir: d.facing > 0 ? 0 : Math.PI, speed: 300 }); fx.ring(c.x + d.facing * 24, c.y, { r1: 46, color: '#9fc2e8', life: 0.26 });

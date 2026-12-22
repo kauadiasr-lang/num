@@ -47,6 +47,8 @@
     const at = {}; for (const k of D.attrs) at[k] = (f.attrs[k] || 0) + (pass.attrs[k] || 0) + ((off && off.attrs && off.attrs[k]) || 0);
     const rules = [];
     for (const it of [W, off, body, head, charm]) if (it && it.rule && Game.ITEM_RULES[it.rule]) rules.push({ id: it.rule, rt: it.tier || 0, item: it.id });
+    // encantamento da arma (src/game/enchant.js): mais uma regra, com o nível da arma
+    if (f.enchant && Game.ITEM_RULES['en_' + f.enchant]) rules.push({ id: 'en_' + f.enchant, rt: W.tier || 0, item: W.id, ench: true });
     const origin = D.origins[f.origin] || {};
     const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0 };
     for (const r of rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.mods) for (const k in def.mods) m[k] = (m[k] || 0) + def.mods[k]; }
@@ -69,6 +71,8 @@
       guardRed: 0.5 + ((off && off.guardBonus) || 0) + m.guardBonus + (pass.guardBonus || 0),
       moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet + (W.cls === 'bow' || W.cls === 'spear' ? 1 : 0),   // armas de distância recuam 3: sem isso é impossível "atirar e sair" (todos andam 2)
       pass, isShield: !!(off && off.kind === 'shield'), isBow: W.cls === 'bow',
+      // fraquezas: criaturas da noite e linhagens sofrem +25% do elemento oposto (D.weakness)
+      weak: (D.weakness && D.weakness[f.creature]) || [],
     };
     return d;
   };
@@ -81,6 +85,7 @@
   Game.fighterFromHero = function (hero) {
     const f = baseFighter('p', { name: hero.name, level: hero.level, origin: hero.origin, attrs: AoB.clone(hero.attrs), equip: AoB.clone(hero.equipment), style: hero.styleId, nodes: (hero.styleNodes || []).slice(), skills: Game.loadoutOf(hero), look: hero.look, bag: AoB.clone(hero.inventory || {}) });
     f.hp = 0; f.mp = 0; f.rested = !!(hero.rested > 0);
+    f.enchant = Game.enchantOf ? Game.enchantOf(hero, hero.equipment.weapon) : null;
     return Game.finalize(f);
   };
   /** def pode ser um rival de AoB.Data.rivals ou um oponente gerado (mesmo formato). */
@@ -88,7 +93,7 @@
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin);
     const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [] });
-    f.hpBonus = 0; return Game.finalize(f);
+    f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; return Game.finalize(f);
   };
 
   // ---------- recompensas ----------

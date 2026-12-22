@@ -50,7 +50,7 @@
       });
       all = npcs.map(n => n.pup).concat(walkers.map(n => n.pup), [hero]);
     }
-    function heroEquip() { return R.equipLook(state.hero.equipment); }
+    function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants); }
 
     // ---------- HUD ----------
     function buildHud() {

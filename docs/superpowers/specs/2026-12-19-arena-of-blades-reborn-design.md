@@ -131,6 +131,28 @@ Custo, medido num celular simulado (844×390, processador 4× mais lento): a cam
 (dia limpo, 3,4 ms; a versão sem clima, 3,9 ms). Praça andando à noite com chuva: ~8,5 ms contra ~6,4 ms da versão sem clima (as nuvens
 de chuva são o maior custo restante). Atalho de QA: `?qa=1&go=combat&...&time=22&weather=rain`.
 
+### 4.12 Encantamentos de arma
+Vêm do jogo antigo, refeitos com a regra de verbo único (nenhum é "fogo = +x% de dano", e nenhum repete uma regra de item que já
+existe). Dados em `src/data/arcana.js` (`D.enchants`, `D.weakness`, `D.mats`, estados `ember`/`frost`/`poison`); regras de combate
+em `src/game/enchant.js`, no mesmo formato das regras de item (`Game.ITEM_RULES.en_<id>`), lidas por `Game.derive` a partir de
+`hero.enchants[idDaArma]`.
+
+| Encantamento | Verbo | Liga |
+| --- | --- | --- |
+| Brasa Viva (fogo) | 3 golpes acumulam Brasa; a terceira explode (dano que ignora armadura + queimadura) | Bronze |
+| Geada Eterna (gelo) | 3 golpes acumulam Geada; a terceira congela (perde a ação; respeita imunidade) | Bronze |
+| Faísca Rúnica (raio) | acertar quem guarda devolve metade do bloqueado e quebra a guarda; crítico solta um arco | Bronze |
+| Peçonha (veneno) | 35%: veneno corta a cura pela metade e seca 4 de mana por turno | Ferro |
+| Lâmina Sedenta (sangue) | golpe em quem sangra cobra todo o sangramento restante de uma vez | Ferro |
+| Bênção Solar (sagrado) | 35%: dissipa barreira, fúria ou evasão; +25% contra vampiro, sombra e corrompido | Aço |
+| Pacto Sombrio (profano) | cada golpe custa 3% da vida e dá +30%; abaixo de 30% de vida não custa e cura 20% do dano | Aço (+2 Essências Vampíricas) |
+
+Onde: aba **Encantar** do Mercado Arcano (escolhe a arma, depois o encantamento; o botão diz o motivo quando não dá: liga, ouro ou
+material). Preço pelo tier da arma (120 a 2.200). O encantamento fica na peça (todas as cópias iguais dividem o mesmo); vender a
+última cópia o apaga. Na luta, a arma brilha na cor do elemento (praça e boneco do inventário também) e cada efeito tem cor e som
+próprios (sons reaproveitados do banco: `fire_hit`, `ice`, `thunder` em tom alto, `debuff`, `bleed`, `heal`). Página própria no guia.
+Saves antigos chegam sem `hero.enchants`/`hero.mats` e começam vazios (`Game.sanitize`). Atalho de QA: `&weapon=w_sword_1&ench=fogo`.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

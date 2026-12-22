@@ -491,9 +491,19 @@
         tipX = 30;
       }
       else if (cls === 'fist') { c.fillStyle = INK; c.beginPath(); c.arc(1, 0, 6.8, 0, 6.283); c.fill(); c.fillStyle = shade(wm, -0.1); c.beginPath(); c.arc(1, 0, 5.4, 0, 6.283); c.fill(); c.fillStyle = shade(wm, 0.4); for (let i = -1; i <= 1; i++) c.fillRect(5, i * 3 - 0.8, 2.6, 1.8); tipX = 8; }
+      if (this.equip.ench && tipX) this._enchGlow(c, tipX);
       if (P.glow > 0.05) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(P.glow, 0, 1) * 0.55; const gr = c.createRadialGradient(tipX * 0.7, 0, 1, tipX * 0.7, 0, 22); gr.addColorStop(0, 'rgba(255,200,110,.9)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = gr; c.fillRect(tipX * 0.7 - 22, -22, 44, 44); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
       // guarda a ponta em coordenadas do puppet (antes do transform do corpo): rotação do braço + posição da mão
       this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS };
+      c.restore();
+    }
+    /** Brilho do encantamento ao longo da arma: dois traços somados (sem gradiente por quadro), pulsando devagar, na cor do elemento. */
+    _enchGlow(c, tipX) {
+      const E = AoB.Data.enchants && AoB.Data.enchants[this.equip.ench]; if (!E) return;
+      const pul = 0.75 + Math.sin(this.t * 5 + tipX) * 0.25, x0 = this.equip.cls === 'fist' ? -4 : tipX * 0.3;
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      c.strokeStyle = E.glow + (0.22 * pul).toFixed(3) + ')'; c.lineWidth = this.equip.cls === 'fist' ? 16 : 11; c.beginPath(); c.moveTo(x0, 0); c.lineTo(tipX, 0); c.stroke();
+      c.strokeStyle = E.glow + (0.5 * pul).toFixed(3) + ')'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(x0, 0); c.lineTo(tipX, 0); c.stroke();
       c.restore();
     }
     /** Ponta da arma e peito em coordenadas de tela (para faíscas, rastros e números flutuantes). Usa a pose atual. */
@@ -515,9 +525,11 @@
   // usados por render/body.js (corpo montado a partir do desenho do usuário): mesma matemática de IK, mesmas proporções de mira e de arma
   R.ik = ik; R.METAL_D = METAL_D; R.PS = PS; R.WS = WS; R.BODY = BODY; R.SKIN0 = SKIN0; R.POSE = POSE;
   /** Converte o equipamento do herói/rival (ids de item) no que o Puppet precisa desenhar. */
-  R.equipLook = function (equip) {
+  /** enchants (opcional): hero.enchants — a arma encantada brilha também na praça e no boneco do inventário, não só na luta. */
+  R.equipLook = function (equip, enchants) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
-    return { cls: w ? w.cls : 'fist', wTier: w ? w.tier : 0, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0 };
+    return { cls: w ? w.cls : 'fist', wTier: w ? w.tier : 0, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
+      ench: (enchants && equip.weapon && enchants[equip.weapon]) || null };
   };
   R.SWING = SWING; R.ATTACK_KIND = ATTACK_KIND;
 })(typeof window !== 'undefined' ? window : globalThis);

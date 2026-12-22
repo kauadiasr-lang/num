@@ -38,8 +38,10 @@
     const rar = it.rarity || 'common', stats = o.stats !== false ? P.statsOf(it) : '', rule = P.ruleOf(it);
     const cur = o.compare ? Run.state.hero.equipment[it.slot] : null, delta = o.compare && it.slot !== 'charm' && it.slot !== 'book' ? power(it) - power(D.item(cur)) : null;
     const badge = el('span', { class: `rar-badge rar--${rar}` }, el('span', { html: I().svg((D.rarityIcon && D.rarityIcon[rar]) || 'minus', 12) }), (D.rarityNames && D.rarityNames[rar]) || rar);
+    const en = it.slot === 'weapon' && Game.enchantOf(Run.state.hero, id) ? D.enchants[Game.enchantOf(Run.state.hero, id)] : null;
     const main = el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name, ' ', badge), el('div', { class: 'item__meta' }, stats),
-      rule ? el('div', { class: 'item__meta', style: { color: 'var(--bronze-4)' } }, `${rule.name}: ${rule.text}`) : null);
+      rule ? el('div', { class: 'item__meta', style: { color: 'var(--bronze-4)' } }, `${rule.name}: ${rule.text}`) : null,
+      en ? el('div', { class: 'item__meta ench-line', style: { color: en.color } }, el('span', { html: I().svg(en.icon, 13) }), ` ${en.name}: ${en.verb.toLowerCase()}`) : null);
     const ico = el('span', { class: 'item__ico', html: I().svg(it.icon || 'bag', 24) });
     const row = el('div', { class: `item rar rar--${rar}${rar === 'legend' ? ' item--legend' : ''}` }, ico, main);
     if (delta !== null && delta !== 0) row.append(el('span', { class: delta > 0 ? 'delta-up' : 'delta-down', 'data-tip': delta > 0 ? 'Melhor que o equipado' : 'Pior que o equipado' }, el('span', { html: I().svg(delta > 0 ? 'chevron' : 'minus', 14) }), (delta > 0 ? '+' : '') + delta));
@@ -101,12 +103,69 @@
         }
         return box;
       };
-      const tabs = UI.tabs([{ id: 'buy', label: 'Comprar', icon: 'coin', render: stockBox }, { id: 'sell', label: 'Bolsa e venda', icon: 'bag', render: () => sellList(draw) }], { initial: tabs_cur() });
+      const list = [{ id: 'buy', label: 'Comprar', icon: 'coin', render: stockBox }, { id: 'sell', label: 'Bolsa e venda', icon: 'bag', render: () => sellList(draw) }];
+      if (kind === 'arcane') list.splice(1, 0, { id: 'ench', label: 'Encantar', icon: 'sparkle', render: () => enchantBox(draw) });
+      const tabs = UI.tabs(list, { initial: tabs_cur() });
       h.body.innerHTML = ''; h.body.append(gold, tabs); h._tabs = tabs;
     };
     const tabs_cur = () => (h._tabs && h._tabs.current && h._tabs.current()) || 'buy';
     draw(); return h;
   };
+
+  // ---------- encantar (Mercado Arcano) ----------
+  // Escolhe a arma (equipada ou na bolsa) e depois o encantamento. Cada um mostra o verbo, o preço e o motivo quando não dá.
+  let enchSel = null;
+  function enchantBox(redraw) {
+    const state = Run.state, hero = state.hero, box = el('div', { class: 'stack' });
+    const weapons = [...new Set([hero.equipment.weapon, ...hero.bag].filter(id => id && id !== 'bare' && D.item(id) && D.item(id).slot === 'weapon'))];
+    box.append(el('p', { class: 'prose muted' }, 'Um encantamento muda o que a arma FAZ ao acertar, não só o dano. Fica preso à arma: trocar de arma e voltar mantém. Encantar de novo troca o antigo.'));
+    if (!weapons.length) { box.append(el('p', { class: 'prose' }, 'Você não tem armas para encantar. Mãos nuas não seguram runas.')); return box; }
+    if (!weapons.includes(enchSel)) enchSel = weapons[0];
+    const pick = el('div', { class: 'ench-weapons' });
+    for (const id of weapons) {
+      const it = D.item(id), cur = Game.enchantOf(hero, id), E = cur && D.enchants[cur];
+      const b = el('button', { class: 'ench-wpn' + (id === enchSel ? ' is-on' : ''), type: 'button', 'aria-pressed': String(id === enchSel), style: E ? { '--ench': E.color } : null },
+        el('span', { class: 'item__ico', html: I().svg(it.icon || 'sword', 22) }), el('span', { class: 'grow' }, el('b', null, it.name), el('small', null, id === hero.equipment.weapon ? 'Equipada' : 'Na bolsa')),
+        E ? el('span', { class: 'ench-dot', html: I().svg(E.icon, 16), 'data-tip': E.name }) : null);
+      b.addEventListener('click', () => { enchSel = id; AoB.Audio.play('ui_tab'); redraw(); });
+      pick.append(b);
+    }
+    box.append(pick);
+    const it = D.item(enchSel), cur = Game.enchantOf(hero, enchSel), price = Game.enchantPrice(it);
+    for (const eid of D.enchantOrder) {
+      const E = D.enchants[eid], ck = Game.canEnchant(state, enchSel, eid), mats = Object.keys(E.mats || {});
+      const card = el('div', { class: 'card row ench-card' + (cur === eid ? ' is-cur' : ''), style: { '--ench': E.color } },
+        el('span', { class: 'ench-ico', html: I().svg(E.icon, 26) }),
+        el('div', { class: 'grow' }, el('div', { class: 'item__name' }, E.name, ' ', el('span', { class: 'chip chip--sm' }, E.verb)), el('div', { class: 'item__meta' }, E.desc),
+          mats.length ? el('div', { class: 'item__meta', style: { color: E.color } }, 'Também custa: ' + mats.map(m => `${E.mats[m]} × ${D.mats[m].name} (tem ${hero.mats[m] || 0})`).join(', ')) : null));
+      if (cur === eid) card.append(UI.chip('check', 'Na arma', 'chip--gold'));
+      else card.append(UI.btn(AoB.fmt(price), { variant: 'primary', cls: 'btn--sm', icon: 'coin', sfx: 'none', disabled: !ck.ok, why: ck.why || '', onClick: async () => {
+        if (cur && !(await UI.confirm({ title: 'Trocar o encantamento?', text: `${it.name} perde ${D.enchants[cur].name} e ganha ${E.name}.`, yes: 'Encantar' }))) return;
+        if (!Game.enchant(state, enchSel, eid)) { AoB.Audio.play('ui_deny'); return; }
+        AoB.Audio.play('forge', { vol: 0.7 }); AoB.Audio.play('reveal_rare', { delay: 0.15 }); AoB.bus.emit('gold-changed');
+        UI.banner(E.name, it.name, { kind: 'gold', ms: 1500 }); Run.save(); redraw(); } }));
+      box.append(card);
+    }
+    return box;
+  }
+
+  // página do guia: lida das tabelas (D.enchants, D.weakness, D.mats), então um encantamento novo aparece sozinho
+  AoB.guidePage({ id: 'encantamentos', label: 'Encantamentos', icon: 'sparkle', order: 55, build() {
+    const tierPrice = D.enchantPrice.map((p, i) => `${D.tierNames[i]} ${p}`).join(' · ');
+    return [
+      { title: 'Como encantar', intro: 'No Mercado Arcano de qualquer cidade, aba Encantar.', steps: [
+        { icon: 'sword', name: 'Escolha a arma', text: 'A equipada ou qualquer uma da bolsa. Mãos nuas não aceitam runas (manoplas e cestus aceitam).' },
+        { icon: 'sparkle', name: 'Escolha o encantamento', text: 'Cada um muda o que a arma faz ao acertar. Encantar de novo troca o antigo.' },
+        { icon: 'coin', name: 'Pague', text: `O preço depende do tier da arma: ${tierPrice}. Alguns pedem material também.` },
+        { icon: 'eye', name: 'Veja na luta', text: 'A lâmina brilha na cor do elemento e cada efeito tem som e cor próprios.' }] },
+      { title: 'Encantamentos', intro: 'Nenhum é só "mais dano": cada um tem um verbo. Os de liga mais alta só aparecem quando você chega lá.',
+        entries: D.enchantOrder.map(id => { const E = D.enchants[id]; return { icon: E.icon, name: E.name, tags: [['bolt', E.verb], ['crown', 'liga ' + D.leagues[E.league].name]].concat(Object.keys(E.mats || {}).map(m => ['drop', `${E.mats[m]} × ${D.mats[m].name}`])), text: E.desc }; }) },
+      { title: 'Estados novos', entries: ['ember', 'frost', 'poison'].map(id => ({ icon: D.statuses[id].icon, name: D.statuses[id].name, text: D.statuses[id].desc })) },
+      { title: 'Fraquezas', intro: 'Criaturas e linhagens sofrem 25% a mais do elemento oposto. Na primeira vez que acontece, aparece "Fraqueza!" sobre o alvo.',
+        entries: Object.keys(D.weakness).map(k => ({ icon: { vampiro: 'bat', sombra: 'moon', luz: 'sun', fera: 'paw', corrompido: 'skull' }[k] || 'skull', name: k[0].toUpperCase() + k.slice(1), text: 'Fraco contra: ' + D.weakness[k].map(e => D.enchants[e].name + ` (${e})`).join(', ') + '.' })) },
+      { title: 'Materiais', intro: 'Ficam numa bolsa própria e não ocupam quadrado.', entries: Object.values(D.mats).map(m => ({ icon: m.icon, name: m.name, text: m.desc })) },
+    ];
+  } });
 
   // ---------- taverna ----------
   P.tavern = function () {

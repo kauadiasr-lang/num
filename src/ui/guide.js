@@ -14,6 +14,8 @@
     pages: () => pages.slice(),
     open, entriesFor,
   };
+  // páginas registradas por arquivos que carregam antes deste (AoB.guidePage em core/util.js guarda na fila)
+  for (const p of (AoB._guideQ || []).splice(0)) Guide.page(p);
 
   // ---------- ajudantes de texto ----------
   const range = r => (r[0] === r[1] ? `${r[0]} casa${r[0] > 1 ? 's' : ''}` : `${r[0]}–${r[1]} casas`);
@@ -115,7 +117,7 @@
         entries: d.rarities.map(r => ({ icon: d.rarityIcon[r], name: d.rarityNames[r], cls: 'rar rar--' + r, text: { common: 'Só números.', uncommon: 'Números melhores.', rare: 'Traz uma regra própria.', epic: 'Regra forte e números altos.', legend: 'Única. Deixada pelos campeões.' }[r] || '' })) },
       { title: 'Armas', entries: Object.keys(d.weaponClasses).map(k => { const c = d.weaponClasses[k]; return { icon: c.icon, name: c.name, tags: [['pin', range(c.range)], ['crown', d.attrNames[c.stat]]].concat(c.acc ? [['eye', (c.acc > 0 ? '+' : '') + c.acc + '% precisão']] : [], c.crit ? [['star', '+' + c.crit + '% crítico']] : []), text: c.desc }; }) },
       { title: 'Regras de itens', intro: 'Peças raras, épicas e lendárias mudam como a luta funciona, não só os números.',
-        entries: Object.keys(rules).map(k => { const r = rules[k]; return { icon: 'sparkle', name: r.name, text: typeof r.desc === 'function' ? r.desc(1) : (r.desc || '') }; }).filter(e => e.text) },
+        entries: Object.keys(rules).filter(k => !rules[k].ench).map(k => { const r = rules[k]; return { icon: 'sparkle', name: r.name, text: typeof r.desc === 'function' ? r.desc(1) : (r.desc || '') }; }).filter(e => e.text) },
       { title: 'Itens de combate', entries: Object.values(d.consumables).map(c => ({ icon: c.icon, name: c.name, tags: [['coin', c.price + ' de ouro']], text: c.desc })) },
     ];
   } });

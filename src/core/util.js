@@ -14,6 +14,8 @@
    *  direto de imagens (cabelo, arma, escudo, cinto) — imagens ficam na memória comum e o navegador as reenvia sozinho.
    *  willReadFrequently pede exatamente isso: o navegador mantém o canvas na memória comum, e a pintura pronta é enviada à placa
    *  uma vez e reaproveitada, como uma imagem. O contexto é criado aqui, na hora: o primeiro getContext decide onde o canvas mora. */
+  /** Registra uma página do guia mesmo antes de src/ui/guide.js carregar (a fila é esvaziada lá). */
+  AoB.guidePage = p => { if (AoB.Guide) AoB.Guide.page(p); else (AoB._guideQ = AoB._guideQ || []).push(p); };
   AoB.canvas = (w, h) => {
     const c = g.document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w || 1)); c.height = Math.max(1, Math.ceil(h || 1));
     c.getContext('2d', { willReadFrequently: true }); return c;

@@ -78,6 +78,7 @@
     emit(B, { t: 'status', side: f.side, id: 'barrier', on: true, turns: 99, amount: f.status.barrier.amount });
   }
   function heal(B, f, n, src) {
+    if (f.status.poison) n = Math.floor(n * 0.5);            // veneno (Peçonha): toda cura cai pela metade
     n = Math.min(n, f.d.hpMax - f.hp); if (n <= 0) return 0; f.hp += n;
     emit(B, { t: 'heal', side: f.side, amount: n, src, hp: f.hp }); return n;
   }
@@ -198,7 +199,7 @@
     if (B.over && B.result === 'win' && a.side === 'p') { /* golpe final: a interface escolhe o efeito */ }
     if (a.side === 'p') { B.stats.hits++; if (crit) B.stats.crits++; if (dist(B) >= 3) B.stats.ranged++; } else if (crit) B.stats.critsTaken++;
     if (!B.over || d.hp > 0) {
-      const ctx = { B, f: a, t: d, dmg, crit, skill: sk, rt: 0 };
+      const ctx = { B, f: a, t: d, dmg, crit, guarded, skill: sk, rt: 0 };
       for (const r of A.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onHit && !B.over) { ctx.rt = r.rt; def.onHit(ctx); } }
       if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a });
       if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a });
@@ -242,6 +243,11 @@
     const bleed = f.status.bleed, burn = f.status.burn;
     if (bleed) { const n = Math.max(1, Math.round(f.d.hpMax * bleed.power * bleed.stacks * (f.origin === 'anao' ? 0.9 : 1) * dotMul(B, bleed))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'bleed' }); if (B.over) return 'dead'; }
     if (burn) { const n = Math.max(1, Math.round(f.d.hpMax * burn.power * (f.origin === 'anao' ? 0.9 : 1) * dotMul(B, burn))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'burn' }); if (B.over) return 'dead'; }
+    const poison = f.status.poison;
+    if (poison) {             // veneno: pouca vida, mas seca a mana (quem depende de magia sente)
+      f.mp = Math.max(0, f.mp - 4); emit(B, { t: 'mana', side: f.side, mp: f.mp });
+      const n = Math.max(1, Math.round(f.d.hpMax * (poison.power || 0.035) * dotMul(B, poison))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'poison' }); if (B.over) return 'dead';
+    }
     for (const k in f.cd) if (f.cd[k] > 0) f.cd[k]--;
     if ((f.flags.stunImmune || 0) > 0) f.flags.stunImmune--;
     const stunned = has(f, 'stun');
@@ -356,6 +362,9 @@
       foeDef: o.foeDef || null, arena: o.arena || null };
     B.dist = () => dist(B); B.inRange = (f, t) => inRangeOf(B, f, weaponRange(f)); B.addStatus = (f, id, turns, x) => addStatus(B, f, id, turns, x);
     B.heal = (f, n, s) => heal(B, f, n, s); B.addBarrier = (f, fr) => addBarrier(B, f, fr); B.freeStrike = (f, t, m, s) => freeStrike(B, f, t, m, s); B.reflect = (f, a, n) => reflect(B, f, a, n);
+    // usados pelos encantamentos e pelas linhagens (src/game/enchant.js, src/game/lineage.js)
+    B.emit = e => emit(B, e); B.text = (side, text, icon) => emit(B, { t: 'text', side, text, icon }); B.removeStatus = (f, id) => removeStatus(B, f, id);
+    B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
     // quem começa: maior agilidade (empate: o jogador)
     B.turnOf = B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
     return B;

@@ -6,15 +6,15 @@
 
   // Ordem importa: dados puros → regras puras (rodam também no Node) → desenho → cenas.
   AoB.GAME_SCRIPTS = [
-    'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js',
-    'src/game/itemrules.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js',
+    'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js', 'src/data/arcana.js',
+    'src/game/itemrules.js', 'src/game/enchant.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js',
     'src/render/gladiator.js', 'assets/art/body-meta.js', 'src/render/body.js', 'src/render/fx.js', 'src/render/sky.js', 'src/render/arena.js',
     'src/ui/result.js', 'src/scenes/combat.js',
     // praça e criação: sem estes o "Novo jogo" caía em "Cena inexistente: creation" (os arquivos existiam, mas não eram carregados)
     'src/ui/panels.js', 'src/ui/inventory.js', 'src/ui/guide.js', 'src/ui/sheet.js', 'src/scenes/creation.js', 'src/render/plaza.js', 'src/scenes/plaza.js',
   ];
 
-  /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus[&time=22&weather=rain] abre uma luta direto, sem passar pela criação. */
+  /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus[&time=22&weather=rain&weapon=w_sword_2&ench=fogo] abre uma luta direto, sem passar pela criação. */
   function qaStart() {
     const q = new URLSearchParams(g.location.search), go = q.get('go'); if (!AoB.qa || !go) return;
     AoB.gameReady.then(() => {
@@ -24,6 +24,8 @@
       if (q.get('time')) st.world.time = Math.max(0, Math.min(23.9, +q.get('time') || 0));            // &time=22&weather=rain: luta à noite na chuva
       if (q.get('weather')) st.world.weather = q.get('weather');
       if (lvl > 1) { st.hero.level = lvl; st.hero.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 0, def: 3, pre: 3, sor: 1 }, lvl, origin); st.hero.stylePoints = lvl; }
+      if (q.get('weapon') && D.item(q.get('weapon'))) st.hero.equipment.weapon = q.get('weapon');           // &weapon=w_sword_2
+      if (q.get('ench') && D.enchants[q.get('ench')]) st.hero.enchants[st.hero.equipment.weapon] = q.get('ench');   // &ench=fogo
       if (go === 'combat') {
         const foe = D.rivals[q.get('foe') || 'marcus'] || D.rivals[D.rivalOrder[0]];
         AoB.Engine.go('combat', { state: st, foe, slot: 1, assist: q.get('assist') === '1' }, { instant: true });

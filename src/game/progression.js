@@ -35,7 +35,8 @@
       v: AoB.SAVE_VERSION, seed, rngState: seed, createdAt: Date.now(), savedAt: Date.now(), playSeconds: 0,
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
-        inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null }, bag: [], rested: 0 },
+        inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null }, bag: [], rested: 0,
+        enchants: {}, mats: {} },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
@@ -80,7 +81,11 @@
     const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
     out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { sex: look.sex === 'f' ? 'f' : 'm', skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, 5)), beard: Math.round(num(look.beard, 0, 0, 2)) },
       level: Math.round(num(h.level, 1, 1, Game.MAX_LEVEL)), xp: Math.round(num(h.xp, 0, 0, 1e9)), attrs, unspent: Math.round(num(h.unspent, 0, 0, 999)), styleId, stylePoints: Math.round(num(h.stylePoints, 0, 0, 999)), styleNodes: nodes,
-      skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable').slice(0, 60) : [], rested: Math.round(num(h.rested, 0, 0, 9)) };
+      skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable').slice(0, 60) : [], rested: Math.round(num(h.rested, 0, 0, 9)),
+      // encantamentos (arma → id) e materiais: campos novos; saves antigos chegam sem eles e começam vazios
+      enchants: {}, mats: {} };
+    if (h.enchants && typeof h.enchants === 'object') for (const id in h.enchants) { const it = D.item(id); if (it && it.slot === 'weapon' && D.enchants[h.enchants[id]]) out.hero.enchants[id] = h.enchants[id]; }
+    if (h.mats && typeof h.mats === 'object') for (const id in h.mats) if (D.mats[id]) { const n = Math.round(num(h.mats[id], 0, 0, 999)); if (n > 0) out.hero.mats[id] = n; }
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
@@ -135,7 +140,12 @@
     hero.gold -= price; if (it.slot !== 'consumable' && !state.codex.items.includes(itemId)) state.codex.items.push(itemId);
     if (it.slot !== 'consumable') state.world.sold.ids.push(itemId); return true;
   };
-  Game.sell = function (hero, itemId) { const i = hero.bag.indexOf(itemId), it = D.item(itemId); if (i < 0 || !it) return 0; hero.bag.splice(i, 1); hero.gold += it.sell; return it.sell; };
+  Game.sell = function (hero, itemId) {
+    const i = hero.bag.indexOf(itemId), it = D.item(itemId); if (i < 0 || !it) return 0; hero.bag.splice(i, 1); hero.gold += it.sell;
+    // o encantamento vai junto com a última cópia vendida (comprar a mesma arma de novo não traz o encantamento de graça)
+    if (hero.enchants && hero.enchants[itemId] && !hero.bag.includes(itemId) && hero.equipment.weapon !== itemId) delete hero.enchants[itemId];
+    return it.sell;
+  };
   Game.commitBag = (hero, f) => { hero.inventory = {}; for (const id in f.bag) if (f.bag[id] > 0) hero.inventory[id] = f.bag[id]; };
 
   // ---------- tempo, dia, lojas e contratos ----------

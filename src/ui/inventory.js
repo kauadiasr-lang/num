@@ -169,7 +169,7 @@
       AoB.Audio.play('equip', { rate: 0.85 }); AoB.Audio.play('pickup', { vol: 0.4, delay: 0.05 }); sel = { from: 'bag', idx: hero.bag.length - 1 }; changed(before, slot);
     }
     function changed(before, slot) {
-      pup.equip = Object.assign(pup.equip, R.equipLook(hero.equipment));
+      pup.equip = Object.assign(pup.equip, R.equipLook(hero.equipment, hero.enchants));
       if (slot === 'weapon' && hero.equipment.weapon) pup.attack(pup.kindFor(), {}); else { pup.setState('victory'); idleAt = pup.t + 0.9; }
       const b = slotEls[slot]; b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
       renderAll(); floatDeltas(before, derived(hero));
@@ -242,7 +242,7 @@
     }
 
     // ---------- desenho do boneco (laço próprio enquanto o inventário estiver na tela) ----------
-    const pup = new R.Puppet({ look: hero.look, origin: hero.origin, style: hero.styleId, equip: R.equipLook(hero.equipment), facing: 1 });
+    const pup = new R.Puppet({ look: hero.look, origin: hero.origin, style: hero.styleId, equip: R.equipLook(hero.equipment, hero.enchants), facing: 1 });
     let idleAt = 0, last = performance.now(), raf = 0;
     const ctx = cv.getContext('2d');
     function frame(now) {

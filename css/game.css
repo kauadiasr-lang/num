@@ -279,3 +279,17 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
   .gd-card__t, .gd-sec__i { font-size: .8rem; }
   .gd-steps { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
 }
+
+/* ---------- encantar (Mercado Arcano): a cor do elemento marca a arma, o cartão e o ícone ---------- */
+.ench-weapons { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .45rem; }
+.ench-wpn { --ench: var(--bronze-2); display: flex; align-items: center; gap: .55rem; padding: .45rem .6rem; border-radius: 8px; border: 1px solid rgba(184,135,58,.3); background: rgba(20,16,13,.6); color: var(--marble); font: inherit; text-align: left; cursor: pointer; transition: transform .14s var(--ease-out), border-color .14s, background .14s; touch-action: manipulation; }
+.ench-wpn small { display: block; color: var(--marble-faint); font-size: .76rem; }
+.ench-wpn:hover, .ench-wpn:focus-visible { transform: translateY(-2px); border-color: var(--bronze-3); }
+.ench-wpn.is-on { border-color: var(--bronze-3); background: rgba(58,45,33,.85); box-shadow: 0 0 0 1px var(--bronze-3) inset; }
+.ench-dot { color: var(--ench); filter: drop-shadow(0 0 4px var(--ench)); }
+.ench-card { --ench: var(--bronze-2); align-items: center; gap: .7rem; border-left: 3px solid var(--ench); }
+.ench-card.is-cur { background: color-mix(in srgb, var(--ench) 10%, rgba(20,16,13,.7)); }
+.ench-ico { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; color: var(--ench); background: radial-gradient(circle, color-mix(in srgb, var(--ench) 25%, transparent), transparent 70%); border: 1px solid color-mix(in srgb, var(--ench) 55%, transparent); }
+.ench-card .chip--sm { font-size: .72rem; padding: .05rem .45rem; color: var(--ench); border-color: color-mix(in srgb, var(--ench) 50%, transparent); }
+.ench-line span svg { vertical-align: -2px; }
+@media (max-width: 640px) { .ench-card { flex-wrap: wrap; } .ench-ico { width: 2.1rem; height: 2.1rem; } }
