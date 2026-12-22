@@ -169,6 +169,7 @@ const STEPS = [
     await p.click('.lin-card .btn:has-text("Ritual de Sangue")'); await p.waitForTimeout(500); await t.layout('confirmar rito');
     await p.click('.panel button:has-text("Começar")'); await t.scene('combat', 10000); await p.waitForTimeout(1800); await closeTips(p); await t.shot('rito');
     t.check('o guardião é o Conde', await p.evaluate(() => __aob.combat.B.e.name) === 'Conde Valdric');
+    t.check('o rito do Sangue é na cripta', await p.evaluate(() => AoB.Game.riteFoe(window.__st || AoB.Run.state, 'sangue').place) === 'crypt');
   }],
 ];
 

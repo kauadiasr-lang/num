@@ -24,9 +24,11 @@
       this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.pal = Object.assign({}, FALLBACK_PAL, this.city.palette || {});
       // fora da arena (Floresta): clareira na mata com o céu da floresta; sem plateia, sem tochas (src/render/forest.js tem a paleta)
       this.place = o.place || null; this.corrupt = !!o.corrupt; if (this.place === 'forest' && R.Forest) this.pal = Object.assign({}, FALLBACK_PAL, R.Forest.PAL);
+      // cripta do Ritual de Sangue: lugar coberto (sem chuva nem vento) e escuro de roxo; o templo da Vigília é a céu aberto
+      if (this.place === 'crypt') this.pal = Object.assign({}, this.pal, { night: '#0d0610' });
       this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null;
       this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
-      this.time = o.time === undefined ? 15 : o.time; this.weather = o.weather || 'clear'; this.L = R.Sky.light(this.time);
+      this.time = o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
       this.audience = []; this.cheer = 0;
       this.dust = Array.from({ length: 22 }, () => ({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2, v: 0.01 + Math.random() * 0.03, ph: Math.random() * 6.28 }));
       this.banner = o.banner || null;
@@ -36,7 +38,7 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
     /** Tochas acesas do entardecer até o amanhecer, e sempre com chuva escura ou nas ligas de braseiros à noite. */
-    get torchLit() { if (this.place === 'forest') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
+    get torchLit() { if (this.place === 'forest' || this.place === 'temple' || this.place === 'crypt') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
     resize(w, h, dpr) {
       this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h);
@@ -63,6 +65,8 @@
       }
       if (this.place === 'forest') { this._clearing(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'street') { this._street(x, w, h, hz, gy, sc, r, rain); return; }
+      if (this.place === 'crypt') { this._crypt(x, w, h, gy, r); return; }
+      if (this.place === 'temple') { this._temple(x, w, h, hz, gy, sc, r, rain); return; }
       if (T.gold && !cloudy) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
       // horizonte da cidade atrás das arquibancadas (silhueta de um tom só, mais azulada quanto mais longe)
       this._skyline(x, w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
@@ -204,12 +208,151 @@
       x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(0, gy - 4, w, 5);
     }
 
+    /** Cripta do Ritual de Sangue: parede de pedra escura, três arcos góticos (no do meio a rosácea com a lua vermelha; nos dos lados,
+     *  cortinas vinho), o altar com o cálice e o círculo do rito no chão. As oito velas negras (this._candles) são vivas: começam
+     *  apagadas e reacendem vermelhas uma a uma quando a luta abre — é o "as oito velas se apagam" do Conde acontecendo na tela. */
+    _crypt(x, w, h, gy, r) {
+      const s = h / 540, ink = '#0c070b', by = gy - h * 0.03, line = (lw = 3) => { x.lineWidth = lw * s; x.strokeStyle = ink; x.stroke(); };
+      let gr = x.createLinearGradient(0, 0, 0, by); gr.addColorStop(0, '#140e14'); gr.addColorStop(1, '#2e242b'); x.fillStyle = gr; x.fillRect(0, 0, w, by);
+      x.strokeStyle = 'rgba(0,0,0,.38)'; x.lineWidth = 1.5 * s; x.beginPath();          // blocos: um traço só
+      for (let yy = 10 * s, k = 0; yy < by; yy += 26 * s, k++) { x.moveTo(0, yy); x.lineTo(w, yy); for (let xx = (k % 2) * 31 * s; xx < w; xx += 62 * s) { x.moveTo(xx, yy); x.lineTo(xx, Math.min(by, yy + 26 * s)); } }
+      x.stroke();
+      const arch = (cx, aw, top) => { const sy = top + aw * 0.62; x.beginPath(); x.moveTo(cx - aw / 2, by); x.lineTo(cx - aw / 2, sy); x.quadraticCurveTo(cx - aw / 2, top + aw * 0.12, cx, top); x.quadraticCurveTo(cx + aw / 2, top + aw * 0.12, cx + aw / 2, sy); x.lineTo(cx + aw / 2, by); x.closePath(); };
+      // arcos laterais: fundo escuro e cortinas vinho abertas para os lados, com dobras
+      for (const cx of [w * 0.19, w * 0.81]) {
+        const aw = w * 0.19, top = h * 0.17; arch(cx, aw, top); x.fillStyle = '#0d080c'; x.fill(); line(4);
+        x.save(); arch(cx, aw, top); x.clip();
+        for (const sd of [-1, 1]) {
+          const ex = cx + sd * aw / 2, inX = cx + sd * aw * 0.08; x.beginPath(); x.moveTo(ex, top); x.lineTo(inX, top); x.quadraticCurveTo(cx + sd * aw * 0.22, by - h * 0.18, ex - sd * aw * 0.06, by); x.lineTo(ex, by); x.closePath();
+          x.fillStyle = '#6a0f1e'; x.fill(); x.lineWidth = 2 * s; x.strokeStyle = ink; x.stroke();
+          x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 3 * s; x.beginPath(); for (const f of [0.35, 0.65]) { x.moveTo(ex + (inX - ex) * f, top + 4 * s); x.quadraticCurveTo(ex + (inX - ex) * f * 0.8, by - h * 0.2, ex - sd * aw * 0.03, by); } x.stroke();
+        }
+        x.restore();
+      }
+      // arco do meio com a rosácea: vidro vermelho, a lua no miolo e o chumbo dos raios
+      const cw = w * 0.27, ctop = h * 0.05; arch(w / 2, cw, ctop); x.fillStyle = '#0b070a'; x.fill(); line(4);
+      const rx = w / 2, ry = h * 0.25, R0 = Math.min(cw * 0.32, h * 0.12); this._rose = { x: rx, y: ry, r: R0 };
+      gr = x.createRadialGradient(rx, ry, R0 * 0.1, rx, ry, R0); gr.addColorStop(0, '#ff5a4a'); gr.addColorStop(0.5, '#b0182a'); gr.addColorStop(1, '#4a0814');
+      x.beginPath(); x.arc(rx, ry, R0, 0, 6.283); x.fillStyle = gr; x.fill(); line(4);
+      x.beginPath(); for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; x.moveTo(rx + Math.cos(a) * R0 * 0.34, ry + Math.sin(a) * R0 * 0.34); x.lineTo(rx + Math.cos(a) * R0, ry + Math.sin(a) * R0); } x.moveTo(rx + R0 * 0.68, ry); x.arc(rx, ry, R0 * 0.68, 0, 6.283); line(2.2);
+      x.beginPath(); x.arc(rx, ry, R0 * 0.32, 0, 6.283); x.fillStyle = '#ffb0a0'; x.fill(); line(2.4);
+      x.beginPath(); x.arc(rx + R0 * 0.12, ry - R0 * 0.06, R0 * 0.26, 0, 6.283); x.fillStyle = '#c0283a'; x.fill();            // a lua minguante vermelha
+      // colunas entre os arcos
+      for (const px of [w * 0.035, w * 0.315, w * 0.685, w * 0.965]) {
+        const pw = w * 0.04; x.beginPath(); x.rect(px - pw / 2, h * 0.02, pw, by - h * 0.02); x.fillStyle = '#3a3036'; x.fill(); line(3);
+        x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(px + pw * 0.18, h * 0.02, pw * 0.32, by - h * 0.02);
+        for (const yy of [h * 0.02, by - 16 * s]) { x.beginPath(); x.rect(px - pw * 0.7, yy, pw * 1.4, 16 * s); x.fillStyle = '#4a4046'; x.fill(); line(2.4); }
+      }
+      // altar com pano vinho e cálice de ouro
+      const aw2 = w * 0.17, ah = h * 0.075, ax = w / 2 - aw2 / 2, ay = by - ah;
+      x.beginPath(); x.rect(ax, ay, aw2, ah); x.fillStyle = '#4a4046'; x.fill(); line(3);
+      x.beginPath(); x.moveTo(w / 2 - aw2 * 0.16, ay); x.lineTo(w / 2 + aw2 * 0.16, ay); x.lineTo(w / 2 + aw2 * 0.12, by); x.lineTo(w / 2 - aw2 * 0.12, by); x.closePath(); x.fillStyle = '#7a0f20'; x.fill(); line(2);
+      x.beginPath(); x.moveTo(w / 2 - 9 * s, ay - 22 * s); x.quadraticCurveTo(w / 2, ay - 6 * s, w / 2 + 9 * s, ay - 22 * s); x.closePath(); x.moveTo(w / 2 - 2 * s, ay - 11 * s); x.rect(w / 2 - 2 * s, ay - 11 * s, 4 * s, 9 * s); x.moveTo(w / 2 - 7 * s, ay); x.rect(w / 2 - 7 * s, ay - 3 * s, 14 * s, 3 * s);
+      x.fillStyle = '#d4a63a'; x.fill(); line(1.8);
+      // chão de lajes escuras com o círculo do rito gravado em vermelho
+      x.fillStyle = '#231b20'; x.fillRect(0, by, w, gy - by); x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, by, w, 3 * s);
+      gr = x.createLinearGradient(0, gy - 4, 0, h); gr.addColorStop(0, '#2c2228'); gr.addColorStop(1, '#140e12'); x.fillStyle = gr; x.fillRect(0, gy - 4, w, h - gy + 4);
+      x.strokeStyle = 'rgba(0,0,0,.45)'; x.lineWidth = 1.6 * s; x.beginPath();
+      for (let yy = gy + 4 * s, k = 0; yy < h; k++) { const rh = (12 + k * 5) * s, cw2 = rh * 3; x.moveTo(0, yy); x.lineTo(w, yy); for (let xx = (k % 2) * cw2 / 2; xx < w; xx += cw2) { x.moveTo(xx, yy); x.lineTo(xx, yy + rh); } yy += rh; }
+      x.stroke();
+      const ccx = w / 2, ccy = gy + (h - gy) * 0.42, crx = w * 0.36, cry = (h - gy) * 0.3; this._circle = { x: ccx, y: ccy, rx: crx, ry: cry };
+      x.strokeStyle = '#7a1222'; x.lineWidth = 3 * s; x.beginPath(); x.ellipse(ccx, ccy, crx, cry, 0, 0, 6.283); x.moveTo(ccx + crx * 0.84, ccy); x.ellipse(ccx, ccy, crx * 0.84, cry * 0.84, 0, 0, 6.283); x.stroke();
+      x.lineWidth = 2 * s; x.beginPath(); for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, mx = ccx + Math.cos(a) * crx * 0.92, my = ccy + Math.sin(a) * cry * 0.92; x.moveTo(mx - 4 * s, my - 2 * s); x.lineTo(mx + (k % 2 ? 4 : -2) * s, my + 3 * s); } x.stroke();
+      // oito velas negras em arco atrás de quem luta (as de fora em castiçais de ferro); a chama é viva, em draw()
+      this._candles = [];
+      const cxs = [0.07, 0.15, 0.24, 0.33, 0.67, 0.76, 0.85, 0.93];
+      cxs.forEach((f, i) => {
+        const cx = w * f, tall = i === 0 || i === 7 || i === 3 || i === 4, base = by + (gy - by) * 0.55, stand = tall ? h * 0.09 : 0, ch = h * (0.035 + r.next() * 0.03), cwd = 8 * s;
+        if (stand) { x.strokeStyle = '#120c10'; x.lineWidth = 3 * s; x.beginPath(); x.moveTo(cx, base); x.lineTo(cx, base - stand); x.moveTo(cx - 10 * s, base); x.lineTo(cx, base - 8 * s); x.lineTo(cx + 10 * s, base); x.moveTo(cx - 9 * s, base - stand); x.lineTo(cx + 9 * s, base - stand); x.stroke(); }
+        const top = base - stand - ch; x.beginPath(); x.rect(cx - cwd / 2, top, cwd, ch); x.fillStyle = '#1c1418'; x.fill(); line(1.6);
+        x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(cx - cwd / 2 + 1.5 * s, top + 2 * s, 2 * s, ch - 4 * s);
+        x.fillStyle = '#2a1e24'; x.fillRect(cx + cwd * 0.1, top, 3 * s, ch * 0.35);          // pingo de cera
+        this._candles.push({ x: cx, y: top, i });
+      });
+    }
+
+    /** Templo da Vigília (de dia, a céu aberto): colunata de mármore com a arquitrave por cima, morros ao longe entre as colunas,
+     *  estandartes brancos e dourados, raios de sol na diagonal, a bacia de prata no pedestal (a luz dela é viva, em draw) e o
+     *  piso de mármore em perspectiva com o sol de ouro gravado no meio. */
+    _temple(x, w, h, hz, gy, sc, r, rain) {
+      const s = h / 540, ink = '#2a2218', by = gy - h * 0.03, mix = R.Sky.mix, L = this.L, line = (lw = 3) => { x.lineWidth = lw * s; x.strokeStyle = ink; x.stroke(); };
+      const fade = col => mix(col, sc[1], 0.08 + L.night * 0.2);
+      // morros ao longe (dois planos)
+      for (const [k, col, amp] of [[0, mix('#8aa07a', sc[1], 0.55), 0.06], [1, mix('#6f8a5e', sc[1], 0.35), 0.04]]) {
+        x.beginPath(); x.moveTo(0, by); for (let xx = 0; xx <= w + 20; xx += 20) x.lineTo(xx, hz + h * (0.02 + k * 0.05) - Math.sin(xx / w * (5 + k * 3) + k) * h * amp - r.next() * 3 * s); x.lineTo(w, by); x.closePath(); x.fillStyle = col; x.fill();
+      }
+      // terraço de mármore
+      x.beginPath(); x.rect(0, by - h * 0.025, w, h * 0.025); x.fillStyle = fade('#e4ddcc'); x.fill(); line(2.4);
+      // raios de sol na diagonal (pintados por baixo das colunas: a coluna corta o raio)
+      if (!rain && L.day > 0.4) {
+        const g2 = x.createLinearGradient(0, 0, 0, by); g2.addColorStop(0, 'rgba(255,248,220,.34)'); g2.addColorStop(1, 'rgba(255,248,220,0)'); x.fillStyle = g2; x.beginPath();
+        for (const [bx, bw] of [[0.18, 0.07], [0.44, 0.1], [0.7, 0.06]]) { x.moveTo(w * bx, 0); x.lineTo(w * (bx + bw), 0); x.lineTo(w * (bx + bw + 0.16), by); x.lineTo(w * (bx + 0.16), by); x.closePath(); }
+        x.fill();
+      }
+      // colunas caneladas com base e capitel
+      const top = h * 0.125, colW = Math.min(w * 0.05, 40 * s);
+      for (const f of [0.05, 0.21, 0.37, 0.63, 0.79, 0.95]) {
+        const cx = w * f; x.beginPath(); x.rect(cx - colW / 2, top, colW, by - h * 0.025 - top); x.fillStyle = fade('#f1ebde'); x.fill(); line(3);
+        x.fillStyle = 'rgba(80,60,30,.12)'; x.fillRect(cx + colW * 0.18, top, colW * 0.32, by - h * 0.025 - top);
+        x.strokeStyle = 'rgba(80,60,30,.22)'; x.lineWidth = 1.2 * s; x.beginPath(); for (const k of [-0.25, 0, 0.25]) { x.moveTo(cx + colW * k, top + 14 * s); x.lineTo(cx + colW * k, by - h * 0.025 - 12 * s); } x.stroke();
+        x.beginPath(); x.rect(cx - colW * 0.75, top, colW * 1.5, 12 * s); x.fillStyle = fade('#e8e1d2'); x.fill(); line(2.4);
+        x.beginPath(); x.rect(cx - colW * 0.7, by - h * 0.025 - 12 * s, colW * 1.4, 12 * s); x.fill(); line(2.4);
+      }
+      // arquitrave com friso dourado e dentículos
+      x.beginPath(); x.rect(-4, h * 0.055, w + 8, top - h * 0.055); x.fillStyle = fade('#ece5d6'); x.fill(); line(3);
+      x.fillStyle = fade('#d9b25a'); x.fillRect(0, h * 0.085, w, 5 * s);
+      x.fillStyle = 'rgba(60,45,25,.28)'; for (let xx = 4 * s; xx < w; xx += 16 * s) x.fillRect(xx, top - 7 * s, 8 * s, 6 * s);
+      // estandartes brancos com borda e sol de ouro
+      for (const f of [0.29, 0.71]) {
+        const bx = w * f, bw = w * 0.045, bl = h * 0.26; x.beginPath(); x.moveTo(bx - bw / 2, top); x.lineTo(bx + bw / 2, top); x.lineTo(bx + bw / 2, top + bl); x.lineTo(bx, top + bl - bw * 0.4); x.lineTo(bx - bw / 2, top + bl); x.closePath();
+        x.fillStyle = fade('#f6f1e4'); x.fill(); line(2.2); x.strokeStyle = fade('#d9b25a'); x.lineWidth = 2.5 * s; x.strokeRect(bx - bw / 2 + 4 * s, top + 4 * s, bw - 8 * s, bl * 0.72);
+        x.beginPath(); x.arc(bx, top + bl * 0.36, bw * 0.22, 0, 6.283); x.fillStyle = fade('#e6b84a'); x.fill(); line(1.6);
+      }
+      // a bacia de prata no pedestal
+      const px = w / 2, pTop = by - h * 0.13; this._basin = { x: px, y: pTop - h * 0.012 };
+      x.beginPath(); x.moveTo(px - w * 0.03, by - h * 0.025); x.lineTo(px - w * 0.018, pTop + h * 0.02); x.lineTo(px + w * 0.018, pTop + h * 0.02); x.lineTo(px + w * 0.03, by - h * 0.025); x.closePath(); x.fillStyle = fade('#ebe4d4'); x.fill(); line(2.6);
+      const bw2 = w * 0.07, bd = h * 0.04; let gr = x.createLinearGradient(0, pTop - bd, 0, pTop + bd); gr.addColorStop(0, '#f2f6fa'); gr.addColorStop(1, '#7c8896');
+      x.beginPath(); x.moveTo(px - bw2, pTop - h * 0.012); x.quadraticCurveTo(px, pTop + bd * 1.6, px + bw2, pTop - h * 0.012); x.closePath(); x.fillStyle = gr; x.fill(); line(2.6);
+      x.beginPath(); x.ellipse(px, pTop - h * 0.012, bw2, h * 0.012, 0, 0, 6.283); x.fillStyle = '#cdeeff'; x.fill(); line(2);
+      // piso de mármore em perspectiva, com o sol de ouro no meio
+      gr = x.createLinearGradient(0, gy - 4, 0, h); gr.addColorStop(0, rain ? '#c6c0b4' : '#ebe4d4'); gr.addColorStop(1, rain ? '#8e887c' : '#bfb6a2'); x.fillStyle = gr; x.fillRect(0, by, w, h - by);
+      x.fillStyle = 'rgba(0,0,0,.14)'; x.fillRect(0, by, w, 3 * s);
+      x.strokeStyle = 'rgba(80,64,40,.28)'; x.lineWidth = 1.4 * s; x.beginPath();
+      for (let yy = gy + 6 * s, k = 0; yy < h; k++) { x.moveTo(0, yy); x.lineTo(w, yy); yy += (10 + k * 5) * s; }
+      for (let k = -14; k <= 14; k++) { const x0 = w / 2 + k * w * 0.07; x.moveTo(x0, by); x.lineTo(w / 2 + (x0 - w / 2) * (h - hz) / (by - hz), h); }
+      x.stroke();
+      const scy = gy + (h - gy) * 0.42; x.strokeStyle = 'rgba(200,150,50,.75)'; x.lineWidth = 3 * s; x.beginPath(); x.ellipse(w / 2, scy, w * 0.3, (h - gy) * 0.26, 0, 0, 6.283); x.stroke();
+      x.lineWidth = 2 * s; x.beginPath(); for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283; x.moveTo(w / 2 + Math.cos(a) * w * 0.3, scy + Math.sin(a) * (h - gy) * 0.26); x.lineTo(w / 2 + Math.cos(a) * w * 0.35, scy + Math.sin(a) * (h - gy) * 0.31); } x.stroke();
+      if (rain) for (let k = 0; k < 6; k++) { const qx = r.next() * w, qy = gy + 14 + r.next() * (h - gy - 24); x.globalAlpha = 0.35; x.fillStyle = sc[1]; x.beginPath(); x.ellipse(qx, qy, 30 + r.next() * 80, 3 + r.next() * 5, 0, 0, 6.283); x.fill(); x.globalAlpha = 1; }
+      // brilho da bacia, guardado uma vez (pulsa em draw: só um drawImage por quadro)
+      const gc = this._glow || (this._glow = AoB.canvas(128, 128)), gx = gc.getContext('2d'); gx.clearRect(0, 0, 128, 128);
+      const rg = gx.createRadialGradient(64, 64, 4, 64, 64, 64); rg.addColorStop(0, 'rgba(255,252,230,.95)'); rg.addColorStop(0.35, 'rgba(255,236,170,.45)'); rg.addColorStop(1, 'rgba(255,236,170,0)'); gx.fillStyle = rg; gx.fillRect(0, 0, 128, 128);
+    }
+    /** Chama de vela: viva, pequena; na cripta arde vermelha (o fogo do Conde). k = 0..1 acesa. */
+    _candle(c, x, y, k) {
+      if (k <= 0) return; const f = 0.85 + Math.sin(this.t * 11 + x) * 0.12 + Math.sin(this.t * 5.7 + x * 0.2) * 0.06, s = this.h / 540 * (0.6 + k * 0.4);
+      c.fillStyle = '#e0283a'; c.beginPath(); c.moveTo(x - 4 * s, y); c.quadraticCurveTo(x - 4.5 * s, y - 8 * s * f, x, y - 15 * s * f); c.quadraticCurveTo(x + 4.5 * s, y - 8 * s * f, x + 4 * s, y); c.fill();
+      c.fillStyle = '#ffc0a0'; c.beginPath(); c.moveTo(x - 1.8 * s, y); c.quadraticCurveTo(x - 2 * s, y - 4 * s * f, x, y - 8 * s * f); c.quadraticCurveTo(x + 2 * s, y - 4 * s * f, x + 1.8 * s, y); c.fill();
+    }
+    /** Quanto a vela i está acesa: apagadas na abertura, reacendem uma a uma (de fora para dentro) em ~1,6 s. */
+    _candleOn(i) { const order = [0, 7, 1, 6, 2, 5, 3, 4].indexOf(i); return clamp((this.t - 0.5 - order * 0.14) / 0.25, 0, 1); }
+
     update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
     draw(c, torchScale = 1) {
       if (!this.static_) return; c.drawImage(this.static_, 0, 0, this.w, this.h);
       const t = this.t, w = this.w, h = this.h, gy = this.groundY, P = this.pal;
+      if (this.place === 'crypt') {     // cripta: as velas (reacendendo na abertura) e brasas subindo devagar; sem céu nem clima
+        if (this._candles) for (const cd of this._candles) this._candle(c, cd.x, cd.y, this._candleOn(cd.i));
+        c.fillStyle = 'rgba(255,90,70,.35)'; for (const d of this.dust) { const x = d.x * w, y = gy - ((d.y + t * d.v * 0.4) % 1) * h * 0.55; c.fillRect(x, y, d.s * 0.8, d.s * 0.8); }
+        return;
+      }
+      if (this.place === 'temple') {    // templo: a luz da bacia pulsa e solta faíscas douradas que sobem
+        const b = this._basin; if (b && this._glow) { const k = 0.75 + Math.sin(t * 2.2) * 0.15, R0 = h * 0.2 * k; c.globalAlpha = 0.55 + Math.sin(t * 2.2) * 0.12; c.drawImage(this._glow, b.x - R0, b.y - R0, R0 * 2, R0 * 2); c.globalAlpha = 1; }
+        if (b && this.weather !== 'rain') { c.fillStyle = 'rgba(255,230,150,.8)'; for (const d of this.dust) { const up = (d.y + t * d.v * 1.6) % 1, x = b.x + Math.sin(t * 1.3 + d.ph) * w * 0.03 * (0.3 + up) + (d.x - 0.5) * w * 0.05; c.globalAlpha = 1 - up; c.fillRect(x, b.y - up * h * 0.4, d.s, d.s); } c.globalAlpha = 1; }
+        this.wx.drawFog(c, w, h, gy + h * 0.02, h / 540); return;
+      }
       if (this.place === 'street') {    // rua: sem plateia; nuvens no céu, chama dos postes e poeira (sem vagalume)
         c.save(); c.beginPath(); c.rect(0, 0, w, h * 0.3); c.clip(); this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.restore();
         const lit = this.torchLit; if (lit > 0.22 && this._lamps) for (const lx of this._lamps) this._torch(c, lx, gy - h * 0.305, torchScale * 0.8, lit);
@@ -254,10 +397,14 @@
      *  strip = faixa da pista { y, h } (informação de jogo: nunca some no escuro). */
     drawFront(c, cam, lights, strip, vignette = 0.45) {
       const L = this.L, w = this.w, h = this.h, gy = this.groundY, D = this.dark, lit = this.torchLit, z = cam.z || 1;
-      const alpha = ((this.place === 'forest' ? 0.1 + L.night * 0.62 : L.night * 0.6) + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);   // a mata é mais escura que a arena
+      const alpha = ((this.place === 'crypt' ? 0.6 : this.place === 'forest' ? 0.1 + L.night * 0.62 : L.night * 0.6) + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);   // a mata é mais escura que a arena
       if (D.begin(w, h, this.pal.night, alpha, vignette)) {
         if (alpha > 0.01) {
           const f = 1;   // o raio da luz fica fixo (a chama desenhada é que tremula): assim a camada da noite não precisa ser refeita todo quadro
+          if (this.place === 'crypt') {     // cada vela abre a sua luz quando reacende; a rosácea deixa passar um pouco do luar
+            if (this._candles) for (const cd of this._candles) { const on = this._candleOn(cd.i); if (on > 0) { const [sx, sy] = cam.toS(cd.x, cd.y - h * 0.02); D.hole(sx, sy, h * 0.2 * z, 0.9 * on, 0.7); } }
+            if (this._rose) { const [sx, sy] = cam.toS(this._rose.x, this._rose.y); D.hole(sx, sy, this._rose.r * 2.2 * z, 0.55); }
+          }
           if (lit > 0.22 && this.place === 'street' && this._lamps) for (const lx of this._lamps) { const [sx, sy] = cam.toS(lx, gy - h * 0.32); D.hole(sx, sy, h * 0.34 * z, lit, lit * 0.55); }
           else if (lit > 0.22) { for (const tx of TORCH_X) { const [sx, sy] = cam.toS(tx * w, gy - h * 0.14); D.hole(sx, sy, h * 0.36 * z * f, lit, lit * 0.55); } if (this.theme.braziers) for (const bx of [w * 0.17, w * 0.83]) { const [sx, sy] = cam.toS(bx, gy - h * 0.05); D.hole(sx, sy, h * 0.3 * z * f, lit, lit * 0.6); } }
           if (strip) { const [, sy] = cam.toS(0, strip.y); D.rect(0, sy, w, strip.h * z, 0.55); }
@@ -270,6 +417,7 @@
       }
       if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.12).toFixed(3)})`; c.fillRect(0, 0, w, h); }
       if (this.corrupt) { c.fillStyle = 'rgba(60,18,84,.14)'; c.fillRect(0, 0, w, h); }
+      if (this.place === 'crypt') { c.fillStyle = 'rgba(110,8,28,.09)'; c.fillRect(0, 0, w, h); }
 
     }
     /** Chuva, respingos, areia no vento e relâmpago — em espaço de tela, por cima de tudo (antes da vinheta). */

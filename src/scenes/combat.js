@@ -37,7 +37,8 @@
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
       // hora e tempo do mundo: lutar às 22h numa noite de chuva é lutar no escuro, com tochas, areia molhada e trovão
       const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;
-      // lutas fora da arena: clareira na mata (Floresta; no Coração, corrompida) ou a rua da cidade (vampiro na praça) — sem plateia
+      // lutas fora da arena: clareira na mata (Floresta; no Coração, corrompida), a rua da cidade (vampiro na praça), a cripta do
+      // Ritual de Sangue ou o templo da Vigília — sem plateia
       const wild = !!P.foe.place;
       arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, corrupt: !!P.foe.heart });
       fx = new R.FX();
@@ -47,7 +48,9 @@
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
       AoB.Music.play(P.foe.champion ? 'boss' : 'combat');
-      if (wild) AoB.Audio.ambience({ amb_birds: night || wd.weather === 'rain' ? 0 : 0.3, amb_crickets: night && wd.weather !== 'rain' ? 0.3 : 0, amb_wind: wd.weather === 'wind' ? 0.4 : 0.16, amb_rain: wd.weather === 'rain' ? 0.45 : 0 });
+      // cripta: só o crepitar baixo das velas e uma corrente de ar; ao ar livre (mata, rua, templo): pássaros, grilos, vento e chuva da hora
+      if (P.foe.place === 'crypt') AoB.Audio.ambience({ amb_fire: 0.2, amb_wind: 0.06 });
+      else if (wild) AoB.Audio.ambience({ amb_birds: night || wd.weather === 'rain' ? 0 : 0.3, amb_crickets: night && wd.weather !== 'rain' ? 0.3 : 0, amb_wind: wd.weather === 'wind' ? 0.4 : 0.16, amb_rain: wd.weather === 'rain' ? 0.45 : 0 });
       else AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
       buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
       pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;

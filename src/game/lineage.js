@@ -100,14 +100,16 @@
     // um nível acima, mas com o equipamento da faixa do HERÓI (nível +2 cruzava a faixa: no 5 era impossível, do 10 em diante fácil);
     // vida e dano sobem com o nível na mesma rampa dos duelos, entre o Normal e o Difícil (medido: tests de bots no spec §4.14)
     const level = Math.min(Game.MAX_LEVEL, hero.level + 1), tier = Math.min(4, Math.floor((hero.level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+    // o rito tem lugar próprio (src/render/arena.js): a cripta das oito velas para o Sangue, o templo da bacia de prata para a Luz
     const base = { id: 'rite_' + linId, quick: true, champion: true, grant: linId, cost: L.cost, league: tier, level, reward: null, quickGold: 1.6, quickXp: 1.4, offhand: null,
+      place: linId === 'sangue' ? 'crypt' : 'temple',
       hpMul: +(1 + (linId === 'luz' ? 0.5 : 0.25) * ramp).toFixed(2), dmgMul: +(1 + (linId === 'luz' ? 0.4 : 0.2) * ramp).toFixed(2) };
     if (linId === 'sangue') return Object.assign(base, { name: 'Conde Valdric', title: 'O Primeiro Sangue', creature: 'vampiro', night: false, origin: 'humano',
       weapon: `w_sword_${tier}`, body: `b_medium_${tier}`, head: null, profile: { for: 4, agi: 4, def: 2, pre: 3, int: 2, sor: 1 },
       skills: ['v_bite', 'v_swarm', 'v_pact', 'power_strike'], ai: 'duelista',
       phases: [{ at: 0.5, banner: 'MIL MORCEGOS', sub: 'O Conde se desfaz em asas: esquiva o próximo golpe e volta com fúria', apply: { self: [{ id: 'evade', turns: 1 }, { id: 'fury', turns: 3 }], skillCd: 0 } }],
       look: { sex: 'm', skin: '#dcd3e0', hair: '#0e0a10', tint: '#3a0a18', plume: '#b0102a', hairStyle: 2, beard: 0, scale: 1.08, vamp: true },
-      intro: 'As oito velas se apagam ao mesmo tempo. Um homem de capa vinho já estava na arena antes de você.', defeat: 'Então é você quem herda a noite...' });
+      intro: 'As oito velas da cripta se apagam ao mesmo tempo e voltam a arder vermelhas. Um homem de capa vinho já estava ali antes de você.', defeat: 'Então é você quem herda a noite...' });
     return Object.assign(base, { name: 'Seraphiel', title: 'Anjo da Vigília', creature: 'luz', origin: 'elfo',
       weapon: `w_spear_${tier}`, body: `b_light_${tier}`, head: null, profile: { for: 3, agi: 3, def: 3, pre: 3, int: 3, sor: 1 },
       skills: ['l_smite', 'l_blind', 'l_ward', 'mend'], ai: 'duelista',

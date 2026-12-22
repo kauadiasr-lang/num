@@ -178,6 +178,7 @@ section('linhagens', () => {
   ok('Vigília só de dia', G.canStartRite(st, 'luz').ok && !G.canStartRite(st, 'sangue').ok);
   st.world.time = 22; ok('Sangue só à noite', G.canStartRite(st, 'sangue').ok && !G.canStartRite(st, 'luz').ok);
   const foe = G.riteFoe(st, 'sangue'); ok('o Conde', foe.name === 'Conde Valdric' && foe.creature === 'vampiro' && foe.grant === 'sangue');
+  ok('rito em lugar próprio: cripta (Sangue) e templo (Luz)', foe.place === 'crypt' && G.riteFoe(st, 'luz').place === 'temple');
   G.grantLineage(st, 'sangue'); const h = st.hero;
   ok('rito concede linhagem, 2 pontos e gasta as essências', h.lineage === 'sangue' && h.linPoints === 2 && (h.mats.ess_vamp || 0) === 0 && h.look.vamp);
   ok('nó sem requisito: não aprende', !G.learnLinNode(h, 'sg_4'));

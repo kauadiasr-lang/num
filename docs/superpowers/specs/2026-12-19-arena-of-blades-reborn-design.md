@@ -264,6 +264,18 @@ Celular simulado (844×390, tela 3×, CPU 4×, dpr do jogo 1,5; rua à noite com
 15,8; trocando golpes e feitiços mediana 9,0, p99 26,1; entrada com cache quente pior quadro 24,5 ms (a primeira carga da página
 custa ~88 ms com qualquer fundo, arena inclusive). Pintura do fundo: rua 12–19 ms, arena 9–12, clareira 9–15 (uma vez por tamanho).
 
+### 4.17 Sala de ritual (ritos de linhagem)
+Os ritos saíram do coliseu. Cada um tem um lugar próprio (`riteFoe().place`), pintado uma vez como os outros fundos:
+- **Cripta** (Ritual de Sangue, à noite): parede de pedra escura, três arcos góticos (rosácea com a lua vermelha no do meio,
+  cortinas vinho nos dos lados), colunas, altar com o cálice e o círculo do rito gravado no chão. Lugar coberto: sem chuva nem vento.
+  As **oito velas negras** começam apagadas e reacendem vermelhas uma a uma em ~1,6 s quando a luta abre: o "as oito velas se
+  apagam" da fala do Conde acontece na tela. Cada vela abre a sua luz na escuridão; a rosácea deixa passar um pouco de luar.
+- **Templo** (Vigília, de dia, a céu aberto): colunata de mármore, arquitrave com friso dourado, estandartes brancos, raios de sol,
+  morros ao longe, a **bacia de prata** no pedestal (a luz pulsa e solta faíscas que sobem) e o piso em perspectiva com o sol de ouro.
+- A rodada e a distância no alto ganharam um véu esfumado e contorno: liam-se mal sobre o mármore claro (vale para qualquer fundo claro).
+- Celular simulado (844×390, tela 3×, CPU 4×): cripta parada 7,2 ms (p99 13,3), entrada pior quadro 33,6; templo parado 9,9
+  (p99 14,4), entrada 26,1; arena na mesma medição 8,8 (p99 21,8), entrada 57,5.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

@@ -211,6 +211,8 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Âncora do Tempo (marca / volta) | `ui_tick` (0.7 / 0.6) + `heal` (0.8) | tique de relógio |
 | Imagem Espelhada (cria / quebra) | `reveal_uncommon` + `barrier` (1.4) / `block` (1.6) + `whiff` | brilho / estilhaço agudo |
 | Luta de rua (vampiro na praça) | `amb_crickets`, `amb_wind`, `amb_rain` sem `amb_crowd` | rua de noite, sem plateia |
+| Cripta do Ritual de Sangue | `amb_fire` 0,2 e `amb_wind` 0,06, sem plateia nem chuva | o crepitar baixo das oito velas e uma corrente de ar; lugar coberto |
+| Templo da Vigília | `amb_birds`, `amb_wind`, `amb_rain` da hora, sem plateia | a céu aberto, de dia |
 | Pacto, Castigo, Mártir, Anjo (linhagens) | `bleed`+`buff`, `barrier` grave, `drum_deep`+`heal`, `cast`+`heal` agudos | ver §4.14 da especificação |
 
 **Músicas:** não há arquivos de música; as trilhas são procedurais (`src/core/music.js`). A Floresta tem duas novas, `forest_day`
