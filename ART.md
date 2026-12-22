@@ -87,7 +87,7 @@ não encaixam e vazam o rosto").**
   sobrancelha brava), atrás o cabelo assenta sobre a orelha e a costeleta para antes do olho. Comprido e rabo de cavalo têm uma parte
   que cai por trás do tronco.
 - Barba presa ao maxilar, com poucas unidades de volume. O bigode passa acima da boca, a bochecha de longe fica de fora (sem isso a barba
-  virava máscara) e a boca do desenho é redesenhada por cima, no mesmo lugar. Anão: barba longa com presilha de ouro.
+  virava máscara) e a boca do rosto atual volta por cima (peça "front" do atlas, ver "Rostos"). Anão: barba longa com presilha de ouro.
 - Pintura igual à do rascunho: cor chapada, UMA sombra dura (luz do alto e da frente, então a sombra fica nas costas e embaixo), no máximo
   um brilho sólido, linhas internas como traço de pincel (grossas no meio, finas nas pontas) e contorno preto. Os degradês saíram de tudo:
   cabelo, capacete, plumas, escudo, ombreira, cinto, aba, saiote, couraça, manica e caneleiras.
@@ -100,14 +100,55 @@ Custo medido (Chromium sem GPU): ≈11 ms por visual novo (5 ms sem roupa, 3 ní
 
 **Conhecido, não corrigido:** o rascunho tem uns riscos finos de lápis entre o braço de trás e o tronco (continuação do contorno da cintura); aparecem como um fio escuro de ~1 px de tela. São traço do usuário, então ficaram.
 
+## 1b. Rostos — desenhos do usuário, por sobreposição
+
+**Pedido do usuário:** "Mandei aqui algumas opções de olhos, bocas e faces diferentes" (6 capturas de tela) e "ajuste os olhos e bocas por meio
+de sobreposição para que todas as armaduras e cabelos funcionem de forma universal".
+
+**Fontes:** `art/src/rostos/` — recortes de 560 × 600 px, cinza (L), só cabeça e ombros do desenho; nada da captura além do traço foi guardado.
+
+| Arquivo | Bytes | O que é |
+| --- | --- | --- |
+| `m-orc.png` | 80 403 | homem, focinho de porco e presa |
+| `m-medo.png` | 80 693 | homem, olhos arregalados e boca de preocupação |
+| `m-dor.png` | 79 804 | homem, careta de dor com os dentes à mostra |
+| `m-tonto.png` | 81 459 | homem, olhos em espiral e boca aberta |
+| `f-orc.png` | 50 164 | mulher, focinho, presa e cílios |
+| `f-tonto.png` | 54 837 | mulher, olhos em espiral e língua de fora |
+
+**Como entra no jogo** (`tools/rostos.py`, chamado por `tools/build-body.py`):
+- **Encaixe:** cada desenho foi feito sobre o mesmo rascunho base, então é alinhado ao corpo por escala + deslocamento: busca de escala (1,0 a 1,6)
+  por correlação do traço fora do rosto, depois refino pela distância entre os traços. Erro médio entre os contornos: 0,04 px (m-orc 0,13 px).
+- **Cabeça sem rosto:** a cabeça do atlas perdeu olhos, sobrancelhas, boca e a ponta do olho de longe que saía do contorno. Cada expressão é uma
+  peça própria do atlas (`faces` em `body-meta.js`), com o rosto inteiro (pele + traço + cores), desenhada logo depois da cabeça. Cabelo, barba e
+  capacete vêm depois, no mesmo lugar para qualquer rosto. É isso que deixa todas as combinações funcionarem.
+- **Peça da frente** (`fronts`): a boca (no orc, focinho e presa) desenhada outra vez por cima da barba.
+- **Cores fixas** na camada de traço, para a cor da pele não tingir: branco do olho e dentes (255,255,255), presa marfim (240,228,196), boca (74,28,30).
+- **Orc com expressão:** focinho e presa do desenho de orc, olhos do desenho da expressão. O focinho fica na frente do olho de longe (polígono
+  medido no desenho, `SNOUT_TOP`). Rostos por corpo: `bravo, medo, dor, tonto, orc, orc_medo, orc_dor, orc_tonto`.
+- O orc masculino tem o queixo uns 4 px para dentro do queixo base. A sobreposição não apaga o traço de fora, então ali fica o queixo base.
+  O orc feminino tem o queixo maior e a peça passa por cima do pescoço.
+
+**Quando cada rosto aparece** (`_faceKey` em `src/render/body.js`): dor ao apanhar; tonto atordoado ou caído (substitui os olhos em "X" feitos
+por código); medo na esquiva, com menos de 25% de vida, ou enquanto o rival carrega um golpe pesado contra ele; bravo no resto. O orc usa os
+mesmos estados com o focinho.
+
+**Substituto declarado:** a mulher não tem desenho de medo nem de dor. Esses dois são os olhos e a boca do desenho masculino, encaixados pelos
+dois olhos na cabeça feminina, com os cílios do rosto base feminino. Um desenho feminino de cada troca isso direto, sem mexer no código.
+
+**Verificações:** com cabelo (6 estilos) e capacete (5 níveis), nas 4 origens e nos 2 corpos, nenhum rosto ficou coberto. Numa luta real, o
+herói orc mostrou orc, orc_medo e orc_dor, e o rival humano bravo, dor, medo e tonto. Atlas: homem 1024 × 214 → 1024 × 478, mulher 1024 × 201 →
+1024 × 392. Os PNG passaram de 206 686 para 369 697 bytes. No celular simulado (844 × 390, CPU 4×), o trabalho por quadro na luta foi de
+4,1–4,7 ms para 5,0–5,1 ms (mediana) e a carga até a luta foi de ≈2,2 s para ≈2,3 s. Na praça a diferença ficou dentro do ruído.
+
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
 
-- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma), orelhas de elfo/orc e presas de orc: agora encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código.
+- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma) e orelhas de elfo/orc: agora encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código. (Focinho e presas do orc agora são o desenho do usuário.)
 - Couraça, manica, ombreira, caneleiras, cinto, saiote, faixas, sandálias, escudo, aljava, cachecol e capa (o recorte vem do contorno do desenho, mas as peças em si são código).
 - Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
-- Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, presas, barba); não têm corpo desenhado à parte.
-- Uma única pose no desenho → movimento de "recorte" (peças rígidas girando em juntas). Expressões: só o olho de "X" quando morto.
+- Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, barba; o orc tem o rosto desenhado pelo usuário); não têm corpo desenhado à parte.
+- Uma única pose no desenho → movimento de "recorte" (peças rígidas girando em juntas). Expressões: os 4 rostos do usuário (seção 1b); medo e dor femininos são adaptados do masculino.
 
 **Para trocar por arte feita à mão:** basta desenhar camadas no mesmo formato (cabelo, armaduras, armas); o ponto de encaixe de cada uma já existe (juntas em `body-meta.js`).

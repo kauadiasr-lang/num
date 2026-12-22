@@ -75,6 +75,7 @@
       syncAll(true);
     }
     function syncSide(side, first) {
+      { const dd = disp[side]; if (dd) puppetOf(side).fear = dd.hp > 0 && dd.hp / Math.max(1, dd.hpMax) < 0.25; }   // vida baixa: rosto de medo (desenho do usuário)
       const d = disp[side], p = side === 'p' ? hud.pp : hud.pe;
       UI.setBar(p.hp, d.hp, d.hpMax); if (p.mp) UI.setBar(p.mp, d.mp, d.mpMax, `${Math.round(d.mp)} PM`);
       if (p.res) UI.setBar(p.res, d.res, d.resMax, `${d.res} / ${d.resMax}`);
@@ -189,10 +190,11 @@
           waitFor = () => Math.abs(mover.x - nx) < 4; if (ev.kind === 'dash') wait = 0.04; break;
         }
         case 'telegraph': {
+          puppetOf(side === 'p' ? 'e' : 'p').dread = true;      // quem vai levar o golpe pesado faz cara de medo enquanto ele carrega
           if (side === 'e' || true) { p.setState('charge'); setTelegraph(true, ev); AoB.Audio.play('telegraph', { vol: 1 }); fx.ring(headOf(side).x, headOf(side).y + 20, { r1: 90, color: '#ff6a4a', life: 0.5, width: 4 }); fx.flash('#ff4a2a', 0.14, 160); AoB.Engine.shake(0.18); wait = 0.55; if (ev.second) UI.caption('Segundo golpe a caminho!'); } break;
         }
-        case 'release': { setTelegraph(false); if (p.state === 'charge') p.setState('idle'); wait = 0.04; break; }
-        case 'charge_broken': { setTelegraph(false); p.setState('stun'); fx.text(headOf(side).x, headOf(side).y, 'Interrompido!', { color: '#ffe08a', size: 28 }); AoB.Audio.play('stun'); AoB.Engine.shake(0.3); wait = 0.4; break; }
+        case 'release': { setTelegraph(false); puppetOf(side === 'p' ? 'e' : 'p').dread = false; if (p.state === 'charge') p.setState('idle'); wait = 0.04; break; }
+        case 'charge_broken': { setTelegraph(false); puppetOf(side === 'p' ? 'e' : 'p').dread = false; p.setState('stun'); fx.text(headOf(side).x, headOf(side).y, 'Interrompido!', { color: '#ffe08a', size: 28 }); AoB.Audio.play('stun'); AoB.Engine.shake(0.3); wait = 0.4; break; }
         case 'stun_skip': { fx.text(headOf(side).x, headOf(side).y, 'Atordoado', { color: '#ffe08a', size: 24 }); p.setState('stun'); AoB.Audio.play('stun', { vol: 0.8 }); wait = 0.5; break; }
         case 'guard': { p.setState('guard'); AoB.Audio.play('guard', { vol: 0.9 }); fx.ring(chestOf(side).x + p.facing * 22, chestOf(side).y, { r1: 38, color: '#9fc2e8', life: 0.3 }); wait = 0.3; break; }
         case 'hold': { p.setState('hold'); AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.7 }); fx.ring(p.anchor('feet', 1).x, p.y - 4, { r0: 30, r1: 6, color: '#b79bea', life: 0.35, width: 2 }); wait = 0.32; break; }

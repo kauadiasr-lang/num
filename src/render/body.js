@@ -319,7 +319,7 @@
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
       const atlas = Body.atlas(sx, skin, tint, lvl, { kind: eq.body || 'light', tb }), rig = Body.solve(this, P, sx), T = rig.T, wx = WX[o] || 1;
-      const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body };
+      const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body, atlas, lvl };
       // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
       // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
       c.save(); c.scale(wx, 1);
@@ -334,10 +334,27 @@
         }
         part(c, S, atlas, lvl, T, n);
         if (n === 'torso') this._torsoGear(c, ctx);
-        else if (n === 'head') { this._headGear(c, ctx, P); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
+        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, P); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
         else if (n === 'armB_up') this._armGear(c, ctx);
       }
       c.restore();
+    },
+
+    // ---------- rosto: desenhos do usuário (art/src/rostos), peças do atlas por cima da cabeça sem rosto ----------
+    /** Qual rosto: dor ao apanhar, tonto atordoado ou caído, medo na esquiva, com a vida baixa ou diante de um golpe pesado
+     *  carregando; bravo no resto. O orc tem o próprio rosto (focinho e presas) e as expressões vêm por cima dele. */
+    _faceKey() {
+      // golpeando, carregando ou comemorando a cara é sempre brava (a luta pode acabar com um golpe pesado ainda no ar)
+      const st = this.state, calm = st === 'swing' || st === 'charge' || st === 'victory';
+      const k = (this.dead || st === 'dead' || st === 'stun') ? 'tonto' : st === 'hurt' ? 'dor'
+        : (st === 'dodge' || (!calm && (this.dread || this.fear))) ? 'medo' : 'bravo';
+      return this.origin === 'orc' ? (k === 'bravo' ? 'orc' : 'orc_' + k) : k;
+    },
+    /** kind 'faces' = a zona do rosto inteira (logo depois da cabeça); 'fronts' = o que volta por cima da barba (boca; no orc, focinho e presas). */
+    _faceArt(c, ctx, kind) {
+      const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
+      const p = cells[this._faceKey()] || cells.bravo; if (!p) return; const f = 1 / (1 << lvl);
+      frame(c, S, T, 'head', () => c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h));
     },
 
     // ---------- cabeça: cabelo, barba, orelhas, capacete ----------
@@ -347,18 +364,16 @@
     },
     _headGear(c, ctx, P) {
       const lk = this.look, eq = this.equip, org = this.origin, helm = eq.head >= 0, hs = lk.hairStyle | 0, bd = lk.beard | 0, fe = ctx.fe;
-      const { hair, plume } = ctx, sw = Math.sin(this.t * 3.2) * 5 + P.lean * -20;
+      const sw = Math.sin(this.t * 3.2) * 5 + P.lean * -20, beard = !fe && (bd > 0 || org === 'anao');
       this._headFrame(c, ctx, () => {
         if (org === 'elfo') { fs(c, poly([[-46, 6], [-96, -26], [-52, 40]]), ctx.skin); c.strokeStyle = shade(ctx.skin, -0.3); c.lineWidth = 2.4; c.beginPath(); c.moveTo(-52, 12); c.lineTo(-84, -14); c.stroke(); }
         if (org === 'orc') { fs(c, poly([[-46, 4], [-80, -16], [-62, 30], [-48, 34]]), ctx.skin); c.fillStyle = '#e6bf5a'; c.beginPath(); c.arc(-60, 30, 5, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(); }
-        if (!fe && (bd > 0 || org === 'anao')) this._beardArt(c, ctx, org === 'anao' ? Math.max(bd, 2) : bd, sw);
-        if (org === 'orc') { c.fillStyle = '#f6efd8'; c.strokeStyle = INK; c.lineWidth = 2.6; for (const [x, y] of [[14, 54], [34, 52]]) { c.beginPath(); c.moveTo(x - 6, y); c.lineTo(x, y - 24); c.lineTo(x + 6, y); c.closePath(); c.fill(); c.stroke(); } }
-        if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw);
-        if (this.dead || this.state === 'dead') {                // olhos de "X": cobre os olhos bravos do desenho
-          const ey = fe ? [[-3, 20], [41, 22]] : [[-6, 18], [41, 21]]; c.strokeStyle = INK; c.lineWidth = 6; c.lineCap = 'round';
-          ey.forEach(([x, y], i) => { const r = i ? 9 : 13; c.fillStyle = '#fffaf0'; c.beginPath(); c.arc(x, y, r + 3, 0, 6.283); c.fill(); c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); });
-        }
+        if (beard) this._beardArt(c, ctx, org === 'anao' ? Math.max(bd, 2) : bd, sw);
       });
+      // A boca do rosto atual (no orc: focinho e presas, que são do desenho do usuário) volta por cima da barba.
+      // Os olhos em "X" de quem cai saíram: o rosto "tonto" desenhado pelo usuário faz esse papel.
+      if (beard) this._faceArt(c, ctx, 'fronts');
+      this._headFrame(c, ctx, () => { if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw); });
     },
     _hairBack(c, ctx) {                                         // cabelo comprido e rabo de cavalo: caem por trás do tronco, desenhados antes dele
       const hs = this.look.hairStyle | 0; if (hs !== 2 && hs !== 3) return;
@@ -452,7 +467,7 @@
     },
     /** Barba presa ao maxilar medido no desenho (crânio masculino): boca de (-14,44) a (14,53); olho de perto termina em y≈34;
      *  maxilar da orelha (-46,45) ao queixo (20,71); frente do rosto em x≈42..46 (y 15..43). A barba acompanha essas linhas com
-     *  poucas unidades de volume e nunca passa por cima dos olhos; a boca brava é redesenhada por cima, no mesmo lugar. */
+     *  poucas unidades de volume e nunca passa por cima dos olhos; a boca do rosto atual volta por cima (_faceArt 'fronts'). */
     _beardArt(c, ctx, kind, sw) {
       const { hair } = ctx, dw = this.origin === 'anao', long = dw && kind >= 2;
       if (kind <= 1 && !dw) {                                    // cavanhaque: bigode logo acima da boca + tufo no queixo
@@ -481,7 +496,6 @@
         const cl = runs([[[1 + s1, 108], [20 + s1, 111], [40 + s1, 108]], [[40 + s1, 108], [35 + s1, 127]], [[35 + s1, 127], [20 + s1, 129], [6 + s1, 127]], [[6 + s1, 127], [1 + s1, 108]]]);
         cel(c, cl, '#e6bf5a', { shadow: poly([[-10, 120], [60, 120], [60, 140], [-10, 140]]), lines: [[[6 + s1, 117], [20 + s1, 119.5], [37 + s1, 117]]], lw: 1.8 });
       }
-      taper(c, [[-15, 44], [0, 48.6], [15, 53]], 4.4);           // a boca do desenho, de volta por cima da barba
     },
     /** Capacete ABERTO, assentado no contorno medido do crânio (SKR), no traço do rascunho (cor chapada, uma sombra dura, um brilho, tinta preta):
      *  a borda da frente fica acima das sobrancelhas (y ≤ -8) e só desce atrás do olho, sobre a orelha. Os olhos bravos do desenho são a

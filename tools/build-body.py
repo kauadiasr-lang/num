@@ -19,6 +19,9 @@ Como funciona (resumo, para quem for mexer):
 """
 import json, sys
 from pathlib import Path
+sys.dont_write_bytecode = True                   # nada de __pycache__ dentro de tools/
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # com python3 -I a pasta do script não entra no caminho sozinha
+import rostos
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
@@ -91,7 +94,8 @@ def draw_walls(shape, walls):
 
 def build(sex, dbg_dir=None):
     cfg = CFG[sex]
-    ink_a = load_figure(sex)                                   # 0..255
+    a0 = load_figure(sex)                                      # 0..255, o rascunho como está
+    ink_a = rostos.faceless(sex, a0)                           # a cabeça do atlas fica sem rosto: os rostos são peças por cima (rostos.py)
     h, w = ink_a.shape
     ink = ink_a > 110
     inkd = ndi.binary_dilation(ink, iterations=2)
@@ -166,8 +170,14 @@ def build(sex, dbg_dir=None):
         ys, xs = pts(f'leg{side}_lo'); y0, y1 = ys.min(), ys.max(); r = int(y0 + 0.80 * (y1 - y0)); sel = (ys > r - 6) & (ys < r + 6); J['an' + side] = cen(ys[sel], xs[sel])
     J['pelvis'] = [(J['hipB'][0] + J['hipF'][0]) / 2, (J['hipB'][1] + J['hipF'][1]) / 2 - 20]
 
+    # ---- rostos: peças que cobrem a zona do rosto, uma por expressão (rostos.py) ----
+    log = []
+    faces = rostos.build_faces(sex, a0, ink_a, part_full == pid['head'], sil, h, INK_GROW, log)
+    for ln in log: print('  [' + sex + '] ' + ln)
+
     # ---- recorte, extensão por baixo da mãe, atlas ----
     cells = {}
+    layers = {'ink': L_ink, 'skin': L_skin, 'cloth': L_cloth}; zero = np.zeros_like(L_cloth)
     for p in PARTS:
         m = part_full == pid[p]
         par = PARENT.get(p)
@@ -177,16 +187,20 @@ def build(sex, dbg_dir=None):
         ys, xs = np.where(m & ((L_ink[..., 3] > 4) | (L_skin[..., 3] > 4) | (L_cloth[..., 3] > 4)))
         if len(xs) == 0: print('  peça vazia', p); continue
         x0, x1, y0, y1 = max(0, xs.min() - 2), min(w, xs.max() + 3), max(0, ys.min() - 2), min(h, ys.max() + 3)
-        cells[p] = (m[y0:y1, x0:x1], (x0, y0, x1, y1))
+        cells[p] = (m[y0:y1, x0:x1], (x0, y0, x1, y1), layers)
+    for p, (Li, Ls, m) in faces.items():
+        ys, xs = np.where(m & ((Li[..., 3] > 4) | (Ls[..., 3] > 4)))
+        x0, x1, y0, y1 = max(0, xs.min() - 2), min(w, xs.max() + 3), max(0, ys.min() - 2), min(h, ys.max() + 3)
+        cells[p] = (m[y0:y1, x0:x1], (x0, y0, x1, y1), {'ink': Li, 'skin': Ls, 'cloth': zero})
     PADX = 2; shelf_w, x, y, rowh, place = 1024, 0, 0, 0, {}
-    for p, (m, (x0, y0, x1, y1)) in cells.items():
+    for p, (m, (x0, y0, x1, y1), _) in cells.items():
         pw, ph = int(np.ceil((x1 - x0) * S)) + PADX * 2, int(np.ceil((y1 - y0) * S)) + PADX * 2
         if x + pw > shelf_w: x, y, rowh = 0, y + rowh, 0
         place[p] = (x, y, pw, ph); x += pw; rowh = max(rowh, ph)
     AH = y + rowh
     atlas = {k: Image.new('RGBA', (shelf_w, AH), (0, 0, 0, 0)) for k in ('ink', 'skin', 'cloth')}
-    layers = {'ink': L_ink, 'skin': L_skin, 'cloth': L_cloth}; meta = {}
-    for p, (m, (x0, y0, x1, y1)) in cells.items():
+    meta, fmeta = {}, {'face': {}, 'front': {}}
+    for p, (m, (x0, y0, x1, y1), layers) in cells.items():
         ax, ay, pw, ph = place[p]
         for k, L in layers.items():
             crop = L[y0:y1, x0:x1].copy(); crop[~m] = 0
@@ -197,11 +211,14 @@ def build(sex, dbg_dir=None):
                 ii = ndi.distance_transform_edt(al == 0, return_distances=False, return_indices=True); crop[..., :3] = crop[..., :3][ii[0], ii[1]]
             im = Image.fromarray(crop, 'RGBA').resize((max(1, int(round((x1 - x0) * S))), max(1, int(round((y1 - y0) * S)))), Image.BOX)
             atlas[k].paste(im, (ax + PADX, ay + PADX))
-        meta[p] = dict(x=ax + PADX, y=ay + PADX, w=int(round((x1 - x0) * S)), h=int(round((y1 - y0) * S)), ox=round(x0 * S, 2), oy=round(y0 * S, 2))
+        cell = dict(x=ax + PADX, y=ay + PADX, w=int(round((x1 - x0) * S)), h=int(round((y1 - y0) * S)), ox=round(x0 * S, 2), oy=round(y0 * S, 2))
+        if ':' in p: kind, nm = p.split(':'); fmeta[kind][nm] = cell
+        else: meta[p] = cell
     OUT.mkdir(parents=True, exist_ok=True)
     for k, im in atlas.items(): im.save(OUT / f'body_{sex}_{k}.png', optimize=True)
     joints = {k: [round(v[0] * S, 2), round(v[1] * S, 2)] for k, v in J.items()}
-    META[sex] = dict(sex=sex, scale=S, w=round(w * S, 2), h=round(h * S, 2), atlas=[shelf_w, AH], parts=meta, joints=joints, parent=PARENT, order=PARTS)
+    META[sex] = dict(sex=sex, scale=S, w=round(w * S, 2), h=round(h * S, 2), atlas=[shelf_w, AH], parts=meta, faces=fmeta['face'], fronts=fmeta['front'],
+                     joints=joints, parent=PARENT, order=PARTS)
     if dbg_dir:
         from PIL import ImageDraw
         dbg = np.full((h, w, 3), 255, np.uint8); rng = np.random.default_rng(5)
@@ -210,6 +227,19 @@ def build(sex, dbg_dir=None):
         for nm, ((ax, ay), (bx, by)) in walls.items(): d.line([(ax, ay), (bx, by)], fill=(255, 0, 0), width=3)
         for k, (jx, jy) in J.items(): d.ellipse([jx - 7, jy - 7, jx + 7, jy + 7], outline=(0, 0, 255), width=3); d.text((jx + 9, jy - 6), k, fill=(0, 0, 255))
         dimg.save(Path(dbg_dir) / f'dbg_{sex}.png')
+        # rostos montados por cima da cabeça sem rosto, como o jogo desenha (pele de exemplo), ao lado do desenho de origem
+        cx, cy = rostos.SKULL[sex]; X0, X1, Y0, Y1 = int(cx - 150), int(cx + 190), 0, int(cy + 200)
+        def over(dst, L):
+            a = L[..., 3:4] / 255.0; dst[:] = dst * (1 - a) + L[..., :3] * a
+        def paint(Ls):
+            o = np.zeros(Ls.shape[:2] + (4,), np.uint8); o[..., :3] = (np.array([217, 166, 121]) * (Ls[..., :1] / 255.0)).astype(np.uint8); o[..., 3] = Ls[..., 3]; return o
+        tiles = []
+        for nm in sorted(fmeta['face']):
+            Li, Ls, _ = faces['face:' + nm]; im = np.full((h, w, 3), 255.0)
+            for L in (paint(L_skin), L_ink, paint(Ls), Li): over(im, L)
+            src = rostos._DRAW[sex][nm][0]
+            tiles.append(np.concatenate([im[Y0:Y1, X0:X1], np.stack([255 - src[Y0:Y1, X0:X1]] * 3, -1)], 1).astype(np.uint8))
+        Image.fromarray(np.concatenate(tiles, 0)).save(Path(dbg_dir) / f'rostos_{sex}.png')
     print(f'  [{sex}] figura {w}x{h}px -> atlas {shelf_w}x{AH}; regiões:', [(a, b, c) for a, b, c in info])
 
 
