@@ -125,7 +125,7 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 /* ---------- Praça ---------- */
 .pz { position: absolute; inset: 0; pointer-events: none; }
 .pz > * { pointer-events: auto; }
-.pz-hero { position: absolute; top: max(10px, env(safe-area-inset-top)); left: var(--gutter); width: min(19rem, 42vw); opacity: 0; transform: translateY(-10px); transition: opacity .25s var(--ease-out), transform .3s var(--ease-out); }
+.pz-hero { position: absolute; top: max(10px, env(safe-area-inset-top)); left: var(--gutter); width: max-content; min-width: min(19rem, 42vw); /* cresce com os botões (Bolsa + Ficha) em vez de deixá-los vazar */ opacity: 0; transform: translateY(-10px); transition: opacity .25s var(--ease-out), transform .3s var(--ease-out); }
 .pz-city { position: absolute; top: max(10px, env(safe-area-inset-top)); right: var(--gutter); align-items: flex-end; opacity: 0; transform: translateY(-10px); transition: opacity .25s var(--ease-out) .05s, transform .3s var(--ease-out) .05s; }
 .pz.is-in .pz-hero, .pz.is-in .pz-city { opacity: 1; transform: none; }
 .pz-hero .btn { position: relative; }
@@ -151,7 +151,7 @@ body[data-input='touch'] .pz-prompt kbd { display: none; }
 .pz-say::after { content: ''; position: absolute; left: 50%; bottom: -9px; margin-left: -8px; border: 8px solid transparent; border-bottom: 0; border-top-color: #24180f; }
 body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutter) - 22rem)); padding-left: .9rem; padding-right: .9rem; }
 @media (max-height: 460px) {
-  .pz-hero { width: min(15rem, 36vw); } .pz-hero .plate__name { font-size: .78rem; }
+  .pz-hero { min-width: min(15rem, 36vw); } .pz-hero .plate__name { font-size: .78rem; }
   .pz-map { padding: .25rem .9rem .4rem; } .pz-map__track { height: 2rem; } .pz-map__pin { width: 1.9rem; height: 1.9rem; margin: -.95rem 0 0 -.95rem; } .pz-map__pin--hero { width: 2.3rem; height: 2.3rem; margin: -1.15rem 0 0 -1.15rem; }
   .pz-say { max-width: 13rem; font-size: .8rem; padding: .3rem .5rem; } .pz-prompt { font-size: .8rem; padding: .25rem .55rem; }
 }

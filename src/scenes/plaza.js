@@ -58,9 +58,11 @@
       hud.name = el('span', null, state.hero.name); hud.lvl = el('small'); hud.xp = UI.bar('xp'); hud.xp.classList.add('bar--sm');
       hud.gold = el('span', { class: 'pz-gold' });
       const sheetBtn = UI.btn('Ficha', { variant: 'ghost', cls: 'btn--sm', icon: 'crown', key: 'sheet', onClick: () => openSheet() });
+      // o inventário (equipado + bolsa + poções) mora na aba da ficha; ganha botão e tecla próprios porque é o que o jogador procura
+      const bagBtn = UI.btn('Bolsa', { variant: 'ghost', cls: 'btn--sm', icon: 'bag', key: 'item', onClick: () => openSheet('gear') });
       hud.alert = el('span', { class: 'pz-dot', hidden: true, 'aria-label': 'Pontos para gastar' });
       sheetBtn.append(hud.alert);
-      root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, sheetBtn)));
+      root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.35rem' } }, bagBtn, sheetBtn))));
       hud.city = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, el('span', null, city.name)), hud.clock = el('div', { class: 'pz-clock' }));
       root.append(hud.city);
       // mapa da rua: a praça inteira numa trilha, com o herói andando nela. Tocar num lugar leva o herói até lá.
@@ -94,7 +96,7 @@
     }
 
     // ---------- ações ----------
-    function openSheet() { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(); afterPanel(hd, null); }
+    function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(tab); afterPanel(hd, null); }
     function afterPanel(hd, place) {
       if (!hd) return; const prev = hd.onClose;
       hd.onClose = () => {
@@ -250,6 +252,7 @@
       if (near && near.kind === 'place' && AoB.Tips && moved) AoB.Tips.maybe('npc', AoB.Input.mode === 'touch' ? 'Toque em Usar para entrar ou conversar.' : D.tips.npc, { icon: 'hand', ms: 60000 });
       if ((In.pressed('interact') || In.pressed('confirm')) && near) { if (near.kind === 'place') openPlace(near.p); else talk(near.n); }
       if (In.pressed('sheet')) openSheet();
+      if (In.pressed('item')) openSheet('gear');
       if (In.pressed('cancel')) openPause();
 
       // câmera: segue com folga e olha um pouco para onde o herói anda

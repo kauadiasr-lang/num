@@ -20,7 +20,7 @@
     const draw = () => {
       const tabs = UI.tabs([
         { id: 'attrs', label: 'Atributos', icon: 'heart', render: () => attrsTab(draw) },
-        { id: 'gear', label: 'Equipamento', icon: 'armor', render: () => gearTab(draw) },
+        { id: 'gear', label: 'Inventário', icon: 'bag', render: () => gearTab(draw) },
         { id: 'skills', label: 'Habilidades', icon: 'bolt', render: () => skillsTab(draw) }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; h.body.append(head(), el('div', { style: { height: '.6rem' } }), tabs);
     };
