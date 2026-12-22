@@ -170,11 +170,22 @@
       if (AoB.Tips) AoB.Tips.hide();
       afterPanel(OPEN[p.id](), p);
     }
+    // fama (src/game/renown.js): a primeira conversa com cada passante, a partir de Conhecido, é de reconhecimento — pelo seu nome
     function talk(n) {
       const lines = n.def.lines || []; if (!lines.length) return;
+      const fame = !n.famed && Game.fameLine && Game.fameLine(state, a => AoB.cosmetic.pick(a));
+      if (fame) { n.famed = true; showSay(n.pup, n.def.name, fame); n.pup.facing = hero.x >= n.pup.x ? 1 : -1; n.wait = Math.max(n.wait || 0, 3.5); AoB.Audio.play('ui_click', { vol: 0.35, rate: 0.9 }); return; }
       n.line = ((n.line === undefined ? -1 : n.line) + 1) % lines.length;
       showSay(n.pup, n.def.name, lines[n.line]); n.pup.facing = hero.x >= n.pup.x ? 1 : -1; n.wait = Math.max(n.wait || 0, 3.5);
       AoB.Audio.play('ui_click', { vol: 0.35, rate: 0.8 });
+    }
+    // saudação de quem tem posto na praça: o mestre de Gorkhal chama para as Provas; o lojista conhecido dá o desconto da fama
+    function greetOf(n) {
+      const role = n.place.role, t = state.hero.trials, disc = Game.renownDiscount ? Game.renownDiscount(state) : 0;
+      if (role === 'trainer' && state.world.city === 'gorkhal' && t && t.done.length < D.trialOrder.length)
+        return t.done.length ? `${t.done.length} de ${D.trialOrder.length} provas. O Fosso ainda tem fome.` : 'Cinco mestres esperam no Fosso, cada um com uma regra. Venha falar comigo.';
+      if (disc > 0 && (role === 'smith' || role === 'armorer' || role === 'arcane')) return `${state.hero.name}! Para você, ${Math.round(disc * 100)}% a menos. A fama abre portas.`;
+      return n.def.lines[0];
     }
     function showSay(pup, name, text) {
       say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.2;
@@ -289,7 +300,7 @@
           if (n.place.role === 'smith') { n.pup.facing = -1; n.pup.attack('chop', { onHit: () => { if (Math.abs(hero.x - n.pup.x) < 700) AoB.Audio.play('forge', { vol: 0.22 }); } }); }
           else if (n.place.role === 'trainer' && !closeBy) n.pup.attack('thrust', {});
         }
-        if (Math.abs(dx) < 150 && !n.greeted && !UI.stack.length) { n.greeted = true; showSay(n.pup, n.def.name, n.def.lines[0]); }
+        if (Math.abs(dx) < 150 && !n.greeted && !UI.stack.length) { n.greeted = true; showSay(n.pup, n.def.name, greetOf(n)); }
         if (Math.abs(dx) > 520) n.greeted = false;
       }
       // passantes

@@ -52,7 +52,7 @@
       const k = el('kbd', { class: 'keycap', 'data-action': action }); k.textContent = AoB.Input.label(action); return k;
     },
     refreshKeycaps(root = doc) { for (const k of root.querySelectorAll('kbd[data-action]')) k.textContent = AoB.Input.label(k.dataset.action); },
-    chip(icon, text, cls = '') { const c = el('span', { class: `chip ${cls}` }); if (icon) c.insertAdjacentHTML('beforeend', I().svg(icon, 15)); c.append(el('span', { class: 'chip__t' }, text)); return c; },
+    chip(icon, text, cls = '', tip) { const c = el('span', { class: `chip ${cls}` }); if (tip) c.dataset.tip = tip; if (icon) c.insertAdjacentHTML('beforeend', I().svg(icon, 15)); c.append(el('span', { class: 'chip__t' }, text)); return c; },
     shake(node) { node.classList.remove('shake'); void node.offsetWidth; node.classList.add('shake'); },
 
     // ---------- painéis modais ----------

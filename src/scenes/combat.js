@@ -55,7 +55,8 @@
       // lutas fora da arena: clareira na mata (Floresta; no Coração, corrompida), a rua da cidade (vampiro na praça), a cripta do
       // Ritual de Sangue ou o templo da Vigília — sem plateia
       const wild = !!P.foe.place;
-      arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, corrupt: !!P.foe.heart });
+      // fama (src/game/renown.js): quanto mais conhecido, mais cheia a arquibancada
+      arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
       const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
@@ -82,6 +83,7 @@
     };
     S.exit = function () { for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
 
+    function setTrialPill(round) { if (!hud.trial) return; hud.trial.innerHTML = AoB.Icons.svg('flag', 14); hud.trial.append(el('span', null, Game.trialShort(P.foe.trialRule, round).join(' · '))); }
     function snapshot(f) { return { hp: f.hp, hpMax: f.d.hpMax, mp: f.mp, mpMax: f.d.mpMax, res: f.res, resMax: (f.style && D.styles[f.style] && D.styles[f.style].res.max) || 0, status: {}, charging: null }; }
 
     // ---------- HUD (DOM) ----------
@@ -99,10 +101,13 @@
       const root = el('div', { class: 'cb' }), pp = plate('p'), pe = plate('e');
       const mid = el('div', { class: 'cb-mid' }), round = el('div', { class: 'cb-round' }), dist = el('div', { class: 'cb-dist' }), tel = el('div', { class: 'cb-tell', hidden: true });
       mid.append(round, dist, tel);
+      // prova de Gorkhal: a regra fica escrita no topo a luta inteira (o botão travado repete o motivo)
+      const trial = P.foe.trialRule ? el('div', { class: 'cb-trial', role: 'status' }) : null; if (trial) { mid.append(trial); root.classList.add('cb--trial'); }
       const top = el('div', { class: 'cb-top' }, pp.root, mid, pe.root);
       const bar = el('div', { class: 'cb-bar', hidden: true });
       root.append(top, bar); doc.getElementById('hud').append(root);
-      hud = { root, pp, pe, round, dist, tel, bar };
+      hud = { root, pp, pe, round, dist, tel, bar, trial };
+      if (trial) setTrialPill(1);
       syncAll(true);
     }
     function syncSide(side, first) {
@@ -257,7 +262,14 @@
     function process(ev) {
       const side = ev.side || ev.src, p = side ? puppetOf(side) : null;
       switch (ev.t) {
-        case 'turn': disp.turn = ev.side; disp.round = ev.round; hud.round.textContent = `Rodada ${ev.round}`; hud.round.dataset.turn = ev.side; waitFor = idle; break;
+        case 'turn': disp.turn = ev.side; disp.round = ev.round; hud.round.textContent = `Rodada ${ev.round}`; hud.round.dataset.turn = ev.side; setTrialPill(ev.round); waitFor = idle; break;
+        // provas de Gorkhal: aguentou (vitória), a caça escapou (fim), o mestre do Fosso cresce
+        case 'trial': {
+          if (ev.what === 'survived') { UI.banner('Aguentou!', `${ev.n} turnos de pé`, { kind: 'gold', ms: 1600, sound: 'cheer' }); arena.roar(1); }
+          else if (ev.what === 'timeup') { UI.banner('A caça escapou', `${ev.n} turnos se passaram`, { kind: 'crimson', ms: 1800, sound: 'boo' }); }
+          else if (ev.what === 'ramp') { const hd = headOf('e'); fx.text(hd.x, hd.y - 18, `+${Math.round((P.foe.trialRule.foeRamp || 0) * 100)}%`, { color: '#ff7a5c', size: 20 }); }
+          wait = ev.what === 'ramp' ? 0.15 : 0.6; break;
+        }
         case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, ev.free ? 'Ação livre!' : 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption(ev.free ? 'Ação livre (Lampejo)' : 'Ação extra'); break;
         case 'attack': {
           if (ev.cls === 'throw') { throwEvent(ev, p, side); break; }

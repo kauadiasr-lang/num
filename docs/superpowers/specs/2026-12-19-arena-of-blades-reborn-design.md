@@ -388,10 +388,11 @@ Tempestade e sem a absorção da Imagem, cada um faz o teste falhar. A checagem 
 corrigidos no CSS.
 
 ## 6. Fora de escopo desta versão (mantido em `legacy/`)
-Estrada explorável entre cidades (com montaria e fadiga), Forja anã (material + técnica → qualidade), Ateliê élfico (essências
-e runas), Mestres de treino orcs, reputação global, missões de viagem (escolta, investigação, recuperação), as quatro culturas
-humanas (espartano, ateniense, cretense, tebano) e os 10 espaços de equipamento do jogo antigo (aqui são 5). Entram como expansões
-sobre esta base. As Linhagens (Sangue, Luz, Natureza, Sombras), a Corrupção (Coração da floresta) e o modo de teste (`?qa=1`) já
+Estrada explorável entre cidades (com montaria e fadiga) e missões de viagem (escolta, investigação, recuperação). Entram como
+expansões sobre esta base. Já entraram, estudadas e refeitas (não copiadas): os 10 espaços de equipamento, a Forja anã e o Ateliê
+élfico (runas), e — nesta rodada — as culturas humanas (cada uma com um verbo de luta, `src/game/cultures.js`), o renome global
+que só sobe e premia o jeito de lutar de cada cidade (`src/game/renown.js`) e as Provas dos Mestres de Gorkhal com Marcas de
+Guerra (`src/data/trials.js`, `src/game/trials.js`). As Linhagens (Sangue, Luz, Natureza, Sombras), a Corrupção (Coração da floresta) e o modo de teste (`?qa=1`) já
 entraram; o Titã do jogo antigo nunca foi jogável (estava trancado, sem rito nem árvore).
 
 ## 7. Compatibilidade

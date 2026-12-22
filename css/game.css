@@ -16,6 +16,9 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .cb-round { font: 700 .95rem var(--font-title); letter-spacing: .18em; text-transform: uppercase; color: var(--bronze-4); text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 2px 8px #000; }
 .cb-round[data-turn='p']::after { content: ' · seu turno'; color: var(--laurel-2); } .cb-round[data-turn='e']::after { content: ' · rival'; color: var(--crimson-3); }
 .cb-dist { font: 600 .82rem var(--font-num); letter-spacing: .12em; text-transform: uppercase; color: var(--marble-dim); text-shadow: 0 0 2px #000, 0 1px 4px #000; }
+.cb-trial { display: flex; align-items: center; gap: .35rem; max-width: 26rem; padding: .2rem .6rem; border-radius: 999px; font: 600 .78rem var(--font-body); color: #ffd9cf; background: rgba(90,24,20,.78); border: 1px solid #b0463a; text-shadow: 0 1px 2px #000; text-align: center; }
+.cb-trial span { line-height: 1.25; } .cb-trial svg { flex: none; color: #ff8a6c; }
+@media (max-width: 760px) { .cb-trial { font-size: .7rem; max-width: 14rem; } }
 .cb-tell { display: flex; align-items: center; gap: .6rem; max-width: 24rem; padding: .45rem .8rem; border-radius: 8px; color: #fff3e6; background: linear-gradient(180deg, rgba(155,45,42,.95), rgba(92,22,20,.95)); border: 1px solid #ff9a82; box-shadow: 0 0 0 2px rgba(255,106,74,.25), var(--shadow-1); pointer-events: none; }
 .cb-tell.is-in { animation: tellin .32s var(--ease-pop); } @keyframes tellin { from { transform: translateY(-14px) scale(.9); opacity: 0; } }
 .cb-tell svg { flex: none; color: #ffd36b; animation: tellpulse .7s ease-in-out infinite alternate; } @keyframes tellpulse { to { transform: scale(1.25); } }
@@ -66,6 +69,8 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .coach { position: absolute; left: 50%; top: 4.6rem; transform: translateX(-50%) translateY(10px); width: min(28rem, calc(100vw - 2rem)); padding: .7rem .9rem; border-radius: 8px; display: flex; gap: .65rem; align-items: flex-start; z-index: 60; opacity: 0; transition: opacity .25s, transform .25s var(--ease-out); color: var(--marble); background: linear-gradient(180deg, rgba(48,37,27,.97), rgba(26,20,14,.97)); border: 1px solid var(--bronze-3); box-shadow: var(--shadow-1), 0 0 0 3px rgba(224,180,92,.12); pointer-events: auto; }
 .coach.is-in { opacity: 1; transform: translateX(-50%); } .coach svg { flex: none; color: var(--bronze-3); margin-top: .1rem; }
 .coach p { margin: 0; font-size: .98rem; flex: 1; } .coach .btn { align-self: center; flex: none; }
+/* luta de prova: a regra (pílula vermelha no topo) não pode ficar debaixo da dica de primeira vez */
+.cb--trial ~ .coach { top: 6.4rem; } @media (max-width: 760px) { .cb--trial ~ .coach { top: 5.6rem; } }
 @media (max-height: 460px) {
   .coach { top: 27%; width: min(30rem, calc(100vw - 2rem)); padding: .35rem .6rem; gap: .5rem; } .coach p { font-size: .82rem; line-height: 1.25; } .coach svg { width: 18px; height: 18px; }
   .res { gap: .5rem; } .res__title { font-size: 1.35rem; } .res__sub { font-size: .85rem; margin: 0; } .res__grid { grid-template-columns: repeat(4, 1fr); gap: .4rem; } .res__stat { padding: .3rem .25rem; } .res__stat svg { display: none; }
@@ -118,6 +123,11 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .choice { min-height: 2.3rem; padding: .3rem .75rem; border-radius: 999px; cursor: pointer; font: 600 .85rem var(--font-body); color: var(--marble); background: rgba(20,16,13,.6); border: 1px solid rgba(184,135,58,.35); transition: background .14s, border-color .14s, transform .14s; }
 .choice:hover, .choice:focus-visible { border-color: var(--bronze-3); transform: translateY(-1px); outline: none; }
 .choice.is-on { background: linear-gradient(180deg, var(--bronze-3), var(--bronze-2)); color: #1a1109; border-color: var(--bronze-4); }
+/* cultura humana (criação): logo abaixo do cartão Humano, recuada como um sub-item dele */
+.cult { display: flex; flex-direction: column; gap: .35rem; margin: -.2rem 0 .2rem 3.4rem; padding: .45rem .6rem; border-left: 2px solid var(--bronze-2); background: rgba(20,16,13,.45); border-radius: 0 8px 8px 0; }
+.cult__h { font: 700 .78rem var(--font-title); letter-spacing: .08em; text-transform: uppercase; color: var(--bronze-4); } .cult__h small { font: 500 .8rem var(--font-body); text-transform: none; letter-spacing: 0; color: var(--marble-dim); }
+.choice--ico { display: inline-flex; align-items: center; gap: .35rem; } .choice--ico span { display: inline-grid; }
+@media (max-width: 760px) { .cult { margin-left: .6rem; } }
 .swatches { display: flex; flex-wrap: wrap; gap: .45rem; }
 .swatch { width: 2.2rem; height: 2.2rem; border-radius: 50%; cursor: pointer; display: grid; place-items: center; background: var(--sw); border: 2px solid rgba(0,0,0,.6); box-shadow: 0 0 0 1px rgba(224,180,92,.25); color: #fff; transition: transform .14s; }
 .swatch:hover, .swatch:focus-visible { transform: scale(1.1); outline: none; box-shadow: 0 0 0 2px var(--bronze-3); }
@@ -368,3 +378,15 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 @keyframes leaf { to { transform: scaleY(1) rotate(calc((var(--k) - 2) * 14deg)); } }
 .inv-rune { position: absolute; right: 3px; bottom: 3px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: 50%; background: rgba(12,9,7,.85); box-shadow: 0 0 5px currentColor; pointer-events: none; }
 .inv-slot__box .inv-rune { right: -3px; bottom: -3px; }
+
+/* Provas do Fosso (Gorkhal) e Marcas de Guerra: a regra da prova é a coisa a ler — faixa vermelha de pedra, ícone de bandeira */
+.trial { display: flex; align-items: center; gap: .7rem; }
+.trial__rule { display: flex; align-items: flex-start; gap: .4rem; padding: .3rem .5rem; border-radius: 6px; font-size: .88rem; line-height: 1.3; color: var(--marble); background: rgba(122,42,42,.28); border-left: 2px solid #b0463a; }
+.trial__rule span { flex: none; color: #e07a5f; display: inline-grid; margin-top: .1rem; }
+.mark { display: flex; align-items: center; gap: .6rem; }
+.mark__ico { flex: none; width: 2.4rem; height: 2.4rem; display: grid; place-items: center; border-radius: 50%; color: var(--mk); border: 2px solid var(--mk); background: radial-gradient(circle, rgba(0,0,0,.2), rgba(0,0,0,.55)); }
+.mark.is-selected .mark__ico { box-shadow: 0 0 0 3px rgba(0,0,0,.4), 0 0 14px var(--mk); }
+@media (max-width: 760px) { .trial { flex-wrap: wrap; } .trial > .btn, .trial > .chip { margin-left: auto; } }
+/* resultado: renome (o que a cidade aplaudiu) — chips dourados; sem feito, os da cidade apagados, como dica */
+.res__fame { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .5rem .7rem; border-radius: 8px; background: rgba(230,191,90,.08); border: 1px dashed rgba(230,191,90,.35); }
+.res__fame-h { font: 600 .82rem var(--font-body); color: var(--marble-dim); margin-right: .2rem; }

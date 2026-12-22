@@ -17,9 +17,9 @@
   Game.item = id => (id === 'bare' ? BARE : D.item(id));
 
   /** Distribui pontos pelo perfil de pesos: base 4 em cada, + bônus da origem, + o que sobra pelos pesos. */
-  Game.statsFromProfile = function (profile, level, originId) {
-    const o = D.origins[originId] || D.origins.humano, a = {};
-    let used = 0; for (const k of D.attrs) { a[k] = 4 + (o.bonus[k] || 0); used += a[k]; }
+  Game.statsFromProfile = function (profile, level, originId, cultureId) {
+    const bonus = Game.originBonus ? Game.originBonus(originId, cultureId) : (D.origins[originId] || D.origins.humano).bonus, a = {};
+    let used = 0; for (const k of D.attrs) { a[k] = 4 + (bonus[k] || 0); used += a[k]; }
     const extra = Math.max(0, Game.attrBudget(level) - used), wsum = D.attrs.reduce((s, k) => s + (profile[k] || 0), 0) || 1;
     let given = 0; for (const k of D.attrs) { const n = Math.floor(extra * (profile[k] || 0) / wsum); a[k] += n; given += n; }
     // sobras (arredondamento) vão para o atributo de maior peso
@@ -55,6 +55,11 @@
     if (f.creature && Game.ITEM_RULES['cr_' + f.creature]) rules.push({ id: 'cr_' + f.creature, rt: 0 });
     if (f.lineage && Game.ITEM_RULES['ln_' + f.lineage]) rules.push({ id: 'ln_' + f.lineage, rt: 0 });         // src/game/lineage.js
     if (f.blessed && Game.ITEM_RULES.bencao) rules.push({ id: 'bencao', rt: 0 });                                // Bênção da Floresta (src/game/forest.js)
+    // cultura humana (src/game/cultures.js): o Portuário não tem regra de combate (a dele é a experiência, logo abaixo)
+    const culture = D.cultureOf ? D.cultureOf(f.origin, f.culture) : null;
+    if (culture && Game.ITEM_RULES['cu_' + culture.id]) rules.push({ id: 'cu_' + culture.id, rt: 0 });
+    // Marcas de Guerra (src/game/trials.js): as que o herói está usando
+    for (const id of f.marks || []) if (Game.ITEM_RULES['mk_' + id]) rules.push({ id: 'mk_' + id, rt: 0 });
     // runas (src/game/runes.js): rt é o grau (0..2). Sem `item`: valem também no arremesso (o Olho Fino é justamente do arremesso)
     for (const r of f.runes || []) if (Game.ITEM_RULES['ru_' + r.id]) rules.push({ id: 'ru_' + r.id, rt: r.g | 0, rune: true });
     const origin = D.origins[f.origin] || {};
@@ -68,8 +73,9 @@
       const mm = typeof def.mods === 'function' ? def.mods(r.rt) : def.mods;          // a regra pode crescer com o nível da peça
       for (const k in mm) m[k] = (m[k] || 0) + mm[k];
     }
-    if (origin.passive && origin.passive.id === 'adaptavel') m.xpMul += 0.10;
-    if (origin.passive && origin.passive.id === 'pes_de_folha') m.moveRet += 1;
+    const passive = culture ? culture.passive : origin.passive;            // humano: a passiva é a da cultura
+    if (passive && passive.id === 'adaptavel') m.xpMul += 0.10;
+    if (passive && passive.id === 'pes_de_folha') m.moveRet += 1;
     const armor = ((body && body.armor) || 0) + ((head && head.armor) || 0) + ((off && off.armor) || 0) + ((hands && hands.armor) || 0) + ((legs && legs.armor) || 0) + ((feet && feet.armor) || 0);
     const range = W.range.slice(); range[1] += m.rangeMax + (range[1] >= 4 ? m.rangeMaxLong : 0);
     const stat = W.stat || 'for';
@@ -97,22 +103,23 @@
   };
 
   // ---------- construção de lutadores ----------
-  const baseFighter = (side, o) => ({ side, name: o.name, level: o.level, origin: o.origin, attrs: o.attrs, equip: o.equip, style: o.style || null, nodes: o.nodes || [], skills: o.skills || [], look: o.look || null,
+  const baseFighter = (side, o) => ({ side, name: o.name, level: o.level, origin: o.origin, culture: o.culture || null, attrs: o.attrs, equip: o.equip, style: o.style || null, nodes: o.nodes || [], skills: o.skills || [], look: o.look || null,
     pos: side === 'p' ? 2 : 7, hp: 0, mp: 0, res: 0, stored: 0, status: {}, cd: {}, guard: false, charging: null, flags: {}, bag: o.bag || {}, ai: o.ai || null, dmgMul: o.dmgMul || 1, hpMul: o.hpMul || 1, defMul: 1, aggr: 0, onHitStatus: null, id: o.id || null, champion: !!o.champion, phases: o.phases || [] });
   Game.finalize = function (f) { f.d = Game.derive(f); f.d.hpMax = Math.round(f.d.hpMax * f.hpMul); f.hp = f.hp > 0 ? Math.min(f.hp, f.d.hpMax) : f.d.hpMax; f.mp = f.mp > 0 ? Math.min(f.mp, f.d.mpMax) : f.d.mpMax; return f; };
 
   Game.fighterFromHero = function (hero) {
-    const f = baseFighter('p', { name: hero.name, level: hero.level, origin: hero.origin, attrs: AoB.clone(hero.attrs), equip: AoB.clone(hero.equipment), style: hero.styleId, nodes: (hero.styleNodes || []).slice(), skills: Game.loadoutOf(hero), look: hero.look, bag: AoB.clone(hero.inventory || {}) });
+    const f = baseFighter('p', { name: hero.name, level: hero.level, origin: hero.origin, culture: hero.culture || null, attrs: AoB.clone(hero.attrs), equip: AoB.clone(hero.equipment), style: hero.styleId, nodes: (hero.styleNodes || []).slice(), skills: Game.loadoutOf(hero), look: hero.look, bag: AoB.clone(hero.inventory || {}) });
     f.hp = 0; f.mp = 0; f.rested = !!(hero.rested > 0);
     f.enchant = Game.enchantOf ? Game.enchantOf(hero, hero.equipment.weapon) : null;
     f.runes = Game.heroRunes ? Game.heroRunes(hero) : [];
     f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice(); f.blessed = (hero.blessed || 0) > 0;
+    f.marks = (hero.trials && hero.trials.marks || []).slice();
     return Game.finalize(f);
   };
   /** def pode ser um rival de AoB.Data.rivals ou um oponente gerado (mesmo formato). */
   Game.fighterFromFoe = function (def) {
-    const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin);
-    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
+    const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin, def.culture);
+    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [] });
     f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice(); return Game.finalize(f);
   };
@@ -121,7 +128,7 @@
   Game.rewardFor = function (hero, foeDef, B) {
     const L = foeDef.level, lg = D.leagues[foeDef.league || 0], diff = clamp(1 + 0.08 * (L - hero.level), 0.4, 1.6);
     const baseXp = 18 + 9 * L + 0.9 * L * L;
-    const ruleMods = Game.derive({ level: hero.level, attrs: hero.attrs, equip: hero.equipment, style: hero.styleId, nodes: hero.styleNodes, origin: hero.origin }).m;
+    const ruleMods = Game.derive({ level: hero.level, attrs: hero.attrs, equip: hero.equipment, style: hero.styleId, nodes: hero.styleNodes, origin: hero.origin, culture: hero.culture }).m;
     const xp = Math.round(baseXp * diff * (foeDef.reward ? foeDef.reward.xp : 1) * (1 + ruleMods.xpMul) * (hero.rested > 0 ? 1.1 : 1) * (foeDef.quickXp || 1));
     const goldBase = foeDef.reward ? foeDef.reward.gold : Math.round([40, 110, 300, 750, 2000][lg.tier] * AoB.clamp(0.8 + 0.1 * (L - lg.levels[0]), 0.7, 1.4) * (foeDef.quickGold || 1));
     const gold = Math.round(goldBase * (1 + ruleMods.goldMul) * (1 + ((hero.attrs.sor || 0) * 0.004)));

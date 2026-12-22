@@ -75,7 +75,8 @@ const newRun = (p, o) => p.evaluate(o => {
   st.world.time = o.time == null ? 14 : o.time; if (o.weather) st.world.weather = o.weather; for (const m in o.mats || {}) G.addMat(h, m, o.mats[m]);
   if (o.spells) { h.skills = Array.from(new Set(h.skills.concat(o.spells))); h.loadout = o.spells.slice(0, 6); }
   Object.assign(h.equipment, o.equip || {}); h.bag.push(...(o.bag || []));
-  AoB.Save.write(1, st); window.__st = st; return true;
+  if (o.city) st.world.city = o.city; if (o.renown) h.renown = o.renown; if (o.trials) h.trials = o.trials;
+  AoB.Save.write(1, st); window.__st = st; AoB.Run.set(st, 1); return true;
 }, o);
 const go = (p, scene, foeExpr) => p.evaluate(([scene, foeExpr]) => {
   const st = window.__st, foe = foeExpr ? new Function('G', 'return ' + foeExpr)(AoB.Game) : null;
@@ -88,9 +89,14 @@ const STEPS = [
     await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForFunction(() => window.AoB && AoB.Engine && AoB.Engine.sceneId === 'title', null, { timeout: 20000 });
     await p.evaluate(() => AoB.gameReady); await p.waitForTimeout(500); await t.shot('titulo');
     await p.click('text=Novo jogo'); await t.scene('creation'); await p.waitForTimeout(700); await t.shot('criacao');
+    // humano + cultura (Espartano): o seletor aparece logo abaixo do cartão Humano e troca bônus, passiva e estilo sugerido
+    await p.click('.pick:has-text("Humano")'); await p.waitForTimeout(300); await p.click('.cult .choice:has-text("Espartano")'); await p.waitForTimeout(400);
+    await t.layout('criação/cultura'); await t.shot('cultura');
+    t.check('passiva do espartano no cartão', await p.locator('.pick.is-on .pick__pass:has-text("Agogê")').count() === 1);
     await p.click('.tab:has-text("Aparência")'); await p.waitForTimeout(300); await t.layout('criação/aparência'); await t.shot('aparencia');
     await p.click('.tab:has-text("Atributos")'); await p.waitForTimeout(300); await t.layout('criação/atributos');
     await p.click('text=Começar a jornada'); await t.scene('plaza'); await p.waitForTimeout(2000); await t.shot('praca');
+    t.check('herói criado espartano', await p.evaluate(() => AoB.Run.state.hero.culture) === 'esparta');
     const x0 = await p.evaluate(() => AoB.Run.state.world.time);
     await p.keyboard.down('KeyD'); await p.waitForTimeout(1200); await p.keyboard.up('KeyD');
     t.check('jogo salvo ao entrar na praça', await p.evaluate(() => !!AoB.Save.summary(AoB.Run.slot).name));
@@ -229,6 +235,29 @@ const STEPS = [
     await p.click('.panel button:has-text("Começar")'); await t.scene('combat', 10000); await p.waitForTimeout(1800); await closeTips(p); await t.shot('rito');
     t.check('o guardião é o Conde', await p.evaluate(() => __aob.combat.B.e.name) === 'Conde Valdric');
     t.check('o rito do Sangue é na cripta', await p.evaluate(() => AoB.Game.riteFoe(window.__st || AoB.Run.state, 'sangue').place) === 'crypt');
+  }],
+  ['provas', async (p, t) => {
+    // Gorkhal: aba Provas do Fosso no Mestre de Estilos; desafia o Mestre do Punho (sem magia), a regra fica no topo, joga até o fim
+    await newRun(p, { level: 10, origin: 'orc', style: 'colosso', city: 'gorkhal', renown: 140, spells: ['fireball', 'power_strike'], trials: { done: ['armas'], owned: ['armas'], marks: ['armas'] } });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    await p.evaluate(() => AoB.Panels.school()); await p.waitForTimeout(450); await t.layout('provas'); await t.shot('provas');
+    t.check('seis mestres na aba', await p.locator('.panel .trial').count() === 6);
+    t.check('Fosso trancado', await p.locator('.panel .trial').last().locator('.btn[aria-disabled], .btn[disabled]').count() >= 1);
+    await p.locator('.panel .trial').first().locator('.btn:has-text("Desafiar")').click(); await p.waitForTimeout(400); await t.layout('confirmar prova');
+    await p.click('.panel button:has-text("Entrar no Fosso")'); await t.scene('combat', 10000); await p.waitForTimeout(1800); await closeTips(p);
+    await p.waitForFunction(() => __aob.combat && __aob.combat.phase === 'input', null, { timeout: 15000 }); await p.waitForTimeout(300); await t.shot('prova_luta');
+    t.check('regra da prova escrita no topo', /Sem magia/.test(await p.locator('.cb-trial').textContent()));
+    t.check('Bola de Fogo travada pela prova', await p.evaluate(() => { const B = __aob.combat.B, o = __aob.Game.Combat.options(B, B.p).find(x => x.id === 'fireball'); return o && !o.ok && /Prova/.test(o.why); }));
+    t.check('prova termina', await fightToEnd(p)); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'result'), null, { timeout: 15000 }); await p.waitForTimeout(2600);
+    await t.layout('resultado da prova'); await t.shot('prova_resultado');
+    const won = await p.evaluate(() => AoB.Run.state.hero.trials.done.includes('punho'));
+    const btns = await p.$$eval('.panel button', x => x.map(y => y.textContent.trim()));
+    t.check(won ? 'marca do punho no resultado' : 'botão tentar de novo na prova', won ? await p.locator('.panel .res__drop:has-text("Marca do Punho")').count() === 1 : btns.some(x => /tentar de novo/i.test(x)), btns);
+    await p.locator('.panel .btn--primary:visible').last().click(); await t.scene('plaza', 15000); await p.waitForTimeout(1200);
+    // ficha: aba Fama (faixa, o que cada cidade admira, marcas)
+    await p.evaluate(() => AoB.Panels.sheet('fame')); await p.waitForTimeout(450); await t.layout('ficha/fama'); await t.shot('fama');
+    t.check('aba Fama com as 4 cidades', await p.locator('.panel .card:has-text("admira"), .panel .card .item__name').count() >= 4);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   }],
 ];
 

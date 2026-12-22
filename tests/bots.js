@@ -37,7 +37,8 @@ function wantThrow(B, p, opts) {
 
 // ---------- decisão de combate por nível de habilidade ----------
 function hpr(f) { return f.hp / f.d.hpMax; }
-function bestPotion(f) { for (const id of ['pot_hp_l', 'pot_hp_m', 'pot_hp_s']) if (f.bag[id] > 0) return id; return null; }
+// a poção também passa pelas opções do motor: numa prova sem itens (Mestre do Fosso) ela fica travada, como na interface
+function bestPotion(f, B) { const opts = B ? C.options(B, f) : null; for (const id of ['pot_hp_l', 'pot_hp_m', 'pot_hp_s']) if (f.bag[id] > 0 && (!opts || opts.some(o => o.type === 'item' && o.id === id && o.ok))) return id; return null; }
 function inReach(B, f, range) { const d = C.dist(B); return d >= range[0] && d <= range[1]; }
 
 function chooseSkilled(B) {
@@ -55,8 +56,8 @@ function chooseSkilled(B) {
   // 2) cura
   // queimando ou sangrando, o hábil cura mais cedo: a marca tira vida no começo do turno e um feitiço vem junto (medido: com
   // sandálias a Dança chegava ao alcance da Nyx um turno antes, atacava com 48% queimando e morria, 88% -> 25%)
-  if (hpr(p) < ((p.status.burn || p.status.bleed) ? 0.5 : 0.38)) { const pot = bestPotion(p); if (pot) return { type: 'item', id: pot }; if (ok('skill', 'mend')) return { type: 'skill', id: 'mend' }; }
-  if (p.status.bleed && p.bag.antidote > 0 && hpr(p) < 0.6) return { type: 'item', id: 'antidote' };
+  if (hpr(p) < ((p.status.burn || p.status.bleed) ? 0.5 : 0.38)) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; if (ok('skill', 'mend')) return { type: 'skill', id: 'mend' }; }
+  if (p.status.bleed && p.bag.antidote > 0 && hpr(p) < 0.6 && ok('item', 'antidote')) return { type: 'item', id: 'antidote' };
   // 3) assinatura do estilo
   const S = D.styles[p.style];
   if (S) {
@@ -94,7 +95,7 @@ function chooseSkilled(B) {
 }
 function chooseAverage(B) {
   const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
-  if (hpr(p) < 0.25) { const pot = bestPotion(p); if (pot) return { type: 'item', id: pot }; }
+  if (hpr(p) < 0.25) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; }
   if (e.charging && B.rng.chance(0.5)) return { type: 'guard', id: 'guard' };
   const S = D.styles[p.style]; if (S && ok('skill', S.signature) && p.res >= 4 && B.rng.chance(0.7)) return { type: 'skill', id: S.signature };
   if (ok('strike')) { if (B.rng.chance(0.3)) { const sk = opts.filter(o => o.type === 'skill' && o.ok && !D.skills[o.id].special && ['attack', 'cast'].includes(D.skills[o.id].kind)); if (sk.length) return { type: 'skill', id: B.rng.pick(sk).id }; } if (B.rng.chance(0.12) && ok('guard')) return { type: 'guard', id: 'guard' }; return { type: 'strike', id: 'strike' }; }
@@ -105,7 +106,7 @@ function chooseAverage(B) {
 }
 function chooseCareless(B) {
   const p = B.p, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
-  if (hpr(p) < 0.12 && bestPotion(p) && B.rng.chance(0.5)) return { type: 'item', id: bestPotion(p) };
+  if (hpr(p) < 0.12 && bestPotion(p, B) && B.rng.chance(0.5)) return { type: 'item', id: bestPotion(p, B) };
   if (ok('strike')) return { type: 'strike', id: 'strike' };
   if (d < p.d.range[0] && ok('retreat')) return { type: 'retreat', id: 'retreat' };
   if (ok('advance')) return { type: 'advance', id: 'advance' };
@@ -114,11 +115,20 @@ function chooseCareless(B) {
 const BOTS = { skilled: chooseSkilled, average: chooseAverage, careless: chooseCareless };
 
 // ---------- uma luta ----------
+// regras de prova (src/game/combat.js: trialOf) travam guarda, recuo, habilidades ou itens: o bot que escolheu algo travado
+// faz o que a interface deixaria (golpe, avançar ou segurar). Fora das provas toda escolha dos bots já é legal — nada muda.
+function legalOr(B, a) {
+  const opts = C.options(B, B.p), ok = (t, id) => opts.some(o => o.type === t && (id === undefined || o.id === id) && o.ok);
+  if (ok(a.type, a.id)) return a;
+  if (ok('strike')) return { type: 'strike', id: 'strike' };
+  if (ok('advance')) return { type: 'advance', id: 'advance' };
+  return { type: 'hold', id: 'hold' };
+}
 function fight(state, foeDef, botName, assist) {
   const hero = Game.fighterFromHero(state.hero), foe = Game.fighterFromFoe(foeDef), choose = BOTS[botName];
   const B = C.create({ hero, foe, seed: Game.nextFightSeed(state), assist, foeDef });
   C.begin(B); C.advance(B); let n = 0;
-  while (!B.over) { if (++n > 400) throw new Error('luta sem fim'); C.step(B, choose(B)); }
+  while (!B.over) { if (++n > 400) throw new Error('luta sem fim'); C.step(B, legalOr(B, choose(B))); }
   Game.commitBag(state.hero, hero);
   return B;
 }

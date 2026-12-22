@@ -10,7 +10,7 @@
 
   // ===== BRONZE: ensina distância, guarda e ler o aviso =====
   rv('marcus', { name: 'Marcus, o Recruta', title: 'Aprendiz da Guarda', league: 0, level: 1, origin: 'humano', weapon: 'w_sword_0', offhand: 's_0', body: 'b_medium_0', head: null,
-    profile: { for: 3, def: 3, agi: 1, pre: 2, int: 0, sor: 0 }, skills: ['h_cleave'], ai: 'cauteloso', hpMul: 0.95, dmgMul: 0.95, taughtBy: 'Ensina: um golpe pesado avisa antes de cair — guarde na hora certa.',
+    profile: { for: 3, def: 3, agi: 1, pre: 2, int: 0, sor: 0 }, skills: ['h_cleave'], ai: 'cauteloso', hpMul: 0.87, dmgMul: 0.87, taughtBy: 'Ensina: um golpe pesado avisa antes de cair — guarde na hora certa.',
     look: { skin: '#c99a73', hair: '#4a3a2a', tint: '#8a4a2a', plume: '#9b2d2a', scale: 1.0 }, intro: 'O recruta engole em seco e levanta o escudo.', defeat: 'Eu... eu quase acertei aquele último!', reward: { gold: 40, xp: 1.0 } });
   rv('dagna', { feet: 'bo_cravadas_0',  name: 'Dagna Pés-de-Pedra', title: 'Martelo da Mina', league: 0, level: 3, origin: 'anao', weapon: 'w_hammer_0', offhand: null, body: 'b_heavy_0', head: 'h_0',
     profile: { for: 4, def: 3, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush'], ai: 'bruto', hpMul: 0.91, dmgMul: 0.91, taughtBy: 'Ensina: ela é lenta — recuar da pancada carregada deixa ela exposta.',
@@ -35,7 +35,7 @@
     profile: { pre: 4, agi: 3, for: 2, def: 1, int: 1, sor: 2 }, skills: ['set_trap', 'h_pierce'], ai: 'tatico', hpMul: 2.11, dmgMul: 2.11, taughtBy: 'Ensina: olhe a pista — armadilhas esperam nas casas entre vocês.',
     look: { skin: '#b98660', hair: '#2a2a2a', tint: '#5a4a2a', plume: '#e0933a', scale: 1.0 }, intro: 'Vex ajusta uma corda no chão sem tirar os olhos de você.', defeat: 'Quem pisa nas minhas armadilhas costuma não perguntar.', reward: { gold: 160, xp: 1.0 }, drop: { item: 'book_set_trap', chance: 0.5 } });
   rv('selene', { name: 'Selene, Sombra de Ferro', title: 'Campeã de Ferro', league: 1, level: 12, origin: 'humano', weapon: 'w_dagger_2', offhand: null, body: 'b_light_2', head: null, champion: true,
-    profile: { agi: 5, pre: 3, for: 2, def: 1, int: 0, sor: 3 }, skills: ['h_knives', 'shadow_step', 'deep_cut'], ai: 'duelista', hpMul: 0.74, dmgMul: 0.7,
+    profile: { agi: 5, pre: 3, for: 2, def: 1, int: 0, sor: 3 }, skills: ['h_knives', 'shadow_step', 'deep_cut'], ai: 'duelista', hpMul: 0.71, dmgMul: 0.68,
     phases: [{ at: 0.5, banner: 'SOMBRA', sub: 'Selene some na escuridão: esquiva tudo por 3 turnos', apply: { self: [{ id: 'evade', turns: 3 }], skillCd: 0 } }],
     taughtBy: 'Campeã: na metade, esquiva tudo por 3 turnos. Aguente e guarde recursos.', look: { skin: '#d9ae88', hair: '#1a1a22', tint: '#2a2a3a', plume: '#9a7bd0', scale: 0.98 },
     intro: 'A luz das tochas hesita. Selene já está atrás de você.', defeat: 'Eu... não senti você chegar.', reward: { gold: 320, xp: 1.6 }, drop: { item: 'c_pedra', chance: 1 } });
@@ -48,7 +48,7 @@
     profile: { pre: 5, agi: 3, for: 3, def: 1, int: 0, sor: 2 }, skills: ['h_pierce', 'shoulder_charge'], ai: 'cacador', hpMul: 2.26, dmgMul: 2.26, taughtBy: 'Ensina: a lança não acerta colado — passe do alcance dela, não fique no meio.',
     look: { skin: '#eadcc4', hair: '#b8c8e0', tint: '#5a6a8a', plume: '#8db4ec', scale: 1.05 }, intro: 'Isolde fixa a lança na altura exata do seu peito.', defeat: 'Tão perto... ninguém chega tão perto.', reward: { gold: 420, xp: 1.0 } });
   rv('nyx', { name: 'Nyx, a Feiticeira', title: 'Fogo e Véu', league: 2, level: 16, origin: 'humano', weapon: 'w_staff_2', offhand: 'f_2', body: 'b_light_2', head: null,
-    profile: { int: 6, pre: 2, agi: 2, def: 1, for: 0, sor: 3 }, skills: ['fireball', 'arcane_shield', 'h_inferno'], ai: 'mago', hpMul: 1.18, dmgMul: 1.44, taughtBy: 'Ensina: ela mantém distância e cria barreiras — interrompa a barreira ou fique perto.',
+    profile: { int: 6, pre: 2, agi: 2, def: 1, for: 0, sor: 3 }, skills: ['fireball', 'arcane_shield', 'h_inferno'], ai: 'mago', hpMul: 1.21, dmgMul: 1.47, taughtBy: 'Ensina: ela mantém distância e cria barreiras — interrompa a barreira ou fique perto.',
     look: { skin: '#e0bd9b', hair: '#6a3a7a', tint: '#4a2a6a', plume: '#9a7bd0', scale: 1.0 }, intro: 'Nyx acende uma brasa na palma e sorri.', defeat: 'A chama... apagou antes do esperado.', reward: { gold: 460, xp: 1.0 }, drop: { item: 'book_fireball', chance: 0.5 } });
   rv('ragnar', { name: 'Ragnar Punho-de-Aço', title: 'Campeão de Aço', league: 2, level: 18, origin: 'orc', weapon: 'w_fist_2', offhand: null, body: 'b_medium_2', head: null, champion: true, style: 'colosso',
     profile: { for: 6, def: 3, agi: 2, pre: 2, int: 0, sor: 1 }, skills: ['quake', 'h_cleave', 'rising_fist'], ai: 'bruto', hpMul: 1.2, dmgMul: 1.09,
@@ -74,7 +74,7 @@
 
   // ===== LENDÁRIA: o Imperador observa =====
   rv('cassius', { legs: 'gr_grevas_4', ranged: 'ar_dardos_4',  name: 'Cassius, o Invicto', title: 'Trinta Vitórias', league: 4, level: 25, origin: 'humano', weapon: 'w_sword_4', offhand: 's_4', body: 'b_medium_4', head: 'h_4',
-    profile: { for: 4, def: 4, agi: 3, pre: 3, int: 1, sor: 2 }, skills: ['power_strike', 'feint', 'bash', 'h_cleave'], ai: 'tatico', hpMul: 1.28, dmgMul: 1.22, taughtBy: 'Ensina: um lutador completo — varie guarda, fuga e golpe.',
+    profile: { for: 4, def: 4, agi: 3, pre: 3, int: 1, sor: 2 }, skills: ['power_strike', 'feint', 'bash', 'h_cleave'], ai: 'tatico', hpMul: 1.24, dmgMul: 1.18, taughtBy: 'Ensina: um lutador completo — varie guarda, fuga e golpe.',
     look: { skin: '#c99a73', hair: '#2a2a2a', tint: '#aa8a3a', plume: '#e6bf5a', scale: 1.05 }, intro: 'Cassius ainda não perdeu. Quer manter assim.', defeat: 'Trinta e uma... não é um bom número.', reward: { gold: 2600, xp: 1.0 } });
   rv('morgana', { ranged: 'ar_facas_4',  name: 'Morgana, a Carniceira', title: 'Mil Cortes', league: 4, level: 26, origin: 'humano', weapon: 'w_dagger_4', offhand: null, body: 'b_light_4', head: null,
     profile: { agi: 6, pre: 4, for: 2, def: 1, int: 0, sor: 3 }, skills: ['deep_cut', 'h_knives', 'shadow_step'], ai: 'duelista', hpMul: 0.67, dmgMul: 0.67, taughtBy: 'Ensina: sangramento acumula — Antídoto e Guardar valem mais que bater de volta.',
@@ -104,6 +104,11 @@
   }
 
   // nomes para duelos rápidos gerados (opções reais, sorteadas com a semente do dia)
+  // rivais humanos e a cultura de cada um (src/data/world.js D.cultures): o bônus de atributo e o verbo de luta vêm junto.
+  // O Imperador é ateniense de propósito: a luta final aprende com as suas habilidades (Dialética) — repetir o mesmo truque rende menos.
+  const RIVAL_CULTURE = { marcus: 'tebas', vex: 'porto', selene: 'creta', nyx: 'atenas', zara: 'creta', cassius: 'esparta', morgana: 'porto', valerius: 'atenas' };
+  for (const id in RIVAL_CULTURE) if (D.rivals[id] && D.rivals[id].origin === 'humano') D.rivals[id].culture = RIVAL_CULTURE[id];
+
   D.duelNames = {
     first: ['Aurelio', 'Brasidas', 'Cato', 'Drusa', 'Evander', 'Fausta', 'Gaio', 'Hektor', 'Ignatia', 'Jovan', 'Kyra', 'Lucan', 'Maren', 'Nerio', 'Olwen', 'Petra', 'Quirino', 'Rhea', 'Silvio', 'Thessa', 'Ulmo', 'Vesper', 'Xanthe', 'Yorick', 'Zeno'],
     epithet: ['o Cinzento', 'Sem-Medo', 'da Cicatriz', 'Mão-de-Pedra', 'o Veloz', 'Corvo-Negro', 'Língua-de-Faca', 'o Tímido', 'Pé-de-Cabra', 'da Areia Fria', 'o Teimoso', 'Cabeça-Dura'],

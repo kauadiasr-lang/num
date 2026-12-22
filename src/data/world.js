@@ -22,6 +22,32 @@
   };
   D.originOrder = ['humano', 'orc', 'elfo', 'anao'];
 
+  // ---------- culturas humanas ----------
+  // Espécie e cultura são coisas diferentes: todo humano é da mesma espécie, mas cresceu numa cidade com um jeito próprio de lutar.
+  // O jogo antigo tratava Espartano, Ateniense etc. como "raças" com +x% num número (dano encurralado, defesa, esquiva). Aqui cada
+  // cultura tem um VERBO que muda o que o jogador faz na luta (regra cu_* em src/game/cultures.js), e os bônus de atributo somam
+  // os mesmos 4 pontos do humano do porto, para nenhuma ser a escolha óbvia. O Portuário é o humano de sempre (saves antigos caem nele).
+  D.cultures = {
+    porto: { id: 'porto', name: 'Portuário', from: 'Porto Helênico', icon: 'coin', bonus: { pre: 1, sor: 1, int: 1, agi: 1 }, suggest: 'danca', tint: 2, plume: 1, names: null,
+      passive: { id: 'adaptavel', name: 'Adaptável', desc: 'Ganha +10% de experiência.' },
+      blurb: 'Cresceu entre o cais e o coliseu. Não tem a escola de nenhuma cidade — aprende mais rápido que todas.' },
+    esparta: { id: 'esparta', name: 'Espartano', from: 'Esparta', icon: 'shield', bonus: { for: 2, def: 2 }, suggest: 'muralha', tint: 0, plume: 0, names: ['Leônidas', 'Gorgo', 'Brásidas', 'Cinisca', 'Lisandro', 'Arquídamo', 'Agis', 'Queilon'],
+      passive: { id: 'agoge', name: 'Agogê', desc: 'Cada turno que você começa sem ter recuado soma +2% de dano (até +12%). Recuar zera.' },
+      blurb: 'Desde os sete anos na agogê. Um espartano não pergunta quantos são — pergunta onde estão.' },
+    atenas: { id: 'atenas', name: 'Ateniense', from: 'Atenas', icon: 'eye', bonus: { int: 2, pre: 1, sor: 1 }, suggest: 'danca', tint: 1, plume: 5, names: ['Péricles', 'Aspásia', 'Temístocles', 'Hipárquia', 'Alcibíades', 'Telesila', 'Címon', 'Diotima'],
+      passive: { id: 'dialetica', name: 'Dialética', desc: 'Cada habilidade do inimigo que te atinge causa 20% menos nas vezes seguintes (até −60%). Golpes comuns não contam.' },
+      blurb: 'Discípulo da ágora: perde a primeira discussão de propósito, para ganhar todas as outras.' },
+    creta: { id: 'creta', name: 'Cretense', from: 'Creta', icon: 'bow', bonus: { agi: 2, pre: 2 }, suggest: 'predador', tint: 4, plume: 3, names: ['Minos', 'Ariadne', 'Idomeneu', 'Fedra', 'Radamanto', 'Europa', 'Ícaro', 'Pasífae'],
+      passive: { id: 'salto_touro', name: 'Salto do Touro', desc: 'Esquivar de um golpe pesado (os avisados) ou de uma habilidade: seu próximo golpe é crítico.' },
+      blurb: 'Saltou sobre touros no palácio de Cnossos antes de aprender a ler. Um gladiador é só um touro que fala.' },
+    tebas: { id: 'tebas', name: 'Tebano', from: 'Tebas', icon: 'guard', bonus: { def: 2, for: 1, pre: 1 }, suggest: 'colosso', tint: 3, plume: 4, names: ['Epaminondas', 'Pelópidas', 'Ismênia', 'Górgidas', 'Antígona', 'Cadmo', 'Tirésias', 'Jocasta'],
+      passive: { id: 'batalhao', name: 'Batalhão Sagrado', desc: 'Cada golpe que você bloqueia com Guardar vira uma barreira de 5% da vida (até 3 vezes por luta).' },
+      blurb: 'Do Batalhão Sagrado: trezentos que lutam lado a lado. Na arena não há ninguém do lado — então o escudo lembra por você.' },
+  };
+  D.cultureOrder = ['porto', 'esparta', 'atenas', 'creta', 'tebas'];
+  /** A cultura que vale para quem é humano (quem não é humano não tem); saves antigos e rivais sem cultura são portuários. */
+  D.cultureOf = (origin, culture) => (origin === 'humano' ? D.cultures[culture] || D.cultures.porto : null);
+
   // ---------- as quatro cidades ----------
   D.cities = {
     porto: { id: 'porto', name: 'Porto Helênico', origin: 'humano', arena: 'Coliseu de Porto Helênico', blurb: 'Mármore branco, sal no vento e um coliseu que ocupa metade do porto.', ambience: ['amb_sea', 'amb_crowd'], arch: 'marble', specialty: ['sword', 'dagger'], bookSpecialty: ['feint', 'shadow_step', 'mend'],

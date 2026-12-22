@@ -12,7 +12,9 @@
     const head = () => {
       const xpb = UI.bar('xp'); UI.setBar(xpb, hero.xp, Game.xpToNext(hero.level), `${hero.xp} / ${Game.xpToNext(hero.level)} XP`);
       const st = D.styles[hero.styleId];
-      return el('div', { class: 'stack sheet-head' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
+      const C = D.cultureOf(hero.origin, hero.culture), rn = Game.renownTier(hero.renown || 0);
+      return el('div', { class: 'stack sheet-head' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), C ? UI.chip(C.icon, `${C.name}`, '', `${C.passive.name}: ${C.passive.desc}`) : UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
+        UI.chip(rn.tier.icon, `${rn.tier.name} · ${hero.renown || 0}`, rn.i >= 3 ? 'chip--gold' : '', 'Renome (aba Fama)'),
         hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, hero.lineage && hero.linPoints > 0 ? UI.chip(D.lineages[hero.lineage].icon, hero.linPoints + ' de linhagem', 'chip--gold') : null, hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
     };
     const draw = () => {
@@ -20,7 +22,8 @@
         { id: 'attrs', label: 'Atributos', icon: 'heart', render: () => attrsTab(draw) },
         { id: 'gear', label: 'Inventário', icon: 'bag', render: () => gearTab() },
         { id: 'skills', label: 'Habilidades', icon: 'bolt', render: () => skillsTab(draw) },
-        { id: 'lin', label: 'Linhagem', icon: hero.lineage ? D.lineages[hero.lineage].icon : 'bat', render: () => P.lineageBox(draw, 'sheet') }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
+        { id: 'lin', label: 'Linhagem', icon: hero.lineage ? D.lineages[hero.lineage].icon : 'bat', render: () => P.lineageBox(draw, 'sheet') },
+        { id: 'fame', label: 'Fama', icon: 'flag', render: () => P.fameBox(draw) }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; h.body.append(head(), el('div', { style: { height: '.6rem' } }), tabs);
     };
     function attrsTab(redraw) {
@@ -61,10 +64,17 @@
   };
 
   // ---------- Mestre de Estilos ----------
-  P.school = function () {
+  P.school = function (tab) {
     const state = Run.state, hero = state.hero, h = UI.open({ id: 'school', title: 'Mestre de Estilos', icon: 'book', width: '48rem', body: el('div'), cls: 'panel--tall' });
     const npc = (D.npcs[state.world.city] || {}).trainer;
+    // Gorkhal: as Provas do Fosso ficam numa aba ao lado dos estilos (o mestre orc ensina pela luta, não pela venda)
     const draw = () => {
+      if (state.world.city !== 'gorkhal') { h.body.innerHTML = ''; h.body.append(stylesBox()); return; }
+      const tabs = UI.tabs([{ id: 'styles', label: 'Estilos', icon: 'book', render: stylesBox }, { id: 'trials', label: 'Provas do Fosso', icon: 'skull', render: () => P.trialsBox(draw) }],
+        { initial: h._cur || tab || 'trials', onChange: id => { h._cur = id; } });
+      h.body.innerHTML = ''; h.body.append(tabs);
+    };
+    const stylesBox = () => {
       const box = el('div', { class: 'stack' });
       if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
       box.append(el('div', { class: 'row wrap' }, UI.chip('book', `${hero.stylePoints} ponto(s) de estilo`), P.coin(hero.gold)));
@@ -90,10 +100,97 @@
         }
         box.append(tree);
       }
-      h.body.innerHTML = ''; h.body.append(box);
+      return box;
     };
     AoB.bus.on('gold-changed', draw); draw(); return h;
   };
+
+  // ---------- Provas do Fosso (Gorkhal) ----------
+  P.trialsBox = function (redraw) {
+    const state = Run.state, t = state.hero.trials, box = el('div', { class: 'stack' });
+    box.append(el('p', { class: 'prose' }, el('b', null, 'Mestre Dorgak: '), 'Em Gorkhal ninguém compra força. Cinco mestres te esperam no Fosso, cada um com uma regra. Vença na regra dele e leve a marca. Perder não custa nada — só orgulho.'));
+    box.append(P.marksBox(redraw));
+    box.append(el('div', { class: 'h-eyebrow' }, `Os mestres · ${t.done.length}/${D.trialOrder.length}`));
+    const list = el('div', { class: 'stack' });
+    for (const id of D.trialOrder) {
+      const M = D.trialMasters[id], K = D.marks[M.mark], done = Game.trialDone(state, id), chk = Game.trialCheck(state, id);
+      const act = done ? UI.chip('check', 'Vencida', 'chip--good') : UI.btn('Desafiar', { variant: chk.ok ? 'primary' : 'ghost', cls: 'btn--sm', icon: chk.ok ? 'sword' : 'lock', disabled: !chk.ok, why: chk.why, sfx: 'none',
+        onClick: async () => {
+          if (!(await UI.confirm({ title: `${M.name}`, text: `${M.title}. Regra: ${M.ruleText} Perder não custa ouro.`, yes: 'Entrar no Fosso' }))) return;
+          AoB.Audio.play('drum_deep', { vol: 0.8 }); startFight(Game.trialFoe(state, id));
+        } });
+      list.append(el('div', { class: `card trial${done ? ' is-selected' : ''}${!done && !chk.ok ? ' is-dim' : ''}` },
+        el('span', { class: 'item__ico', html: I().svg(M.icon, 24) }),
+        el('div', { class: 'grow stack', style: { gap: '.25rem' } },
+          el('div', { class: 'item__name' }, M.name, el('small', { class: 'muted' }, ' · ' + M.title)),
+          el('div', { class: 'trial__rule' }, el('span', { html: I().svg('flag', 14) }), M.ruleText),
+          el('div', { class: 'item__meta' }, `Prêmio: +${M.pts} pontos de atributo e a `, el('b', { style: { color: K.color } }, K.name), ` (${K.verb.toLowerCase()})`)),
+        act));
+    }
+    box.append(list);
+    return box;
+  };
+  /** Marcas de Guerra: as que você tem, ligar/desligar (2 espaços; 3 depois do Fosso). Usado no Fosso e na ficha. */
+  P.marksBox = function (redraw) {
+    const state = Run.state, t = state.hero.trials, slots = Game.markSlots(state);
+    const box = el('div', { class: 'stack', style: { gap: '.4rem' } });
+    box.append(el('div', { class: 'h-eyebrow' }, `Marcas de Guerra · ${t.marks.length}/${slots} em uso`));
+    if (!t.owned.length) { box.append(el('p', { class: 'prose muted', style: { fontSize: '.88rem' } }, 'Nenhuma ainda. Cada mestre do Fosso de Gorkhal dá a sua.')); return box; }
+    const grid = el('div', { class: 'grid cols-2' });
+    for (const id of D.markOrder) {
+      if (!t.owned.includes(id)) continue;
+      const K = D.marks[id], on = t.marks.includes(id), full = !on && t.marks.length >= slots;
+      grid.append(el('button', { type: 'button', class: `card card--btn mark${on ? ' is-selected' : ''}`, style: { '--mk': K.color }, 'aria-pressed': on ? 'true' : 'false', 'aria-disabled': full ? 'true' : 'false', 'data-why': full ? `Só ${slots} marcas ao mesmo tempo: tire uma antes.` : '', 'data-sfx': 'none',
+        onclick: () => { if (Game.toggleMark(state, id)) { AoB.Audio.play(on ? 'ui_toggle' : 'buff', { vol: on ? 0.6 : 0.45 }); Run.save(); redraw(); } } },
+        el('span', { class: 'mark__ico', html: I().svg(K.icon, 22) }),
+        el('span', { class: 'grow', style: { textAlign: 'left' } }, el('span', { class: 'item__name' }, K.name), el('span', { class: 'item__meta', style: { display: 'block' } }, el('b', null, K.verb + ': '), K.desc)),
+        UI.chip(on ? 'check' : 'plus', on ? 'Em uso' : 'Guardada')));
+    }
+    box.append(grid); return box;
+  };
+
+  // ---------- Fama (ficha) ----------
+  P.fameBox = function (redraw) {
+    const state = Run.state, hero = state.hero, n = hero.renown || 0, rn = Game.renownTier(n), box = el('div', { class: 'stack' });
+    const b = UI.bar('xp'); UI.setBar(b, rn.next ? n - rn.tier.at : 1, rn.next ? rn.next.at - rn.tier.at : 1, rn.next ? `${n} / ${rn.next.at} · ${rn.next.name}` : `${n} · o topo`);
+    box.append(el('div', { class: 'row wrap', style: { alignItems: 'center' } }, UI.chip(rn.tier.icon, rn.tier.name, rn.i >= 3 ? 'chip--gold' : ''), el('div', { class: 'grow' }, b)));
+    const eff = [rn.tier.disc ? `−${Math.round(rn.tier.disc * 100)}% nas lojas` : null, rn.tier.crowd ? `plateia ${Math.round(rn.tier.crowd * 100)}% mais cheia` : null, rn.i >= 2 ? 'o povo da praça te chama pelo nome' : null].filter(Boolean);
+    box.append(el('p', { class: 'prose' }, eff.length ? 'Sua fama hoje: ' + eff.join(', ') + '.' : 'Ninguém sabe seu nome ainda. Vença na arena e a cidade começa a reparar.'));
+    box.append(el('p', { class: 'prose muted', style: { fontSize: '.88rem' } }, 'Renome só sobe: perder nunca tira o que você conquistou. Cada cidade aplaude mais um jeito de vencer:'));
+    const grid = el('div', { class: 'grid cols-2' });
+    for (const cid of Object.keys(D.cities)) {
+      const CF = D.cityFeats[cid], here = state.world.city === cid;
+      grid.append(el('div', { class: `card${here ? ' is-selected' : ''}` }, el('div', { class: 'item__name' }, D.cities[cid].name, el('small', { class: 'muted' }, ` · ${CF.taste}${here ? ' · você está aqui' : ''}`)),
+        el('div', { class: 'row wrap', style: { gap: '.3rem', marginTop: '.35rem' } }, ...CF.feats.map(f => UI.chip(D.feats[f].icon, D.feats[f].name, '', featHint(f))))));
+    }
+    box.append(grid);
+    if (hero.trials && hero.trials.owned.length) box.append(P.marksBox(redraw));
+    return box;
+  };
+  const FEAT_HINT = { rapida: 'Vencer em até 6 turnos.', criticos: '3 críticos ou mais.', sem_itens: 'Vencer sem usar item.', por_um_fio: 'Vencer depois de cair abaixo de 30% da vida.', acima: 'Vencer alguém de nível maior.', sem_recuar: 'Vencer sem recuar nenhuma vez.',
+    impecavel: 'Vencer sem cair abaixo de 80% da vida.', distancia: '3 acertos de 3 casas ou mais.', certeiro: 'Nenhum golpe errado (3+ acertos).', muralha: '3 bloqueios com Guardar.', contra: '2 contragolpes.', longa: 'Vencer uma luta de 12 turnos ou mais.' };
+  const featHint = f => FEAT_HINT[f] || '';
+  P.featHint = featHint;
+
+  // ---------- Guia: culturas, provas de Gorkhal e renome ----------
+  const attrs = o => Object.keys(o).map(k => `+${o[k]} ${D.attrNames[k]}`).join(', ');
+  AoB.guidePage({ id: 'culturas', label: 'Culturas', icon: 'shield', order: 61, build() {
+    return [{ title: 'Culturas humanas', intro: 'Todo humano é da mesma espécie, mas cresceu numa cidade com um jeito de lutar. A cultura troca o bônus de atributo (sempre 4 pontos), a passiva e o estilo sugerido. Escolha na criação, no cartão Humano. Rivais e duelistas humanos também têm cultura — leia o nome.',
+      entries: D.cultureOrder.map(id => { const C = D.cultures[id]; return { icon: C.icon, name: `${C.name} · ${C.passive.name}`, tags: [['plus', attrs(C.bonus)], [D.styles[C.suggest].icon, D.styles[C.suggest].name]], text: `${C.passive.desc} ${C.blurb}` }; }) }];
+  } });
+  AoB.guidePage({ id: 'provas', label: 'Provas do Fosso', icon: 'skull', order: 65, build() {
+    return [
+      { title: 'Os mestres de Gorkhal', intro: 'No Mestre de Estilos de Gorkhal, aba Provas do Fosso. Cada mestre luta com você sob uma regra: os botões que ela proíbe ficam travados, com o motivo. Perder não custa ouro; vencer não paga ouro — paga pontos de atributo e uma Marca de Guerra.',
+        entries: D.trialOrder.map(id => { const M = D.trialMasters[id], K = D.marks[M.mark]; return { icon: M.icon, name: `${M.name} · ${M.title}`, tags: [['flag', M.ruleText], ['plus', `+${M.pts} atributos`], [K.icon, K.name]], text: M.tip }; }) },
+      { title: 'Marcas de Guerra', intro: 'Use 2 ao mesmo tempo (3 depois de vencer o Mestre do Fosso). Troque quando quiser, na ficha (aba Fama) ou com o mestre.',
+        entries: D.markOrder.map(id => { const K = D.marks[id]; return { icon: K.icon, name: K.name, tags: [['bolt', K.verb]], text: K.desc }; }) }];
+  } });
+  AoB.guidePage({ id: 'renome', label: 'Renome', icon: 'flag', order: 66, build() {
+    return [
+      { title: 'Renome', intro: 'Um número só, que vale em todas as cidades e nunca desce: perder não tira fama. Vitórias rendem mais quanto mais importante o rival (campeão, rival novo da escada, prova, coração da floresta), e a cidade onde você luta aplaude mais os feitos que ela admira.',
+        entries: D.renownTiers.map(t => ({ icon: t.icon, name: `${t.name} · ${t.at}`, tags: [t.disc ? ['coin', `−${Math.round(t.disc * 100)}% nas lojas`] : null, t.crowd ? ['star', `plateia +${Math.round(t.crowd * 100)}%`] : null].filter(Boolean), text: t.id === 'conhecido' ? 'O povo da praça começa a te chamar pelo nome.' : '' })) },
+      { title: 'O que cada cidade admira', entries: Object.keys(D.cityFeats).map(c => ({ icon: D.origins[D.cities[c].origin].icon, name: `${D.cities[c].name} · ${D.cityFeats[c].taste}`, tags: D.cityFeats[c].feats.map(f => [D.feats[f].icon, D.feats[f].name]), text: D.cityFeats[c].feats.map(featHint).join(' ') })) }];
+  } });
 
   // ---------- arena: escada e duelos rápidos ----------
   function startFight(foe) {

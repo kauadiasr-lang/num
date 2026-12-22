@@ -14,6 +14,9 @@
   const pinOf = f => { for (const id in f.status) { const d = D.statuses[id]; if (d && d.pin) return d; } return null; };
   const emit = (B, ev) => { if (B.out) B.out.push(ev); return ev; };
   const dirTo = (B, f) => (other(B, f).pos > f.pos ? 1 : -1);
+  // Provas de Gorkhal (src/game/trials.js): a regra da prova vem no oponente e vale só para o jogador
+  const trialOf = (B, f) => (f && f.side === 'p' && B.foeDef && B.foeDef.trialRule) || null;
+  const magicSkill = sk => isSpell(sk) || sk.kind === 'heal' || !!sk.barrier;      // "sem magia": feitiço, cura e escudo arcano; o grito de guerra vale
 
   // ---------- consultas de alcance e legalidade ----------
   function weaponRange(f) { return f.d.range; }
@@ -36,6 +39,9 @@
   function skillLegal(B, f, id) {
     const sk = D.skills[id]; if (!sk) return { ok: false, why: 'Habilidade desconhecida' };
     if (sk.kind === 'passive') return { ok: false, why: 'Passiva' };
+    const tr = trialOf(B, f);
+    if (tr && tr.noSkills) return { ok: false, why: 'Prova: só golpes comuns' };
+    if (tr && tr.noSpells && magicSkill(sk)) return { ok: false, why: 'Prova: sem magia' };
     if (has(f, 'silence')) return { ok: false, why: 'Silenciado' };
     if ((f.cd[id] || 0) > 0) return { ok: false, why: `Recarga: ${f.cd[id]} turno(s)` };
     if (sk.cost.mp && f.mp < sk.cost.mp && !spellCover(f, sk)) return { ok: false, why: 'Mana insuficiente' };
@@ -83,12 +89,13 @@
     const s = strikeLegal(B, f); out.push({ type: 'strike', id: 'strike', ok: s.ok, why: s.why });
     if (f.d.thr) { const l = throwLegal(B, f); out.push({ type: 'throw', id: 'throw', ok: l.ok, why: l.why, left: f.throws || 0 }); }
     for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
-    out.push({ type: 'guard', id: 'guard', ok: true });
+    const tr = trialOf(B, f);
+    out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? 'Prova: sem guardar' : undefined });
     const rooted = pinOf(f);
     out.push({ type: 'advance', id: 'advance', ok: canAdvance(B) && !rooted, why: rooted ? rooted.name : 'Já está colado' });
-    out.push({ type: 'retreat', id: 'retreat', ok: canRetreat(B, f) && !rooted, why: rooted ? rooted.name : 'Sem espaço atrás de você' });
+    out.push({ type: 'retreat', id: 'retreat', ok: canRetreat(B, f) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? 'Prova: sem recuar' : rooted ? rooted.name : 'Sem espaço atrás de você' });
     out.push({ type: 'hold', id: 'hold', ok: true });
-    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
+    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = 'Prova: sem itens'; } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
     return out;
   }
 
@@ -226,7 +233,7 @@
       emit(B, { t: 'miss', src: a.side, dst: d.side, skill: sk.id, evaded: has(d, 'evade'), i: o.i });
       resEvent(B, a, 'miss'); resEvent(B, d, 'dodged');
       if (a.side === 'p') B.stats.misses++; else B.stats.dodges++;
-      if (!o.noReact) for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onDodge) def.onDodge({ B, f: d, a, rt: r.rt }); }
+      if (!o.noReact) for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onDodge) def.onDodge({ B, f: d, a, rt: r.rt, heavy: !!o.heavy, skill: sk }); }
       if (d.flags.retreated && d.d.pass.flowOnRetreatDodge) d.flags.retreated = false;
       return { hit: false, dmg: 0 };
     }
@@ -415,7 +422,15 @@
   }
   function endTurn(B, f) {
     B.turnStarted = false; B.turnOf = f.side === 'p' ? 'e' : 'p';
-    if (f.side === 'e') { B.round++; B.extraUsed = { p: false, e: false }; if (B.round > MAX_ROUNDS) endFight(B, 'draw'); }
+    if (f.side === 'e') {
+      B.round++; B.extraUsed = { p: false, e: false };
+      const tr = trialOf(B, B.p);
+      // Prova da Resistência: aguentou os turnos pedidos de pé — vence. Prova da Caça: o tempo acabou — a prova falha.
+      if (tr && tr.survive && B.round > tr.survive) { emit(B, { t: 'trial', what: 'survived', n: tr.survive }); endFight(B, 'win'); return; }
+      if (tr && tr.maxRounds && B.round > tr.maxRounds) { emit(B, { t: 'trial', what: 'timeup', n: tr.maxRounds }); endFight(B, 'lose'); return; }
+      if (tr && tr.foeRamp) { B.e.dmgMul = +(B.e.dmgMul * (1 + tr.foeRamp)).toFixed(4); emit(B, { t: 'trial', what: 'ramp', mul: B.e.dmgMul }); }
+      if (B.round > MAX_ROUNDS) endFight(B, 'draw');
+    }
   }
   function afterAction(B, f, noExtra) {
     if (B.over) return;
@@ -529,23 +544,27 @@
         if (f.d.m.oath && isSpell(sk) && !B.over) { f.flags.oath = Math.min(3, (f.flags.oath || 0) + 1); emit(B, { t: 'ench', id: 'juramento', side: f.side, n: f.flags.oath }); }
         break;
       }
-      case 'guard': f.guard = true; emit(B, { t: 'guard', side: f.side }); for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onGuard) def.onGuard({ B, f, rt: r.rt }); } break;
+      case 'guard': if (trialOf(B, f) && trialOf(B, f).noGuard) throw new Error('guarda ilegal: prova'); f.guard = true; emit(B, { t: 'guard', side: f.side }); for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onGuard) def.onGuard({ B, f, rt: r.rt }); } break;
       case 'advance': {
         if (!canAdvance(B)) throw new Error('avanço ilegal'); resEvent(B, f, 'advance'); f.flags.retreated = false;
         const moved = moveBy(B, f, Math.max(1, f.d.moveAdv - (has(f, 'slow') ? 1 : 0)), 'advance'); if (f.d.m.charge) f.flags.momentum = true;
+        if (moved > 0 && !B.over) for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onAdvance) def.onAdvance({ B, f, rt: r.rt }); }   // Marca da Força
         // regras de quem é alcançado (Runa do Espinheiro: quem avança pisa em espinhos)
         const t2 = other(B, f); if (moved > 0 && !B.over) for (const r of t2.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeAdvance && !B.over) def.onFoeAdvance({ B, f: t2, a: f, rt: r.rt }); }
         break;
       }
-      case 'retreat': { if (!canRetreat(B, f)) throw new Error('recuo ilegal'); moveBy(B, f, -Math.max(1, f.d.moveRet - (has(f, 'slow') ? 1 : 0)), 'retreat'); f.flags.retreated = true; resEvent(B, f, 'retreat'); break; }
+      case 'retreat': {
+        if (!canRetreat(B, f) || (trialOf(B, f) && trialOf(B, f).noRetreat)) throw new Error('recuo ilegal');
+        moveBy(B, f, -Math.max(1, f.d.moveRet - (has(f, 'slow') ? 1 : 0)), 'retreat'); f.flags.retreated = true; f.flags.retreats = (f.flags.retreats || 0) + 1; resEvent(B, f, 'retreat'); break;   // retreats: Agogê
+      }
       case 'hold': {
         f.flags.held = true; f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * 0.06 * (1 + f.d.m.holdMana));     // Anel da Maré: o triplo
         emit(B, { t: 'hold', side: f.side, mare: !!f.d.m.holdMana }); resEvent(B, f, 'hold');
-        if (f.d.m.holdGuard) { f.guard = true; f.flags.holdGuard = f.d.m.holdGuard; emit(B, { t: 'ench', id: 'falange', side: f.side }); }   // Falange
+        if (f.d.m.holdGuard && !(trialOf(B, f) && trialOf(B, f).noGuard)) { f.guard = true; f.flags.holdGuard = f.d.m.holdGuard; emit(B, { t: 'ench', id: 'falange', side: f.side }); }   // Falange
         if (f.d.m.primeCrit) f.flags.primed = true;                                                                                         // Golpe Preparado
         break;
       }
-      case 'item': useItem(B, f, a.id); break;
+      case 'item': if (trialOf(B, f) && trialOf(B, f).noItems) throw new Error('item ilegal: prova'); useItem(B, f, a.id); break;
       case 'yield': endFight(B, 'yield'); break;
       default: throw new Error('ação desconhecida: ' + a.type);
     }
@@ -576,8 +595,9 @@
     // usados pelos encantamentos e pelas linhagens (src/game/enchant.js, src/game/lineage.js)
     B.emit = e => emit(B, e); B.text = (side, text, icon) => emit(B, { t: 'text', side, text, icon }); B.removeStatus = (f, id) => removeStatus(B, f, id);
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
-    // quem começa: maior agilidade (empate: o jogador)
-    B.turnOf = B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
+    // quem começa: maior agilidade (empate: o jogador). A Marca da Caça (src/game/trials.js) faz começar sempre — se os dois têm, volta à agilidade.
+    const fp = B.p.d.m.firstMove > 0, fe = B.e.d.m.firstMove > 0;
+    B.turnOf = fp && !fe ? 'p' : fe && !fp ? 'e' : B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
     return B;
   }
   function begin(B) {

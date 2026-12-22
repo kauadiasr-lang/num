@@ -459,6 +459,169 @@ section('runas', () => {
   for (const [id, rid] of [['thorin', 'cerco'], ['baldur', 'fardo'], ['isolde', 'espinheiro'], ['eldrin', 'canto'], ['mithras', 'mente']]) ok(`${id}: ${rid}`, G.fighterFromFoe(D.rivals[id]).d.rules.some(x => x.id === 'ru_' + rid));
 });
 
+section('culturas', () => {
+  const R = G.ITEM_RULES, sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+  ok('toda cultura soma os mesmos 4 pontos do humano', D.cultureOrder.every(id => sum(D.cultures[id].bonus) === sum(D.origins.humano.bonus)), D.cultureOrder.map(id => sum(D.cultures[id].bonus)));
+  ok('cada cultura tem nome, passiva, texto e ícone', D.cultureOrder.every(id => { const c = D.cultures[id]; return c.name && c.passive.name && c.passive.desc && c.blurb && iconNames.has(c.icon) && D.styles[c.suggest]; }));
+  const sp = G.newHero({ name: 'E', origin: 'humano', culture: 'esparta', styleId: 'muralha', alloc: { for: 2, agi: 2, int: 1, def: 1, pre: 1, sor: 1 } });
+  ok('espartano: bônus da cultura (+2 For, +2 Def), não o do portuário', sp.hero.culture === 'esparta' && sp.hero.attrs.for === 8 && sp.hero.attrs.def === 7 && sp.hero.attrs.pre === 5 && sp.hero.attrs.int === 5, sp.hero.attrs);
+  const el = G.newHero({ name: 'L', origin: 'elfo', culture: 'esparta', styleId: 'predador' });
+  ok('só humano tem cultura', el.hero.culture === null);
+  ok('humano sem cultura escolhida é portuário', G.newHero({ name: 'P', origin: 'humano', styleId: 'danca' }).hero.culture === 'porto');
+  ok('sem estilo: o sugerido pela cultura', G.newHero({ name: 'C', origin: 'humano', culture: 'creta' }).hero.styleId === 'predador');
+  // saves de antes: humano sem o campo vira portuário; lixo cai
+  const old = JSON.parse(JSON.stringify(sp)); delete old.hero.culture; ok('save antigo: humano → portuário', G.sanitize(old).hero.culture === 'porto');
+  const junk = JSON.parse(JSON.stringify(sp)); junk.hero.culture = 'marte'; ok('cultura inventada → portuário', G.sanitize(junk).hero.culture === 'porto');
+  const orcj = JSON.parse(JSON.stringify(G.newHero({ name: 'O', origin: 'orc', styleId: 'colosso' }))); orcj.hero.culture = 'esparta'; ok('orc com cultura no save → sem cultura', G.sanitize(orcj).hero.culture === null);
+  ok('save guarda a cultura', G.sanitize(JSON.parse(JSON.stringify(sp))).hero.culture === 'esparta');
+  // regras no lutador: portuário fica com a experiência, os outros com o verbo da cultura
+  const fOf = c => G.fighterFromHero(G.newHero({ name: 'X', origin: 'humano', culture: c, styleId: 'danca' }).hero);
+  const fp = fOf('porto'); ok('portuário: +10% de experiência e nenhuma regra cu_', fp.d.m.xpMul >= 0.1 && !fp.d.rules.some(r => /^cu_/.test(r.id)));
+  for (const c of ['esparta', 'atenas', 'creta', 'tebas']) { const f = fOf(c); ok(`${c}: regra cu_${c} e sem o bônus de experiência`, f.d.rules.some(r => r.id === 'cu_' + c) && !(f.d.m.xpMul >= 0.1)); }
+  // Agogê: soma a cada turno sem recuar; recuar zera (e corta o bônus já no mesmo turno)
+  { const B = duel([], { foe: hs => G.quickDuels(hs)[1] }); const f = B.p; f.flags.agogeR = undefined; delete f.status.agoge;
+    for (let i = 0; i < 4; i++) R.cu_esparta.onTurn({ B, f });
+    ok('Agogê: 3 turnos firmes = 3 pilhas', f.status.agoge && f.status.agoge.stacks === 3, f.status.agoge);
+    ok('Agogê: +6% de dano', Math.abs(R.cu_esparta.modDamage({ f }) - 1.06) < 1e-9);
+    for (let i = 0; i < 6; i++) R.cu_esparta.onTurn({ B, f }); ok('Agogê: teto de 6 pilhas (+12%)', f.status.agoge.stacks === 6);
+    f.flags.retreats = (f.flags.retreats || 0) + 1; ok('recuou: o bônus some no mesmo turno', R.cu_esparta.modDamage({ f }) === 1);
+    R.cu_esparta.onTurn({ B, f }); ok('recuou: no turno seguinte as pilhas zeram', !f.status.agoge); }
+  // Dialética: cada habilidade que já te atingiu bate menos (por conjuração, não por flecha); golpe comum não ensina
+  { const B = duel(); const f = B.p, sk = D.skills.power_strike, hit = () => R.cu_atenas.onTakeHit({ B, f, dmg: 100, o: { skill: sk } });
+    const seq = []; for (let i = 0; i < 5; i++) { B.log.push('e:skill:power_strike'); seq.push(hit()); }
+    ok('Dialética: 100, 80, 60, 40, 40', JSON.stringify(seq) === '[100,80,60,40,40]', seq);
+    B.log.push('e:skill:h_volley'); const vol = D.skills.h_volley, v = [1, 2, 3].map(() => R.cu_atenas.onTakeHit({ B, f, dmg: 50, o: { skill: vol } }));
+    ok('Dialética: as 3 flechas da mesma saraivada são uma lição só', JSON.stringify(v) === '[50,50,50]', v);
+    ok('Dialética: golpe comum não muda', R.cu_atenas.onTakeHit({ B, f, dmg: 70, o: { skill: { id: 'strike' } } }) === undefined); }
+  // Salto do Touro: só golpe avisado ou habilidade; o crítico espera um golpe acertar
+  { const B = duel(); const f = B.p;
+    R.cu_creta.onDodge({ B, f, heavy: false, skill: { id: 'strike' } }); ok('esquivar golpe comum: nada', !f.flags.bull);
+    R.cu_creta.onDodge({ B, f, heavy: true, skill: D.skills.h_cleave }); ok('esquivar golpe avisado: salto armado', f.flags.bull === true);
+    ok('o próximo acerto é crítico, uma vez', R.cu_creta.forceCrit({ f }) === true && R.cu_creta.forceCrit({ f }) === false); }
+  // Batalhão Sagrado: barreira de 5% por bloqueio, até 3 por luta
+  { const B = duel(); const f = B.p; delete f.status.barrier; for (let i = 0; i < 5; i++) R.cu_tebas.onBlock({ B, f });
+    ok('Batalhão Sagrado: 3 × 5% da vida', f.status.barrier && f.status.barrier.amount === 3 * Math.round(f.d.hpMax * 0.05), f.status.barrier); }
+  // lutas inteiras (bot hábil) com cada cultura terminam sem erro
+  for (const c of D.cultureOrder) { const hs = bots.heroAt('danca', 8, 77); hs.hero.origin = 'humano'; hs.hero.culture = c; const B = bots.fight(hs, G.quickDuels(hs)[1], 'skilled'); ok(`luta inteira (${c})`, B.over && ['win', 'lose', 'draw'].includes(B.result)); }
+  // duelos rápidos: humanos ganham cultura
+  const hs = bots.heroAt('danca', 12, 5); let humans = 0, withC = 0;
+  for (let d = 1; d <= 30; d++) { hs.world.day = d; for (const q of G.quickDuels(hs)) if (q.origin === 'humano') { humans++; if (D.cultures[q.culture]) withC++; } else ok('não humano sem cultura', !q.culture); }
+  ok('todo duelista humano tem cultura', humans > 5 && withC === humans, { humans, withC });
+  ok('rivais humanos têm cultura', Object.values(D.rivals).filter(r => r.origin === 'humano').every(r => D.cultures[r.culture]));
+  ok('o Imperador é ateniense', D.rivals.valerius.culture === 'atenas');
+  // jogo antigo: as "raças" humanas viram culturas
+  ok('importador: espartano → Esparta', G.fromLegacy({ name: 'V', race: 'espartano', level: 3, gold: 10, wins: 1, stats: { str: 5, agi: 3, int: 1, def: 4, acc: 2, luk: 1 } }).hero.culture === 'esparta');
+});
+
+section('provas', () => {
+  const st = G.newHero({ name: 'T', origin: 'orc', styleId: 'colosso' }); st.hero.level = 8; st.world.city = 'gorkhal';
+  ok('seis mestres, cada um com marca e regra', D.trialOrder.length === 6 && D.trialOrder.every(id => { const M = D.trialMasters[id]; return D.marks[M.mark] && M.rule && M.ruleText && iconNames.has(M.icon) && iconNames.has(D.marks[M.mark].icon); }));
+  ok('Fosso trancado até vencer os outros 5', !G.trialCheck(st, 'fosso').ok && /5 mestres/.test(G.trialCheck(st, 'fosso').why), G.trialCheck(st, 'fosso'));
+  const foe = G.trialFoe(st, 'punho');
+  ok('o oponente é o próprio mestre orc, com a regra', foe.trial === 'punho' && foe.origin === 'orc' && foe.trialRule.noSpells && foe.noPenalty && foe.reward.gold === 0 && foe.level === 8);
+  // regras travam botões (com o motivo escrito) — só para o jogador
+  const mk = (id, spells) => duel(spells || [], { L: 8, foe: hs => G.trialFoe(hs, id) });
+  { const B = mk('punho', ['fireball', 'mend', 'warcry']); const o = C.options(B, B.p), sk = id => o.find(x => x.type === 'skill' && x.id === id);
+    ok('Punho: feitiço e cura travados com motivo', !sk('fireball').ok && /sem magia/.test(sk('fireball').why) && !sk('mend').ok, [sk('fireball'), sk('mend')]);
+    ok('Punho: grito de guerra vale', sk('warcry') && !/Prova/.test(sk('warcry').why || ''), sk('warcry'));
+    ok('Punho: o mestre não é limitado', !C.options(B, B.e).some(x => /Prova/.test(x.why || ''))); }
+  { const B = mk('armas', ['power_strike']); const o = C.options(B, B.p);
+    ok('Armas: toda habilidade travada', o.filter(x => x.type === 'skill').every(x => !x.ok && /só golpes/.test(x.why)) && o.some(x => x.type === 'strike')); }
+  { const B = mk('forca'); B.p.pos = 3; B.e.pos = 6; const o = C.options(B, B.p), g = t => o.find(x => x.type === t);
+    ok('Força: sem guardar e sem recuar', !g('guard').ok && /sem guardar/.test(g('guard').why) && !g('retreat').ok && /sem recuar/.test(g('retreat').why), [g('guard'), g('retreat')]); }
+  { const B = mk('fosso'); B.p.bag = { pot_hp_s: 2 }; const o = C.options(B, B.p);
+    ok('Fosso: sem itens', o.filter(x => x.type === 'item').every(x => !x.ok && /sem itens/.test(x.why)) && o.some(x => x.type === 'item')); }
+  // condições de vitória que mudam: aguentar 8 turnos vence; a caça escapa no 7º
+  const holdOut = (id) => { const B = mk(id); B.p.d.hpMax *= 50; B.p.hp = B.p.d.hpMax; let n = 0; while (!B.over && n++ < 200) C.step(B, { type: 'hold', id: 'hold' }); return B; };
+  { const B = holdOut('resistencia'); ok('Resistência: de pé no fim do 8º turno = vitória', B.result === 'win' && B.round === 9 && B.e.hp > 0, { r: B.result, round: B.round }); }
+  { const B = holdOut('caca'); ok('Caça: 6 turnos sem vencer = prova perdida', B.result === 'lose' && B.round === 7, { r: B.result, round: B.round }); }
+  { const B = mk('fosso'); const m0 = B.e.dmgMul; let n = 0; B.p.d.hpMax *= 50; B.p.hp = B.p.d.hpMax; while (!B.over && B.round < 4 && n++ < 50) C.step(B, { type: 'hold', id: 'hold' });
+    ok('Fosso: o mestre fica 4% mais forte por turno', B.round === 4 && Math.abs(B.e.dmgMul - m0 * Math.pow(1.04, 3)) < 0.01, { m0, now: B.e.dmgMul, round: B.round }); }
+  // prêmio: uma vez; pontos + marca; espaços
+  const s2 = G.newHero({ name: 'T', origin: 'orc', styleId: 'colosso' }), u0 = s2.hero.unspent;
+  const w = G.winTrial(s2, 'punho'); ok('vencer: +2 pontos e a Marca do Punho já colocada', w && s2.hero.unspent === u0 + 2 && s2.hero.trials.marks.includes('punho'));
+  ok('vencer de novo não paga de novo', G.winTrial(s2, 'punho') === null && s2.hero.unspent === u0 + 2);
+  G.winTrial(s2, 'armas'); G.winTrial(s2, 'forca');
+  ok('2 espaços: a 3ª marca fica guardada', s2.hero.trials.owned.length === 3 && s2.hero.trials.marks.length === 2 && !G.toggleMark(s2, 'forca'));
+  ok('troca: tira uma, põe outra', G.toggleMark(s2, 'armas') && G.toggleMark(s2, 'forca') && s2.hero.trials.marks.includes('forca'));
+  ok('marca que não tem não liga', !G.toggleMark(s2, 'caca'));
+  for (const id of ['resistencia', 'caca']) G.winTrial(s2, id);
+  ok('com os 5: o Fosso abre', G.trialCheck(s2, 'fosso').ok); G.winTrial(s2, 'fosso');
+  ok('Fosso vencido: 3 espaços e +4 pontos', G.markSlots(s2) === 3 && s2.hero.trials.marks.length === 3 && s2.hero.unspent === u0 + 14, s2.hero.trials);
+  // save: limpa marcas não conquistadas, repetidas e acima dos espaços
+  const junk = JSON.parse(JSON.stringify(st)); junk.hero.trials = { done: ['punho', 'punho', 'xx'], owned: ['punho', 'fosso', 'zz'], marks: ['fosso', 'punho', 'punho', 'caca'] };
+  const sv = G.sanitize(junk).hero.trials; ok('save: só fica o que foi conquistado', JSON.stringify(sv) === '{"done":["punho"],"owned":["punho"],"marks":["punho"]}', sv);
+  const old = JSON.parse(JSON.stringify(st)); delete old.hero.trials; ok('save antigo: provas vazias', JSON.stringify(G.sanitize(old).hero.trials) === '{"done":[],"owned":[],"marks":[]}');
+  // resultado: perder a prova não custa ouro; vencer não paga ouro (paga experiência, pontos, marca e renome)
+  { const s3 = G.newHero({ name: 'T', origin: 'orc', styleId: 'colosso' }); s3.hero.gold = 900; const f3 = G.trialFoe(s3, 'punho');
+    const B = C.create({ hero: G.fighterFromHero(s3.hero), foe: G.fighterFromFoe(f3), seed: 3, foeDef: f3 });
+    const rl = G.applyFightResult(s3, B, f3, 'lose'); ok('perder a prova: sem multa', rl.penalty === 0 && s3.hero.gold === 900);
+    const ry = G.applyFightResult(s3, B, f3, 'yield'); ok('desistir da prova: sem multa', ry.penalty === 0 && s3.hero.gold === 900);
+    const rw = G.applyFightResult(s3, B, f3, 'win'); ok('vencer a prova: sem ouro, com xp, pontos e marca', rw.gold === 0 && rw.xp > 0 && rw.trial && rw.trial.mark === 'punho' && s3.hero.gold === 900, rw); }
+  // as marcas no lutador
+  const withMark = (m, o = {}) => { const hs = bots.heroAt(o.style || 'colosso', 10, 31); hs.hero.trials = { done: [], owned: [m], marks: [m] }; return hs; };
+  const begun = (hs, foe) => { const B = C.create({ hero: G.fighterFromHero(hs.hero), foe: G.fighterFromFoe(foe), seed: 4, foeDef: foe }); B.out = []; C.begin(B); return B; };
+  { const hs = withMark('caca'); hs.hero.attrs.agi = 1; const foe = G.quickDuels(hs)[2]; foe.attrs = Object.assign(G.statsFromProfile(foe.profile, foe.level, foe.origin), { agi: 40 });
+    const B = begun(hs, foe); ok('Marca da Caça: age primeiro mesmo mais lento', B.turnOf === 'p' && B.e.d.at.agi > B.p.d.at.agi + 4, { t: B.turnOf, pa: B.p.d.at.agi, ea: B.e.d.at.agi }); }
+  { const hs = withMark('fosso'); const B = begun(hs, G.quickDuels(hs)[1]); ok('Marca do Fosso: o rival começa com Medo', !!B.e.status.fear); }
+  { const hs = withMark('armas'); const B = begun(hs, G.quickDuels(hs)[0]); C.advance(B);
+    let crit1 = null; for (let i = 0; i < 30 && crit1 === null && !B.over; i++) { const ev = act(B, 'strike', { p: 3, e: 4 }); const h = ev.find(e => e.t === 'hit' && e.src === 'p'); if (h) crit1 = !!h.crit; }
+    ok('Marca das Armas: o primeiro golpe que acerta é crítico', crit1 === true, crit1); }
+  { const hs = withMark('punho'); const B = begun(hs, G.quickDuels(hs)[0]), f = B.p;
+    f.mp = 0; G.ITEM_RULES.mk_punho.onHit({ B, f, skill: { id: 'strike' } }); ok('Marca do Punho: golpe comum devolve 6% da mana', f.mp === Math.max(1, Math.round(f.d.mpMax * 0.06)));
+    const m1 = f.mp; G.ITEM_RULES.mk_punho.onHit({ B, f, skill: D.skills.power_strike }); ok('Marca do Punho: habilidade não devolve', f.mp === m1); }
+  { const hs = withMark('forca'); const B = begun(hs, G.quickDuels(hs)[0]), f = B.p;
+    delete f.status.barrier; for (let i = 0; i < 5; i++) G.ITEM_RULES.mk_forca.onAdvance({ B, f }); ok('Marca da Força: 3 barreiras de 5%', f.status.barrier.amount === 3 * Math.round(f.d.hpMax * 0.05)); }
+  { const hs = withMark('cicatriz'); const B = begun(hs, G.quickDuels(hs)[0]), f = B.p;
+    G.ITEM_RULES.mk_cicatriz.onLowHp({ B, f }); const t1 = f.status.fury && f.status.fury.turns; delete f.status.fury; G.ITEM_RULES.mk_cicatriz.onLowHp({ B, f });
+    ok('Marca da Cicatriz: Fúria uma vez por luta', t1 === 3 && !f.status.fury); }
+  { const hs = withMark('forca'); const B = begun(hs, G.quickDuels(hs)[0]); C.advance(B); delete B.p.status.barrier; B.p.flags.mkForca = 0;
+    B.p.pos = 0; B.e.pos = 6; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; C.act(B, { type: 'advance', id: 'advance' });
+    ok('Marca da Força: avançar de verdade dá a barreira', B.p.status.barrier && B.p.status.barrier.amount > 0); }
+  // equilíbrio: o bot hábil passa nas provas no nível em que dá para chegar a Gorkhal; o descuidado sofre (as provas pedem jogar a regra)
+  const passRate = (id, bot, L, style) => { let w = 0; for (let sd = 1; sd <= 12; sd++) { const hs = bots.heroAt(style, L, 400 + sd); const B = bots.fight(hs, G.trialFoe(hs, id), bot); if (B.result === 'win') w++; } return +(w / 12).toFixed(2); };
+  const rates = {}; for (const id of D.trialOrder) rates[id] = { hab: passRate(id, 'skilled', 10, 'colosso'), desc: passRate(id, 'careless', 10, 'colosso'), hab_danca: passRate(id, 'skilled', 10, 'danca') };
+  console.log('    provas (nível 10, 12 sementes):', JSON.stringify(rates));
+  // a Caça (vencer em 6 turnos) premia arriscar: ali o descuidado passa mais que o hábil, que joga seguro demais — é o desenho da prova
+  ok('toda prova é vencível por algum jeito de jogar (≥ 40%)', D.trialOrder.every(id => Math.max(rates[id].hab, rates[id].hab_danca, rates[id].desc) >= 0.4), rates);
+  ok('Resistência pede guarda: o descuidado passa bem menos', rates.resistencia.desc <= rates.resistencia.hab - 0.3, rates.resistencia);
+  ok('provas não são de graça (o descuidado não passa em todas)', D.trialOrder.some(id => rates[id].desc < 0.75), rates);
+});
+
+section('renome', () => {
+  ok('faixas: 0 desconhecido, 40 notado, 1199 aclamado, 1200 lendário', G.renownTier(0).tier.id === 'desconhecido' && G.renownTier(40).tier.id === 'notado' && G.renownTier(1199).tier.id === 'aclamado' && G.renownTier(1200).tier.id === 'lendario' && G.renownTier(5000).next === null);
+  ok('progresso até a próxima', Math.abs(G.renownTier(80).into - 0.5) < 1e-9);
+  ok('cada cidade admira 3 feitos que existem', Object.keys(D.cities).every(c => D.cityFeats[c] && D.cityFeats[c].feats.length === 3 && D.cityFeats[c].feats.every(f => D.feats[f] && iconNames.has(D.feats[f].icon))));
+  ok('faixas com ícone', D.renownTiers.every(t => iconNames.has(t.icon)));
+  const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }), foe = G.quickDuels(st)[1];
+  const fakeB = (o) => ({ round: o.round || 10, p: { flags: { retreats: o.ret || 0 } }, stats: Object.assign({ hits: 5, crits: 0, misses: 1, dodges: 0, blocks: 0, counters: 0, items: 1, signature: 0, ranged: 0, minHp: 0.5 }, o.stats || {}) });
+  const show = fakeB({ round: 5, stats: { crits: 3, items: 0 } });
+  st.world.city = 'porto'; const rp = G.renownFor(st, show, foe, false);
+  ok('Porto aplaude espetáculo: rápida, críticos, sem poções', rp.feats.map(f => f.id).join() === 'rapida,criticos,sem_itens' && rp.total > rp.base, rp);
+  st.world.city = 'kharzum'; const rk = G.renownFor(st, show, foe, false); ok('a mesma luta em Kharzum: nenhum feito admirado', rk.feats.length === 0 && rk.total === rk.base, rk);
+  ok('Kharzum aplaude resistência', G.renownFor(st, fakeB({ round: 14, stats: { blocks: 4, counters: 2 } }), foe, false).feats.length === 3);
+  st.world.city = 'gorkhal'; ok('Gorkhal: sem recuar conta; recuar não', G.renownFor(st, fakeB({}), foe, false).feats.some(f => f.id === 'sem_recuar') && !G.renownFor(st, fakeB({ ret: 1 }), foe, false).feats.some(f => f.id === 'sem_recuar'));
+  st.world.city = 'gorkhal'; ok('"contra um mais forte" usa o nível de antes da luta', G.renownFor(st, fakeB({}), { quick: true, level: 5 }, false, 4).feats.some(f => f.id === 'acima') && !G.renownFor(st, fakeB({}), { quick: true, level: 5 }, false, 5).feats.some(f => f.id === 'acima'));
+  st.world.city = 'porto'; const b = (x, re) => G.renownFor(st, fakeB({}), x, !!re).base;
+  ok('importância: campeão > rival novo > duelo; revanche rende pouco', b({ champion: true, league: 0 }) > b({ league: 0 }) && b({ league: 0 }) > b({ quick: true, diff: 'hard' }) && b({ league: 2 }, true) === 2);
+  // na luta de verdade: vitória soma, derrota nunca tira
+  const s2 = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }), f2 = G.quickDuels(s2)[0];
+  const B = C.create({ hero: G.fighterFromHero(s2.hero), foe: G.fighterFromFoe(f2), seed: 9, foeDef: f2 });
+  const rw = G.applyFightResult(s2, B, f2, 'win'); const r1 = s2.hero.renown;
+  ok('vitória soma renome', r1 > 0 && rw.renown && rw.renown.total === r1, rw.renown);
+  G.applyFightResult(s2, B, f2, 'lose'); G.applyFightResult(s2, B, f2, 'yield'); ok('derrota e desistência não tiram renome', s2.hero.renown === r1);
+  // efeitos: desconto nas lojas (Lendário −8%) e plateia
+  const it = D.item('w_sword_2'); s2.hero.renown = 0; const p0 = G.shopPrice(s2, it); s2.hero.renown = 1200;
+  ok('Lendário: −8% nas lojas', Math.abs(G.shopPrice(s2, it) - p0 * 0.92) <= 1, { p0, p1: G.shopPrice(s2, it) });
+  ok('plateia cresce com a fama', G.renownCrowd(s2) === 0.3 && G.renownCrowd(G.newHero({ name: 'Z', origin: 'orc' })) === 0);
+  const junk = JSON.parse(JSON.stringify(s2)); junk.hero.renown = -40; ok('save: renome negativo vira 0', G.sanitize(junk).hero.renown === 0);
+  const old = JSON.parse(JSON.stringify(s2)); delete old.hero.renown; ok('save antigo: renome 0', G.sanitize(old).hero.renown === 0);
+  // o povo da praça: ninguém te reconhece até Conhecido; depois, pelo nome
+  const first = a => a[0]; s2.hero.renown = 100; ok('Notado: ninguém fala seu nome ainda', G.fameLine(s2, first) === null);
+  s2.hero.renown = 130; const fl = G.fameLine(s2, first); ok('Conhecido: o passante diz seu nome', typeof fl === 'string' && fl.includes(s2.hero.name) && !/[{}]/.test(fl), fl);
+  s2.hero.renown = 400; s2.world.city = 'kharzum'; ok('a fala usa o gosto da cidade', D.renownTiers.length === 6 && G.fameLine(s2, a => a[1]).includes('resistência'), G.fameLine(s2, a => a[1]));
+});
+
 section('save', () => {
   // dados estranhos são limpos sem perder o resto (jogadores editam saves)
   const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' });

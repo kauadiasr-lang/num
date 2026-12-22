@@ -26,6 +26,9 @@
     let m = null, touched = {};                 // m = o herói em construção; touched = campos que o jogador já mexeu (não sobrescrever com padrões)
 
     const origin = () => D.origins[m.origin];
+    const culture = () => D.cultureOf(m.origin, m.culture);              // só humanos têm cultura (src/data/world.js D.cultures)
+    const bonusOf = () => Game.originBonus(m.origin, m.culture);
+    const suggestOf = () => (culture() || origin()).suggest;
     function applyOriginDefaults() {
       const d = LOOK0[m.origin];
       if (!touched.skin) m.look.skin = D.looks.skin[d.skin];
@@ -34,6 +37,7 @@
       if (!touched.beard) m.look.beard = d.beard;
       if (!touched.tint) m.look.tint = D.looks.tint[d.tint];
       if (!touched.plume) m.look.plume = D.looks.plume[d.plume];
+      const C = culture(); if (C) { if (!touched.tint) m.look.tint = D.looks.tint[C.tint]; if (!touched.plume) m.look.plume = D.looks.plume[C.plume]; }   // as cores de cada cidade
     }
     function left() { let n = Game.CREATION_POINTS; for (const k of D.attrs) n -= m.alloc[k]; return n; }
 
@@ -54,7 +58,7 @@
       if (caption) caption.textContent = summaryText();
     }
     let caption = null;
-    const summaryText = () => `${origin().name} · ${D.styles[m.styleId].name}`;
+    const summaryText = () => `${culture() ? culture().name : origin().name} · ${D.styles[m.styleId].name}`;
 
     // ---------- painéis (um por aba) ----------
     function chipsOf(o) { const wrap = el('div', { class: 'row wrap', style: { gap: '.3rem' } }); for (const k of D.attrs) { const v = o.bonus[k]; if (v) wrap.append(el('span', { class: 'chip chip--sm ' + (v > 0 ? 'chip--good' : 'chip--bad') }, `${v > 0 ? '▲' : '▼'} ${SIGNS(v)} ${D.attrNames[k].slice(0, 3)}`)); } return wrap; }
@@ -62,29 +66,45 @@
       const box = el('div', { class: 'stack' });
       for (const id of D.originOrder) {
         const o = D.origins[id], city = D.cities[o.city], on = id === m.origin;
+        // humano escolhido: passiva e bônus mostrados são os da cultura (a escolha fica logo abaixo do cartão)
+        const C = on ? culture() : null, pas = C ? C.passive : o.passive;
         const card = el('button', { type: 'button', class: 'pick' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => {
           if (m.origin === id) return; m.origin = id; applyOriginDefaults();
-          const keepStyle = touched.style; if (!keepStyle) { m.styleId = o.suggest; m.alloc = Object.assign({}, ALLOC[m.styleId]); }
+          const keepStyle = touched.style; if (!keepStyle) { m.styleId = suggestOf(); m.alloc = Object.assign({}, ALLOC[m.styleId]); }
           AoB.Audio.play('ui_toggle'); refresh({ swing: true, city: true }); tabs.select('origin', true);
         } },
         el('span', { class: 'pick__ico', html: AoB.Icons.svg(o.icon, 26) }),
         el('span', { class: 'pick__main' }, el('span', { class: 'pick__name' }, o.name, el('small', null, ` · começa em ${city.name}`)),
-          el('span', { class: 'pick__pass' }, el('b', null, o.passive.name + ': '), o.passive.desc), chipsOf(o),
-          on ? el('span', { class: 'pick__blurb' }, o.blurb) : null),
+          el('span', { class: 'pick__pass' }, el('b', null, pas.name + ': '), pas.desc), chipsOf(C ? { bonus: C.bonus } : o),
+          on ? el('span', { class: 'pick__blurb' }, C ? C.blurb : o.blurb) : null),
         on ? el('span', { class: 'pick__check', html: AoB.Icons.svg('check', 18) }) : null);
         box.append(card);
+        if (on && id === 'humano') box.append(culturePicker());
       }
       return box;
+    }
+    // Cultura: a mesma espécie, cinco escolas de luta. Cada botão troca bônus, passiva, cores e o estilo sugerido.
+    function culturePicker() {
+      const row = el('div', { class: 'choices', role: 'group', 'aria-label': 'Cultura' });
+      for (const id of D.cultureOrder) {
+        const C = D.cultures[id], on = m.culture === id;
+        row.append(el('button', { type: 'button', class: 'choice choice--ico' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', 'data-tip': `${C.passive.name}: ${C.passive.desc}`, onclick: () => {
+          if (m.culture === id) return; m.culture = id; applyOriginDefaults();
+          if (!touched.style) { m.styleId = C.suggest; m.alloc = Object.assign({}, ALLOC[m.styleId]); }
+          AoB.Audio.play('ui_toggle', { rate: 0.94 + D.cultureOrder.indexOf(id) * 0.03 }); refresh({ swing: true }); tabs.select('origin', true);
+        } }, el('span', { html: AoB.Icons.svg(C.icon, 15) }), C.name));
+      }
+      return el('div', { class: 'cult' }, el('span', { class: 'cult__h' }, 'Cultura', el('small', null, ` · de ${culture().from}`)), row);
     }
     function tabStyle() {
       const box = el('div', { class: 'stack' });
       for (const id of Object.keys(D.styles)) {
-        const s = D.styles[id], on = id === m.styleId, sug = origin().suggest === id;
+        const s = D.styles[id], on = id === m.styleId, sug = suggestOf() === id;
         box.append(el('button', { type: 'button', class: 'pick' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => {
           if (m.styleId === id) return; m.styleId = id; touched.style = true; m.alloc = Object.assign({}, ALLOC[id]); AoB.Audio.play('ui_toggle'); refresh({ swing: true }); tabs.select('style', true);
         } },
         el('span', { class: 'pick__ico', html: AoB.Icons.svg(s.icon, 26) }),
-        el('span', { class: 'pick__main' }, el('span', { class: 'pick__name' }, s.name, sug ? el('small', { class: 'pick__tag' }, ' · combina com ' + origin().name) : null),
+        el('span', { class: 'pick__main' }, el('span', { class: 'pick__name' }, s.name, sug ? el('small', { class: 'pick__tag' }, ' · combina com ' + (culture() || origin()).name) : null),
           el('span', { class: 'pick__pass' }, s.summary),
           el('span', { class: 'pick__pass faint' }, el('b', null, s.res.name + ': '), s.res.desc),
           el('span', { class: 'pick__pass faint' }, el('b', null, 'Arma: '), s.needs)),
@@ -98,7 +118,7 @@
         UI.btn('Sugerido', { variant: 'ghost', cls: 'btn--sm', icon: 'refresh', tip: 'Volta à distribuição recomendada para o estilo escolhido.', onClick: () => { m.alloc = Object.assign({}, ALLOC[m.styleId]); tabs.select('attrs', true); refreshStart(); } }));
       box.append(head);
       for (const k of D.attrs) {
-        const base = 4 + (origin().bonus[k] || 0), v = base + m.alloc[k];
+        const base = 4 + (bonusOf()[k] || 0), v = base + m.alloc[k];
         const row = el('div', { class: 'attr-row' },
           el('div', { class: 'attr-row__l' }, el('b', null, D.attrNames[k]), el('small', null, D.attrHints[k])),
           el('div', { class: 'attr-row__bar', 'aria-hidden': 'true' }, el('i', { style: { width: clamp(v / 14, 0, 1) * 100 + '%' } })),
@@ -156,7 +176,7 @@
     function begin() {
       const name = nameIn.value.trim().slice(0, 18);
       if (!Game.validAlloc(m.alloc)) { UI.toast('Distribua os 8 pontos de atributo.', { icon: 'info', kind: 'warn' }); tabs.select('attrs'); return; }
-      const st = Game.newHero({ name, origin: m.origin, alloc: m.alloc, styleId: m.styleId, look: Object.assign({}, m.look), seed: (AoB.hashStr(name + Date.now()) >>> 0) || 1 });
+      const st = Game.newHero({ name, origin: m.origin, culture: m.culture, alloc: m.alloc, styleId: m.styleId, look: Object.assign({}, m.look), seed: (AoB.hashStr(name + Date.now()) >>> 0) || 1 });
       const okSave = AoB.Save.write(slot, st);
       if (!okSave) UI.toast('Não consegui gravar no navegador. Você pode jogar, mas o progresso não será salvo.', { icon: 'info', kind: 'bad', ms: 7000 });
       AoB.Run.set(st, slot); AoB.Audio.play('fanfare_win', { vol: 0.5 });
@@ -166,8 +186,8 @@
     // ---------- ciclo de vida ----------
     S.enter = function (params) {
       slot = params.slot || 1; touched = {}; AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = true; AoB.Music.play('title');
-      const o0 = AoB.cosmetic.pick(D.originOrder), st0 = D.origins[o0].suggest;
-      m = { name: AoB.cosmetic.pick(D.duelNames.first), origin: o0, styleId: st0, alloc: Object.assign({}, ALLOC[st0]), look: { sex: 'm' } }; applyOriginDefaults();
+      const o0 = AoB.cosmetic.pick(D.originOrder), c0 = AoB.cosmetic.pick(D.cultureOrder), st0 = (D.cultureOf(o0, c0) || D.origins[o0]).suggest;
+      m = { name: AoB.cosmetic.pick(D.duelNames.first), origin: o0, culture: c0, styleId: st0, alloc: Object.assign({}, ALLOC[st0]), look: { sex: 'm' } }; applyOriginDefaults();
       root = el('div', { class: 'cr' });
       nameIn = el('input', { class: 'input', type: 'text', maxlength: 18, value: m.name, 'aria-label': 'Nome do gladiador', placeholder: 'Nome do gladiador', autocomplete: 'off', spellcheck: 'false' });
       nameIn.addEventListener('input', refreshStart); nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!startBtn.hasAttribute('aria-disabled')) begin(); } });

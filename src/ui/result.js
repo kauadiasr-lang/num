@@ -29,8 +29,10 @@
   };
 
   // ---------- dica de derrota: a causa mais provável, medida pela própria luta ----------
-  function defeatTip(B, state) {
+  function defeatTip(B, state, foe) {
     const s = B.stats, hero = state.hero;
+    // prova de Gorkhal: a dica é a da regra (o que a prova pede), não a genérica
+    if (foe && foe.trial && D.trialMasters[foe.trial]) return { icon: D.trialMasters[foe.trial].icon, text: D.trialMasters[foe.trial].tip };
     if (s.heavyTaken >= 1) return { icon: 'bolt', text: `Você levou ${s.heavyTaken} golpe${s.heavyTaken > 1 ? 's' : ''} pesado${s.heavyTaken > 1 ? 's' : ''} sem se defender. Quando aparecer o aviso vermelho (triângulo "!"), faça um destes: Guardar, sair das casas vermelhas ou atordoar.` };
     if (s.hits < 2 && B.round > 4) return { icon: 'sword', text: 'Quase não acertou nada. Confira as casas douradas: elas mostram até onde a sua arma alcança. Avance ou recue até o rival cair numa delas.' };
     if (!s.blocks && B.round > 6) return { icon: 'guard', text: 'Você não guardou nenhuma vez. Guardar corta o dano e impede críticos — use quando o rival estiver em alcance.' };
@@ -50,14 +52,28 @@
     show(r) {
       const { state, foe, B, rewards: rw, result } = r, win = result === 'win', [title, sub] = RESULT_TEXT[result] || RESULT_TEXT.lose;
       const hero = state.hero, body = el('div', { class: `res res--${win ? 'win' : 'lose'}` });
-      body.append(el('div', { class: 'res__head' }, el('h2', { class: 'res__title' }, title), el('p', { class: 'res__sub' }, win ? (foe.defeat || sub) : sub)));
+      const trialSub = foe.trial ? (win ? 'O mestre bate no peito duas vezes. É o jeito orc de dizer "bom".' : (B.foeDef && B.foeDef.trialRule && B.foeDef.trialRule.maxRounds && B.round > B.foeDef.trialRule.maxRounds ? 'A caça escapou. O mestre já está esperando a próxima tentativa.' : 'O mestre cruza os braços. Tentar de novo não custa nada.')) : null;
+      body.append(el('div', { class: 'res__head' }, el('h2', { class: 'res__title' }, foe.trial && win ? 'Prova vencida' : title), el('p', { class: 'res__sub' }, trialSub || (win ? (foe.defeat || sub) : sub))));
       const stat = (label, icon) => { const b = el('b', null, '0'); return { b, node: el('div', { class: 'res__stat' }, el('span', { html: AoB.Icons.svg(icon, 20) }), b, el('small', null, label)) }; };
       const grid = el('div', { class: 'res__grid' }); const counters = [];
       const add = (label, icon, val, o = {}) => { const s = stat(label, icon); grid.append(s.node); counters.push({ s, val, o }); };
-      if (win) { add('Experiência', 'star', rw.xp, { fmt: n => '+' + Math.round(n) }); add('Ouro', 'coin', rw.gold, { fmt: n => '+' + Math.round(n) }); }
-      else add('Ouro perdido', 'coin', rw.penalty, { fmt: n => '−' + Math.round(n) });
+      if (win) { add('Experiência', 'star', rw.xp, { fmt: n => '+' + Math.round(n) }); if (!foe.trial) add('Ouro', 'coin', rw.gold, { fmt: n => '+' + Math.round(n) }); }
+      else if (!foe.noPenalty) add('Ouro perdido', 'coin', rw.penalty, { fmt: n => '−' + Math.round(n) });
+      if (win && rw.renown) add('Renome', 'flag', rw.renown.total, { fmt: n => '+' + Math.round(n) });
       add('Rodadas', 'hourglass', B.round, {}); add('Dano causado', 'sword', B.stats.damageDealt, {});
       body.append(grid);
+      // renome: o que esta cidade aplaudiu (os feitos que ela admira); sem feito, a dica de qual seria
+      let tierUp = null;
+      if (win && rw.renown) {
+        const rn = rw.renown, CF = D.cityFeats[rn.city], before = AoB.Game.renownTier((hero.renown || 0) - rn.total), now = AoB.Game.renownTier(hero.renown || 0);
+        if (now.i > before.i) tierUp = now.tier;
+        body.append(el('div', { class: 'res__fame' }, el('span', { class: 'res__fame-h' }, `${D.cities[rn.city].name} admira ${rn.taste}:`),
+          ...(rn.feats.length ? rn.feats.map(f => UI.chip(f.icon, `${f.name} +${f.n}`, 'chip--gold', AoB.Panels.featHint ? AoB.Panels.featHint(f.id) : '')) : CF.feats.map(f => UI.chip(D.feats[f].icon, D.feats[f].name, 'is-dim', AoB.Panels.featHint ? AoB.Panels.featHint(f) : '')))));
+      }
+      // Marca de Guerra conquistada (prova de Gorkhal): cartão na cor da marca, com os pontos
+      if (rw.trial && D.marks[rw.trial.mark]) { const K = D.marks[rw.trial.mark];
+        body.append(el('div', { class: 'res__drop rar--epic', style: { '--rc': K.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(K.icon, 28), style: { color: K.color } }),
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${K.name}: ${K.verb}`), el('div', { class: 'item__meta' }, K.desc), el('div', { class: 'item__meta' }, `+${rw.trial.pts} pontos de atributo (Ficha). Troque as marcas em uso no Mestre de Gorkhal ou na Ficha, aba Fama.`)))); }
       for (const lv of rw.levels) body.append(el('div', { class: 'res__lvl' }, el('span', { html: AoB.Icons.svg('sparkle', 24) }), el('div', null, el('b', null, `Nível ${lv}!`), el('div', { class: 'item__meta' }, '+3 pontos de atributo e +1 ponto de estilo para gastar na Ficha.'))));
       if (rw.drop) {
         const it = D.item(rw.drop) || { name: rw.drop, rarity: 'common', icon: 'bag' };
@@ -76,18 +92,20 @@
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${R.name} cresceu: grau ${D.runeGrades[gr.g]}`), el('div', { class: 'item__meta' }, `${it ? it.name + ' · ' : ''}${R.desc(gr.g)}`)))); }
       for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro de Contratos.')))); }
       if (!win && r.foe && r.foe.grant) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('drop', 20) }), el('div', null, 'O rito falhou, mas as Essências continuam com você. Tente de novo quando quiser.')));
-      if (!win) { const tip = defeatTip(B, state); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
+      if (!win) { const tip = defeatTip(B, state, foe); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
       if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
 
       const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); };
       const foot = [UI.btn('Voltar à praça', { variant: 'primary', onClick: () => done('plaza') })];
-      if (!foe.quick && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', onClick: () => done('rematch') }));
+      if ((!foe.quick || foe.trial) && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', onClick: () => done('rematch') }));
       const h = UI.open({ id: 'result', title: win ? 'Fim da luta' : 'Fim da luta', icon: win ? 'trophy' : 'skull', width: '34rem', body, footer: foot, closable: false, cls: 'panel--result', silent: true });
       AoB.Audio.play(win ? (foe.champion ? 'fanfare_boss' : 'fanfare_win') : 'defeat', { vol: 0.9 });
       // contagem em sequência: um número por vez, para o olho acompanhar
       let t = 350; counters.forEach(c => { g.setTimeout(() => UI.countUp(c.s.b, 0, c.val, 700, { fmt: c.o.fmt || (n => String(Math.round(n))) }), t); t += 420; });
       if (rw.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 1 }); UI.banner(`Nível ${rw.levels[rw.levels.length - 1]}`, 'Você ficou mais forte', { kind: 'gold', ms: 1800 }); }, t + 100);
-      if (rw.lineage) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
+      if (tierUp) g.setTimeout(() => { AoB.Audio.play('fanfare_boss', { vol: 0.7 }); UI.banner(`Agora você é ${tierUp.name}`, 'O nome corre pelas cidades', { kind: 'gold', ms: 2000 }); }, t + (rw.levels.length ? 2000 : 100));
+      if (rw.trial) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
+      else if (rw.lineage) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
       else if (rw.drop) g.setTimeout(() => AoB.Audio.play(({ uncommon: 'reveal_uncommon', rare: 'reveal_rare', epic: 'reveal_rare', legend: 'reveal_legend' })[(D.item(rw.drop) || {}).rarity] || 'pickup'), t + 300);
       else if (rw.runesGrown && rw.runesGrown.length) g.setTimeout(() => AoB.Audio.play('reveal_rare'), t + 300);
       else if (rw.mats && Object.keys(rw.mats).length) g.setTimeout(() => AoB.Audio.play('reveal_uncommon'), t + 300);

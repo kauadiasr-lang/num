@@ -28,15 +28,18 @@
   };
   Game.newHero = function (o) {
     const origin = D.origins[o.origin] || D.origins.humano, seed = (o.seed >>> 0) || (AoB.hashStr(String(o.name) + Date.now()) >>> 0) || 1;
-    const attrs = {}; for (const k of D.attrs) attrs[k] = 4 + (origin.bonus[k] || 0) + (o.alloc && o.alloc[k] || 0);
-    const style = valid.style(o.styleId) ? o.styleId : origin.suggest, kit = Game.startKit(origin.id, style);
+    // humano: o bônus e a passiva são os da cultura (src/data/world.js D.cultures); os outros não têm cultura
+    const culture = origin.id === 'humano' ? (D.cultures[o.culture] ? o.culture : 'porto') : null, bonus = Game.originBonus(origin.id, culture);
+    const attrs = {}; for (const k of D.attrs) attrs[k] = 4 + (bonus[k] || 0) + (o.alloc && o.alloc[k] || 0);
+    const style = valid.style(o.styleId) ? o.styleId : culture ? D.cultures[culture].suggest : origin.suggest, kit = Game.startKit(origin.id, style);
     const known = [origin.skill, 'power_strike'].filter((v, i, a) => a.indexOf(v) === i);
     const st = {
       v: AoB.SAVE_VERSION, seed, rngState: seed, createdAt: Date.now(), savedAt: Date.now(), playSeconds: 0,
-      hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
+      hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, culture, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null }, bag: [], rested: 0,
-        enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false },
+        enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false,
+        renown: 0, trials: { done: [], owned: [], marks: [] } },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
@@ -51,11 +54,13 @@
 
   // ---------- importador do jogo antigo ----------
   const LEGACY_RACE = { humano: 'humano', espartano: 'humano', ateniense: 'humano', cretense: 'humano', tebano: 'humano', orc: 'orc', elfo: 'elfo', anao: 'anao' };
+  // as "raças" humanas do jogo antigo viram culturas (a mesma gente, agora com o verbo de luta de cada cidade)
+  const LEGACY_CULTURE = { espartano: 'esparta', ateniense: 'atenas', cretense: 'creta', tebano: 'tebas' };
   Game.fromLegacy = function (h) {
     const origin = LEGACY_RACE[h.race] || 'humano', level = clamp(Math.round(h.level), 1, 12);
-    const st = Game.newHero({ name: h.name, origin, alloc: { for: 2, agi: 2, int: 1, def: 1, pre: 1, sor: 1 } });
+    const st = Game.newHero({ name: h.name, origin, culture: LEGACY_CULTURE[h.race] || 'porto', alloc: { for: 2, agi: 2, int: 1, def: 1, pre: 1, sor: 1 } });
     const hero = st.hero; hero.level = level;
-    hero.attrs = Game.statsFromProfile({ for: h.stats.str, agi: h.stats.agi, int: h.stats.int, def: h.stats.def, pre: h.stats.acc, sor: h.stats.luk }, level, origin);
+    hero.attrs = Game.statsFromProfile({ for: h.stats.str, agi: h.stats.agi, int: h.stats.int, def: h.stats.def, pre: h.stats.acc, sor: h.stats.luk }, level, origin, hero.culture);
     hero.stylePoints = level; hero.gold = clamp(Math.round(h.gold), 0, 5000); hero.xp = 0; hero.unspent = 0;
     st.flags.imported = true; st.stats.wins = Math.min(h.wins, 999);
     return st;
@@ -101,6 +106,10 @@
     if (Game.lineageLook) Game.lineageLook(out.hero);
     // Floresta (src/game/forest.js): bênção restante e o coração vencido à espera da escolha
     out.hero.blessed = Math.round(num(h.blessed, 0, 0, 3)); out.hero.heartWon = !!h.heartWon && !out.hero.lineage;
+    // cultura (humanos), renome e provas de Gorkhal: saves de antes chegam sem eles — humano vira Portuário (o humano de sempre)
+    out.hero.culture = origin === 'humano' ? (D.cultures[h.culture] ? h.culture : 'porto') : null;
+    out.hero.renown = Math.round(num(h.renown, 0, 0, 1e7));
+    out.hero.trials = Game.sanitizeTrials(h.trials);
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
@@ -191,7 +200,7 @@
     return list;
   };
   Game.contractText = c => { const t = D.contractTemplates.find(x => x.id === c.tpl); return t ? t.text.replace('{n}', c.n) : '?'; };
-  Game.shopPrice = (state, it) => { const city = D.cities[state.world.city], spec = city && it.cls && city.specialty.includes(it.cls) || (it.kind && city.specialty.includes(it.kind)); return Math.round(it.price * (spec ? 0.9 : 1)); };
+  Game.shopPrice = (state, it) => { const city = D.cities[state.world.city], spec = city && it.cls && city.specialty.includes(it.cls) || (it.kind && city.specialty.includes(it.kind)); return Math.round(it.price * (spec ? 0.9 : 1) * (1 - (Game.renownDiscount ? Game.renownDiscount(state) : 0))); };   // fama: até −8%
   Game.shopStock = function (state, shop) {
     const w = state.world, city = D.cities[w.city], r = AoB.dailyRng(state.seed, w.day, 'shop:' + shop + ':' + w.city), lg = Game.unlockedLeague(state), maxT = Math.min(4, lg + 1), all = D.items;
     const sold = new Set(w.sold.ids), picks = [];
@@ -234,6 +243,7 @@
   /** Três duelos rápidos do dia (semente = dia + sequência), na faixa de nível do herói. */
   Game.quickDuels = function (state) {
     const w = state.world, r = AoB.dailyRng(state.seed, w.day * 100 + w.duelSeq, 'duels'), hero = state.hero, out = [];
+    const rc = AoB.dailyRng(state.seed, w.day * 100 + w.duelSeq, 'cultures');      // à parte: saves antigos veem os mesmos duelos de antes
     const diffs = [{ id: 'easy', name: 'Fácil', dl: -2, mul: 0.8, hp: 1.0, dm: 0.9 }, { id: 'normal', name: 'Normal', dl: 0, mul: 1, hp: 1.2, dm: 1.15 }, { id: 'hard', name: 'Difícil', dl: 2, mul: 1.3, hp: 1.4, dm: 1.3 }];
     const styleW = ['bruto', 'cauteloso', 'cacador', 'duelista', 'mago', 'tatico'];
     for (const df of diffs) {
@@ -245,13 +255,15 @@
       out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames.first)} ${r.pick(D.duelNames.epithet)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
         body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: +(1 + (df.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (df.dm - 1) * ramp).toFixed(2),
         look: { sex: r.chance(0.4) ? 'f' : 'm', skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: r.int(0, 2), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+      // humano: ganha uma cultura (e o nome de lá), sorteada à parte — o resto do duelo fica idêntico ao de antes
+      if (originId === 'humano') { const dd = out[out.length - 1], C = D.cultures[rc.pick(D.cultureOrder)]; dd.culture = C.id; if (C.names) dd.name = `${rc.pick(C.names)} ${dd.name.split(' ').slice(1).join(' ')}`; }
     }
     return out;
   };
 
   // ---------- resultado de uma luta (aplicado ao save exatamente uma vez) ----------
   Game.applyFightResult = function (state, B, foeDef, result, assist) {
-    const hero = state.hero, st = state.stats, rewards = { xp: 0, gold: 0, levels: [], drop: null, penalty: 0, contractsDone: [], result };
+    const hero = state.hero, st = state.stats, rewards = { xp: 0, gold: 0, levels: [], drop: null, penalty: 0, contractsDone: [], result }, level0 = hero.level;
     st.fights++; const rec = assist ? state.records.assist : state.records.normal;
     if (assist) state.flags.assistUsed = true;
     // contratos: andam com qualquer resultado (menos "vitória"), só vencendo
@@ -285,9 +297,12 @@
       if (foeDef.grant && Game.grantLineage && Game.grantLineage(state, foeDef.grant)) rewards.lineage = foeDef.grant;
       if (foeDef.forest && !foeDef.heart && Game.beatForestFoe) Game.beatForestFoe(state, foeDef.id);       // some da trilha até amanhã (ou até a próxima noite)
       if (foeDef.heart && Game.winHeart && Game.winHeart(state)) rewards.heart = true;                       // a escolha (Natureza ou Sombras) acontece na floresta
+      if (foeDef.trial && Game.winTrial) rewards.trial = Game.winTrial(state, foeDef.trial);                // Provas de Gorkhal: pontos + Marca (uma vez)
+      // renome (src/game/renown.js): só sobe; a cidade onde você está aplaude os feitos que ela admira
+      if (Game.renownFor) { const rn = Game.renownFor(state, B, foeDef, rematch, level0); hero.renown += rn.total; rewards.renown = rn; }
       if (!rec.fewestTurns || B.round < rec.fewestTurns) rec.fewestTurns = B.round;
-    } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
-    else if (result === 'yield') { st.yields++; rewards.penalty = Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }
+    } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' && !foeDef.noPenalty ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
+    else if (result === 'yield') { st.yields++; rewards.penalty = foeDef.noPenalty ? 0 : Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }   // prova: tentar de novo não custa nada
     if (hero.blessed > 0) hero.blessed--;                   // a Bênção da Floresta vale por luta, vencida ou não
     Game.advanceTime(state, 2); state.world.duelSeq++; Game.refreshWorld(state);
     return rewards;
