@@ -173,7 +173,7 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .inv-slot__box { position: relative; width: 3.9rem; height: 3.9rem; display: grid; place-items: center; border-radius: 8px; color: rgba(184,135,58,.42);
   background: linear-gradient(160deg, rgba(43,36,29,.92), rgba(22,17,11,.92)); border: 2px solid rgba(122,85,36,.7); box-shadow: inset 0 2px 6px rgba(0,0,0,.6);
   transition: transform .15s var(--ease-out), border-color .15s, box-shadow .15s; }
-.inv-slot__t { font: 600 .62rem var(--font-title); letter-spacing: .12em; text-transform: uppercase; text-align: center; max-width: 4.6rem; line-height: 1.1; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 6px #000; }
+.inv-slot__t { font: 600 .62rem var(--font-title); letter-spacing: .07em; text-transform: uppercase; text-align: center; max-width: 5.2rem; line-height: 1.1; text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 6px #000; }
 .inv-slot.is-full .inv-slot__box { color: var(--rc); border-color: var(--rc); box-shadow: inset 0 2px 6px rgba(0,0,0,.5), 0 0 12px color-mix(in srgb, var(--rc) 35%, transparent); }
 .inv-slot:hover .inv-slot__box, .inv-slot:focus-visible .inv-slot__box { transform: translateY(-2px); border-color: var(--bronze-3); }
 .inv-slot:focus-visible { outline: none; } .inv-slot:focus-visible .inv-slot__t { color: var(--bronze-4); }
@@ -261,7 +261,8 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .gd-card__n { margin: 0; font: 700 .98rem var(--font-title); letter-spacing: .03em; color: var(--marble); }
 .gd-card__t { margin: 0; font-size: .9rem; line-height: 1.4; color: var(--marble-dim); text-wrap: pretty; }
 .gd-tags { display: flex; flex-wrap: wrap; gap: .25rem; }
-.gd-tag { display: inline-flex; align-items: center; gap: .25rem; padding: .05rem .4rem; border-radius: 99px; background: rgba(0,0,0,.3); border: 1px solid rgba(184,135,58,.28); font: 600 .72rem var(--font-num); letter-spacing: .03em; color: var(--bronze-4); white-space: nowrap; }
+.gd-tag { display: inline-flex; max-width: 100%; align-items: center; gap: .25rem; padding: .05rem .45rem; border-radius: .8rem; background: rgba(0,0,0,.3); border: 1px solid rgba(184,135,58,.28); font: 600 .72rem var(--font-num); letter-spacing: .03em; color: var(--bronze-4); line-height: 1.25; }
+.gd-tag > span:first-child { flex: none; }   /* texto longo (bônus de origem) quebra a linha dentro da etiqueta; o ícone fica fixo à esquerda */
 .gd-tag svg { color: var(--bronze-3); }
 .gd-where { position: absolute; top: -.55rem; right: .5rem; padding: 0 .4rem; border-radius: 4px; background: var(--bronze-0, #2a2018); border: 1px solid rgba(184,135,58,.35); font: 600 .64rem var(--font-num); letter-spacing: .08em; text-transform: uppercase; color: var(--bronze-3); }
 .gd-results .gd-card { margin-top: .4rem; }

@@ -279,9 +279,25 @@ tests/       verify.js (Node), bots.js (simulador de campanha), walk.mjs (Playwr
 
 Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para os testes e os bots.
 
+**Testes** (rodar antes de cada publicação):
+
+| Comando | O que prova | Tempo |
+|---|---|---|
+| `node tests/verify.js` | 437 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, limpeza de save | ~1 s |
+| `node tests/bots.js` | campanha inteira jogada por bots (cuidadoso, médio, descuidado) nos 4 estilos | ~11 s |
+| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área) | ~3,5 min |
+
+`verify.js` foi conferido quebrando o motor de propósito: sem a ação livre do Lampejo, sem o puxão do Poço, sem o bônus da
+Tempestade e sem a absorção da Imagem, cada um faz o teste falhar. A checagem de layout do `walk.mjs` achou, na primeira rodada,
+"Mão secundária" cortado no inventário (1280×720) e as etiquetas de origem passando da borda do guia no celular; os dois foram
+corrigidos no CSS.
+
 ## 6. Fora de escopo desta versão (mantido em `legacy/`)
-Estrada explorável entre cidades, Linhagens (Luz/Vampirismo/Natureza/Corrupção), Forja anã,
-Ateliê élfico, treinos orcs, reputação global, modo debug. Entram como expansões sobre esta base.
+Estrada explorável entre cidades (com montaria e fadiga), Forja anã (material + técnica → qualidade), Ateliê élfico (essências
+e runas), Mestres de treino orcs, reputação global, missões de viagem (escolta, investigação, recuperação), as quatro culturas
+humanas (espartano, ateniense, cretense, tebano) e os 10 espaços de equipamento do jogo antigo (aqui são 5). Entram como expansões
+sobre esta base. As Linhagens (Sangue, Luz, Natureza, Sombras), a Corrupção (Coração da floresta) e o modo de teste (`?qa=1`) já
+entraram; o Titã do jogo antigo nunca foi jogável (estava trancado, sem rito nem árvore).
 
 ## 7. Compatibilidade
 Saves do jogo anterior não são carregáveis diretamente (formato novo e incompatível por escolha de

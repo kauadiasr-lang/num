@@ -1,0 +1,206 @@
+/* Passeio automático pelo jogo num navegador sem janela (Playwright): cada tela e cada modo, em tamanho de computador e de celular.
+ *   node tests/walk.mjs                                   1280×720 e 844×390 (celular, toque)
+ *   node tests/walk.mjs --sizes 1920x1080,1366x768        outros tamanhos
+ *   node tests/walk.mjs --shots /tmp/fotos                guarda uma foto de cada passo para olhar
+ *   node tests/walk.mjs --only feiticos                   só os passos cujo nome contém o texto
+ * Sobe o próprio servidor (porta livre), então não depende de nada rodando. Falha (código 1) se houver erro de página, erro no
+ * console, arquivo faltando (HTTP 4xx/5xx), cena que não abriu ou texto saindo da borda de um painel.
+ * Navegador: o Chromium do Playwright; PW_CHROME=/caminho/chrome escolhe outro. */
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+import { createRequire } from 'module'; import { execSync } from 'child_process';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const SIZES = arg('sizes', '1280x720,844x390').split(',').map(s => s.split('x').map(Number));
+const SHOTS = arg('shots', null), ONLY = arg('only', '');
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+
+// ---------- Playwright: local, senão o instalado globalmente ----------
+function playwright() {
+  const req = createRequire(import.meta.url);
+  try { return req('playwright'); } catch (e) { /* segue */ }
+  const g = execSync('npm root -g', { encoding: 'utf8' }).trim();
+  return createRequire(path.join(g, 'noop.js'))('playwright');
+}
+const { chromium } = playwright();
+
+// ---------- servidor estático (os ?v= de versão são ignorados) ----------
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png',
+  '.webp': 'image/webp', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.ico': 'image/x-icon' };
+const server = http.createServer((q, r) => {
+  const rel = decodeURIComponent(q.url.split('?')[0]).replace(/^\/+/, '') || 'index.html', file = path.join(ROOT, rel);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); r.end(); return; }
+  r.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }); fs.createReadStream(file).pipe(r);
+});
+await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+const BASE = `http://127.0.0.1:${server.address().port}/index.html?qa=1`;
+
+// ---------- ajudantes que rodam na página ----------
+// layout quebrado dentro dos painéis (o defeito mais comum no celular). Dentro de uma área com rolagem, rolar para baixo é de propósito;
+// sobrar para o lado não é. Conta: painel fora da tela, rolagem lateral, texto vazando do próprio botão, caixa saindo da área que a contém.
+// Exceção: faixas feitas para rolar de lado (abas no celular), marcadas em HSCROLL.
+const OFF_PANEL = () => {
+  const HSCROLL = '.tabs, [role=tablist]', out = [], name = el => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} "${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 26)}"`;
+  for (const P of document.querySelectorAll('.panel')) {
+    const pr = P.getBoundingClientRect(); if (!pr.width) continue;
+    if (pr.right > innerWidth + 1 || pr.bottom > innerHeight + 1 || pr.left < -1 || pr.top < -1) out.push('painel fora da tela');
+    for (const sc of P.querySelectorAll('*')) { const cs = getComputedStyle(sc); if (/auto|scroll/.test(cs.overflowX) && sc.scrollWidth > sc.clientWidth + 2 && !sc.matches(HSCROLL)) out.push('rola para o lado: ' + name(sc)); }
+    for (const el of P.querySelectorAll('button, .btn, .chip, h2, h3, p, .tab, label, .slot')) {
+      const r = el.getBoundingClientRect(); if (!r.width || !r.height || el.closest(HSCROLL)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.overflow === 'visible' && cs.display !== 'inline' && el.scrollWidth > el.clientWidth + 2) out.push('texto vaza de ' + name(el));
+      let a = el.parentElement, box = P, vert = true;
+      while (a && a !== P) { const ac = getComputedStyle(a); if (/auto|scroll|hidden/.test(ac.overflowX + ac.overflowY)) { box = a; vert = false; break; } a = a.parentElement; }
+      const br = box.getBoundingClientRect(); if (r.right > br.right + 1 || r.left < br.left - 1 || (vert && r.bottom > br.bottom + 1)) out.push('sai da área: ' + name(el));
+    }
+  }
+  return [...new Set(out)].slice(0, 6);
+};
+// joga a luta com um bot simples pelos atalhos de teclado até acabar (lado de quem está testando: a cena real)
+async function fightToEnd(p, max = 500) {
+  for (let i = 0; i < max; i++) {
+    const s = await p.evaluate(() => { const c = window.__aob && __aob.combat; return c ? { phase: c.phase, over: c.B.over } : { gone: true }; });
+    if (s.gone || s.over) return true;
+    if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
+    if (i % 15 === 14) await closeTips(p);
+    const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
+    await p.keyboard.press(opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyS'); await p.waitForTimeout(90);
+  }
+  return false;
+}
+const closeTips = p => p.evaluate(() => { for (const t of document.querySelectorAll('.tip-card button, .coach button')) t.click(); });
+const newRun = (p, o) => p.evaluate(o => {
+  const G = AoB.Game, st = G.newHero({ name: 'Lia', origin: o.origin || 'humano', styleId: o.style || 'danca', look: { sex: 'f' } }), h = st.hero;
+  h.level = o.level || 10; h.attrs = G.statsFromProfile(o.prof || { for: 3, agi: 4, int: 2, def: 3, pre: 3, sor: 1 }, h.level, h.origin); h.equipment.weapon = 'w_sword_2';
+  st.world.time = o.time == null ? 14 : o.time; if (o.weather) st.world.weather = o.weather; for (const m in o.mats || {}) G.addMat(h, m, o.mats[m]);
+  if (o.spells) { h.skills = Array.from(new Set(h.skills.concat(o.spells))); h.loadout = o.spells.slice(0, 6); }
+  AoB.Save.write(1, st); window.__st = st; return true;
+}, o);
+const go = (p, scene, foeExpr) => p.evaluate(([scene, foeExpr]) => {
+  const st = window.__st, foe = foeExpr ? new Function('G', 'return ' + foeExpr)(AoB.Game) : null;
+  return AoB.Engine.go(scene, foe ? { state: st, foe, slot: 1, ret: () => {} } : { state: st, slot: 1 }, { instant: true });
+}, [scene, foeExpr]);
+
+// ---------- os passos ----------
+const STEPS = [
+  ['inicio', async (p, t) => {
+    await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForFunction(() => window.AoB && AoB.Engine && AoB.Engine.sceneId === 'title', null, { timeout: 20000 });
+    await p.evaluate(() => AoB.gameReady); await p.waitForTimeout(500); await t.shot('titulo');
+    await p.click('text=Novo jogo'); await t.scene('creation'); await p.waitForTimeout(700); await t.shot('criacao');
+    await p.click('.tab:has-text("Aparência")'); await p.waitForTimeout(300); await t.layout('criação/aparência'); await t.shot('aparencia');
+    await p.click('.tab:has-text("Atributos")'); await p.waitForTimeout(300); await t.layout('criação/atributos');
+    await p.click('text=Começar a jornada'); await t.scene('plaza'); await p.waitForTimeout(2000); await t.shot('praca');
+    const x0 = await p.evaluate(() => AoB.Run.state.world.time);
+    await p.keyboard.down('KeyD'); await p.waitForTimeout(1200); await p.keyboard.up('KeyD');
+    t.check('jogo salvo ao entrar na praça', await p.evaluate(() => !!AoB.Save.summary(AoB.Run.slot).name));
+    t.check('relógio do mundo existe', typeof x0 === 'number');
+  }],
+  ['lojas', async (p, t) => {
+    const order = ['gate', 'tavern', 'smith', 'armorer', 'arena', 'arcane', 'school', 'board'];
+    for (const id of ['smith', 'tavern', 'arcane', 'board', 'arena']) {
+      await p.locator('.pz-map__pin').nth(order.indexOf(id)).click();
+      await p.waitForFunction(() => AoB.UI.stack.length > 0, null, { timeout: 25000 }); await p.waitForTimeout(450);
+      await t.layout('painel ' + id); await t.shot('loja_' + id);
+      if (id !== 'arena') { await p.keyboard.press('Escape'); await p.waitForTimeout(350); }
+    }
+    await p.click('.tab:has-text("Duelos rápidos")'); await p.waitForTimeout(250); await t.layout('arena/duelos');
+    await p.locator('.panel .btn:has-text("Lutar")').first().click(); await t.scene('combat'); await p.waitForTimeout(1500); await closeTips(p); await t.shot('duelo');
+    t.check('duelo termina', await fightToEnd(p)); await p.waitForTimeout(900); await t.layout('resultado'); await t.shot('resultado');
+    await p.locator('.panel .btn--primary:visible').last().click();
+    await t.scene('plaza', 15000); await p.waitForTimeout(1200);          // a praça ignora teclas durante a transição
+  }],
+  ['ficha', async (p, t) => {
+    await p.keyboard.press('Tab'); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'sheet'), null, { timeout: 5000 }); await p.waitForTimeout(400);
+    const tabs = await p.$$eval('.panel .tab', x => x.map(y => y.textContent.trim()));
+    for (let i = 0; i < tabs.length; i++) { await p.locator('.panel .tab').nth(i).click(); await p.waitForTimeout(300); await t.layout('ficha/' + tabs[i]); await t.shot('ficha_' + i); }
+    t.check('ficha tem abas', tabs.length >= 3, tabs);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  }],
+  ['continuar', async (p, t) => {
+    await p.reload(); await p.waitForFunction(() => window.AoB && AoB.Engine && AoB.Engine.sceneId === 'title', null, { timeout: 20000 }); await p.evaluate(() => AoB.gameReady); await p.waitForTimeout(500);
+    t.check('título com Continuar', await p.locator('.title__cont').count() === 1, await p.evaluate(() => AoB.Engine.sceneId));
+    await p.locator('.title__cont').click({ timeout: 8000 }); await t.scene('plaza'); await p.waitForTimeout(1200);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(450); await t.layout('pausa'); await t.shot('pausa');
+    await p.click('text=Guia do jogo'); await p.waitForTimeout(600);
+    const pages = await p.$$eval('.panel .tab', x => x.map(y => y.textContent.trim()));
+    t.check('guia com página de Feitiços', pages.some(x => /Feitiços/.test(x)), pages);
+    for (let i = 0; i < pages.length; i++) { await p.locator('.panel .tab').nth(i).click(); await p.waitForTimeout(250); await t.layout('guia/' + pages[i]); if (/Feitiços|Linhagens|Floresta/.test(pages[i])) await t.shot('guia_' + i); }
+    await p.keyboard.press('Escape'); await p.waitForTimeout(250); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+  }],
+  ['feiticos', async (p, t) => {
+    const SP = ['blink', 'gravity_well', 'arcane_storm', 'time_anchor', 'mirror_image', 'fireball'];
+    await newRun(p, { level: 12, origin: 'elfo', prof: { for: 2, agi: 3, int: 5, def: 2, pre: 3, sor: 1 }, spells: SP });
+    await go(p, 'combat', "Object.assign(G.quickDuels(window.__st)[2], { weapon: 'w_bow_2', ai: 'cacador', offhand: null })"); await t.scene('combat'); await p.waitForTimeout(1800); await closeTips(p);
+    const want = { blink: s => s.d >= 3, fireball: s => s.d >= 2, arcane_storm: s => s.bad >= 1, mirror_image: () => true, time_anchor: () => true, gravity_well: s => s.d >= 3 }, seen = {};
+    for (let i = 0; i < 400 && Object.keys(seen).length < SP.length; i++) {
+      if (i % 15 === 14) await closeTips(p);          // dica de primeira vez no meio da luta segura as teclas
+      const s = await p.evaluate(() => { const c = __aob.combat, B = c.B; B.p.hp = Math.max(B.p.hp, B.p.d.hpMax * 0.55 | 0); B.e.hp = Math.max(B.e.hp, B.e.d.hpMax * 0.5 | 0); B.p.mp = B.p.d.mpMax;
+        return { phase: c.phase, over: B.over, d: __aob.Game.Combat.dist(B), bad: Object.keys(B.e.status).filter(id => AoB.Data.statuses[id] && AoB.Data.statuses[id].kind === 'bad').length }; });
+      if (s.over) break; if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
+      const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
+      // a Tempestade espera um estado ruim no alvo; se for o último que falta, vai assim mesmo (é legal sem estados)
+      const left = SP.filter(w => !seen[w]), id = SP.find(w => !seen[w] && opts.includes(w) && (want[w](s) || left.length === 1));
+      await p.keyboard.press(id ? 'Digit' + (SP.indexOf(id) + 1) : opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyA');
+      if (id) { seen[id] = 1; await p.waitForTimeout(500); await t.shot('feitico_' + id); } else await p.waitForTimeout(100);
+    }
+    t.check('os 6 feitiços usados na cena real', Object.keys(seen).length === SP.length, { usados: Object.keys(seen), estado: await p.evaluate(() => { const c = __aob.combat, B = c.B; return { fase: c.phase, fim: B.over, rodada: B.round, dist: __aob.Game.Combat.dist(B), mp: B.p.mp, cd: B.p.cd, opcoes: __aob.Game.Combat.options(B, B.p).filter(o => !o.ok && o.id).map(o => o.id + ':' + o.why) }; }) });
+  }],
+  ['rua', async (p, t) => {
+    await newRun(p, { time: 22, weather: 'rain' });
+    await go(p, 'combat', 'G.nightVampires(window.__st)[0]'); await t.scene('combat'); await p.waitForTimeout(1800); await closeTips(p);
+    t.check('vampiro luta na rua', await p.evaluate(() => __aob.combat.S && __aob.combat.S.arena ? __aob.combat.S.arena.place : window.__st && AoB.Game.nightVampires(window.__st)[0].place) === 'street');
+    await t.shot('rua'); t.check('luta de rua termina', await fightToEnd(p));
+  }],
+  ['floresta', async (p, t) => {
+    await newRun(p, { level: 9, time: 10, mats: { seiva: 4, presa: 2 } });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(400); await t.layout('portão');
+    await p.click('.panel button:has-text("Ir à floresta")'); await t.scene('forest', 8000); await p.waitForTimeout(1600); await t.shot('floresta');
+    const sap = await p.evaluate(() => AoB.qaForest.sap()); t.check('seiva no chão', sap.length >= 1, sap);
+    await newRun(p, { level: 12, time: 23 });
+    await go(p, 'combat', 'G.forestFoes(window.__st)[0]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await t.shot('floresta_luta');
+    t.check('luta da floresta termina', await fightToEnd(p));
+  }],
+  ['rito', async (p, t) => {
+    await newRun(p, { level: 10, time: 22, mats: { ess_vamp: 9 } });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    await p.evaluate(() => AoB.Panels.shop('arcane')); await p.waitForTimeout(400);
+    await p.click('.panel .tab:has-text("Linhagens")'); await p.waitForTimeout(400); await t.layout('linhagens'); await t.shot('linhagens');
+    await p.click('.lin-card .btn:has-text("Ritual de Sangue")'); await p.waitForTimeout(500); await t.layout('confirmar rito');
+    await p.click('.panel button:has-text("Começar")'); await t.scene('combat', 10000); await p.waitForTimeout(1800); await closeTips(p); await t.shot('rito');
+    t.check('o guardião é o Conde', await p.evaluate(() => __aob.combat.B.e.name) === 'Conde Valdric');
+  }],
+];
+
+// ---------- execução ----------
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_CHROME || undefined, args: ['--no-sandbox'] });
+let failures = 0; const t0 = Date.now();
+for (const [W, H] of SIZES) {
+  const phone = W < 1000;
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+  const p = await ctx.newPage(), errs = [];
+  p.on('pageerror', e => errs.push('erro: ' + e.message + ' @ ' + (e.stack || '').split('\n')[1]));
+  p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  p.on('response', r => { if (r.status() >= 400) errs.push(`HTTP ${r.status()} ${r.url().replace(BASE.split('index')[0], '')}`); });
+  await p.goto(BASE); await p.waitForFunction(() => window.AoB && AoB.gameReady, null, { timeout: 30000 }); await p.evaluate(() => AoB.gameReady);
+  console.log(`\n${W}×${H}${phone ? ' (celular, toque)' : ''}`);
+  for (const [name, fn] of STEPS) {
+    if (ONLY && !name.includes(ONLY)) continue;
+    const probs = [], e0 = errs.length, s0 = Date.now();
+    const t = {
+      check: (what, cond, detail) => { if (!cond) probs.push(what + (detail === undefined ? '' : ' → ' + JSON.stringify(detail).slice(0, 160))); },
+      scene: (id, ms = 6000) => p.waitForFunction(id => AoB.Engine.sceneId === id, id, { timeout: ms }).catch(async () => probs.push(`cena ${id} não abriu (está em ${await p.evaluate(() => AoB.Engine.sceneId)})`)),
+      layout: async where => { const o = await p.evaluate(OFF_PANEL); if (o.length) probs.push(`fora do painel em ${where}: ${o.join('; ')}`); },
+      shot: n => SHOTS ? p.screenshot({ path: path.join(SHOTS, `${W}x${H}_${name}_${n}.png`) }) : null,
+    };
+    try { await fn(p, t); } catch (e) { probs.push('parou: ' + e.message.split('\n')[0]); await t.shot('falha'); }
+    for (const e of errs.slice(e0)) probs.push(e);
+    console.log(`  ${probs.length ? '✗' : '✓'} ${name.padEnd(10)} ${((Date.now() - s0) / 1000).toFixed(1)} s`);
+    for (const x of probs) console.log('      ' + x);
+    failures += probs.length;
+  }
+  await ctx.close();
+}
+await browser.close(); server.close();
+console.log(`\n${failures ? failures + ' problema(s)' : 'tudo certo'} em ${((Date.now() - t0) / 1000).toFixed(0)} s` + (SHOTS ? ` · fotos em ${SHOTS}` : ''));
+process.exit(failures ? 1 : 0);
