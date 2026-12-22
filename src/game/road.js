@@ -67,6 +67,7 @@
     const w = state.world; if (!D.cities[to] || to === w.city || w.road) return null;
     // começa logo depois do portão (fora da área de "voltar", que vai até ~260 passos dele): o primeiro aviso não é "Voltar"
     w.road = { from: w.city, to, x: START, seed: (AoB.hashStr(`${state.seed}|${w.city}|${to}|${w.day}|${Math.floor(w.time)}`) >>> 0) || 1, day: w.day, walked: 0, acc: 0 };
+    if (Game.encEnsure) Game.encEnsure(state);          // os encontros da viagem são planejados na partida (src/game/encounters.js)
     return w.road;
   };
   /** Um passo de dx unidades: anda o relógio pela distância (ida ou volta, tanto faz). Devolve quantos dias viraram. */
@@ -93,7 +94,9 @@
   Game.sanitizeRoad = function (r) {
     if (!r || typeof r !== 'object' || !D.cities[r.from] || !D.cities[r.to] || r.from === r.to) return null;
     const n = (v, d, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
-    return { from: r.from, to: r.to, x: Math.round(n(r.x, START, EDGE, LEN - EDGE)), seed: (Math.round(n(r.seed, 1, 1, 4294967295)) >>> 0) || 1,
+    const out = { from: r.from, to: r.to, x: Math.round(n(r.x, START, EDGE, LEN - EDGE)), seed: (Math.round(n(r.seed, 1, 1, 4294967295)) >>> 0) || 1,
       day: Math.round(n(r.day, 1, 1, 1e6)), walked: Math.round(n(r.walked, 0, 0, 1e8)), acc: 0 };
+    // encontros e pedidos da viagem (uma viagem salva antes deles chega sem: a cena planeja do ponto onde o herói está)
+    return Game.sanitizeEnc ? Game.sanitizeEnc(out, r) : out;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

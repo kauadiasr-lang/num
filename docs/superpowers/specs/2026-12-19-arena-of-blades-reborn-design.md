@@ -382,8 +382,52 @@ caminho contínuo de ~5 minutos; terras que mudam aos poucos; mundo vivo; 60 qua
   aparece reusa um com cabelo, barba e tamanho sorteados. Viagem inteira no computador: mediana 0,8 ms, p99 4,3 ms, pior 8,4 ms; celular
   simulado (844×390, CPU 4× mais lenta): mediana 4,2 ms, p99 21,9 ms, pior 32,1 ms, nenhum quadro acima de 33 ms (antes do elenco: 6
   quadros de 92–183 ms). Entrar na cena: 138 ms (0,95 s no celular lento), menos que a praça (293 ms / 1,6 s).
-- **Ainda não**: eventos na estrada, inimigos visíveis, missões de viagem e montaria (próximas rodadas); sons próprios de carroça,
-  boi e bichos (#26). A estrada reaproveita as músicas das cidades (tabela em `AUDIO.md`).
+- **Ainda não**: missões de viagem longas e montaria (próxima rodada); sons próprios de carroça, boi e bichos (#26). A estrada
+  reaproveita as músicas das cidades (tabela em `AUDIO.md`). Os eventos e pedidos estão em §4.21.
+
+### 4.21 Encontros na estrada e na floresta (pedidos, lutas, achados, presságios)
+**O que o jogo antigo fazia** (`legacy/js/road.js`, `roads.js`): a cada N passos um sorteio abria um pop-up com um evento e botões;
+missões secundárias eram uma lista de contratos no quadro. O pedido do jogador: eventos no meio do caminho "de forma natural e não
+repetitiva", e missões como "encontrar coisas e trazer, ajudar em lutas".
+**O que mudou e por quê:**
+- **Tudo está no chão, nada é pop-up** (`src/game/encounters.js` puro, `src/scenes/encounters.js` na cena): uma carroça quebrada é uma
+  carroça parada na beira, o bando de bandidos está de pé na estrada, o altar é uma pedra que dá para ver de longe. O jogador decide
+  se para (tecla de usar / toque) ou passa reto. 15 tipos: carroça quebrada, herbalista, mensageiro, viajante perdido, patrulha,
+  gladiador ferido, mercador, fogueira, ruínas, tesouro, animal raro, altar, bando atacando alguém, emboscada, presságio.
+- **Não repetitivo por construção**: cada viagem sorteia 4 a 6 encontros com a semente da viagem, no máximo 2 lutas e 2 pedidos,
+  ≥5.000 passos entre eles, nunca dois do mesmo tipo seguidos; os 24 últimos encontros vistos (tipo e tipo+terra) pesam contra
+  repetir (×0,15 nas 2 últimas viagens, ×0,5 antes). Tipos de dia e de noite (o bando de noite, o mercador de dia). Testado em 60
+  viagens: todos os 15 tipos aparecem, nenhum passa de 70% das viagens.
+- **Pedidos com começo, meio e fim no mapa**: buscar a roda que caiu lá atrás, colher 3 ervas adiante, levar a carta até o portão (um
+  ladrão pode tentar tomá-la: lutar, entregar ou contornar), escoltar o viajante perdido (ele segue atrás; um bando pode emboscar),
+  caçar o procurado da patrulha (paga 1,8×), salvar o ferido (com poção ou ouro, e ele luta do seu lado na próxima luta, batendo a cada
+  2 turnos). Os pedidos aparecem no mapa e no painel "Pedidos"; o pagamento sai no portão ("Pedidos cumpridos").
+- **Lutas que dá para ver e evitar**: o bando fica parado na estrada e só grita quando o herói chega perto andando; vindo por trás
+  sem correr, ele não percebe, e "Atacar de surpresa" começa a luta com o inimigo exposto (emboscada). Correr para longe faz o bando
+  desistir e voltar ao lugar. Ajudar quem está sendo atacado conta como defesa.
+- **Presságios** do altar: uma bênção que dura a próxima luta (barreira, golpe, ouro extra), com faixa e brilho.
+- **Floresta**: um encontro do dia em cada visita à mata (o mesmo durante o dia todo, muda a cada dia; um pedido aceito fica até
+  terminar), com cogumelos no lugar das ervas.
+- **Guia**: página "Encontros" (na estrada, pedidos, lutas, achados e paradas, presságios).
+- **Testes**: 62 verificações em `tests/verify.js` (determinismo, espaçamento, variedade em 60 viagens, cada pedido do começo ao fim,
+  regras na luta de verdade, saves antigos e lixo); passeio no navegador por cada pedido (18/18).
+- **Substitutos honestos**: os sons são reaproveitados (tabela em `AUDIO.md`); os inimigos da estrada são humanoides (sem feras);
+  montaria fica para a próxima rodada.
+
+### 4.22 Save à prova de perda
+**O caso**: um jogador perdeu o herói (o slot voltou "vazio", sem "danificado") depois de o jogo travar na praça. O save ficava só no
+`localStorage`, que no GitHub Pages é dividido por todos os projetos do mesmo endereço (`kauadiasr-lang.github.io`) e pode ser apagado
+pelo navegador (janela anônima, "apagar dados ao fechar", limpeza de dados do site).
+**O que mudou** (`src/core/save.js`, `src/scenes/title.js`):
+- **Duas casas para cada save**: `localStorage` e IndexedDB. Ao abrir, vale a cópia válida mais nova das quatro (principal e backup de
+  cada casa); se o herói veio só da cópia durável, o título avisa "recuperado". Se o `localStorage` enche, grava só no IndexedDB e
+  avisa uma vez; se as duas falham, avisa com o que fazer.
+- **Cópia em arquivo**: "Baixar" em cada herói de "Seus heróis" e "Importar cópia" no rodapé (o arquivo é validado como um save).
+- **Nada é jogado fora**: gravar por cima de um save que não abre guarda o texto dele em `.rescue`; "Novo herói aqui" num slot
+  danificado pede confirmação.
+- **Mais momentos de gravar**: ao trocar de aba ou fechar, também na estrada e na floresta (antes só na praça).
+- **Aviso de navegador que não guarda**: se o armazenamento está bloqueado, "Seus heróis" diz isso e aponta a cópia em arquivo.
+- **Limite honesto**: se o navegador apaga TODOS os dados do site (as duas casas juntas), só a cópia em arquivo salva o herói.
 
 ## 5. Arquitetura técnica
 

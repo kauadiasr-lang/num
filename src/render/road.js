@@ -156,7 +156,18 @@
       const gr = c.createLinearGradient(0, BASE - 80, 0, BASE); gr.addColorStop(0, '#7ea6c8'); gr.addColorStop(1, '#5d88b0'); c.fillStyle = gr; c.fillRect(0, BASE - 80, tw, 84);
       c.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 40; i++) c.fillRect(r() * tw, BASE - 74 + r() * 70, 18 + r() * 30, 2);
       for (let i = 0; i < 3; i++) { const x = r() * tw, w = 120 + r() * 160; wrap(xx => { c.beginPath(); c.moveTo(xx - w, BASE - 78); c.quadraticCurveTo(xx, BASE - 118 - r() * 10, xx + w, BASE - 78); c.closePath(); c.fillStyle = haze; c.fill(); }, x); }
-      const sx = r() * tw; c.fillStyle = '#f4ecd8'; poly(c, [sx, BASE - 96, sx, BASE - 128, sx + 18, BASE - 98]); c.fill(); c.fillStyle = '#5a4a3a'; c.fillRect(sx - 12, BASE - 96, 30, 5);
+      // barco ao longe: pequeno e com a linha d'água logo abaixo do horizonte (BASE-78), na faixa de mar que as colinas do meio
+      // deixam ver (elas sobem até ~BASE-70 e escondem o resto). Antes ele ficava em BASE-96, acima do horizonte, e parecia
+      // flutuar no céu; mais embaixo, só a vela aparecia por cima da grama e parecia um barco em terra.
+      const sx = r() * tw, wl = BASE - 72;
+      wrap(x => {
+        c.fillStyle = 'rgba(40,60,90,.3)'; c.fillRect(x - 10, wl + 0.5, 21, 2.5);                                      // reflexo
+        c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(x - 26, wl + 1, 13, 1.2);                                     // esteira
+        poly(c, [x - 12, wl - 5, x + 13, wl - 5, x + 9, wl + 0.5, x - 8, wl + 0.5]); ink(c, '#5a4a3a', 1.2);           // casco
+        c.fillStyle = '#3a2e24'; c.fillRect(x + 0.5, wl - 25, 1.6, 20);                                                 // mastro
+        poly(c, [x + 3, wl - 24, x + 3, wl - 7, x + 15, wl - 8]); ink(c, '#f4ecd8', 1.1);                              // vela
+        poly(c, [x - 1, wl - 19, x - 1, wl - 7, x - 10, wl - 8]); ink(c, '#e6dcc4', 1.1);                              // bujarrona
+      }, sx);
       return;
     }
     if (B.id === 'ermo') {        // mesas vermelhas de topo chato, com listras de rocha, e um vulcão apagado

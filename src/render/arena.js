@@ -26,6 +26,8 @@
       this.place = o.place || null; this.corrupt = !!o.corrupt; if (this.place === 'forest' && R.Forest) this.pal = Object.assign({}, FALLBACK_PAL, R.Forest.PAL);
       // cripta do Ritual de Sangue: lugar coberto (sem chuva nem vento) e escuro de roxo; o templo da Vigília é a céu aberto
       if (this.place === 'crypt') this.pal = Object.assign({}, this.pal, { night: '#0d0610' });
+      // beira da estrada (encontros da viagem): a terra onde a luta acontece pinta o chão, os morros e as árvores
+      this.biome = this.place === 'road' ? (o.biome && AoB.Data.biomes && AoB.Data.biomes[o.biome] ? o.biome : 'campos') : null;
       this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null;
       this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
       this.time = o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
@@ -67,6 +69,7 @@
       if (this.place === 'street') { this._street(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'crypt') { this._crypt(x, w, h, gy, r); return; }
       if (this.place === 'temple') { this._temple(x, w, h, hz, gy, sc, r, rain); return; }
+      if (this.place === 'road') { this._roadside(x, w, h, hz, gy, sc, r, rain); return; }
       if (T.gold && !cloudy) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
       // horizonte da cidade atrás das arquibancadas (silhueta de um tom só, mais azulada quanto mais longe)
       this._skyline(x, w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
@@ -151,6 +154,45 @@
       for (let i = 0; i < 10; i++) { x.fillStyle = '#8a8070'; x.beginPath(); x.ellipse(r.next() * w, gy + 8 + r.next() * (h - gy - 12), 3 + r.next() * 5, 2 + r.next() * 3, 0, 0, 6.283); x.fill(); }
       if (corrupt) { x.strokeStyle = 'rgba(140,60,210,.55)'; x.lineWidth = 3; for (let i = 0; i < 6; i++) { const sx = w * (0.1 + r.next() * 0.8), sy = gy + r.next() * (h - gy) * 0.8; x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo(sx + w * 0.05, sy + h * 0.02, sx + w * (0.08 + r.next() * 0.06), sy + h * (r.next() - 0.5) * 0.04); x.stroke(); } }
       if (rain) for (let i = 0; i < 7; i++) { const px = r.next() * w, py = gy + 14 + r.next() * (h - gy - 24), pw = 30 + r.next() * 90, ph = 3 + r.next() * 6; x.globalAlpha = 0.4; x.fillStyle = sc[1]; x.beginPath(); x.ellipse(px, py, pw, ph, 0, 0, 6.283); x.fill(); x.globalAlpha = 1; }
+      x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(0, gy - 4, w, 5);
+      this._staticDone = true;
+    }
+
+    /** Beira da estrada: a luta de um encontro de viagem acontece na própria terra (costa, campos, ermo, serra; o bosque usa a clareira).
+     *  Morros ao longe na cor da terra, árvores ou pedras dela (oliveiras, carvalhos, pedras-dente, pinheiros), a estrada de terra
+     *  atravessando o fundo e o chão de capim onde se luta. */
+    _roadside(x, w, h, hz, gy, sc, r, rain) {
+      const B = AoB.Data.biomes[this.biome], mix = R.Sky.mix, ink = '#1f170f', L = this.L, s = h / 540, fade = (col, k = 0) => mix(col, sc[1], k + L.night * 0.12);
+      // dois planos de morros (o de trás quase céu); serra com picos, ermo com mesas de pedra
+      const hill = (col, base, amp, n, peaks) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, gy); x.lineTo(0, base);
+        for (let i = 0; i <= n; i++) { const px = w * i / n, py = base - amp * (peaks ? (i % 2 ? 1 : 0.35) * (0.6 + r.next() * 0.5) : 0.4 + r.next() * 0.6); if (peaks) x.lineTo(px, py); else x.quadraticCurveTo(px - w / n / 2, py - amp * 0.3, px, py); }
+        x.lineTo(w, gy); x.closePath(); x.fill(); };
+      hill(fade(B.far, 0.55), hz - h * 0.02, h * (this.biome === 'serra' ? 0.2 : 0.09), this.biome === 'serra' ? 7 : 5, this.biome === 'serra');
+      if (this.biome === 'ermo') { x.fillStyle = fade(B.rock, 0.42); for (let i = 0; i < 3; i++) { const mx = w * (0.15 + i * 0.33 + r.next() * 0.08), mw = w * (0.08 + r.next() * 0.06), mh = h * (0.07 + r.next() * 0.06); x.beginPath(); x.moveTo(mx - mw, hz + h * 0.04); x.lineTo(mx - mw * 0.7, hz - mh); x.lineTo(mx + mw * 0.7, hz - mh); x.lineTo(mx + mw, hz + h * 0.04); x.closePath(); x.fill(); x.fillStyle = 'rgba(0,0,0,.1)'; for (let k = 1; k < 4; k++) x.fillRect(mx - mw * 0.75, hz - mh + k * mh / 4, mw * 1.5, 2 * s); x.fillStyle = fade(B.rock, 0.42); } }
+      if (this.biome === 'costa') { const sy = hz + h * 0.01; x.fillStyle = fade('#6fa3cc', 0.3); x.fillRect(0, sy - h * 0.02, w, h * 0.03); x.fillStyle = 'rgba(255,255,255,.3)'; for (let i = 0; i < 18; i++) x.fillRect(r.next() * w, sy - h * 0.018 + r.next() * h * 0.024, 12 + r.next() * 26, 1.6 * s); }
+      hill(fade(B.mid, 0.2), hz + h * 0.07, h * 0.06, 6, false);
+      // árvores (ou pedras) da terra no plano do meio, contorno escuro e sombra recortada à direita
+      const tree = (tx, ty, sz) => {
+        if (this.biome === 'ermo') { x.fillStyle = fade(B.rock, 0.08); x.beginPath(); x.moveTo(tx - sz * 0.5, ty); x.lineTo(tx - sz * 0.2, ty - sz * 1.3); x.lineTo(tx + sz * 0.15, ty - sz * 1.1); x.lineTo(tx + sz * 0.5, ty); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2.4 * s; x.stroke(); x.fillStyle = 'rgba(0,0,0,.2)'; x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx + sz * 0.15, ty - sz * 1.1); x.lineTo(tx + sz * 0.5, ty); x.closePath(); x.fill(); return; }
+        x.fillStyle = fade(B.bark, 0.05); x.fillRect(tx - sz * 0.07, ty - sz * 0.9, sz * 0.14, sz * 0.9); x.strokeStyle = ink; x.lineWidth = 2 * s; x.strokeRect(tx - sz * 0.07, ty - sz * 0.9, sz * 0.14, sz * 0.9);
+        if (this.biome === 'serra') { for (let k = 0; k < 3; k++) { const ww = sz * (0.62 - k * 0.15), yy = ty - sz * (0.5 + k * 0.42); x.beginPath(); x.moveTo(tx - ww, yy); x.lineTo(tx, yy - sz * 0.62); x.lineTo(tx + ww, yy); x.closePath(); x.fillStyle = fade(B.leaf, 0.06); x.fill(); x.stroke(); } return; }
+        const blobs = this.biome === 'costa' ? [[-0.34, -1.02, 0.36], [0.26, -1.08, 0.34], [0, -1.28, 0.3]] : [[-0.4, -1.0, 0.42], [0.36, -1.04, 0.4], [0, -1.36, 0.46]];
+        for (const [bx, by, br] of blobs) { x.beginPath(); x.ellipse(tx + bx * sz, ty + by * sz, br * sz, br * sz * 0.86, 0, 0, 6.283); x.fillStyle = fade(B.leaf, 0.06); x.fill(); x.stroke(); }
+        x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.ellipse(tx + sz * 0.3, ty - sz * 1.06, sz * 0.32, sz * 0.3, 0, 0, 6.283); x.fill();
+      };
+      for (let i = 0; i < 5; i++) { const tx = w * (0.06 + i * 0.22 + r.next() * 0.08); if (tx > w * 0.36 && tx < w * 0.64 && r.next() < 0.6) continue; tree(tx, hz + h * 0.12 + r.next() * h * 0.03, h * (0.12 + r.next() * 0.06)); }
+      // chão: capim da terra, a estrada atravessando ao fundo (com sulcos de roda), tufos e pedrinhas
+      let gr = x.createLinearGradient(0, hz + h * 0.1, 0, h); gr.addColorStop(0, fade(B.ground, 0.05)); gr.addColorStop(1, fade(B.ground2 || B.ground, 0)); x.fillStyle = gr; x.fillRect(0, hz + h * 0.1, w, h - hz - h * 0.1);
+      const ry0 = gy - h * 0.12, ry1 = gy - h * 0.035; x.fillStyle = fade(rain ? mix(B.road, '#4a4038', 0.35) : B.road, 0); x.beginPath(); x.moveTo(0, ry0); x.quadraticCurveTo(w * 0.5, ry0 - h * 0.02, w, ry0 + h * 0.01); x.lineTo(w, ry1); x.quadraticCurveTo(w * 0.5, ry1 + h * 0.015, 0, ry1); x.closePath(); x.fill();
+      x.strokeStyle = 'rgba(0,0,0,.14)'; x.lineWidth = 2.2 * s; for (const f of [0.32, 0.7]) { x.beginPath(); x.moveTo(0, ry0 + (ry1 - ry0) * f); x.quadraticCurveTo(w * 0.5, ry0 + (ry1 - ry0) * f - h * 0.008, w, ry0 + (ry1 - ry0) * f + h * 0.006); x.stroke(); }
+      x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(0, ry1, w, 3 * s);
+      x.fillStyle = fade(B.grass, 0); x.fillRect(0, gy - 4, w, h - gy + 4);
+      x.fillStyle = rain ? 'rgba(60,48,36,.35)' : 'rgba(120,96,60,.3)'; x.beginPath(); x.ellipse(w * 0.5, gy + (h - gy) * 0.42, w * 0.44, (h - gy) * 0.34, 0, 0, 6.283); x.fill();
+      x.strokeStyle = mix(B.grass, '#1f2a14', 0.45); x.lineWidth = 1.6 * s; x.beginPath(); for (let i = 0; i < 90; i++) { const xx = r.next() * w, yy = gy + r.next() * (h - gy); x.moveTo(xx, yy); x.lineTo(xx - 2, yy - 7 * s); x.moveTo(xx, yy); x.lineTo(xx + 3, yy - 6 * s); } x.stroke();
+      for (let i = 0; i < 10; i++) { x.fillStyle = fade(B.rock, 0); x.beginPath(); x.ellipse(r.next() * w, gy + 8 + r.next() * (h - gy - 12), 3 + r.next() * 5, 2 + r.next() * 3, 0, 0, 6.283); x.fill(); }
+      // um marco de légua na beira (a estrada continua)
+      const mx = w * 0.88, my = ry1 + h * 0.01; x.fillStyle = fade('#d8cfb8', 0); x.beginPath(); x.moveTo(mx - 10 * s, my); x.lineTo(mx - 9 * s, my - 34 * s); x.quadraticCurveTo(mx, my - 42 * s, mx + 9 * s, my - 34 * s); x.lineTo(mx + 10 * s, my); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2 * s; x.stroke();
+      if (rain) for (let i = 0; i < 7; i++) { const px = r.next() * w, py = gy + 14 + r.next() * (h - gy - 24); x.globalAlpha = 0.4; x.fillStyle = sc[1]; x.beginPath(); x.ellipse(px, py, 30 + r.next() * 90, 3 + r.next() * 6, 0, 0, 6.283); x.fill(); x.globalAlpha = 1; }
       x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(0, gy - 4, w, 5);
       this._staticDone = true;
     }

@@ -33,7 +33,7 @@
     const FR = R.Forest, POIS = FR.POIS, SAP = FR.SAP, WORLD_W = FR.WORLD_W, F = D.forest;
     let state, forest, hero, spirit = null, guard = null, foes = [], all = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, moved = false, time = 0, musicNight = null, beatT = -10, fireVol = -1;
-    let hud = {}, cleanups = [], say = null;
+    let hud = {}, cleanups = [], say = null, enc = null, drawList = [];
     const poi = id => POIS.find(p => p.id === id);
     const isNight = () => Game.nightKey(state) !== null;
     const heartState = () => { const hr = state.hero; return hr.lineage === 'natureza' || hr.lineage === 'sombras' ? hr.lineage : hr.heartWon ? 'won' : 'alive'; };
@@ -80,6 +80,7 @@
       root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.35rem' } }, bagBtn, sheetBtn))));
       hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, el('span', null, 'Floresta Ancestral')), hud.clock = el('div', { class: 'pz-clock' }));
       root.append(hud.place);
+      hud.quests = el('div', { class: 'plate rd-quests', 'aria-live': 'polite' }); hud.quests.hidden = true; root.append(hud.quests);
       hud.map = el('nav', { class: 'pz-map', 'aria-label': 'Lugares da trilha' });
       hud.track = el('div', { class: 'pz-map__track' }); hud.map.append(hud.track); root.append(hud.map);
       hud.prompt = el('div', { class: 'pz-prompt', 'aria-live': 'polite' }); root.append(hud.prompt);
@@ -97,13 +98,23 @@
       const dot = (x, cls, tip) => tr.append(el('span', { class: 'pz-map__dot ' + cls, style: { left: (x / WORLD_W * 100).toFixed(2) + '%' }, title: tip, 'aria-hidden': 'true' }));
       for (const s of forest.sapOn) dot(s.x, 'pz-map__dot--sap', 'Seiva');
       for (const f of foes) dot(f.pup.x, 'pz-map__dot--foe', f.def.name);
+      if (enc) for (const q of enc.pins()) pin(q.x, q.icon, q.tip, () => walkTo(q.x, { enc: true }), 'rd-pin ' + q.cls);
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
+    }
+    // rastreador do pedido do dia (o mesmo da estrada)
+    let questSig = '';
+    function refreshQuests() {
+      if (!hud.quests || !enc) return; const list = enc.tracker(), om = state.hero.omen, sig = JSON.stringify(list) + (om ? om.id + om.n : '');
+      if (sig === questSig) return; questSig = sig; hud.quests.innerHTML = ''; hud.quests.hidden = !list.length && !om;
+      for (const q of list) hud.quests.append(el('div', { class: 'rd-quest' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(q.icon, 16) }), el('div', null, el('b', null, q.name), el('small', null, q.text))));
+      if (om && D.omens[om.id]) hud.quests.append(el('div', { class: 'rd-quest rd-quest--omen' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(D.omens[om.id].icon, 16) }), el('div', null, el('b', null, D.omens[om.id].name), el('small', null, `${om.n} luta${om.n > 1 ? 's' : ''} · ${D.omens[om.id].text}`))));
+      if (list.length || om) hud.quests.classList.remove('is-pop'), void hud.quests.offsetWidth, hud.quests.classList.add('is-pop');
     }
     let shown = {};
     function refreshHud(force) {
       const hr = state.hero, need = Game.xpToNext(hr.level), wd = state.world;
       const sig = `${hr.level}|${hr.xp}|${hr.gold}|${wd.day}|${Math.floor(wd.time)}|${wd.weather}|${hr.mats.seiva || 0}|${hr.mats.presa || 0}|${hr.blessed}`;
-      if (!force && sig === shown.sig) return; shown = { sig };
+      refreshQuests(); if (!force && sig === shown.sig) return; shown = { sig };
       hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`);
       hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold'));
       const t = wd.time, night = t >= 20 || t < 6, wIco = { rain: 'rain', cloud: 'cloud', wind: 'cloud' }[wd.weather];
@@ -117,7 +128,7 @@
     function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(tab); after(hd); }
     function after(hd) { if (!hd) return; const prev = hd.onClose; hd.onClose = () => { if (prev) prev(); if (AoB.Engine.sceneId !== 'forest' || !hero) return; hero.equip = Object.assign(hero.equip, heroEquip()); hero.look = state.hero.look; refreshHud(true); syncWorld(); }; }
     function walkTo(x, what) { if (UI.stack.length) return; target = Object.assign({ x: clamp(x, 110, WORLD_W - 80), run: Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 }); }
-    function showSay(pup, name, text) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.4; say.classList.add('is-on'); }
+    function showSay(pup, name, text) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.4; say.classList.add('is-on'); say._h = say.offsetHeight; }   // altura lida uma vez (não a cada quadro)
     function stop(faceX) { target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
 
     function takeSap(s) {
@@ -211,6 +222,8 @@
       const ok = await UI.confirm({ title: 'Voltar à cidade?', icon: 'gate', yes: 'Voltar', no: 'Ficar', text: `A trilha até ${city.name} leva 1 hora.` });
       if (!ok || AoB.Engine.sceneId !== 'forest') return;
       AoB.Audio.play('step_dirt', { vol: 0.4 });
+      const led = enc && enc.forestExit();          // o perdido que saiu da mata com você: pago na saída
+      if (led) { Run.save(); enc.pay(led, 'Fora da mata'); }
       await AoB.Engine.fade(0.8, () => { Game.advanceTime(state, 1); Game.refreshWorld(state); });
       Run.save(); const gate = R.Plaza.PLACES.find(p => p.id === 'gate');
       AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true, at: gate.x + 170 }, { instant: true });
@@ -218,6 +231,7 @@
     function use(n) {
       if (!n) return;
       if (n.kind === 'place') { if (n.p.id === 'exit') leave(); else if (n.p.id === 'altar') talkSpirit(); else if (n.p.id === 'heart') faceHeart(); }
+      else if (n.kind === 'enc' && enc) enc.use(n.n);
       else if (n.kind === 'sap') takeSap(n.s); else if (n.kind === 'foe') challenge(n.f); else if (n.kind === 'spirit') talkSpirit(); else if (n.kind === 'guard') faceHeart();
     }
     function openPause() {
@@ -252,7 +266,12 @@
       hero.driven = true; hero.y = FR.WALK;
       hero.x = params.at != null ? params.at : poi('exit').x + 170; hero.px = hero.tx = hero.x; hero.facing = 1;
       cam.x = cam.px = hero.x;
-      makeSpirit(); syncFoes(); buildHud();
+      makeSpirit(); syncFoes();
+      // o encontro do dia (src/game/encounters.js): um por dia, no trecho entre a última Árvore Anciã e o altar
+      if (Game.encForest) Game.encForest(state);
+      enc = AoB.Enc && Game.encList ? AoB.Enc.make({ state, place: 'forest', hero, G: { WALK: FR.WALK, NPC_Y: FR.NPC_Y, PROP: FR.BASE + 30 }, say: showSay, stop, fight, save: () => Run.save(),
+        refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, isNight, after }) : null;
+      buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       musicNight = null; syncWorld();
       const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'forest') openPause(); });
@@ -262,13 +281,14 @@
       // voltou da luta com o Corrompido vencido: a escolha abre sozinha (e fica no altar/coração se fechar)
       if (params.from === 'combat' && state.hero.heartWon) g.setTimeout(() => { if (AoB.Engine.sceneId === 'forest') choose(); }, 700);
       Run.save();
-      if (AoB.qa) AoB.qaForest = { heroX: () => hero && hero.x, walk: x => { target = { x, run: true }; }, foes: () => foes.map(f => ({ id: f.def.id, x: f.pup.x, name: f.def.name })), sap: () => forest.sapOn.slice(), near: () => near && near.kind, use: () => use(near), heart: () => forest.heart };
+      if (AoB.qa) AoB.qaForest = { heroX: () => hero && hero.x, walk: x => { target = { x, run: true }; }, foes: () => foes.map(f => ({ id: f.def.id, x: f.pup.x, name: f.def.name })), sap: () => forest.sapOn.slice(), near: () => near && near.kind, use: () => use(near), heart: () => forest.heart, tp: x => { hero.x = hero.px = hero.tx = x; cam.x = cam.px = x; }, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + near.n.gr.t : null) };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
       if (hud.root) hud.root.remove(); hud = {}; say = null;
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
+      if (enc) enc.exit(); enc = null; drawList = [];
       forest = null; hero = null; spirit = null; guard = null; foes = []; all = [];
     };
     S.resize = function (W, H) { w = W; h = H; k = h / FR.H0; if (forest) forest.resize(w, h, AoB.Engine.dpr); };
@@ -280,6 +300,7 @@
       const hit = p => Math.abs(wx - p.x) < 30 && wy > p.y - p.height && wy < p.y + 6;
       for (const f of foes) if (hit(f.pup)) { walkTo(f.pup.x - Math.sign(f.pup.x - hero.x) * 56, { foe: f }); return; }
       if (spirit && hit(spirit.pup)) { walkTo(spirit.pup.x - 60, { spirit: true }); return; }
+      const ex = enc && enc.hit(wx, wy); if (ex != null) { walkTo(ex - Math.sign(ex - hero.x) * 50, { enc: true }); return; }
       if (guard && hit(guard.pup)) { walkTo(guard.pup.x - 70, { heart: true }); return; }
       const p = forest.placeAt(wx, wy);
       if (p && p.id === 'sap') { walkTo(p.x - 40, { sap: p }); return; }
@@ -300,7 +321,7 @@
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
           if (t0.place) use({ kind: 'place', p: t0.place }); else if (t0.sap) { const on = forest.sapOn.find(s => s.i === t0.sap.i); if (on) takeSap(t0.sap); }
-          else if (t0.foe) challenge(t0.foe); else if (t0.spirit) talkSpirit(); else if (t0.heart) faceHeart();
+          else if (t0.foe) challenge(t0.foe); else if (t0.spirit) talkSpirit(); else if (t0.heart) faceHeart(); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
         } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
@@ -341,6 +362,7 @@
         beatT = 1.15; AoB.Audio.play('heartbeat', { vol: 0.12 + 0.4 * (1 - hd / 1100), caption: false });
       } else if (hd >= 1100) beatT = -10;
 
+      if (enc) enc.update(dt, vx, Math.abs(vx) > WALK_SPD + 1);
       // o que dá para usar agora (o mais perto ganha)
       near = null; let best = 1e9;
       for (const p of POIS) { if (!p.verb) continue; const d = Math.abs(hero.x - p.x), r = Math.max(90, p.w * 0.3); if (d < r && d < best) { best = d; near = { kind: 'place', p }; } }
@@ -348,6 +370,7 @@
       if (spirit) { const d = Math.abs(hero.x - spirit.pup.x); if (d < 110 && d < best) { best = d; near = { kind: 'spirit' }; } }
       if (guard) { const d = Math.abs(hero.x - guard.pup.x); if (d < 130 && d < best) { best = d; near = { kind: 'guard' }; } }
       for (const f of foes) { const d = Math.abs(hero.x - f.pup.x); if (d < 90 && d < best * 0.9) { best = d; near = { kind: 'foe', f }; } }
+      if (enc && (!near || best > 40)) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('item')) openSheet('gear');
@@ -367,8 +390,11 @@
       forest.drawBack(c, cx);
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
-      all.sort((a, b) => a.y - b.y);
-      for (const p of all) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
+      if (enc) enc.drawBack(c, vl, vr);
+      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList);
+      drawList.sort((a, b) => a.y - b.y);
+      for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
+      if (enc) enc.drawFront(c, vl, vr);
       c.restore();
       forest.drawFront(c, cx, hero);
       placeDom(cx);
@@ -378,13 +404,14 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
         const st = heartState();
-        const lab = near.kind === 'place' ? (near.p.id === 'heart' ? (st === 'won' ? 'Pegar o coração' : st === 'alive' ? 'Enfrentar' : 'Olhar') : near.p.verb) : near.kind === 'sap' ? 'Colher seiva' : near.kind === 'spirit' ? 'Conversar' : near.kind === 'guard' ? 'Enfrentar' : 'Desafiar';
-        const name = near.kind === 'place' ? near.p.name : near.kind === 'sap' ? 'Árvore Anciã' : near.kind === 'spirit' ? D.forest.spirit.name : near.kind === 'guard' ? guard.def.name : near.f.def.name;
+        const E2 = near.kind === 'enc' ? near.n : null;
+        const lab = E2 ? E2.lab : near.kind === 'place' ? (near.p.id === 'heart' ? (st === 'won' ? 'Pegar o coração' : st === 'alive' ? 'Enfrentar' : 'Olhar') : near.p.verb) : near.kind === 'sap' ? 'Colher seiva' : near.kind === 'spirit' ? 'Conversar' : near.kind === 'guard' ? 'Enfrentar' : 'Desafiar';
+        const name = E2 ? E2.name : near.kind === 'place' ? near.p.name : near.kind === 'sap' ? 'Árvore Anciã' : near.kind === 'spirit' ? D.forest.spirit.name : near.kind === 'guard' ? guard.def.name : near.f.def.name;
         const key = near.kind + lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
-        const pup = near.kind === 'spirit' ? spirit.pup : near.kind === 'guard' ? guard.pup : near.kind === 'foe' ? near.f.pup : null;
-        const ax = pup ? pup.x : near.kind === 'sap' ? near.s.x : near.p.x, ay = pup ? pup.y - pup.height - 16 : near.kind === 'sap' ? FR.HOLLOW_Y - 50 : FR.BASE - Math.min(near.p.h, 250) - 6;
-        const [sx, sy] = toS(ax, ay);
+        const pup = E2 ? E2.pup || null : near.kind === 'spirit' ? spirit.pup : near.kind === 'guard' ? guard.pup : near.kind === 'foe' ? near.f.pup : null;
+        const ax = pup ? pup.x : E2 ? E2.ax : near.kind === 'sap' ? near.s.x : near.p.x, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : near.kind === 'sap' ? FR.HOLLOW_Y - 50 : FR.BASE - Math.min(near.p.h, 250) - 6;
+        const [sx, sy0] = toS(ax, ay), sy = sy0 - (pup && say && say._t > 0 && say._pup === pup ? (say._h || 0) + 8 : 0);   // a fala da mesma pessoa fica embaixo do aviso
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
       } else { hud.prompt.classList.remove('is-on'); lastPrompt = ''; if (ib) ib.classList.remove('is-ready'); }

@@ -161,6 +161,7 @@
       const box = el('div', { class: 'stack' });
       box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Surpreenda-me', { variant: 'ghost', cls: 'btn--sm', icon: 'sparkle', onClick: () => randomLook() })));
       box.append(bodyChoice(), choices('hairStyle', HAIR_NAMES, 'Penteado'), ...((m.look.sex || 'm') === 'f' ? [] : [choices('beard', BEARD_NAMES, 'Barba')]),
+        choices('snout', ['Sem', 'Com focinho'], 'Focinho'),          // escolha só do jogador: ninguém do mundo nasce com focinho
         swatches('skin', D.looks.skin, 'Pele'), swatches('hair', D.looks.hair, 'Cabelo'), swatches('tint', D.looks.tint, 'Saiote e faixas'), swatches('plume', D.looks.plume, 'Crista do elmo'));
       return box;
     }

@@ -399,3 +399,35 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
   .rd-map .pz-map__pin { width: 1.5rem; height: 1.5rem; margin: -.75rem 0 0 -.75rem; } .rd-map .pz-map__pin--hero { width: 1.7rem; height: 1.7rem; margin: -.85rem 0 0 -.85rem; }
   .rd-map .pz-map__pin svg { width: 12px; height: 12px; }
 }
+
+/* ---------- Encontros da viagem: rastreador de pedidos, alfinetes, escolhas ---------- */
+/* o rastreador fica embaixo da placa do herói (canto de cima, à esquerda): o canto direito é do relógio e da pausa */
+.rd-quests { position: absolute; left: var(--gutter); top: calc(max(10px, env(safe-area-inset-top)) + 6.9rem); width: min(17rem, 40vw); display: flex; flex-direction: column; gap: .4rem; padding: .5rem .65rem; }
+.rd-quests[hidden] { display: none; }
+.rd-quests.is-pop { animation: rdQuestIn .34s var(--ease-out); }
+@keyframes rdQuestIn { from { opacity: .3; transform: translateX(-10px); } }
+.rd-quest { display: flex; gap: .55rem; align-items: center; min-width: 0; }
+.rd-quest > div { min-width: 0; }
+.rd-quest b { display: block; font-family: var(--font-title); font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; color: var(--bronze-4); }
+.rd-quest small { display: block; font-size: .8rem; line-height: 1.2; color: var(--marble-dim); overflow-wrap: anywhere; }
+.rd-quest__ico { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; color: var(--bronze-4); background: radial-gradient(circle at 35% 30%, #3a2c1f, #1a130d); border: 1px solid var(--bronze-2); }
+.rd-quest--omen .rd-quest__ico { color: #1a1109; background: radial-gradient(circle at 35% 30%, var(--bronze-4), var(--bronze-2)); }
+/* alfinetes do mapa: onde ir por causa de um pedido (dourado, pulsa) e o que uma pista revelou (violeta) */
+.rd-map .rd-pin--quest { color: #1a1109; background: radial-gradient(circle at 35% 30%, #ffe08a, #c08a2e); border-color: #ffe08a; animation: rdPinPulse 1.8s ease-in-out infinite; }
+.rd-map .rd-pin--tip { color: #f4efe0; background: radial-gradient(circle at 35% 30%, #6a4a9a, #2a1a40); border-color: #b9a6d6; }
+@keyframes rdPinPulse { 50% { box-shadow: 0 0 0 5px rgba(255,224,138,.22), 0 0 14px rgba(255,224,138,.5); } }
+.reduce-motion .rd-map .rd-pin--quest, .reduce-motion .rd-quests.is-pop { animation: none; }
+/* janela de escolha de um encontro: cada opção é um botão largo com o que ela faz logo abaixo */
+.enc-opts { gap: .45rem; }
+.enc-opts > .btn, .enc-opt > .btn { width: 100%; justify-content: center; }
+.enc-opt { display: flex; flex-direction: column; gap: .18rem; }
+.enc-opt > small { padding: 0 .25rem; font-size: .82rem; text-align: center; }
+.enc-ware { align-items: center; gap: .6rem; }
+.enc-paid { animation: encPaidIn .36s var(--ease-out) both; }
+@keyframes encPaidIn { from { opacity: 0; transform: translateY(8px); } }
+.reduce-motion .enc-paid { animation: none; }
+@media (max-height: 460px) {
+  .rd-quests { top: calc(max(8px, env(safe-area-inset-top)) + 5.2rem); width: min(14rem, 34vw); padding: .35rem .5rem; gap: .3rem; }
+  .rd-quest small { font-size: .72rem; } .rd-quest b { font-size: .66rem; } .rd-quest__ico { width: 1.4rem; height: 1.4rem; }
+  .enc-opt > small { font-size: .74rem; }
+}

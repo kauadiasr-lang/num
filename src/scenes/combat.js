@@ -47,6 +47,7 @@
 
     S.enter = function (params) {
       P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.fighterFromFoe(P.foe);
+      if (Game.encPrepare) Game.encPrepare(state, hf, P.foe);           // encontros da viagem: aliado ao lado, presságio do altar, emboscada
       hero = hf; foe = ff;
       B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe, night: !!(Game.nightKey && Game.nightKey(state) !== null) });
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
@@ -56,7 +57,7 @@
       // Ritual de Sangue ou o templo da Vigília — sem plateia
       const wild = !!P.foe.place;
       // fama (src/game/renown.js): quanto mais conhecido, mais cheia a arquibancada
-      arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, corrupt: !!P.foe.heart });
+      arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, biome: P.foe.biome || null, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
       const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
@@ -64,7 +65,7 @@
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
       // trilha pelo lugar: o Coração corrompido, campeões, a rua do vampiro, a cripta, o templo, a mata; na arena, rodízio de três temas
-      const pl = P.foe.place; AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' ? 'combat_forest' : 'combat');
+      const pl = P.foe.place; AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
       AoB.Music.prefetch('victory'); AoB.Music.prefetch('defeat');   // a vinheta do fim sai na hora
       // cripta: só o crepitar baixo das velas e uma corrente de ar; ao ar livre (mata, rua, templo): pássaros, grilos, vento e chuva da hora
       if (P.foe.place === 'crypt') AoB.Audio.ambience({ amb_fire: 0.2, amb_wind: 0.06 });
@@ -481,6 +482,24 @@
         fx.dust(x, L.gy, 7, 'rgba(95,138,58,.5)'); say(ev.dst, 'Espinhos', '#9be07a', 52); AoB.Audio.play('trap_trigger', { vol: 0.55, rate: 1.25 }); wait = Math.max(wait, 0.25);
       },
     });
+    // encontros da viagem (src/game/encounters.js)
+    const OMEN_COL = { costa: ['#8fd0ff', '143,208,255'], campos: ['#f2d36b', '242,211,107'], ermo: ['#ff8a5a', '255,138,90'], bosque: ['#9be07a', '155,224,122'], serra: ['#e0a860', '224,168,96'] };
+    Object.assign(LIN_FX, {
+      aliado(ev) {           // quem você curou na estrada entra de lado: um corte que vem de trás do herói e o nome dele por cima
+        const c = chestOf(ev.dst), me = chestOf(ev.side), dir = ev.side === 'p' ? 1 : -1;
+        fx.slash(c.x - dir * 70, c.y - 50, c.x + dir * 30, c.y + 30, { color: '#ffe9b0', life: 0.24, width: 7, bend: 0.4 }); fx.dust(me.x - dir * 60, L.gy, 5, 'rgba(200,180,140,.45)');
+        say(ev.side, (ev.name || 'Aliado') + ' ataca!', '#ffd9a0', 64); AoB.Audio.play('swing_light', { vol: 0.5, rate: 1.1 }); wait = Math.max(wait, 0.22);
+      },
+      emboscada(ev) {        // pego de surpresa: o rival ainda vira quando o golpe chega
+        const c = chestOf(ev.dst); fx.flash('#fff1c0', 0.12, 110); fx.ring(c.x, c.y, { r1: 70, color: '#ffd36b', life: 0.3, width: 3 });
+        say(ev.dst, 'Surpreso!', '#ffd36b', 56); AoB.Audio.play('telegraph', { vol: 0.5, rate: 1.2 }); puppetOf(ev.dst).setState('stun'); wait = Math.max(wait, 0.45);
+      },
+      omen(ev) {             // a bênção do altar acende no herói, na cor da terra que a deu
+        const O = D.omens && D.omens[ev.omen], col = OMEN_COL[ev.omen] || OMEN_COL.campos, c = chestOf(ev.side);
+        fx.glow(c.x, c.y, { r: 120, life: 0.55, color: col[1] }); fx.spark(c.x, c.y + 40, { n: 14, color: col[0], dir: -1.57, spread: 1.2, speed: 160, gravity: -60 });
+        say(ev.side, O ? O.name : 'Presságio', col[0], 60); AoB.Audio.play('buff', { vol: 0.6 }); wait = Math.max(wait, 0.35);
+      },
+    });
     function enchEvent(ev) {
       if (ev.id === 'nevoa') {        // vampiro vira névoa: fumaça cinza-arroxeada subindo do corpo e o som de esquiva, mais grave
         const c0 = chestOf(ev.side); for (let i = 0; i < 3; i++) fx.dust(c0.x + (i - 1) * 22, c0.y + 30 - i * 26, 10, 'rgba(170,150,190,.55)');
@@ -506,6 +525,7 @@
       const gap = performance.now() - lastHitAt; lastHitAt = performance.now();
       dd.hp = ev.hp; syncSide(ev.dst);
       if (ev.kind === 'poison' || ev.kind === 'shock') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'poison' ? '#8be070' : '#ffe46a', size: ev.dot ? 20 : 26 }); AoB.Audio.play(ev.kind === 'poison' ? 'debuff' : 'crit_accent', { vol: 0.6, rate: ev.kind === 'shock' ? 1.4 : 0.8 }); d.setState('hurt'); wait = 0.3; return; }
+      if (ev.kind === 'ally') { fx.text(headOf(ev.dst).x - 24, headOf(ev.dst).y - 8, String(ev.dmg), { color: '#ffd9a0', size: 24 }); fx.spark(c.x, c.y, { n: 9, color: '#ffe9b0', spread: 1.8, speed: 240 }); AoB.Audio.play('hit_blade', { vol: 0.5 }); AoB.Audio.play('hit_flesh', { vol: 0.35, delay: 0.03 }); d.setState('hurt'); AoB.Engine.shake(0.12); wait = 0.22; return; }
       if (ev.kind === 'seed' || ev.kind === 'roots') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: '#9be07a', size: ev.kind === 'seed' ? 28 : 20 }); d.setState('hurt'); wait = 0.18; return; }
       // dano das runas: Fardo (a parcela adiada), Canto (o eco do golpe) e Espinheiro — números próprios, sem o peso de um golpe
       if (ev.kind === 'fardo' || ev.kind === 'canto' || ev.kind === 'thorn') {

@@ -11,8 +11,10 @@
     /** Grava logo após recompensas e compras (seção 12). Nunca grava de um estado que acabou de falhar (Save.write cuida disso). */
     save() { if (!this.state) return false; const now = performance.now(); this.dirtyAt = now; return AoB.Save.write(this.slot, this.state); },
   };
-  g.addEventListener('pagehide', () => { if (Run.state && AoB.Engine.sceneId === 'plaza') Run.save(); });
-  g.document.addEventListener('visibilitychange', () => { if (g.document.hidden && Run.state && AoB.Engine.sceneId === 'plaza') Run.save(); });
+  // ao sair da aba ou fechar: grava nas cenas andáveis (na luta não: o resultado é que grava, e uma luta pela metade não volta)
+  const WALK_SCENES = ['plaza', 'road', 'forest'];
+  g.addEventListener('pagehide', () => { if (Run.state && WALK_SCENES.includes(AoB.Engine.sceneId)) Run.save(); });
+  g.document.addEventListener('visibilitychange', () => { if (g.document.hidden && Run.state && WALK_SCENES.includes(AoB.Engine.sceneId)) Run.save(); });
 
   const P = AoB.Panels = {};
   const coin = n => UI.chip('coin', AoB.fmt(n), 'chip--gold');

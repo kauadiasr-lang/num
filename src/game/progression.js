@@ -38,9 +38,9 @@
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, culture, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null }, bag: [], rested: 0,
-        enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false,
+        enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
         renown: 0, trials: { done: [], owned: [], marks: [] } },
-      world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
+      world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0, encSeen: [] },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0, trips: 0 },
       flags: { finished: false, assistUsed: false, imported: false }, codex: { rivals: [], items: [kit.weapon, kit.body].concat(kit.offhand ? [kit.offhand] : []), styles: [style] },
@@ -86,7 +86,7 @@
     const inv = {}; if (h.inventory && typeof h.inventory === 'object') for (const id in h.inventory) if (D.consumables[id]) { const n = Math.round(num(h.inventory[id], 0, 0, 99)); if (n > 0) inv[id] = n; }
     const look = h.look && typeof h.look === 'object' ? h.look : {};
     const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
-    out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { sex: look.sex === 'f' ? 'f' : 'm', skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, 5)), beard: Math.round(num(look.beard, 0, 0, 2)) },
+    out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { sex: look.sex === 'f' ? 'f' : 'm', skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, 5)), beard: Math.round(num(look.beard, 0, 0, 2)), snout: look.snout ? 1 : 0 },   // focinho: só por escolha do jogador (save antigo: sem)
       level: Math.round(num(h.level, 1, 1, Game.MAX_LEVEL)), xp: Math.round(num(h.xp, 0, 0, 1e9)), attrs, unspent: Math.round(num(h.unspent, 0, 0, 999)), styleId, stylePoints: Math.round(num(h.stylePoints, 0, 0, 999)), styleNodes: nodes,
       skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable').slice(0, 60) : [], rested: Math.round(num(h.rested, 0, 0, 9)),
       // encantamentos (arma → id) e materiais: campos novos; saves antigos chegam sem eles e começam vazios
@@ -110,6 +110,8 @@
     out.hero.culture = origin === 'humano' ? (D.cultures[h.culture] ? h.culture : 'porto') : null;
     out.hero.renown = Math.round(num(h.renown, 0, 0, 1e7));
     out.hero.trials = Game.sanitizeTrials(h.trials);
+    // presságio de altar/bicho raro (src/game/encounters.js): vale por 2 lutas; saves de antes chegam sem
+    out.hero.omen = Game.sanitizeOmen ? Game.sanitizeOmen(h.omen) : null;
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
@@ -118,6 +120,9 @@
     const road = Game.sanitizeRoad && Game.sanitizeRoad(w.road); if (road) { out.world.road = road; out.world.city = road.from; }
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
+    // encontros: o da Floresta Ancestral de hoje e o que apareceu nas últimas viagens (para não repetir)
+    const fenc = Game.sanitizeForestEnc && Game.sanitizeForestEnc(w.fenc); if (fenc) out.world.fenc = fenc;
+    out.world.encSeen = Array.isArray(w.encSeen) ? w.encSeen.filter(x => typeof x === 'string' && x.length < 40).slice(-(Game.ENC_SEEN_MAX || 24)) : [];
     if (w.vamps && typeof w.vamps === 'object') out.world.vamps = { night: Math.round(num(w.vamps.night, 0, -1, 1e6)), beaten: Array.isArray(w.vamps.beaten) ? w.vamps.beaten.filter(x => typeof x === 'string' && /^vamp_/.test(x)).slice(0, 12) : [] };
     const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
     const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns', 'trips']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
@@ -300,12 +305,17 @@
       if (foeDef.forest && !foeDef.heart && Game.beatForestFoe) Game.beatForestFoe(state, foeDef.id);       // some da trilha até amanhã (ou até a próxima noite)
       if (foeDef.heart && Game.winHeart && Game.winHeart(state)) rewards.heart = true;                       // a escolha (Natureza ou Sombras) acontece na floresta
       if (foeDef.trial && Game.winTrial) rewards.trial = Game.winTrial(state, foeDef.trial);                // Provas de Gorkhal: pontos + Marca (uma vez)
+      // encontros de viagem (src/game/encounters.js): o encontro se resolve e paga o que guardava (baú, presente do viajante)
+      if (foeDef.enc && Game.encWin) { const ex = Game.encWin(state, foeDef); if (ex) rewards.enc = ex; }
+      if (hero.omen && hero.omen.id === 'campos' && rewards.gold > 0) { const b = Math.round(rewards.gold * 0.25); hero.gold += b; st.goldEarned += b; rewards.gold += b; rewards.omenGold = b; }
       // renome (src/game/renown.js): só sobe; a cidade onde você está aplaude os feitos que ela admira
       if (Game.renownFor) { const rn = Game.renownFor(state, B, foeDef, rematch, level0); hero.renown += rn.total; rewards.renown = rn; }
       if (!rec.fewestTurns || B.round < rec.fewestTurns) rec.fewestTurns = B.round;
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' && !foeDef.noPenalty ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = foeDef.noPenalty ? 0 : Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }   // prova: tentar de novo não custa nada
+    if (result !== 'win' && foeDef.enc && Game.encLose) Game.encLose(state, foeDef);       // o bando leva o que quis; o viajante é roubado
     if (hero.blessed > 0) hero.blessed--;                   // a Bênção da Floresta vale por luta, vencida ou não
+    if (Game.encAfterFight) Game.encAfterFight(state);      // o aliado e o presságio também valem por luta
     Game.advanceTime(state, 2); state.world.duelSeq++; Game.refreshWorld(state);
     return rewards;
   };

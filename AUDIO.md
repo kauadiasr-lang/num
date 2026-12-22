@@ -233,6 +233,17 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Estrada: fundo de cada terra | `amb_sea` 0,2 + `amb_birds` 0,28 (costa), `amb_birds` 0,34 + `amb_wind` 0,12 (campos), `amb_wind` 0,3 (ermo), `amb_birds` 0,42 (bosque), `amb_wind` 0,4 (serra); misturados pelo mesmo peso das terras na divisa; de noite `amb_crickets`, com chuva `amb_rain` | o som troca junto com a paisagem, aos poucos |
 | Estrada: portão, faixa de terra nova | `door_open` (0.45–0.5) / `title_hit` (0.3, tom 1.1) | o portão da cidade / a mesma vinheta das faixas de título |
 | Estrada: carroça, viajante, bicho | — (sem som próprio ainda) | **falta**: rodas de madeira, boi, casco e o salto do bicho entram com a #26 (sons gravados) |
+| Encontro: aceitar pedido | `unlock` (0.5) | o mesmo "abriu" das portas: algo novo no mapa |
+| Encontro: consertar a carroça | `forge` (0.5) + `step_wood` + `knock` (0.35 / 0.6 s depois) | martelada, madeira assentando, a roda encaixa |
+| Encontro: bando grita / vai atacar | `whistle` (0.5) + `telegraph` (0.45) | assobio do bando e o aviso de perigo de sempre |
+| Encontro: bando desiste e volta | `ui_back` (0.3, sem legenda) | recuo |
+| Encontro: emboscada (atacar pelas costas) | `dodge` (0.5) | sair da sombra, como Emboscada |
+| Encontro: treino do bando / ladrão ameaça | `swing_light` / `whiff` (0.25, sem legenda) | golpes no ar ao fundo |
+| Encontro: altar (oferenda) | `buff` (0.7) + `reveal_rare` (0.15 s depois) | bênção com brilho de raro |
+| Encontro: fogueira (descansar) / ferido curado | `heal` (0.5–0.6) | vida voltando |
+| Encontro: ruínas (empurrar a pedra / baú / armadilha) | `step_stone` + `latch` / `unlock` / `trap_trigger` | pedra arrastada, trinco, tampa, mola |
+| Encontro: pagamento | `coin_big` ou `pickup` + `reveal_uncommon`; `levelup` se subir | os mesmos das recompensas da arena |
+| Encontro: mercador de estrada | `coin` / `potion` (compra), `ui_deny` (sem ouro) | os mesmos da loja |
 
 **Músicas gravadas** (`assets/audio/music/`, lista por cena em `src/data/music-manifest.js`, tocador em `src/core/music.js`). Todas **CC0**
 (OpenGameArt, licença conferida na página de cada uma; páginas com CC-BY, OGA-BY ou NC ficaram de fora). Mixkit não entra: a licença de

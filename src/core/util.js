@@ -85,9 +85,10 @@
       try { const v = g.localStorage.getItem(k); return v; }
       catch (e) { this.ok = false; return Object.prototype.hasOwnProperty.call(this._mem, k) ? this._mem[k] : null; }
     },
-    set(k, v) {
+    // quiet: quem chama decide o aviso (o save tem a cópia durável e só avisa se as duas falharem)
+    set(k, v, quiet) {
       try { g.localStorage.setItem(k, v); return true; }
-      catch (e) { this.ok = false; this._mem[k] = v; AoB.bus && AoB.bus.emit('storage-fail', e); return false; }
+      catch (e) { this.ok = false; this._mem[k] = v; if (!quiet) AoB.bus && AoB.bus.emit('storage-fail', e); return false; }
     },
     remove(k) { try { g.localStorage.removeItem(k); } catch (e) { this.ok = false; } delete this._mem[k]; },
     keys() { try { const out = []; for (let i = 0; i < g.localStorage.length; i++) out.push(g.localStorage.key(i)); return out; } catch (e) { return Object.keys(this._mem); } },

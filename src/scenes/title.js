@@ -6,7 +6,7 @@
   const fmtTime = s => { s = Math.floor(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${AoB.pad(m, 2)} min` : `${m} min`; };
 
   AoB.TitleUI = {
-    gameReady() { return AoB.gameReady || Promise.resolve(); },
+    gameReady() { return Promise.all([AoB.gameReady || Promise.resolve(), AoB.Save.ready ? AoB.Save.ready() : null]); },     // regras do jogo + cópia durável do save
     async newGame() {
       await this.gameReady();
       const free = AoB.Save.firstFreeSlot();
@@ -21,7 +21,8 @@
     loadSlot(n) {
       const r = AoB.Save.read(n);
       if (!r.state) { UI.toast('Este save não pôde ser lido. Tente outro slot.', { icon: 'info', kind: 'bad' }); return; }
-      if (r.usedBackup) UI.toast('O save principal estava danificado; carreguei a cópia de segurança.', { icon: 'info', kind: 'warn', ms: 6000 });
+      if (r.restored) UI.toast('Este herói foi recuperado da cópia de segurança do navegador.', { icon: 'info', kind: 'good', ms: 6000 });
+      else if (r.usedBackup) UI.toast('O save principal estava danificado; carreguei a cópia de segurança.', { icon: 'info', kind: 'warn', ms: 6000 });
       AoB.Settings.set('lastSlot', n); UI.closeAll();
       // salvou no meio de uma viagem a pé: volta para o mesmo ponto da estrada
       AoB.Engine.go(r.state.world.road ? 'road' : 'plaza', { state: r.state, slot: n }, { cx: 0.5, cy: 0.6 });
@@ -33,11 +34,20 @@
       const body = el('div', { class: 'stack' });
       const draw = () => {
         body.innerHTML = '';
+        // navegador que bloqueia o armazenamento do site (janela anônima, "apagar dados ao fechar", bloqueio de cookies):
+        // o herói vive só até fechar a aba. Dizer isso aqui, onde o jogador procura o save, e apontar a cópia em arquivo.
+        const lsDown = (AoB.Storage.get('aob2.probe'), !AoB.Storage.ok), idbDown = !AoB.Save.IDB.db;
+        if (lsDown || idbDown) body.append(el('div', { class: 'card', style: { borderColor: 'var(--warn, #c9a227)' } }, el('p', { class: 'prose' },
+          lsDown && idbDown ? 'Este navegador não está deixando o jogo gravar: os heróis somem ao fechar a aba (janela anônima ou bloqueio de dados do site). Baixe uma cópia do herói antes de sair.'
+            : 'Uma das duas gravações do navegador está bloqueada; o jogo grava na outra. Para garantir, baixe uma cópia do herói de vez em quando.')));
         for (let i = 1; i <= AoB.Save.SLOTS; i++) {
           const s = AoB.Save.summary(i), card = el('div', { class: 'card slot' + (s.empty ? ' slot--empty' : '') });
           if (s.empty) {
             card.append(el('div', { class: 'row' }, el('span', { class: 'muted grow' }, s.damaged ? `Slot ${i} — danificado e sem cópia` : `Slot ${i} — vazio`),
-              mode === 'new' || s.damaged ? UI.btn('Novo herói aqui', { variant: 'primary', cls: 'btn--sm', onClick: () => { UI.closeAll(); AoB.Engine.go('creation', { slot: i }, { cx: 0.2, cy: 0.5 }); } }) : null));
+              mode === 'new' || s.damaged ? UI.btn('Novo herói aqui', { variant: 'primary', cls: 'btn--sm', onClick: async () => {
+                // o save danificado não some: Save.write guarda o texto dele na chave .rescue antes de gravar o herói novo
+                if (s.damaged && !(await UI.confirm({ title: 'Começar outro herói aqui?', text: 'O save deste slot não abre. Ele fica guardado no navegador para uma recuperação futura, mas o slot passa a ser do herói novo.', yes: 'Começar', danger: true }))) return;
+                UI.closeAll(); AoB.Engine.go('creation', { slot: i }, { cx: 0.2, cy: 0.5 }); } }) : null));
           } else {
             const lg = AoB.Data.leagues && AoB.Data.leagues[s.league];
             card.append(el('div', { class: 'row wrap' },
@@ -46,13 +56,39 @@
               UI.chip('star', 'Nv ' + s.level), UI.chip('coin', AoB.fmt(s.gold), 'chip--gold'),
               mode === 'new' ? UI.btn('Sobrescrever', { variant: 'danger', cls: 'btn--sm', onClick: async () => { if (await UI.confirm({ title: 'Sobrescrever herói?', text: `${s.name} (nível ${s.level}) será apagado para começar um novo herói.`, yes: 'Sobrescrever', danger: true })) { AoB.Save.delete(i); UI.closeAll(); AoB.Engine.go('creation', { slot: i }, { cx: 0.2, cy: 0.5 }); } } })
                 : UI.btn('Carregar', { variant: 'primary', cls: 'btn--sm', onClick: () => this.loadSlot(i) }),
+              mode === 'new' ? null : UI.btn('Baixar', { variant: 'ghost', cls: 'btn--sm', icon: 'scroll', tip: 'Baixar uma cópia deste herói num arquivo (para guardar fora do navegador)', onClick: () => this.exportSlot(i, s.name) }),
               mode === 'new' ? null : UI.iconBtn('close', 'Apagar este herói', async () => { if (await UI.confirm({ title: 'Apagar herói?', text: `${s.name} será apagado para sempre. As configurações são mantidas.`, yes: 'Apagar', danger: true })) { AoB.Save.delete(i); draw(); UI.toast('Herói apagado.', { icon: 'check' }); } }, { size: 16 })));
           }
           body.append(card);
         }
       };
       draw();
-      UI.open({ id: 'slots', title: mode === 'new' ? 'Escolha um slot' : 'Seus heróis', icon: 'book', width: '38rem', body });
+      // cópia em arquivo: o jogador guarda o herói fora do navegador (o navegador pode apagar dados do site; outro projeto no
+      // mesmo endereço também pode) e traz de volta aqui
+      const footer = mode === 'new' ? null : [UI.btn('Importar cópia', { variant: 'ghost', icon: 'scroll', onClick: () => this.importFile(draw) })];
+      UI.open({ id: 'slots', title: mode === 'new' ? 'Escolha um slot' : 'Seus heróis', icon: 'book', width: '38rem', body, footer });
+    },
+    exportSlot(n, name) {
+      const txt = AoB.Save.exportText(n); if (!txt) { UI.toast('Este herói não pôde ser lido.', { icon: 'info', kind: 'bad' }); return; }
+      const d = new Date(), stamp = `${d.getFullYear()}-${AoB.pad(d.getMonth() + 1, 2)}-${AoB.pad(d.getDate(), 2)}`;
+      const a = el('a', { href: URL.createObjectURL(new Blob([txt], { type: 'application/json' })), download: `arena-${String(name || 'heroi').normalize('NFD').replace(/[^\w-]+/g, '') || 'heroi'}-${stamp}.json` });
+      g.document.body.append(a); a.click(); g.setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      UI.toast('Cópia do herói baixada.', { icon: 'check', kind: 'good' });
+    },
+    importFile(redraw) {
+      const inp = el('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' } }); g.document.body.append(inp);
+      inp.onchange = async () => {
+        const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+        let st; try { st = AoB.Save.importText(await f.text()); } catch (e) { UI.toast('Não consegui ler o arquivo: ' + e.message + '.', { icon: 'info', kind: 'bad', ms: 6000 }); return; }
+        let slot = AoB.Save.firstFreeSlot();
+        if (!slot) {
+          const opts = []; for (let i = 1; i <= AoB.Save.SLOTS; i++) { const s = AoB.Save.summary(i); opts.push(`${i}: ${s.empty ? 'vazio' : s.name + ' (nv ' + s.level + ')'}`); }
+          if (!(await UI.confirm({ title: 'Sem slot livre', text: `Importar ${st.hero.name} por cima do slot 3? (${opts[2]})`, yes: 'Importar', danger: true }))) return;
+          slot = 3;
+        }
+        if (AoB.Save.write(slot, st)) { UI.toast(`${st.hero.name} importado no slot ${slot}.`, { icon: 'check', kind: 'good' }); redraw && redraw(); }
+      };
+      inp.click();
     },
     async openImport() {
       await this.gameReady();

@@ -197,6 +197,25 @@ const STEPS = [
     const end = await p.evaluate(() => { const w = AoB.Run.state.world; return { city: w.city, road: !!w.road, seen: w.visited, trips: AoB.Run.state.stats.trips }; });
     t.check('chegou na outra cidade', end.city === to && !end.road && end.seen.includes(to) && end.trips === 1, end);
   }],
+  ['encontros', async (p, t) => {
+    // Encontros da estrada: cada um está no chão (não é pop-up). Chega perto de cada encontro sem luta da viagem, usa, e confere
+    // que a conversa abre e cabe no painel; os de luta só são vistos de longe (chegar perto faz o bando agir).
+    await newRun(p, { level: 6, time: 10 });
+    await p.evaluate(() => { const st = AoB.Run.state, to = AoB.Data.cityOrder.find(c => c !== st.world.city); AoB.Game.startRoad(st, to); AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1500);
+    const list = await p.evaluate(() => AoB.qaRoad.enc().groups.map(g => ({ i: g.i, t: g.t, kind: AoB.Data.encounters[g.t].kind, x: Math.round(g.npc ? g.npc.pup.x : g.e.x) })));
+    t.check('a viagem tem de 4 a 6 encontros', list.length >= 4 && list.length <= 6, list.map(e => e.t));
+    let opened = 0;
+    for (const e of list) {
+      if (e.kind === 'fight') { await p.evaluate(x => AoB.qaRoad.tp(x - 900), e.x); await p.waitForTimeout(500); continue; }
+      await p.evaluate(x => AoB.qaRoad.tp(x - 70), e.x); await p.waitForTimeout(700);
+      const nm = await p.evaluate(() => AoB.qaRoad.encNear()); if (!nm) continue;
+      await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(500);
+      if (await p.evaluate(() => AoB.UI.stack.length)) { opened++; await t.layout('encontro ' + e.t); if (opened === 1) await t.shot('encontro'); await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(250); }
+    }
+    t.check('as conversas dos encontros abrem', opened >= 1, list.map(e => e.t + ':' + e.kind));
+    t.check('sem pop-up: nenhum painel aberto ao andar entre eles', await p.evaluate(() => AoB.UI.stack.length) === 0);
+  }],
   ['pecas', async (p, t) => {
     // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
     await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2'] });

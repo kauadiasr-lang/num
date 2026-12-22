@@ -31,7 +31,9 @@
       doc.addEventListener('focusin', e => { if (!this._quiet) this._tipFor(e.target); }); doc.addEventListener('focusout', () => this.hideTip());
       doc.addEventListener('pointerover', e => this._tipFor(e.target)); doc.addEventListener('pointerout', e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('[data-tip]')) this.hideTip(); });
       AoB.bus.on('caption', t => this.caption(t));
-      AoB.bus.on('storage-fail', () => { if (!this._warnedStorage) { this._warnedStorage = true; this.toast('Não foi possível gravar no navegador: o progresso desta sessão não será salvo.', { icon: 'info', kind: 'warn', ms: 7000 }); } });
+      // gravação recusada pelo navegador (as duas casas do save): o aviso fica bastante tempo e diz o que fazer
+      AoB.bus.on('storage-fail', () => { if (!this._warnedStorage) { this._warnedStorage = true; this.toast('O navegador recusou gravar o jogo: o progresso desta sessão pode se perder. Use "Baixar cópia" em Seus heróis (título) para guardar o herói num arquivo.', { icon: 'info', kind: 'bad', ms: 14000 }); } });
+      AoB.bus.on('storage-full', () => { if (!this._warnedFull) { this._warnedFull = true; this.toast('O espaço comum do site está cheio (outros projetos no mesmo endereço). O herói foi gravado na cópia de segurança do navegador.', { icon: 'info', kind: 'warn', ms: 9000 }); } });
       AoB.bus.on('saved', () => this.saveIcon());
     },
 
@@ -145,6 +147,8 @@
       g.clearTimeout(this._bt); this._bt = g.setTimeout(() => b.classList.remove('is-in'), o.ms || 1500);
       if (o.sfx !== false && o.sound) AoB.Audio.play(o.sound);
     },
+    /** Tira a faixa da tela na hora (um painel de escolha abriu: a faixa da terra não fica por cima dele). */
+    bannerOff() { g.clearTimeout(this._bt); if (this.bannerEl) this.bannerEl.classList.remove('is-in'); },
     caption(text) {
       const c = this.capEl; if (!c || !AoB.Settings.get('captions')) return; c.textContent = text; c.classList.add('is-in');
       g.clearTimeout(this._ct); this._ct = g.setTimeout(() => c.classList.remove('is-in'), 2200);

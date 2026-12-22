@@ -666,6 +666,126 @@ section('estrada', () => {
   ok('save antigo: sem viagem e 0 viagens', !G.sanitize(old).world.road && G.sanitize(old).stats.trips === 0);
 });
 
+section('encontros', () => {
+  // encontros da viagem (src/game/encounters.js): planejador sem repetição, pedidos, pagamento uma vez só, regras de luta e save
+  const R = G.ROAD, E = G.ENC;
+  const trip = (seed, lv = 8, to = 'gorkhal') => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.world.time = 9; G.startRoad(st, to); return st; };
+  const kindOf = e => D.encounters[e.t].kind;
+  // 1) determinismo: a mesma viagem sorteia os mesmos encontros; chamar de novo não muda nada
+  const a = trip(4242), b = trip(4242);
+  ok('mesma viagem, mesmos encontros', JSON.stringify(a.world.road.ev) === JSON.stringify(b.world.road.ev) && a.world.road.ev.length > 0);
+  const ev0 = JSON.stringify(a.world.road.ev); G.encEnsure(a); ok('planejar de novo não muda a viagem', JSON.stringify(a.world.road.ev) === ev0);
+  // 2) 60 viagens seguidas (o mesmo herói, rotas variadas): ritmo, limites e variedade
+  const st = G.newHero({ name: 'V', origin: 'humano', styleId: 'danca' }); st.seed = 777; st.hero.level = 8; st.world.time = 8;
+  const order = D.cityOrder; let bad = [], seenT = {}, overlap = 0, prev = null, nTrips = 60;
+  for (let n = 0; n < nTrips; n++) {
+    const to = order[(order.indexOf(st.world.city) + 1 + (n % 3)) % order.length]; G.startRoad(st, to);
+    const list = st.world.road.ev, fights = list.filter(e => kindOf(e) === 'fight').length, quests = list.filter(e => kindOf(e) === 'quest').length;
+    if (list.length < 4 || list.length > 6) bad.push(`n${n}: ${list.length} encontros`);
+    if (fights > 2 || quests > 2) bad.push(`n${n}: ${fights} lutas, ${quests} pedidos`);
+    for (let i = 1; i < list.length; i++) { if (list[i].x - list[i - 1].x < 5000) bad.push(`n${n}: perto demais ${list[i - 1].x}→${list[i].x}`); if (kindOf(list[i]) === kindOf(list[i - 1]) && kindOf(list[i]) !== 'meet' && kindOf(list[i]) !== 'find') bad.push(`n${n}: dois ${kindOf(list[i])} seguidos`); }
+    for (const e of list) { seenT[e.t] = (seenT[e.t] || 0) + 1; if (e.x < R.START + 3000 || e.x > R.LEN - R.GATE - 2000) bad.push(`n${n}: fora da faixa ${e.t}@${e.x}`);
+      for (const k of e.k) { if (k < R.EDGE || k > R.LEN - R.EDGE) bad.push(`n${n}: ponto fora ${k}`); if (list.some(o => o !== e && Math.abs(o.x - k) < 1000)) bad.push(`n${n}: ponto ${e.t} colado em outro encontro`); }
+      if (e.t === 'carroca' && e.v === 1 && !(e.k[0] < e.x)) bad.push('roda não está para trás'); if (e.t === 'herbalista' && !e.k.every(k => k > e.x)) bad.push('ervas não estão à frente'); }
+    const ids = list.map(e => e.t); if (prev) overlap += ids.filter(t => prev.includes(t)).length; prev = ids;
+    G.arriveRoad(st); G.advanceTime(st, 6 + (n % 4));        // a viagem leva horas: a próxima sai em outra hora (às vezes de noite)
+  }
+  ok('60 viagens: 4–6 encontros, ≤2 lutas e ≤2 pedidos, espaçados, nada colado', !bad.length, bad.slice(0, 5));
+  ok('todos os 15 tipos de encontro aparecem', Object.keys(D.encounters).every(t => seenT[t] > 0), seenT);
+  // sem repetição: uma viagem divide com a anterior menos de 1,6 tipo em média (o sorteio puro dividiria ~2,2 de 6 entre 15)
+  ok('viagens seguidas quase não repetem encontros', overlap / (nTrips - 1) < 1.6, (overlap / (nTrips - 1)).toFixed(2));
+  // cada viagem tem 6 de 15 tipos (40% das viagens por tipo, em média); as lutas são só 3 tipos para até 2 vagas, então cada uma
+  // aparece em ~2/3 das viagens: nenhum tipo passa de 70% e nenhum fica abaixo de 15%
+  ok('nenhum tipo domina nem some (15% a 70% das viagens)', Object.values(seenT).every(c => c <= nTrips * 0.7 && c >= nTrips * 0.15), seenT);
+  ok('memória de encontros vistos fica curta (2 viagens)', st.world.encSeen.length <= G.ENC_SEEN_MAX);
+  // 3) floresta: um encontro por dia, o mesmo no mesmo dia; outro dia, outro (a menos que um pedido esteja em andamento)
+  const fs0 = G.newHero({ name: 'F', origin: 'humano', styleId: 'danca' }); fs0.seed = 31337; fs0.hero.level = 8; fs0.world.time = 10;
+  const f1 = JSON.stringify(G.encForest(fs0)); ok('floresta: o mesmo encontro no mesmo dia', JSON.stringify(G.encForest(fs0)) === f1 && fs0.world.fenc.ev.length === 1 && fs0.world.fenc.ev[0].x === G.ENC_FOREST.x);
+  let fdiff = 0; for (let d = 0; d < 12; d++) { const before = fs0.world.fenc.ev[0].t; fs0.world.day++; G.encForest(fs0); if (fs0.world.fenc.ev[0].t !== before) fdiff++; }
+  ok('floresta: dias seguidos trocam de encontro (≥ 8 de 12)', fdiff >= 8, fdiff);
+  fs0.world.fenc.ev[0].s = E.ACTIVE; const keep = JSON.stringify(fs0.world.fenc.ev); fs0.world.day++; G.encForest(fs0); ok('floresta: pedido em andamento atravessa o dia', JSON.stringify(fs0.world.fenc.ev) === keep);
+  ok('floresta: só encontros que existem na mata', Object.keys(D.encounters).filter(t => D.encounters[t].places.includes('forest')).every(t => ['tesouro', 'animal', 'herbalista', 'perdido', 'ferido', 'atacado'].includes(t)));
+  // 4) um encontro forçado de cada tipo: os pedidos de ponta a ponta
+  const force = (list, lv = 8) => { const s = trip(99, lv); s.world.road.ev = list.map((t, n) => { const [id, v] = t.split(':'), x = 6000 + n * 7000; return { t: id, v: +(v || 0), x, b: 'campos', s: 0, n: 0, m: 0, k: id === 'herbalista' ? [x + 1500, x + 2500, x + 3500] : id === 'carroca' ? [x - 2600] : ['mensageiro', 'patrulha', 'perdido'].includes(id) ? [x + 3500] : [] }; }); s.hero.gold = 500; s.hero.inventory.pot_hp_s = 1; return s; };
+  let s = force(['carroca:1']); const g0 = s.hero.gold;
+  ok('buscar: aceitar', G.encAccept(s, 'road', 0) && s.world.road.ev[0].s === E.ACTIVE);
+  ok('buscar: devolver sem a roda não paga', G.encTurnIn(s, 'road', 0) === null);
+  ok('buscar: pegar a roda', G.encPick(s, 'road', 0, 0) === 1 && G.encPick(s, 'road', 0, 0) === -1);
+  const pb = G.encTurnIn(s, 'road', 0); ok('buscar: devolver paga ouro, xp, poção e renome — uma vez', pb && pb.gold > 0 && pb.xp > 0 && pb.items.length === 1 && pb.renown === 2 && s.hero.gold === g0 + pb.gold && G.encTurnIn(s, 'road', 0) === null, pb);
+  s = force(['carroca:0']); const t0 = s.world.time, pf = G.encFixCart(s, 0);
+  ok('consertar a roda: meia hora, paga e acaba', pf && pf.gold > 0 && Math.abs(s.world.time - t0 - 0.5) < 1e-6 && s.world.road.ev[0].s === E.DONE && G.encFixCart(s, 0) === null);
+  s = force(['herbalista']); G.encAccept(s, 'road', 0); G.encPick(s, 'road', 0, 0); G.encPick(s, 'road', 0, 2);
+  ok('colheita: 2 de 3 ervas aparecem no portão', G.encDue(s).length === 1 && G.encDue(s)[0].q === 'coleta');
+  G.encPick(s, 'road', 0, 1); let got = G.encArrive(s); ok('colheita: paga no portão (com antídoto se colheu todas) e só uma vez', got.length === 1 && got[0].pay.gold > 0 && got[0].pay.items.includes('antidote') && G.encArrive(s).length === 0, got);
+  s = force(['mensageiro']); G.encAccept(s, 'road', 0); const thief = G.encFoe(s, 'road', 0, 'ladrao');
+  ok('entrega: a carta conta no portão', G.encDue(s).some(d => d.q === 'entrega'));
+  G.encLose(s, thief); ok('entrega: perder para o ladrão perde a carta (e o pedido)', s.world.road.ev[0].s === E.GONE && !G.encDue(s).length);
+  s = force(['mensageiro']); G.encAccept(s, 'road', 0); G.encWin(s, G.encFoe(s, 'road', 0, 'ladrao'));
+  got = G.encArrive(s); ok('entrega: vencer o ladrão e entregar paga renome 3', got.length === 1 && got[0].pay.renown === 3 && got[0].pay.gold > 0);
+  s = force(['mensageiro']); G.encAccept(s, 'road', 0); ok('entrega: dar a carta ao ladrão encerra sem pagar', G.encYieldLetter(s, 0) && !G.encDue(s).length);
+  s = force(['perdido']); G.encAccept(s, 'road', 0); got = G.encArrive(s); ok('escolta: chegar junto paga renome 4', got.length === 1 && got[0].q === 'escolta' && got[0].pay.renown === 4);
+  s = force(['perdido:1']); G.encAccept(s, 'road', 0); const amb = G.encFoe(s, 'road', 0, 'bandido'); G.encLose(s, amb);
+  ok('escolta: perder a emboscada não perde o peregrino', s.world.road.ev[0].s === E.ACTIVE && s.world.road.ev[0].n >= 1);
+  s = force(['patrulha:1']); G.encAccept(s, 'road', 0); ok('caçada: sem vencer o procurado, nada no portão', !G.encDue(s).length);
+  const wanted = G.encFoe(s, 'road', 0, 'procurado'); G.encLose(s, wanted); ok('caçada: perder deixa tentar de novo', s.world.road.ev[0].s === E.ACTIVE);
+  G.encWin(s, wanted); got = G.encArrive(s); const rw1 = G.encReward(s, 1);
+  ok('caçada: vencer e chegar paga 1,8× uma luta e renome 5', got.length === 1 && got[0].pay.renown === 5 && Math.abs(got[0].pay.gold - Math.round(rw1.gold * 1.8)) <= 2, [got[0] && got[0].pay.gold, rw1.gold]);
+  s = force(['ferido']); const pots = s.hero.inventory.pot_hp_s, rh = G.encHeal(s, 'road', 0, 'potion');
+  ok('aliado: a poção sai da bolsa e ele vem junto (2 lutas)', rh && rh.ally && !s.hero.inventory.pot_hp_s && pots === 1 && G.encAlly(s).n === 2);
+  const hf = G.fighterFromHero(s.hero); G.encPrepare(s, hf, null); ok('aliado: entra como regra da luta', hf.d.rules.some(r => r.id === 'aliado') && hf.allyName === G.encAlly(s).name);
+  G.encAfterFight(s); ok('aliado: gasta uma luta', G.encAlly(s).n === 1); G.encAfterFight(s); ok('aliado: depois de 2 lutas segue só até o portão', !G.encAlly(s) && G.encDue(s).some(d => d.q === 'aliado'));
+  s = force(['ferido']); s.hero.inventory = {}; ok('aliado: sem poção não cura', G.encHeal(s, 'road', 0, 'potion') === null && s.world.road.ev[0].s === E.NEW);
+  const gH = s.hero.gold, cH = G.encHealCost(s), rg = G.encHeal(s, 'road', 0, 'gold'); ok('curandeiro: custa ouro e dá renome', rg && s.hero.gold === gH - cH + (rg.pay.gold || 0) && rg.pay.renown === 2);
+  s = force(['altar']); const gA = s.hero.gold, cA = G.encOfferCost(s);
+  ok('altar: oferenda custa ouro e dá o presságio da terra por 2 lutas', G.encOffer(s, 0) && s.hero.gold === gA - cA && s.hero.omen.id === 'campos' && s.hero.omen.n === 2 && !G.encOffer(s, 0));
+  const hf2 = G.fighterFromHero(s.hero); G.encPrepare(s, hf2, { ambushed: true }); ok('presságio e emboscada entram como regras', hf2.d.rules.some(r => r.id === 'om_campos') && hf2.d.rules.some(r => r.id === 'emboscada'));
+  s = force(['fogueira:1', 'tesouro']); const tR = s.world.time, rr = G.encRest(s, 0);
+  ok('fogueira: 1 hora, descansado e (à noite) a pista do achado', Math.abs(s.world.time - tR - 1) < 1e-6 && s.hero.rested >= 2 && rr.tip === 1 && s.world.road.ev[1].r === 1);
+  s = force(['ruinas:1']); const sr = G.encSearch(s, 0); ok('ruínas: acorda o saqueador (luta)', sr.fight && sr.fight.enc.role === 'guardiao' && s.world.road.ev[0].s === E.ACTIVE);
+  const rx = G.encWin(s, sr.fight); ok('ruínas: vencer abre o baú', rx && rx.gold > 0 && s.world.road.ev[0].s === E.DONE);
+  s = force(['ruinas:2']); const sl = G.encSearch(s, 0); ok('ruínas: inscrição dá experiência', sl.lore && sl.pay.xp > 0);
+  s = force(['tesouro:2']); ok('brilho no mato: às vezes é isca (luta)', !!G.encLoot(s, 'road', 0).fight);
+  s = force(['tesouro:0']); ok('brilho no mato: moedas', G.encLoot(s, 'road', 0).pay.gold > 0 && G.encLoot(s, 'road', 0) === null);
+  s = force(['animal']); ok('bicho raro: chegar correndo espanta para sempre', G.encAnimal(s, 'road', 0, true).scared && s.world.road.ev[0].s === E.GONE && G.encAnimal(s, 'road', 0, false) === null);
+  s = force(['animal']); ok('bicho raro: chegar andando dá a bênção da terra', G.encAnimal(s, 'road', 0, false).omen === 'campos' && s.hero.omen.n === 2);
+  s = force(['mercador:2']); const stock = G.encStock(s, 0), gM = s.hero.gold;
+  ok('mercador: 4 coisas (uma peça na variação 2), preços positivos', stock.length === 4 && stock.every(x => x.price > 0) && stock.some(x => x.kind === 'item' && D.items[x.id]));
+  ok('mercador: comprar desconta e não vende duas vezes', G.encBuy(s, 0, 0) && s.hero.gold === gM - stock[0].price && !G.encBuy(s, 0, 0) && G.encStock(s, 0)[0].sold);
+  s = force(['patrulha:0', 'bandidos']); ok('patrulha: conta onde está a próxima luta (no mapa)', G.encReport(s, 0).tip === 1 && s.world.road.ev[1].r === 1);
+  ok('desconfiança: correndo vê de longe, de costas e dormindo bem menos', G.encNoticeR(true, true, false, false) > G.encNoticeR(true, false, false, false) && G.encNoticeR(true, false, false, true) < G.encNoticeR(true, false, false, false) * 0.5 && G.encNoticeR(true, false, true, false) < G.encNoticeR(true, false, false, false) * 0.5);
+  // 5) rivais de encontro: ficha completa (nível, nome, título, arma e roupa que existem) e lutador válido para o motor
+  s = force(['bandidos', 'duelo', 'atacado', 'ruinas:1', 'patrulha:1', 'mensageiro'], 14);
+  const foes = [[0, 'bandido'], [1, 'duelista'], [2, 'bandido'], [2, 'vulto'], [3, 'guardiao'], [4, 'procurado'], [5, 'ladrao']].map(([i, r]) => G.encFoe(s, 'road', i, r));
+  const badF = foes.filter(f => { const ff = G.fighterFromFoe(f); return !(f.level >= 1 && typeof f.name === 'string' && f.name && typeof f.title === 'string' && f.title && D.items[f.weapon] && D.items[f.body] && (!f.head || D.items[f.head]) && isFinite(ff.d.hpMax) && ff.d.hpMax > 0 && f.intro && f.line); });
+  ok('rivais de encontro: ficha completa e lutador válido', !badF.length, badF.map(f => f.id + ' nv' + f.level + ' ' + f.name));
+  ok('rival de encontro: mesmo encontro, mesmo rival', JSON.stringify(G.encFoe(s, 'road', 0, 'bandido')) === JSON.stringify(foes[0]));
+  ok('duelo de estrada não custa ouro ao perder', foes[1].noPenalty === true && !foes[0].noPenalty);
+  ok('rival na média do herói (procurado acima)', foes[0].level >= 13 && foes[0].level <= 15 && foes[5].level >= foes[0].level, foes.map(f => f.level));
+  // 6) luta de verdade: as regras do encontro fazem o que dizem
+  s = force(['ferido', 'altar']); G.encHeal(s, 'road', 0, 'potion'); s.hero.omen = { id: 'costa', n: 2 };
+  const foeD = Object.assign({}, G.encFoe(s, 'road', 0, 'bandido'), { ambushed: true }), hF = G.fighterFromHero(s.hero); G.encPrepare(s, hF, foeD);
+  const BB = C.create({ hero: hF, foe: G.fighterFromFoe(foeD), seed: 3, foeDef: foeD }); BB.out = []; C.begin(BB);
+  ok('emboscada: o rival começa Exposto', !!BB.e.status.exposed);
+  ok('Favor do Mar: começa com barreira', BB.p.status.barrier && BB.p.status.barrier.amount > 0);
+  const hp0 = BB.e.hp; G.ITEM_RULES.aliado.onTurn({ B: BB, f: BB.p, t: BB.e }); const hp1 = BB.e.hp; G.ITEM_RULES.aliado.onTurn({ B: BB, f: BB.p, t: BB.e });
+  ok('aliado: golpeia a cada 2 turnos, perto de 5% da vida do rival (×1,25 com Exposto)', hp1 === hp0 && hp0 - BB.e.hp >= Math.round(BB.e.d.hpMax * 0.05) && hp0 - BB.e.hp <= Math.round(BB.e.d.hpMax * 0.05 * 1.3) + 1, [hp0, BB.e.hp, BB.e.d.hpMax]);
+  // 7) resultado da luta: o encontro fecha uma vez, pela vitória ou pela derrota
+  s = force(['atacado']); const fa = G.encFoe(s, 'road', 0, 'bandido'), Bq = C.create({ hero: G.fighterFromHero(s.hero), foe: G.fighterFromFoe(fa), seed: 4, foeDef: fa }); Bq.out = [];
+  const ra = G.applyFightResult(s, Bq, fa, 'win'); ok('defender o viajante: vitória paga o presente e renome', ra.enc && ra.enc.renown === 3 && s.world.road.ev[0].s === E.DONE, ra.enc);
+  s = force(['bandidos']); const fb = G.encFoe(s, 'road', 0, 'bandido'); G.applyFightResult(s, Bq, fb, 'lose'); ok('perder para o bando: ele vai embora', s.world.road.ev[0].s === E.GONE);
+  s = force(['duelo']); const fd = G.encFoe(s, 'road', 0, 'duelista'), gD = s.hero.gold, rd = G.applyFightResult(s, Bq, fd, 'lose'); ok('perder o duelo: sem multa, duelo encerrado', rd.penalty === 0 && s.hero.gold === gD && s.world.road.ev[0].s === E.DONE);
+  s = force(['bandidos']); s.hero.omen = { id: 'campos', n: 1 }; const fc = G.encFoe(s, 'road', 0, 'bandido'), rc = G.applyFightResult(s, Bq, fc, 'win');
+  ok('Sorte do Caminho: +25% de ouro na vitória e o presságio acaba', rc.omenGold > 0 && Math.abs(rc.omenGold - Math.round((rc.gold - rc.omenGold) * 0.25)) <= 1 && !s.hero.omen, [rc.gold, rc.omenGold]);
+  // 8) save: o que é estranho é limpo sem perder o resto
+  s = force(['ferido', 'herbalista']); G.encHeal(s, 'road', 0, 'potion'); G.encAccept(s, 'road', 1); G.encPick(s, 'road', 1, 0); s.world.road.ev[1].fx = 7777;
+  const sv = G.sanitize(JSON.parse(JSON.stringify(s))); ok('save: encontros, aliado e pedidos voltam iguais', JSON.stringify(sv.world.road.ev) === JSON.stringify(s.world.road.ev) && sv.world.road.ally && sv.world.road.ally.n === 2);
+  const junk = JSON.parse(JSON.stringify(s)); junk.world.road.ev.push({ t: 'dragao', x: 5 }, null, 'x'); junk.world.road.ev[0].x = 1e9; junk.world.road.ev[0].v = 9; junk.hero.omen = { id: 'lua', n: 5 }; junk.world.encSeen = Array(40).fill('altar').concat([3, null]); junk.world.fenc = { day: 'a', ev: [{ t: 'mercador', x: 10 }] };
+  const sj = G.sanitize(junk); ok('save: tipo desconhecido sai, posição e variação voltam para a faixa', sj.world.road.ev.length === 2 && sj.world.road.ev[0].x <= R.LEN - R.EDGE && sj.world.road.ev[0].v < D.encounters.ferido.nv);
+  ok('save: presságio inválido some, lista de vistos curta e só texto, encontro da mata que não existe lá sai', sj.hero.omen === null && sj.world.encSeen.length <= G.ENC_SEEN_MAX && sj.world.encSeen.every(x => typeof x === 'string') && !sj.world.fenc);
+  const oldS = JSON.parse(JSON.stringify(s)); delete oldS.hero.omen; delete oldS.world.encSeen; delete oldS.world.road.ev; delete oldS.world.road.ally;
+  const so = G.sanitize(oldS); ok('save antigo (sem encontros): carrega e a viagem ganha encontros na estrada', so.hero.omen === null && Array.isArray(so.world.encSeen) && (G.encEnsure(so), so.world.road.ev.length >= 4));
+});
+
 section('save', () => {
   // dados estranhos são limpos sem perder o resto (jogadores editam saves)
   const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' });
@@ -675,6 +795,42 @@ section('save', () => {
   ok('barra sem repetidos nem desconhecidos', JSON.stringify(sv.hero.loadout.filter(x => x === 'blink')) === '["blink"]' && !sv.hero.loadout.includes('nao_existe'), sv.hero.loadout);
   ok('ouro negativo vira 0', sv.hero.gold === 0); ok('materiais ficam', sv.hero.mats.seiva === 3);
   let threw = false; try { G.sanitize({}); } catch (e) { threw = true; } ok('save sem herói é recusado', threw);
+});
+
+section('save durável', () => {
+  // o save mora em duas casas (localStorage e IndexedDB). Aqui as duas são de mentira, para provar as regras sem navegador:
+  // vale a cópia mais nova, gravar segue funcionando com uma casa cheia, e um save que não abre nunca é jogado fora.
+  const store = {}, ls = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { if (ls.full) { const e = new Error('cheio'); e.name = 'QuotaExceededError'; throw e; } store[k] = String(v); }, removeItem: k => { delete store[k]; }, get length() { return Object.keys(store).length; }, key: i => Object.keys(store)[i] };
+  const hadLS = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true, writable: true });
+  try {
+    if (!AoB.Save) (0, eval)(require('fs').readFileSync(require('path').join(__dirname, '..', 'src/core/save.js'), 'utf8'));
+    const S = AoB.Save, I = S.IDB, put = {};
+    I.db = { transaction: () => ({ objectStore: () => ({ put: (v, k) => { put[k] = v; }, delete: k => { delete put[k]; } }) }) };
+    const hero = n => { const st = G.newHero({ name: n, origin: 'humano', styleId: 'danca' }); st.hero.gold = 100; return st; };
+    const a = hero('Alfa'); ok('grava nas duas casas', S.write(1, a) && !!store['aob2.slot.1'] && !!put['aob2.slot.1'] && I.cache['aob2.slot.1'] === store['aob2.slot.1']);
+    // outro projeto do mesmo endereço apaga o localStorage
+    for (const k of Object.keys(store)) delete store[k];
+    let r = S.read(1); ok('localStorage apagado: volta da cópia durável', r.state && r.state.hero.name === 'Alfa' && r.restored === true, r.error && r.error.message);
+    ok('slot não aparece vazio', !S.summary(1).empty && S.firstFreeSlot() !== 1);
+    // localStorage cheio: segue gravando na cópia durável e lê a mais nova
+    ls.full = true; let full = 0; const off = AoB.bus.on('storage-full', () => full++), offF = AoB.bus.on('storage-fail', () => full += 100);
+    a.hero.gold = 555; const w = S.write(1, a); ls.full = false;
+    ok('cheio: gravou só na durável, avisou sem dar falha', w === true && full === 1, { w, full });
+    store['aob2.slot.1'] = JSON.stringify(Object.assign(hero('Alfa'), { savedAt: 1 }));                   // cópia velha no localStorage
+    ok('vale a cópia mais nova', S.read(1).state.hero.gold === 555);
+    // nenhuma das casas grava: falha avisada
+    const db = I.db; I.db = null; ls.full = true; full = 0; ok('nenhuma casa grava: false + aviso', S.write(1, a) === false && full === 100); ls.full = false; I.db = db; off(); offF();
+    // save danificado não some ao gravar por cima
+    store['aob2.slot.2'] = '{quebrado'; ok('danificado aparece como danificado', S.summary(2).damaged === true);
+    S.write(2, hero('Beta')); ok('danificado guardado em .rescue', store['aob2.slot.2.rescue'] === '{quebrado' && I.cache['aob2.slot.2.rescue'] === '{quebrado');
+    // arquivo: exporta, importa, recusa o que não é herói
+    const txt = S.exportText(1); let st2 = null; try { st2 = S.importText(txt); } catch (e) { /* falha abaixo */ }
+    ok('cópia em arquivo ida e volta', st2 && st2.hero.name === 'Alfa' && st2.hero.gold === 555);
+    let why = ''; try { S.importText('{"hero":{}}'); } catch (e) { why = e.message; } ok('arquivo estranho recusado com motivo', /não é um herói/.test(why), why);
+    S.delete(1); ok('apagar limpa as duas casas', !store['aob2.slot.1'] && !I.cache['aob2.slot.1'] && !put['aob2.slot.1'] && S.summary(1).empty);
+    I.db = null; I.cache = {};
+  } finally { if (hadLS) Object.defineProperty(globalThis, 'localStorage', hadLS); else delete globalThis.localStorage; }
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

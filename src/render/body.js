@@ -15,10 +15,102 @@
   const PIV = { legB_up: 'hipB', legB_lo: 'knB', legF_up: 'hipF', legF_lo: 'knF', armB_up: 'shB', armB_lo: 'elB', armF_up: 'shF', armF_lo: 'elF', torso: 'pelvis', head: 'neck' };
   const WX = { humano: 1, orc: 1.2, elfo: 0.9, anao: 1.2 };   // alargamento horizontal por origem (o desenho é humano; orc e anão ficam largos, elfo esguio)
   Body.WX = WX;
-  // pupilas medidas nos rostos do usuário (atlas de tinta, células 'faces', mesmo espaço do drawImage do rosto): só os de olho
-  // aberto. Usado para os olhos vermelhos dos vampiros; rostos de olho fechado (dor, tonto) ficam como estão.
-  const EYE_COL = { vamp: ['rgba(255,40,60,.28)', '#ff2a3a'], leaf: ['rgba(120,255,140,.3)', '#6dff7a'], shade: ['rgba(170,110,255,.32)', '#b77aff'] };
-  const VAMP_EYES = { m: { bravo: [[142, 66], [186, 70]], medo: [[141, 67], [187, 72]] }, f: { bravo: [[129, 62], [173, 66]], medo: [[133, 64], [174, 67]] } };
+  // Olhos de linhagem (vampiro vermelho, Natureza verde, Sombras violeta). Corrigido (usuário: "não troca as pupilas, apenas adiciona
+  // uma a mais que fica parada mesmo mudando de expressão"): antes um ponto era pintado em coordenadas medidas uma vez, então a
+  // pupila preta do desenho continuava ali e o ponto ficava parado quando a expressão mudava. Agora a PRÓPRIA pupila de cada rosto
+  // troca de cor (os pixels de traço cercados pelo branco do olho; ver pupilFace), e acompanha qualquer expressão sozinha.
+  const EYE_COL = { vamp: ['rgba(255,40,60,.30)', '#ff2a3a', '#8a0a18'], leaf: ['rgba(120,255,140,.3)', '#6dff7a', '#1e6a2a'], shade: ['rgba(170,110,255,.32)', '#b77aff', '#4a2a7a'] };
+  const EYE_CACHE = new WeakMap();          // atlas → Map(chave → { cv, dots }) — some sozinho quando o atlas sai do cache de corpos
+  /** O rosto (célula do atlas, no nível lvl) com a cor das pupilas trocada, pintado uma vez e guardado.
+   *  Cada olho = um grupo de branco (pedaços do mesmo olho cortados pela pupila se juntam) na faixa dos olhos (acima da boca,
+   *  para os dentes não contarem). O contorno convexo desse branco é a "tigela" do olho: o traço escuro DENTRO dela é a pupila,
+   *  mesmo encostada na pálpebra ou no canto (rosto bravo); o contorno do olho fica do lado de fora. Olhos fechados (tonto) não
+   *  têm branco: nada muda. eyeY = linha (px da célula, nível 0) abaixo da qual não é mais olho. */
+  function hull(pts) {                       // contorno convexo (cadeia monótona) de [x, y]
+    pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+    for (const q of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (let i = pts.length - 1; i >= 0; i--) { const q = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    lo.pop(); up.pop(); return lo.concat(up);
+  }
+  const inHull = (H, x, y) => { for (let i = 0, n = H.length; i < n; i++) { const a = H[i], b = H[(i + 1) % n]; if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < -0.01) return false; } return H.length >= 3; };
+  // A procura é feita SEMPRE na versão cheia do atlas: nas menores (o tamanho comum na tela) a pupila tem ~2 px e o suavizado apaga
+  // a diferença entre traço, branco e pele. As versões menores do rosto recolorido saem dele pela mesma redução do atlas.
+  function pupilFace(atlas, p, lvl, ec, key, eyeY) {
+    const base = atlas._mip0 || atlas;
+    let m = EYE_CACHE.get(base); if (!m) EYE_CACHE.set(base, m = new Map());
+    let out = m.get(key);
+    if (out === undefined) { out = pupilFace0(base, p, ec, eyeY); m.set(key, out); }
+    if (!out) return null;
+    while (out.mips.length <= lvl) {
+      const prev = out.mips[out.mips.length - 1], cv = AoB.canvas(Math.max(1, Math.round(prev.width / 2)), Math.max(1, Math.round(prev.height / 2))), t = cv.getContext('2d');
+      t.imageSmoothingQuality = 'high'; t.drawImage(prev, 0, 0, cv.width, cv.height); out.mips.push(cv);
+    }
+    return { cv: out.mips[lvl], dots: out.dots };
+  }
+  function pupilFace0(atlas, p, ec, eyeY) {
+    const f = 1, x0 = Math.round(p.x), y0 = Math.round(p.y), w = Math.max(1, Math.round(p.w)), h = Math.max(1, Math.round(p.h));
+    let out = null;
+    try {
+      const cv = AoB.canvas(w, h), c = cv.getContext('2d'); c.drawImage(atlas, x0, y0, w, h, 0, 0, w, h);
+      const img = c.getImageData(0, 0, w, h), d = img.data, n = w * h, cls = new Uint8Array(n);     // 0 fundo, 1 branco, 2 traço, 3 o resto
+      for (let i = 0, j = 0; i < n; i++, j += 4) {
+        if (d[j + 3] < 140) continue; const mx = Math.max(d[j], d[j + 1], d[j + 2]), mn = Math.min(d[j], d[j + 1], d[j + 2]);
+        cls[i] = mn >= 232 ? 1 : mx < 52 ? 2 : 3;
+      }
+      // manchas de branco (vizinhança de 4) na faixa dos olhos
+      const lab = new Int32Array(n).fill(-1), blobs = [], st = [], yMax = Math.min(h, Math.round(eyeY * f));
+      for (let i = 0; i < n; i++) {
+        if (cls[i] !== 1 || lab[i] >= 0) continue; const B = { pts: [], x0: w, x1: 0, y0: h, y1: 0, sy: 0 }; lab[i] = blobs.length; st.push(i);
+        while (st.length) { const q = st.pop(), qx = q % w, qy = (q / w) | 0; B.pts.push([qx, qy]); B.sy += qy; if (qx < B.x0) B.x0 = qx; if (qx > B.x1) B.x1 = qx; if (qy < B.y0) B.y0 = qy; if (qy > B.y1) B.y1 = qy;
+          if (qx > 0 && cls[q - 1] === 1 && lab[q - 1] < 0) { lab[q - 1] = lab[i]; st.push(q - 1); } if (qx < w - 1 && cls[q + 1] === 1 && lab[q + 1] < 0) { lab[q + 1] = lab[i]; st.push(q + 1); }
+          if (qy > 0 && cls[q - w] === 1 && lab[q - w] < 0) { lab[q - w] = lab[i]; st.push(q - w); } if (qy < h - 1 && cls[q + w] === 1 && lab[q + w] < 0) { lab[q + w] = lab[i]; st.push(q + w); } }
+        if (B.sy / B.pts.length < yMax) blobs.push(B);
+      }
+      // pedaços do mesmo olho (a pupila pode partir o branco em dois) se juntam quando ficam a menos de ~8 px um do outro
+      const G = 8 * f + 1, eyes = [];
+      for (const B of blobs) {
+        const E = eyes.find(e => B.x0 - e.x1 <= G && e.x0 - B.x1 <= G && B.y0 - e.y1 <= G && e.y0 - B.y1 <= G);
+        if (E) { E.pts.push(...B.pts); E.x0 = Math.min(E.x0, B.x0); E.x1 = Math.max(E.x1, B.x1); E.y0 = Math.min(E.y0, B.y0); E.y1 = Math.max(E.y1, B.y1); } else eyes.push(B);
+      }
+      const [cr, cg, cb] = [1, 3, 5].map(o => parseInt(ec[1].substr(o, 2), 16)), [er, eg, eb] = [1, 3, 5].map(o => parseInt(ec[2].substr(o, 2), 16));
+      // Pupila colada no contorno (rosto bravo: ela encosta no canto do olho e vira uma mancha só com a linha). O contorno do
+      // desenho tem ~5 px; a pupila, ~10. "Núcleo grosso" = traço que sobrevive a uma erosão de raio 3 (o contorno some, a pupila
+      // fica); ele, crescido de volta pelo mesmo raio dentro do traço, perto do branco de um olho, também é pupila.
+      const rr = Math.max(1, Math.round(3 * f)), disk = [];
+      for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) if (dx * dx + dy * dy <= rr * rr + rr) disk.push(dx, dy);
+      const core = new Uint8Array(n);
+      for (let y = rr; y < h - rr; y++) for (let x = rr; x < w - rr; x++) {
+        if (cls[y * w + x] !== 2) continue; let all = true;
+        for (let q = 0; q < disk.length && all; q += 2) if (cls[(y + disk[q + 1]) * w + x + disk[q]] !== 2) all = false;
+        if (all) core[y * w + x] = 1;
+      }
+      const thick = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (core[i]) { const x = i % w, y = (i / w) | 0; for (let q = 0; q < disk.length; q += 2) { const xx = x + disk[q], yy = y + disk[q + 1]; if (xx >= 0 && yy >= 0 && xx < w && yy < h && cls[yy * w + xx] === 2) thick[yy * w + xx] = 1; } }
+      const dots = []; let cnt = 0;
+      for (const E of eyes) {
+        if (E.pts.length < 6 * f * f + 2) continue; const H = hull(E.pts); let sx = 0, sy = 0, k = 0;
+        const pad = Math.ceil(6 * f) + 1, X0 = Math.max(0, E.x0 - pad), X1 = Math.min(w - 1, E.x1 + pad), Y0 = Math.max(0, E.y0 - pad), Y1 = Math.min(h - 1, E.y1 + pad);
+        const near = (x, y) => { for (let yy = Math.max(0, y - pad); yy <= Math.min(h - 1, y + pad); yy++) for (let xx = Math.max(0, x - pad); xx <= Math.min(w - 1, x + pad); xx++) if (cls[yy * w + xx] === 1 && lab[yy * w + xx] >= 0) return true; return false; };
+        for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+          const i = y * w + x, t = cls[i]; if (t !== 2 && t !== 3) continue;
+          if (!inHull(H, x, y) && !(t === 2 && thick[i] && near(x, y))) continue;
+          const j = i * 4;
+          if (t === 2) {                       // traço: brasa no meio, borda escura (vizinho que não é traço)
+            const edge = cls[i - 1] !== 2 || cls[i + 1] !== 2 || cls[i - w] !== 2 || cls[i + w] !== 2;
+            d[j] = edge ? er : cr; d[j + 1] = edge ? eg : cg; d[j + 2] = edge ? eb : cb; sx += x; sy += y; k++;
+          } else {                             // cinza suavizado entre pupila e branco: puxa para o vermelho escuro na mesma medida
+            const dk = 1 - Math.min(d[j], d[j + 1], d[j + 2]) / 255;
+            d[j] = d[j] + (er - d[j]) * dk; d[j + 1] = d[j + 1] + (eg - d[j + 1]) * dk; d[j + 2] = d[j + 2] + (eb - d[j + 2]) * dk;
+          }
+        }
+        if (k) { cnt += k; dots.push([(sx / k + 0.5) / f, (sy / k + 0.5) / f, Math.sqrt(k) / f]); }
+      }
+      if (cnt) { c.putImageData(img, 0, 0); out = { mips: [cv], dots }; }
+    } catch (e) { out = null; }                // atlas que não deixa ler os pixels: o rosto fica como está
+    return out;
+  }
+  Body.pupilFace = pupilFace;               // para o teste (tests/walk.mjs confere que toda expressão de olho aberto troca a pupila)
   const SKULL = { m: [66, 52], f: [60, 48] };              // centro do crânio em px da peça "head" (medido no desenho)
   // Roupa de baixo do gladiador, em px da figura na moldura do tronco (medida no desenho). O cinto (balteus) cobre a cintura fina e a borda de
   // cima da sunga cavada do rascunho; a aba da tanga (subligaculum) cobre o "V" da sunga. belt/panel = [alto-esq, alto-dir, baixo-dir, baixo-esq];
@@ -83,12 +175,12 @@
       const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = AoB.canvas(w, h), t = cv.getContext('2d');
       for (const k of [tinted(S, skin, S.skin, w, h), tinted(S, cloth, S.cloth, w, h), gear ? bake(S, sx, gear, cloth) : null]) if (k) { t.drawImage(k, 0, 0); free(k); }
       t.drawImage(S.ink, 0, 0);
-      const tp = S.meta.parts.torso; e = [cv]; e.px = tp.x + tp.w / 2; e.py = tp.y + tp.h / 2; cache.set(key, e);
+      const tp = S.meta.parts.torso; e = [cv]; cv._mip0 = cv; e.px = tp.x + tp.w / 2; e.py = tp.y + tp.h / 2; cache.set(key, e);
       if (cache.size > 20) { const old = cache.keys().next().value; cache.get(old).forEach(free); cache.delete(old); }   // no máximo ~20 atlas pintados (≈2,6 MB cada, com as versões menores)
     }
     while (e.length <= lvl) {
       const prev = e[e.length - 1], cv = AoB.canvas(prev.width / 2, prev.height / 2);
-      const t = cv.getContext('2d'); t.imageSmoothingQuality = 'high'; t.drawImage(prev, 0, 0, cv.width, cv.height); e.push(cv);
+      const t = cv.getContext('2d'); t.imageSmoothingQuality = 'high'; t.drawImage(prev, 0, 0, cv.width, cv.height); cv._mip0 = e[0]; e.push(cv);   // _mip0: a versão cheia (olhos de linhagem leem dela)
     }
     return e[lvl];
   };
@@ -421,21 +513,24 @@
       const st = this.state, calm = st === 'swing' || st === 'charge' || st === 'victory';
       const k = (this.dead || st === 'dead' || st === 'stun') ? 'tonto' : st === 'hurt' ? 'dor'
         : (st === 'dodge' || (!calm && (this.dread || this.fear))) ? 'medo' : 'bravo';
-      return this.origin === 'orc' ? (k === 'bravo' ? 'orc' : 'orc_' + k) : k;
+      // Focinho: escolha do jogador na criação (look.snout). Corrigido (usuário: "nenhum ser originalmente deve ter o focinho de porco,
+      // nem os pelos"): antes todo orc, até NPC e rival, usava o rosto de focinho; agora só quem escolheu, de qualquer origem.
+      return this.look.snout ? (k === 'bravo' ? 'orc' : 'orc_' + k) : k;
     },
     /** kind 'faces' = a zona do rosto inteira (logo depois da cabeça); 'fronts' = o que volta por cima da barba (boca; no orc, o focinho). */
     _faceArt(c, ctx, kind) {
       const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
-      const key = this._faceKey(), p = cells[key] || cells.bravo; if (!p) return; const f = 1 / (1 << lvl);
+      const fk = this._faceKey(), key = cells[fk] ? fk : 'bravo', p = cells[key]; if (!p) return; const f = 1 / (1 << lvl);
       // olhos de linhagem: a pupila do desenho vira uma brasa (vermelha no vampiro, verde na Natureza, violeta nas Sombras)
-      const lk = this.look, ec = lk.vamp ? EYE_COL.vamp : lk.leaf ? EYE_COL.leaf : lk.shade ? EYE_COL.shade : null;
-      const sx = lk.sex === 'f' ? 'f' : 'm', eyes = kind === 'faces' && ec && VAMP_EYES[sx][key];
+      const lk = this.look, eid = lk.vamp ? 'vamp' : lk.leaf ? 'leaf' : lk.shade ? 'shade' : null;
+      // faixa dos olhos: até 34 unidades abaixo do centro do crânio (a boca e os dentes começam em ~36; ver tools/rostos.py EYE_Z)
+      const eyeY = S.meta.parts.head.oy + SKULL[lk.sex === 'f' ? 'f' : 'm'][1] + 34 - p.oy;      // (mesmo espaço do _headFrame)
+      const pf = eid ? pupilFace(atlas, p, lvl, EYE_COL[eid], `${kind}|${key}|${eid}`, eyeY) : null;
       frame(c, S, T, 'head', () => {
-        c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h);
-        if (eyes) for (const [ex, ey] of eyes) {       // só a pupila muda; o resto do rosto fica igual
-          c.fillStyle = ec[0]; c.beginPath(); c.arc(ex, ey, 9, 0, 6.283); c.fill();
-          c.fillStyle = ec[1]; c.beginPath(); c.arc(ex, ey, 3.6, 0, 6.283); c.fill();
-        }
+        if (pf) {
+          c.drawImage(pf.cv, 0, 0, pf.cv.width, pf.cv.height, p.ox, p.oy, p.w, p.h);
+          if (kind === 'faces') { c.fillStyle = EYE_COL[eid][0]; for (const [dx, dy, r] of pf.dots) { c.beginPath(); c.arc(p.ox + dx, p.oy + dy, r * 1.25 + 3, 0, 6.283); c.fill(); } }   // brilho em volta, um por pupila
+        } else c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h);
       });
     },
 

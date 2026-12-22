@@ -31,7 +31,7 @@
     const RR = R.Road, LEN = Game.ROAD.LEN, GATE = Game.ROAD.GATE, EDGE = Game.ROAD.EDGE;
     let state, trip, L, road, hero, guards = [], walkers = [], animals = [], carts = [], all = [], lights = [], cast = [], driver = null;
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0, music = null, zone = null, zoneT = 0, saveT = 0, spawnT = { walker: 2, cart: 14, animal: 3 };
-    let hud = {}, cleanups = [], say = null, shownHour = -1;
+    let hud = {}, cleanups = [], say = null, shownHour = -1, enc = null, drawList = [];
     const C = () => AoB.cosmetic;
     const isNight = () => { const t = state.world.time; return t >= 20 || t < 6; };
     const viewW = () => w / k;
@@ -96,6 +96,18 @@
       const B = D.biomes[Game.biomeAt(L, x)], back = C().float(0, 1) < 0.6, kind = B.animal;
       animals.push({ kind, x, y: back ? RR.BASE + 22 + C().float(0, 10) : RR.ROAD_B + 12 + C().float(0, 14), facing: C().float(0, 1) < 0.5 ? 1 : -1, t: C().float(0, 9), run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: C().float(1, 4) });
     }
+    // gente comum dos encontros (mercador, herbalista, ferido...) usa um corpo do elenco já pintado: povo da terra, se houver
+    function castBody(i) {
+      const e = Game.encList(state, 'road')[i], B = D.biomes[e.b] || D.biomes.campos, pool = cast.filter(m => B.people.includes(m.origin)), list = pool.length ? pool : cast;
+      const m = list[(AoB.hashStr(e.t + '|' + i + '|' + trip.seed) >>> 0) % list.length]; return { origin: m.origin, look: m.pup.look, equip: m.pup.equip };
+    }
+    // luta de encontro: volta para o mesmo ponto da estrada (a revanche não repete a emboscada)
+    function fight(def) {
+      const at = hero.x; Run.save();
+      const go = (f, first) => AoB.Engine.go('combat', { state, foe: first ? f : Object.assign({}, f, { ambushed: false }), slot: Run.slot, assist: !!AoB.Settings.get('assist'),
+        ret: what => { if (what === 'rematch') go(f, false); else AoB.Engine.go('road', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
+      go(def, true);
+    }
     function rebuildAll() { all = guards.map(n => n.pup).concat(walkers.map(n => n.pup), carts.map(n => n.pup), [hero]); }
 
     // ---------- HUD ----------
@@ -108,13 +120,14 @@
       hud.zone = el('span'); hud.route = el('small');
       hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, hud.zone, hud.route), hud.clock = el('div', { class: 'pz-clock' }));
       root.append(hud.place);
+      hud.quests = el('div', { class: 'plate rd-quests', 'aria-live': 'polite' }); hud.quests.hidden = true; root.append(hud.quests);
       hud.map = el('nav', { class: 'pz-map rd-map', 'aria-label': 'Caminho da viagem' });
       hud.track = el('div', { class: 'pz-map__track' }); hud.map.append(hud.track); root.append(hud.map);
       hud.prompt = el('div', { class: 'pz-prompt', 'aria-live': 'polite' }); root.append(hud.prompt);
       say = el('div', { class: 'pz-say', role: 'status' }); root.append(say);
       doc.getElementById('hud').append(root); hud.root = root;
       requestAnimationFrame(() => root.classList.add('is-in'));
-      buildPins(); refreshHud(true);
+      buildPins(); refreshHud(true); refreshQuests();
     }
     // a linha do mapa é o caminho inteiro: cada terra com a sua cor (misturadas nas divisas), os dois portões e os marcos de légua
     function buildPins() {
@@ -125,13 +138,24 @@
       pin(GATE, 'gate', D.cities[trip.from].name + ' (voltar)', () => walkTo(GATE + 120, { gate: 'from' }));
       pin(LEN - GATE, 'flag', D.cities[trip.to].name, () => walkTo(LEN - GATE - 120, { gate: 'to' }), 'pz-map__pin--hero');
       for (const m of Game.roadMarks(L)) tr.append(el('span', { class: 'pz-map__dot rd-mark', style: { left: pc(m.x) }, title: `${m.n} légua${m.n > 1 ? 's' : ''}`, 'aria-hidden': 'true' }));
+      if (enc) for (const q of enc.pins()) pin(q.x, q.icon, q.tip, () => walkTo(q.x, { enc: true }), 'rd-pin ' + q.cls);
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
+    }
+    // rastreador de pedidos (canto, abaixo do relógio): ícone, nome do pedido e o que falta
+    let questSig = '';
+    function refreshQuests() {
+      if (!hud.quests || !enc) return; const list = enc.tracker(), a = Game.encAlly(state), om = state.hero.omen;
+      const sig = JSON.stringify(list) + (a ? a.n : '') + (om ? om.id + om.n : ''); if (sig === questSig) return; questSig = sig;
+      hud.quests.innerHTML = ''; hud.quests.hidden = !list.length && !om;
+      for (const q of list) hud.quests.append(el('div', { class: 'rd-quest' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(q.icon, 16) }), el('div', null, el('b', null, q.name), el('small', null, q.text))));
+      if (om && D.omens[om.id]) hud.quests.append(el('div', { class: 'rd-quest rd-quest--omen' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(D.omens[om.id].icon, 16) }), el('div', null, el('b', null, D.omens[om.id].name), el('small', null, `${om.n} luta${om.n > 1 ? 's' : ''} · ${D.omens[om.id].text}`))));
+      if (list.length || om) hud.quests.classList.remove('is-pop'), void hud.quests.offsetWidth, hud.quests.classList.add('is-pop');
     }
     let shown = {};
     function refreshHud(force) {
       const hr = state.hero, need = Game.xpToNext(hr.level), wd = state.world, z = Game.biomeAt(L, hero ? hero.x : trip.x);
       const sig = `${hr.level}|${hr.xp}|${hr.gold}|${wd.day}|${Math.floor(wd.time)}|${wd.weather}|${z}`;
-      if (!force && sig === shown.sig) return; shown = { sig };
+      refreshQuests(); if (!force && sig === shown.sig) return; shown = { sig };
       hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`);
       hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold'));
       hud.zone.textContent = D.biomes[z].name; hud.route.textContent = '';
@@ -146,17 +170,44 @@
     function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(tab); after(hd); }
     function after(hd) { if (!hd) return; const prev = hd.onClose; hd.onClose = () => { if (prev) prev(); if (AoB.Engine.sceneId !== 'road' || !hero) return; hero.equip = Object.assign(hero.equip, heroEquip()); hero.look = state.hero.look; refreshHud(true); }; }
     function walkTo(x, what) { if (UI.stack.length) return; target = Object.assign({ x: clamp(x, EDGE, LEN - EDGE), run: Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 }); }
-    function showSay(pup, name, text) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.4; say.classList.add('is-on'); }
+    function showSay(pup, name, text) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.4; say.classList.add('is-on'); say._h = say.offsetHeight; }   // altura lida uma vez (não a cada quadro)
     function stop(faceX) { target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
     function talk(n, name, line) { stop(n.x); n.facing = hero.x >= n.x ? 1 : -1; showSay(n, name, line); AoB.Audio.play('ui_open', { vol: 0.3 }); }
 
     async function arrive() {
       if (UI.stack.length || AoB.Engine.busy) return;
       stop(LEN - GATE);
+      // quem você escolta ficou para trás: esperar ou entrar sem ele (o pedido se perde)
+      const left = enc ? enc.groups.filter(gr => gr.follow && gr.npc && Math.abs(gr.npc.pup.x - hero.x) > 1400) : [];
+      if (left.length) {
+        const ok = await UI.confirm({ title: `${left[0].npc.name} ficou para trás`, icon: 'flag', yes: 'Entrar sem esperar', no: 'Esperar', text: 'Quem segue você está longe, na estrada. Entrando agora, o pedido se perde.' });
+        if (!ok || AoB.Engine.sceneId !== 'road') return;
+        for (const gr of left) { Game.encDecline(state, 'road', gr.i); if (gr.e.t === 'ferido' && state.world.road) delete state.world.road.ally; }
+      }
+      const due = Game.encDue(state);
+      if (due.length) { await payDue(); if (AoB.Engine.sceneId !== 'road') return; }
       // a cidade nova é montada com a tela fechada (transição do motor), e a viagem só conta depois que a troca foi aceita
       AoB.Audio.play('door_open', { vol: 0.5 });
       const gate = R.Plaza.PLACES.find(p => p.id === 'gate'), ok = AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true, at: gate.x + 170 }, { cx: 0.62, cy: 0.62 });
       Game.arriveRoad(state); Run.save(); await ok;
+    }
+    // "Pedidos cumpridos": cada pedido entregue no portão, com o que pagou (paga uma vez só: o pedido vira resolvido)
+    function payDue() {
+      const got = Game.encArrive(state); Run.save(); if (!got.length) return Promise.resolve();
+      if (UI.bannerOff) UI.bannerOff();
+      AoB.Audio.play('coin_big', { vol: 0.6 }); AoB.Audio.play('reveal_uncommon', { vol: 0.4, delay: 0.15 });
+      const box = el('div', { class: 'stack' }), Q = D.quests, names = { coleta: 'A herbalista paga pelas ervas.', entrega: 'A guilda recebe a carta.', escolta: 'Chegou são e salvo.', cacada: 'A guarda paga a recompensa.', aliado: 'Despede-se no portão.' };
+      got.forEach((g2, n) => {
+        const p = g2.pay, bits = [];
+        if (p.gold) bits.push(UI.chip('coin', '+' + AoB.fmt(p.gold), 'chip--gold')); if (p.xp) bits.push(UI.chip('star', `+${p.xp} XP`)); if (p.renown) bits.push(UI.chip('crown', `+${p.renown} renome`));
+        for (const id of p.items) bits.push(UI.chip('bag', D.item(id).name)); for (const m in p.mats) bits.push(UI.chip('leaf', Game.matLabel(m, p.mats[m])));
+        const row = el('div', { class: 'card row enc-paid', style: { animationDelay: (n * 90) + 'ms' } }, el('span', { class: 'lin-ico', html: AoB.Icons.svg(Q[g2.q].icon, 22) }),
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, Q[g2.q].name), el('div', { class: 'item__meta' }, names[g2.q] || ''), el('div', { class: 'row', style: { gap: '.3rem', flexWrap: 'wrap', marginTop: '.3rem' } }, ...bits)));
+        box.append(row);
+      });
+      const lv = got.some(g2 => g2.pay.levels && g2.pay.levels.length);
+      if (lv) box.append(el('p', { class: 'prose' }, el('b', null, `Nível ${state.hero.level}! `), 'Pontos para distribuir na Ficha.'));
+      return new Promise(res => { const hd = UI.open({ id: 'enc-due', title: 'Pedidos cumpridos', icon: 'check', width: '30rem', body: box, footer: [UI.btn('Entrar na cidade', { variant: 'primary', icon: 'gate', onClick: () => hd.close() })], onClose: () => res() }); if (lv) AoB.Audio.play('levelup', { vol: 0.7, delay: 0.3 }); });
     }
     async function goBack() {
       if (UI.stack.length || AoB.Engine.busy) return;
@@ -174,6 +225,7 @@
       else if (n.kind === 'guard') talk(n.g.pup, n.g.def.name, n.g.home ? `Bem-vindo a ${D.cities[n.g.city].name}. O portão está aberto.` : n.g.def.lines[1] || n.g.def.lines[0]);
       else if (n.kind === 'walker') { n.n.pause = 3.5; n.n.pup.setState('idle'); talk(n.n.pup, 'Viajante', n.n.line); }
       else if (n.kind === 'cart') talk(n.n.pup, 'Caravaneiro', n.n.line);
+      else if (n.kind === 'enc' && enc) enc.use(n.n);
     }
     function openPause() {
       if (UI.stack.length) return; stop(); Run.save();
@@ -213,7 +265,11 @@
       hero.driven = true; hero.y = RR.WALK;
       hero.x = params.at != null ? params.at : trip.x; trip.x = hero.x; hero.px = hero.tx = hero.x;
       cam.x = cam.px = hero.x; zone = Game.biomeAt(L, hero.x); shownHour = Math.floor(state.world.time);
-      makeGuards(); makeCast(); rebuildAll(); buildHud();
+      makeGuards(); makeCast();
+      if (Game.encEnsure) Game.encEnsure(state);
+      enc = AoB.Enc && Game.encList ? AoB.Enc.make({ state, place: 'road', hero, G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
+        refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, body: castBody, isNight, after }) : null;
+      rebuildAll(); buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       music = null; syncWorld();
       const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'road') openPause(); });
@@ -222,13 +278,14 @@
       if (params.arrive) g.setTimeout(() => { if (AoB.Engine.sceneId === 'road') { UI.banner(D.biomes[zone].name, `${D.cities[trip.from].name} → ${D.cities[trip.to].name}`, { kind: 'gold', ms: 1900 }); AoB.Audio.play('title_hit', { vol: 0.4, rate: 0.9 }); } }, 500);
       Run.save();
       if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, LEN - EDGE); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
-        counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone };
+        counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + near.n.gr.t : null) };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
       if (hud.root) hud.root.remove(); hud = {}; say = null;
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
+      if (enc) enc.exit(); enc = null; drawList = [];
       road = null; hero = null; guards = []; walkers = []; animals = []; carts = []; all = []; cast = []; driver = null;
     };
     S.resize = function (W, H) { w = W; h = H; k = h / RR.H0; if (road) road.resize(w, h, AoB.Engine.dpr); };
@@ -240,6 +297,7 @@
       const hit = p => Math.abs(wx - p.x) < 30 && wy > p.y - p.height && wy < p.y + 6;
       for (const gd of guards) if (hit(gd.pup)) { walkTo(gd.pup.x - Math.sign(gd.pup.x - hero.x) * 60, { guard: gd }); return; }
       for (const n of walkers) if (hit(n.pup)) { walkTo(n.pup.x - Math.sign(n.pup.x - hero.x) * 60, { walker: n }); return; }
+      const ex = enc && enc.hit(wx, wy); if (ex != null) { walkTo(ex - Math.sign(ex - hero.x) * 50, { enc: true }); return; }
       const G = road.placeAt(wx, wy); if (G) { walkTo(G.x + (G.id === 'to' ? -110 : 110), { gate: G.id }); return; }
       if (wy > RR.BASE - 10) walkTo(wx, null);
     }
@@ -256,7 +314,7 @@
         const dx = target.x - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
-          if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker });
+          if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker }); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
         } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
@@ -316,12 +374,14 @@
       walkers = walkers.filter(n => { const keep = Math.abs(n.pup.x - cam.x) < far + 400; if (!keep) n.m.busy = false; return keep; }); carts = carts.filter(c => Math.abs(c.x - cam.x) < far + 900); animals = animals.filter(a => Math.abs(a.x - cam.x) < far);
       if (walkers.length !== nW || carts.length !== nC) rebuildAll();
       lights.length = 0; if (isNight() || state.world.weather === 'rain') for (const c of carts) lights.push({ x: c.x + c.dir * 72, y: RR.WALK - 120, r: 170, a: 0.8 });
+      if (enc) { enc.update(dt, vx, Math.abs(vx) > WALK_SPD + 1); enc.lights(lights); }
 
       // o que dá para usar agora (o mais perto ganha)
       near = null; let best = 1e9;
       for (const gd of guards) { const d = Math.abs(hero.x - gd.pup.x); if (d < 90 && d < best) { best = d; near = { kind: 'guard', g: gd }; } }
       for (const n of walkers) { const d = Math.abs(hero.x - n.pup.x); if (d < 80 && d < best) { best = d; near = { kind: 'walker', n }; } }
       for (const c of carts) { const d = Math.abs(hero.x - c.pup.x); if (d < 90 && d < best) { best = d; near = { kind: 'cart', n: c }; } }
+      if (enc) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }       // um encontro ganha de quem só está passando
       for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
@@ -345,9 +405,12 @@
       const vl = cx - w / k / 2 - 260, vr = cx + w / k / 2 + 260;
       // bichos da beira de trás antes de todo mundo; carroças e gente em ordem de profundidade; bichos da beira da frente por último
       for (const a of animals) if (a.y < RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
+      if (enc) enc.drawBack(c, vl, vr);
       for (const cr of carts) if (cr.x > vl - 200 && cr.x < vr + 200) RR.drawCart(c, cr.x, cr.y, time, cr.dir, cr.col, true);
-      all.sort((a, b) => a.y - b.y);
-      for (const p of all) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
+      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList);
+      drawList.sort((a, b) => a.y - b.y);
+      for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
+      if (enc) enc.drawFront(c, vl, vr);
       for (const a of animals) if (a.y >= RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
       c.restore();
       road.drawFront(c, cx, hero, lights);
@@ -357,13 +420,14 @@
     function placeDom(cx) {
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
-        const lab = near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : 'Conversar';
-        const name = near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
+        const E2 = near.kind === 'enc' ? near.n : null;
+        const lab = E2 ? E2.lab : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : 'Conversar';
+        const name = E2 ? E2.name : near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
         const key = near.kind + lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
-        const pup = near.kind === 'guard' ? near.g.pup : near.kind === 'walker' || near.kind === 'cart' ? near.n.pup : null;
-        const ax = pup ? pup.x : near.id === 'to' ? LEN - GATE : GATE, ay = pup ? pup.y - pup.height - 16 : RR.BASE - 220;
-        const [sx, sy] = toS(ax, ay);
+        const pup = E2 ? E2.pup || null : near.kind === 'guard' ? near.g.pup : near.kind === 'walker' || near.kind === 'cart' ? near.n.pup : null;
+        const ax = pup ? pup.x : E2 ? E2.ax : near.id === 'to' ? LEN - GATE : GATE, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : RR.BASE - 220;
+        const [sx, sy0] = toS(ax, ay), sy = sy0 - (pup && say && say._t > 0 && say._pup === pup ? (say._h || 0) + 8 : 0);   // a fala da mesma pessoa fica embaixo do aviso
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
       } else { hud.prompt.classList.remove('is-on'); lastPrompt = ''; if (ib) ib.classList.remove('is-ready'); }
