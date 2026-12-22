@@ -390,3 +390,12 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 /* resultado: renome (o que a cidade aplaudiu) — chips dourados; sem feito, os da cidade apagados, como dica */
 .res__fame { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; padding: .5rem .7rem; border-radius: 8px; background: rgba(230,191,90,.08); border: 1px dashed rgba(230,191,90,.35); }
 .res__fame-h { font: 600 .82rem var(--font-body); color: var(--marble-dim); margin-right: .2rem; }
+/* estrada: marcos de légua na linha do mapa (a linha em si leva as cores das três terras, pintadas pela cena) */
+.rd-mark { width: .42rem; height: .42rem; margin: -.21rem 0 0 -.21rem; background: #efe6d2; opacity: .85; }
+.rd-map .pz-map__track { box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); }
+/* tela baixa (celular deitado): a linha da estrada fica fina para não cobrir os pés do herói (o caminho fica mais baixo que a praça) */
+@media (max-height: 460px) {
+  .rd-map { padding: .15rem .8rem .35rem; } .rd-map .pz-map__track { height: 1.2rem; }
+  .rd-map .pz-map__pin { width: 1.5rem; height: 1.5rem; margin: -.75rem 0 0 -.75rem; } .rd-map .pz-map__pin--hero { width: 1.7rem; height: 1.7rem; margin: -.85rem 0 0 -.85rem; }
+  .rd-map .pz-map__pin svg { width: 12px; height: 12px; }
+}

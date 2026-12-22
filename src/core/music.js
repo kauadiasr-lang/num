@@ -32,7 +32,8 @@
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
   // cena sem trilha gerada própria usa a mais próxima
-  const PROC_OF = { hub_porto: 'hub_day', hub_gorkhal: 'hub_day', hub_sylvaneth: 'hub_day', hub_kharzum: 'hub_day', combat_forest: 'combat', combat_street: 'boss', combat_crypt: 'boss', combat_temple: 'boss', boss_heart: 'boss' };
+  const PROC_OF = { hub_porto: 'hub_day', hub_gorkhal: 'hub_day', hub_sylvaneth: 'hub_day', hub_kharzum: 'hub_day', combat_forest: 'combat', combat_street: 'boss', combat_crypt: 'boss', combat_temple: 'boss', boss_heart: 'boss',
+    road_costa: 'forest_day', road_campos: 'forest_day', road_ermo: 'forest_day', road_bosque: 'forest_day', road_serra: 'forest_day', road_night: 'forest_night' };   // estrada: a reserva gerada é a da floresta
   const KEEP_DECODED = 1;            // faixas decodificadas guardadas além da que toca (32 kHz estéreo: ~15 MB por minuto; no celular cada MB conta)
 
   const Music = {
@@ -111,7 +112,7 @@
       const A = AoB.Audio; if (!TRACKS[tid]) return;
       if (this.cur && this.cur.id === id) return;
       this._stopCur(opts.fade !== undefined ? opts.fade : 1.4);
-      const ctx = A.ctx, T = TRACKS[id], out = ctx.createGain(); out.gain.value = 0;
+      const ctx = A.ctx, T = TRACKS[tid], out = ctx.createGain(); out.gain.value = 0;   // tid: a trilha gerada (id é a cena, ex. hub_porto, que não tem trilha gerada própria)
       out.gain.setTargetAtTime(1, ctx.currentTime, 0.6);
       out.connect(A.bus.music);
       const wet = ctx.createGain(); wet.gain.value = T.reverb; out.connect(wet); wet.connect(A.musicSend);

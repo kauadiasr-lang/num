@@ -359,6 +359,32 @@ gravava runas como +atributo permanente, até duas por peça. Nos dois, a runa e
   no modo assistido a marca anda 35% mais devagar. O ponto dura ~150, ~100 e ~70 ms no meio da barra (o miolo, metade).
 - **Sons:** reaproveitados (tabela em `AUDIO.md`).
 
+### 4.20 Estrada a pé entre as cidades
+**O que o jogo antigo fazia** (`legacy/js/road.js`, 5.506 linhas): primeiro um contador de passos com sorteio de eventos em janela
+(um menu); depois um mapa de cima para baixo com montaria, fadiga e eventos. O pedido do jogador: viajar tem de ser jogável, não um menu;
+caminho contínuo de ~5 minutos; terras que mudam aos poucos; mundo vivo; 60 quadros por segundo.
+**O que mudou e por quê:**
+- **A estrada é uma cena andável de lado, como a praça e a floresta** (`src/scenes/road.js`): o mesmo herói, as mesmas teclas, o
+  joystick, um toque no chão ou num ponto do mapa. 60.000 passos de ponta a ponta: 4,8 min andando, 2,7 min correndo.
+- **O relógio anda com os passos** (`src/game/road.js`, sem DOM): a viagem inteira são as mesmas 6 h da caravana, em saltos de 0,02 h;
+  dá para sair de tarde e chegar de noite, e virar o dia no caminho. Andar para trás também gasta tempo (o relógio nunca volta).
+- **Três terras por viagem**: a da cidade de saída, os Campos do Meio e a do destino (Costa Helênica, Ermo Vermelho, Bosque de
+  Sylvaneth, Serra de Kharzum). Nas divisas as duas se misturam ao longo de 5.200 passos (smoothstep): céu, montanhas, colinas, chão,
+  coisas da beira, música e som de fundo seguem o mesmo peso. Uma placa marca a divisa; marcos de pedra contam as léguas.
+- **Mundo vivo, só paisagem por enquanto**: viajantes da gente de cada terra que cumprimentam ao passar, uma carroça de boi com o
+  caravaneiro, o vigia de cada cidade fazendo ronda do lado de fora do portão, bichos de cada terra (coelho, lagarto, cervo, cabra) que
+  fogem de quem chega correndo, bandos de pássaros, vagalumes no bosque à noite, poeira no ermo, neve fina na serra.
+- **Salvar e voltar**: a posição vai no save (a cada ~8 s andando, na pausa e ao sair); "Continuar" no título volta para o mesmo ponto.
+  O portão de saída continua lá atrás para desistir. A caravana paga continua no Portão como atalho.
+- **Desempenho (medido)**: o fundo é pintado em pedaços repetidos por terra, um pedaço por quadro, antes da câmera chegar; a beira é
+  sorteada em trechos de 1.200 passos com a semente da viagem. Os corpos dos viajantes eram o único engasgo (cada corpo novo: ~25 ms no
+  computador, ~100 ms num celular lento) — agora um elenco de 5 corpos é pintado na entrada, atrás da transição, e cada viajante que
+  aparece reusa um com cabelo, barba e tamanho sorteados. Viagem inteira no computador: mediana 0,8 ms, p99 4,3 ms, pior 8,4 ms; celular
+  simulado (844×390, CPU 4× mais lenta): mediana 4,2 ms, p99 21,9 ms, pior 32,1 ms, nenhum quadro acima de 33 ms (antes do elenco: 6
+  quadros de 92–183 ms). Entrar na cena: 138 ms (0,95 s no celular lento), menos que a praça (293 ms / 1,6 s).
+- **Ainda não**: eventos na estrada, inimigos visíveis, missões de viagem e montaria (próximas rodadas); sons próprios de carroça,
+  boi e bichos (#26). A estrada reaproveita as músicas das cidades (tabela em `AUDIO.md`).
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
@@ -378,9 +404,9 @@ Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para
 
 | Comando | O que prova | Tempo |
 |---|---|---|
-| `node tests/verify.js` | 437 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, limpeza de save | ~1 s |
+| `node tests/verify.js` | 915 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
 | `node tests/bots.js` | campanha inteira jogada por bots (cuidadoso, médio, descuidado) nos 4 estilos | ~11 s |
-| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área) | ~3,5 min |
+| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área) | ~3,5 min |
 
 `verify.js` foi conferido quebrando o motor de propósito: sem a ação livre do Lampejo, sem o puxão do Poço, sem o bônus da
 Tempestade e sem a absorção da Imagem, cada um faz o teste falhar. A checagem de layout do `walk.mjs` achou, na primeira rodada,
@@ -388,8 +414,8 @@ Tempestade e sem a absorção da Imagem, cada um faz o teste falhar. A checagem 
 corrigidos no CSS.
 
 ## 6. Fora de escopo desta versão (mantido em `legacy/`)
-Estrada explorável entre cidades (com montaria e fadiga) e missões de viagem (escolta, investigação, recuperação). Entram como
-expansões sobre esta base. Já entraram, estudadas e refeitas (não copiadas): os 10 espaços de equipamento, a Forja anã e o Ateliê
+Eventos e inimigos na estrada, missões de viagem (escolta, investigação, recuperação) e montaria. Entram como expansões sobre a
+estrada andável (§4.20), que já entrou. Já entraram, estudadas e refeitas (não copiadas): os 10 espaços de equipamento, a Forja anã e o Ateliê
 élfico (runas), e — nesta rodada — as culturas humanas (cada uma com um verbo de luta, `src/game/cultures.js`), o renome global
 que só sobe e premia o jeito de lutar de cada cidade (`src/game/renown.js`) e as Provas dos Mestres de Gorkhal com Marcas de
 Guerra (`src/data/trials.js`, `src/game/trials.js`). As Linhagens (Sangue, Luz, Natureza, Sombras), a Corrupção (Coração da floresta) e o modo de teste (`?qa=1`) já

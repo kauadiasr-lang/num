@@ -42,7 +42,7 @@
         renown: 0, trials: { done: [], owned: [], marks: [] } },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
-      stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
+      stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0, trips: 0 },
       flags: { finished: false, assistUsed: false, imported: false }, codex: { rivals: [], items: [kit.weapon, kit.body].concat(kit.offhand ? [kit.offhand] : []), styles: [style] },
       records: { normal: { fewestTurns: 0, flawless: 0 }, assist: { fewestTurns: 0, flawless: 0 } },
     };
@@ -114,11 +114,13 @@
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
       sold: { day: Math.round(num(w.sold && w.sold.day, 0, 0, 1e6)), ids: Array.isArray(w.sold && w.sold.ids) ? w.sold.ids.filter(x => typeof x === 'string').slice(0, 80) : [] }, visited: Array.isArray(w.visited) ? w.visited.filter(valid.city) : [O.city], duelSeq: Math.round(num(w.duelSeq, 0, 0, 1e6)) };
+    // viagem a pé em andamento (src/game/road.js): durante a estrada a cidade é sempre a de origem
+    const road = Game.sanitizeRoad && Game.sanitizeRoad(w.road); if (road) { out.world.road = road; out.world.city = road.from; }
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
     if (w.vamps && typeof w.vamps === 'object') out.world.vamps = { night: Math.round(num(w.vamps.night, 0, -1, 1e6)), beaten: Array.isArray(w.vamps.beaten) ? w.vamps.beaten.filter(x => typeof x === 'string' && /^vamp_/.test(x)).slice(0, 12) : [] };
     const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
-    const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
+    const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns', 'trips']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
     const fl = s.flags || {}; out.flags = { finished: !!fl.finished, assistUsed: !!fl.assistUsed, imported: !!fl.imported };
     const cx = s.codex || {}; out.codex = { rivals: Array.isArray(cx.rivals) ? cx.rivals.filter(valid.rival) : [], items: Array.isArray(cx.items) ? cx.items.filter(valid.item) : [], styles: Array.isArray(cx.styles) ? cx.styles.filter(valid.style) : [] };
     const rc = s.records || {}; const rec = r => ({ fewestTurns: Math.round(num(r && r.fewestTurns, 0, 0, 999)), flawless: Math.round(num(r && r.flawless, 0, 0, 9999)) }); out.records = { normal: rec(rc.normal), assist: rec(rc.assist) };

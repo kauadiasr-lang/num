@@ -1,0 +1,521 @@
+/* Estrada entre cidades — de lado, no mesmo traço da praça e da floresta (cor chapada, contorno escuro).
+ * Camadas, de trás para a frente: céu da hora (a paleta muda com a terra), longe (mar, morros, mesas vermelhas, mata, picos com
+ * neve: parallax 0,12), perto (colinas com o que cada terra tem: 0,42), chão com a estrada de terra, as coisas da beira (árvores,
+ * pedras, muros, cercas...), portões, placas e marcos de légua, e na frente o mato que passa mais rápido (1,25).
+ * Nas divisas as duas terras se misturam: as camadas de fundo cruzam aos poucos com a câmera e as coisas da beira são sorteadas
+ * pelo peso de cada terra naquele ponto (oliveiras rareiam enquanto os carvalhos aparecem).
+ * O caminho é longo (60 000 unidades), então nada é pintado inteiro: cada terra é pintada uma vez por tamanho de tela, aos poucos
+ * (uma peça por quadro, antes de a câmera chegar lá), e as coisas da beira são geradas por trecho de 1 200 unidades, guardadas
+ * enquanto estão perto e esquecidas quando ficam para trás. Bichos e carroças são desenhados vivos (são poucos e pequenos). */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, R = AoB.Render = AoB.Render || {}, { clamp, lerp } = AoB, D = AoB.Data, Game = AoB.Game;
+
+  const INK = '#1f170f', H0 = 540, BASE = 410, ROAD_T = 446, ROAD_B = 508, WALK = 484, NPC_Y = 470, CH = 1200;
+  const LEN = Game.ROAD.LEN, GATE = Game.ROAD.GATE;
+
+  // ---------- cor ----------
+  const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const css = a => `rgb(${a[0] | 0},${a[1] | 0},${a[2] | 0})`;
+  const mixc = (a, b, t) => { const A = rgb(a), B = rgb(b); return css([lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t)]); };
+  const hex = s => { if (s[0] === '#') return s; const m = s.match(/\d+/g); return '#' + m.slice(0, 3).map(v => (+v).toString(16).padStart(2, '0')).join(''); };
+  const sh = (h, k) => { const c = rgb(hex(h)); return css(k < 0 ? c.map(v => v * (1 + k)) : c.map(v => v + (255 - v) * k)); };
+  const rnd = seed => { const r = AoB.makeRng(seed); return () => r.next(); };
+
+  // ---------- primitivas no traço do rascunho ----------
+  function poly(c, p) { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); }
+  function ink(c, fill, lw = 3) { if (fill) { c.fillStyle = fill; c.fill(); } if (lw) { c.lineWidth = lw; c.strokeStyle = INK; c.stroke(); } }
+  function blob(c, cx, cy, rx, ry, n, r, jag = 0.18) {
+    c.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const a = i / n * 6.283, k = 1 + (i % 2 ? -jag : jag * 0.4) * (0.6 + r() * 0.8), x = cx + Math.cos(a) * rx * k, y = cy + Math.sin(a) * ry * k;
+      if (!i) c.moveTo(x, y); else c.quadraticCurveTo(cx + Math.cos(a - 3.14 / n) * rx * 1.12, cy + Math.sin(a - 3.14 / n) * ry * 1.12, x, y);
+    }
+    c.closePath();
+  }
+  function strokes(c, segs, lw, a, col = INK) { c.save(); c.globalAlpha = a; c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round'; c.beginPath(); for (let i = 0; i < segs.length; i += 4) { c.moveTo(segs[i], segs[i + 1]); c.lineTo(segs[i + 2], segs[i + 3]); } c.stroke(); c.restore(); }
+  // tronco que afina para cima, sombra recortada à direita (a luz vem da esquerda, como nos gladiadores), riscos de casca
+  function trunk(c, r, w, h, col, lean = 0) {
+    const top = w * 0.6, pts = [-w / 2 - w * 0.3, 0, -w / 2, -h * 0.08, -top / 2 + lean, -h, top / 2 + lean, -h, w / 2, -h * 0.08, w / 2 + w * 0.32, 0];
+    poly(c, pts); c.fillStyle = col; c.fill();
+    c.save(); poly(c, pts); c.clip(); c.fillStyle = sh(col, -0.32); c.fillRect(w * 0.16, -h - 4, w, h + 6); c.restore();
+    const segs = []; for (let i = 0; i < Math.round(h / 40); i++) { const y = -10 - r() * (h - 20), x = (r() - 0.5) * w * 0.6; segs.push(x, y, x, y - 12 - r() * 22); }
+    strokes(c, segs, 2, 0.3); poly(c, pts); ink(c, null, 3);
+  }
+  function canopy(c, r, cx, cy, rx, ry, col) {
+    blob(c, cx, cy + ry * 0.2, rx * 1.04, ry, 14, r); c.fillStyle = sh(col, -0.3); c.fill();
+    blob(c, cx - rx * 0.06, cy, rx, ry * 0.92, 14, r); ink(c, col, 3);
+    c.save(); blob(c, cx - rx * 0.06, cy, rx, ry * 0.92, 14, r); c.clip(); c.fillStyle = sh(col, 0.15); c.beginPath(); c.ellipse(cx - rx * 0.4, cy - ry * 0.35, rx * 0.5, ry * 0.4, 0, 0, 6.283); c.fill(); c.restore();
+  }
+  function rock(c, r, w, h, col, snow) {
+    const pts = [-w / 2, 0, -w * 0.46, -h * 0.5, -w * 0.2, -h, w * 0.12, -h * 0.92, w * 0.42, -h * 0.55, w / 2, 0];
+    for (let i = 2; i < pts.length - 2; i++) pts[i] += (r() - 0.5) * w * 0.06;
+    poly(c, pts); c.fillStyle = col; c.fill();
+    c.save(); poly(c, pts); c.clip(); c.fillStyle = sh(col, -0.28); c.beginPath(); c.moveTo(w * 0.06, -h * 1.1); c.lineTo(w * 0.7, -h); c.lineTo(w * 0.7, 4); c.lineTo(-w * 0.05, 4); c.closePath(); c.fill();
+    if (snow) { c.fillStyle = '#eef2f6'; c.beginPath(); c.moveTo(-w * 0.5, -h * 0.62); c.quadraticCurveTo(-w * 0.2, -h * 0.82, 0, -h * 0.7); c.quadraticCurveTo(w * 0.25, -h * 0.85, w * 0.5, -h * 0.6); c.lineTo(w * 0.5, -h * 1.2); c.lineTo(-w * 0.5, -h * 1.2); c.closePath(); c.fill(); }
+    c.restore(); poly(c, pts); ink(c, null, 3);
+    strokes(c, [-w * 0.18, -h * 0.55, -w * 0.05, -h * 0.35, w * 0.2, -h * 0.7, w * 0.28, -h * 0.4], 2, 0.35);
+  }
+
+  // ---------- coisas da beira da estrada (pintadas uma vez; 0,0 = pé) ----------
+  // [nome, largura, altura, peso no sorteio, pintura]. As árvores pesam mais: a beira tem que ter cara da terra.
+  const PROPS = {
+    costa: [
+      ['oliveira', 320, 300, 3, (c, r, B) => {           // tronco torto que se divide em dois, copa larga prateada
+        for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 6, -60); c.quadraticCurveTo(s * 30, -120, s * 44, -170); c.lineTo(s * 30, -176); c.quadraticCurveTo(s * 14, -120, -s * 8, -64); c.closePath(); ink(c, sh(B.bark, 0.05), 2.6); }
+        trunk(c, r, 40, 90, B.bark, -6);
+        canopy(c, r, -50, -200, 100, 54, B.leaf); canopy(c, r, 60, -210, 92, 50, sh(B.leaf, 0.08)); canopy(c, r, 4, -246, 104, 50, sh(B.leaf, 0.04));
+        c.fillStyle = 'rgba(220,230,200,.55)'; for (let i = 0; i < 26; i++) { c.beginPath(); c.ellipse(-120 + r() * 240, -280 + r() * 110, 5, 2.4, r() * 3, 0, 6.283); c.fill(); }
+      }],
+      ['cipreste', 110, 360, 2, (c, r, B) => {
+        trunk(c, r, 16, 40, B.bark);
+        c.beginPath(); c.moveTo(0, -350); c.bezierCurveTo(30, -300, 44, -150, 30, -40); c.quadraticCurveTo(0, -20, -30, -40); c.bezierCurveTo(-44, -150, -30, -300, 0, -350); ink(c, '#3b5a30', 3);
+        c.save(); c.clip(); c.fillStyle = sh('#3b5a30', -0.3); c.fillRect(6, -360, 60, 340); c.restore();
+        strokes(c, [-10, -280, 6, -250, 10, -200, -8, -170, -14, -120, 6, -90], 2, 0.3);
+      }],
+      ['muro', 280, 70, 2, (c, r, B) => {                 // muro de pedra seca, as pedras empilhadas
+        for (let row = 0; row < 4; row++) for (let x = -128 + (row % 2) * 14; x < 118 - row * 6; x += 26 + r() * 8) { const y = -row * 14, w = 22 + r() * 9; poly(c, [x, y - 1, x + 2, y - 12 - r() * 2, x + w - 2, y - 13 + r() * 2, x + w, y - 1]); ink(c, sh(B.rock, (r() - 0.5) * 0.22), 2); }
+        c.fillStyle = 'rgba(95,138,58,.7)'; for (let i = 0; i < 5; i++) { c.beginPath(); c.ellipse(-110 + r() * 220, -54 + r() * 10, 10 + r() * 8, 4, 0, 0, 6.283); c.fill(); }
+      }],
+      ['pedra', 140, 80, 1, (c, r, B) => rock(c, r, 130, 64, B.rock)],
+    ],
+    campos: [
+      ['carvalho', 340, 400, 3, (c, r, B) => {
+        trunk(c, r, 50, 230, B.bark, 4);
+        canopy(c, r, -70, -260, 110, 70, B.leaf); canopy(c, r, 80, -270, 110, 66, sh(B.leaf, 0.06)); canopy(c, r, 0, -330, 150, 78, B.leaf);
+      }],
+      ['arbusto', 170, 100, 2, (c, r, B) => { blob(c, 0, -42, 76, 44, 12, r); ink(c, sh(B.leaf, 0.08), 3); c.save(); blob(c, 0, -42, 76, 44, 12, r); c.clip(); c.fillStyle = sh(B.leaf, -0.25); c.fillRect(10, -100, 90, 110); c.restore(); }],
+      ['cerca', 260, 80, 2, (c, r, B) => {
+        for (const x of [-110, -36, 38, 112]) { poly(c, [x - 6, 0, x - 6, -64, x, -72, x + 6, -64, x + 6, 0]); ink(c, '#8a6a44', 2.4); }
+        for (const y of [-50, -26]) { poly(c, [-124, y - 6, 124, y - 5, 124, y + 4, -124, y + 4]); ink(c, '#9a7a50', 2.4); }
+      }],
+      ['feno', 160, 110, 1, (c, r, B) => {
+        c.beginPath(); c.moveTo(-72, 0); c.quadraticCurveTo(-80, -100, 0, -104); c.quadraticCurveTo(80, -100, 72, 0); c.closePath(); ink(c, '#d6b55a', 3);
+        const s = []; for (let i = 0; i < 22; i++) { const x = -60 + r() * 120, y = -90 + r() * 80; s.push(x, y, x + (r() - 0.5) * 14, y + 14); } strokes(c, s, 2, 0.35, '#8a6a2a');
+      }],
+    ],
+    ermo: [
+      ['rocha', 230, 170, 3, (c, r, B) => {
+        rock(c, r, 210, 150, B.rock);
+        strokes(c, [-90, -40, 80, -46, -96, -80, 70, -88, -70, -118, 40, -124], 2.2, 0.3);   // camadas de pedra
+      }],
+      ['espinheiro', 150, 100, 2, (c, r, B) => {
+        const s = []; const br = (x, y, a, l, d) => { const ex = x + Math.cos(a) * l, ey = y + Math.sin(a) * l; s.push(x, y, ex, ey); if (d > 0) { br(ex, ey, a - 0.5, l * 0.7, d - 1); br(ex, ey, a + 0.45, l * 0.65, d - 1); } };
+        for (let i = 0; i < 5; i++) br(-20 + i * 10, 0, -Math.PI / 2 + (i - 2) * 0.4, 34 + r() * 10, 3); strokes(c, s, 3, 1, '#4a3624');
+        c.fillStyle = '#8a8a3a'; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc(-50 + r() * 100, -70 + r() * 50, 3, 0, 6.283); c.fill(); }
+      }],
+      ['ossada', 220, 100, 1, (c, r, B) => {               // costelas de um bicho grande meio enterradas
+        for (let i = 0; i < 5; i++) { const x = -70 + i * 30; c.beginPath(); c.moveTo(x, 0); c.quadraticCurveTo(x + 18, -70 + i * 4, x + 40, -60 + i * 6); c.lineWidth = 9; c.strokeStyle = INK; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#e8dcc0'; c.stroke(); }
+        c.beginPath(); c.ellipse(80, -18, 26, 20, 0.2, 0, 6.283); ink(c, '#e8dcc0', 3); c.fillStyle = INK; c.beginPath(); c.arc(86, -22, 5, 0, 6.283); c.fill();
+      }],
+      ['seca', 220, 300, 2, (c, r, B) => {
+        const s = []; const br = (x, y, a, l, d) => { const ex = x + Math.cos(a) * l, ey = y + Math.sin(a) * l; s.push(x, y, ex, ey); if (d > 0) { br(ex, ey, a - 0.55, l * 0.68, d - 1); br(ex, ey, a + 0.5, l * 0.62, d - 1); } };
+        trunk(c, r, 30, 150, B.bark, 8); br(4, -146, -Math.PI / 2 - 0.3, 70, 3); br(4, -146, -Math.PI / 2 + 0.4, 64, 3); strokes(c, s, 4, 1, B.bark); strokes(c, s, 1.2, 0.6);
+      }],
+    ],
+    bosque: [
+      ['elfica', 300, 500, 3, (c, r, B) => {               // tronco claro e fino, copas em camadas verde-azuladas
+        trunk(c, r, 34, 330, '#cfc6a8', 3);
+        strokes(c, [-6, -120, 6, -126, -6, -200, 6, -206], 2, 0.4);
+        canopy(c, r, -60, -320, 90, 50, B.leaf); canopy(c, r, 60, -360, 90, 48, sh(B.leaf, 0.08)); canopy(c, r, 0, -430, 120, 60, sh(B.leaf, 0.03));
+      }],
+      ['cogumelo', 130, 140, 1, (c, r, B) => {
+        poly(c, [-12, 0, -9, -80, 9, -80, 12, 0]); ink(c, '#efe6cc', 2.6);
+        c.beginPath(); c.moveTo(-58, -76); c.quadraticCurveTo(-56, -130, 0, -132); c.quadraticCurveTo(56, -130, 58, -76); c.closePath(); ink(c, '#3f9a8a', 3);
+        c.fillStyle = '#bff0e0'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(-36 + r() * 72, -118 + r() * 34, 4 + r() * 3, 0, 6.283); c.fill(); }
+      }],
+      ['samambaia', 170, 110, 2, (c, r, B) => {
+        for (let k = 0; k < 7; k++) { const a = -Math.PI / 2 + (k - 3) * 0.36, ex = Math.cos(a) * 90, ey = Math.sin(a) * 90; c.beginPath(); c.moveTo(-4, 0); c.quadraticCurveTo(ex * 0.5 - 10, ey * 0.5 - 6, ex, ey); c.quadraticCurveTo(ex * 0.5 + 10, ey * 0.5 + 4, 4, 0); ink(c, sh(B.leaf, 0.12 + (k % 2) * 0.06), 2); }
+      }],
+      ['musgo', 150, 90, 1, (c, r, B) => { rock(c, r, 130, 70, B.rock); c.fillStyle = '#5f9a4a'; blob(c, -10, -60, 50, 14, 10, r); c.fill(); }],
+    ],
+    serra: [
+      ['pinheiro', 180, 400, 3, (c, r, B) => {
+        trunk(c, r, 22, 70, B.bark);
+        for (let i = 0; i < 4; i++) { const y = -60 - i * 78, w = 82 - i * 16; poly(c, [-w, y, 0, y - 120, w, y]); ink(c, sh(B.leaf, i * 0.04), 3); c.fillStyle = '#eef2f6'; poly(c, [-w * 0.42, y - 70, 0, y - 120, w * 0.34, y - 76]); c.fill(); }
+      }],
+      ['pinheiro2', 130, 260, 2, (c, r, B) => {
+        trunk(c, r, 16, 50, B.bark);
+        for (let i = 0; i < 3; i++) { const y = -44 - i * 60, w = 58 - i * 14; poly(c, [-w, y, 0, y - 90, w, y]); ink(c, sh(B.leaf, 0.06 + i * 0.04), 3); }
+      }],
+      ['rocha_s', 200, 130, 2, (c, r, B) => rock(c, r, 190, 120, B.rock, true)],
+      ['cristal', 120, 110, 1, (c, r, B) => {
+        rock(c, r, 110, 46, B.rock);
+        for (const [x, h, a] of [[-14, 70, -0.2], [8, 90, 0.1], [26, 56, 0.35]]) { c.save(); c.translate(x, -30); c.rotate(a); poly(c, [-9, 0, -9, -h + 14, 0, -h, 9, -h + 14, 9, 0]); ink(c, '#f2b24a', 2.6); c.fillStyle = 'rgba(255,240,200,.6)'; c.fillRect(-6, -h + 16, 4, h - 20); c.restore(); }
+      }],
+    ],
+  };
+  // densidade (passo médio entre duas coisas da beira) de cada terra
+  const STEP = { costa: 230, campos: 300, ermo: 330, bosque: 170, serra: 220 };
+
+  // ---------- camadas de fundo por terra (tiles que se repetem) ----------
+  // longe: o que se vê no horizonte. Tudo que cruza a borda do tile é desenhado duas vezes (x e x ± tw) para emendar sem costura.
+  function paintFar(c, tw, B) {
+    const r = rnd(AoB.hashStr(B.id + 'far')), haze = sh(B.far, 0.2), wrap = (fn, x) => { fn(x); fn(x - tw); fn(x + tw); };
+    if (B.id === 'costa') {
+      const gr = c.createLinearGradient(0, BASE - 80, 0, BASE); gr.addColorStop(0, '#7ea6c8'); gr.addColorStop(1, '#5d88b0'); c.fillStyle = gr; c.fillRect(0, BASE - 80, tw, 84);
+      c.fillStyle = 'rgba(255,255,255,.35)'; for (let i = 0; i < 40; i++) c.fillRect(r() * tw, BASE - 74 + r() * 70, 18 + r() * 30, 2);
+      for (let i = 0; i < 3; i++) { const x = r() * tw, w = 120 + r() * 160; wrap(xx => { c.beginPath(); c.moveTo(xx - w, BASE - 78); c.quadraticCurveTo(xx, BASE - 118 - r() * 10, xx + w, BASE - 78); c.closePath(); c.fillStyle = haze; c.fill(); }, x); }
+      const sx = r() * tw; c.fillStyle = '#f4ecd8'; poly(c, [sx, BASE - 96, sx, BASE - 128, sx + 18, BASE - 98]); c.fill(); c.fillStyle = '#5a4a3a'; c.fillRect(sx - 12, BASE - 96, 30, 5);
+      return;
+    }
+    if (B.id === 'ermo') {        // mesas vermelhas de topo chato, com listras de rocha, e um vulcão apagado
+      for (let i = 0; i < 4; i++) { const x = r() * tw, w = 140 + r() * 160, h = 90 + r() * 70; wrap(xx => { poly(c, [xx - w, BASE, xx - w * 0.7, BASE - h, xx + w * 0.7, BASE - h, xx + w, BASE]); c.fillStyle = i % 2 ? B.far : haze; c.fill(); c.fillStyle = 'rgba(0,0,0,.1)'; for (let k = 1; k < 4; k++) c.fillRect(xx - w * 0.75, BASE - h + k * h / 4, w * 1.5, 3); }, x); }
+      const vx = r() * tw; wrap(xx => { poly(c, [xx - 260, BASE, xx - 40, BASE - 190, xx + 40, BASE - 190, xx + 260, BASE]); c.fillStyle = sh(B.far, -0.12); c.fill(); }, vx);
+      return;
+    }
+    if (B.id === 'bosque') {      // a mata de longe: copas redondas enevoadas
+      for (let layer = 0; layer < 2; layer++) for (let x = 0; x < tw; x += 40 + r() * 50) { const rr = 40 + r() * 40, y = BASE - 60 - layer * 40 - r() * 40; wrap(xx => { c.beginPath(); c.ellipse(xx, y, rr, rr * 1.2, 0, 0, 6.283); c.fillStyle = layer ? haze : B.far; c.fill(); }, x); }
+      c.fillStyle = B.far; c.fillRect(0, BASE - 60, tw, 64);
+      return;
+    }
+    // campos (morros azulados) e serra (picos com neve): duas cordilheiras, a de trás mais clara
+    const peaks = B.id === 'serra';
+    for (let layer = 1; layer >= 0; layer--) {
+      const col = layer ? haze : B.far, n = peaks ? 7 : 4, pts = [];
+      for (let i = 0; i <= n; i++) pts.push(i / n * tw, BASE - (peaks ? 120 + r() * 140 : 50 + r() * 50) - layer * 40);
+      pts[pts.length - 1] = pts[1];                                   // emenda: o último ponto igual ao primeiro
+      c.beginPath(); c.moveTo(0, BASE + 4);
+      for (let i = 0; i < pts.length; i += 2) { if (peaks) c.lineTo(pts[i], pts[i + 1]); else { const px = i ? pts[i - 2] : 0, py = i ? pts[i - 1] : pts[1]; c.quadraticCurveTo((px + pts[i]) / 2, Math.min(py, pts[i + 1]) - 30, pts[i], pts[i + 1]); } }
+      c.lineTo(tw, BASE + 4); c.closePath(); c.fillStyle = col; c.fill();
+      if (peaks) { c.save(); c.clip(); c.fillStyle = '#eef2f6'; for (let i = 0; i < pts.length; i += 2) { const x = pts[i], y = pts[i + 1]; poly(c, [x - 40, y + 46, x, y - 2, x + 40, y + 46, x + 14, y + 36, x - 4, y + 52, x - 20, y + 38]); c.fill(); } c.restore(); }
+    }
+  }
+  // perto: colinas da terra com o que nasce nelas, em silhueta
+  function paintMid(c, tw, B) {
+    const r = rnd(AoB.hashStr(B.id + 'mid')), wrap = (fn, x) => { fn(x); fn(x - tw); fn(x + tw); }, dark = sh(B.mid, -0.22);
+    const pts = []; for (let i = 0; i <= 5; i++) pts.push(i / 5 * tw, BASE - 30 - r() * 40); pts[11] = pts[1];
+    c.beginPath(); c.moveTo(0, BASE + 4); for (let i = 0; i < pts.length; i += 2) { const px = i ? pts[i - 2] : 0, py = i ? pts[i - 1] : pts[1]; c.quadraticCurveTo((px + pts[i]) / 2, Math.min(py, pts[i + 1]) - 20, pts[i], pts[i + 1]); }
+    c.lineTo(tw, BASE + 4); c.closePath(); c.fillStyle = B.mid; c.fill();
+    const yAt = x => { const i = Math.min(4, Math.floor(x / tw * 5)), t = (x - pts[i * 2]) / (tw / 5); return lerp(pts[i * 2 + 1], pts[i * 2 + 3], t) + 6; };
+    for (let x = 30; x < tw - 30; x += 50 + r() * 90) {
+      const y = yAt(x), kind = r();
+      wrap(xx => {
+        c.fillStyle = dark;
+        if (B.id === 'costa') { if (kind < 0.5) { c.beginPath(); c.ellipse(xx, y - 26, 7, 28, 0, 0, 6.283); c.fill(); } else if (kind < 0.7) { c.fillStyle = '#efe6d2'; c.fillRect(xx - 12, y - 16, 24, 16); c.fillStyle = '#b4553a'; poly(c, [xx - 15, y - 16, xx, y - 26, xx + 15, y - 16]); c.fill(); } else { c.beginPath(); c.ellipse(xx, y - 10, 18, 10, 0, 0, 6.283); c.fill(); } }
+        else if (B.id === 'campos') { if (kind < 0.45) { c.beginPath(); c.arc(xx, y - 18, 16, 0, 6.283); c.fill(); c.fillRect(xx - 2, y - 6, 4, 8); } else if (kind < 0.55) { c.fillRect(xx - 3, y - 40, 6, 40); c.save(); c.translate(xx, y - 40); c.rotate(r() * 3); c.fillRect(-22, -2, 44, 4); c.fillRect(-2, -22, 4, 44); c.restore(); } else { c.fillStyle = sh(B.mid, 0.12); c.fillRect(xx - 40, y - 2, 80, 4); } }
+        else if (B.id === 'ermo') { if (kind < 0.6) { poly(c, [xx - 10, y, xx - 4, y - 30 - r() * 30, xx + 6, y - 24, xx + 10, y]); c.fill(); } else { c.beginPath(); c.ellipse(xx, y - 6, 16, 9, 0, 0, 6.283); c.fill(); } }
+        else if (B.id === 'bosque') { c.beginPath(); c.ellipse(xx, y - 38, 26, 40, 0, 0, 6.283); c.fill(); c.fillRect(xx - 3, y - 8, 6, 10); }
+        else { poly(c, [xx - 16, y, xx, y - 52 - r() * 20, xx + 16, y]); c.fill(); }
+      }, x);
+    }
+  }
+  // chão: beira de trás, a estrada de terra com sulcos de roda, beira da frente com mato
+  function paintGround(c, tw, B) {
+    const r = rnd(AoB.hashStr(B.id + 'gnd'));
+    c.fillStyle = B.ground; c.fillRect(0, BASE, tw, ROAD_T - BASE + 2);
+    c.fillStyle = B.road; c.fillRect(0, ROAD_T, tw, ROAD_B - ROAD_T);
+    c.fillStyle = B.ground2; c.fillRect(0, ROAD_B, tw, H0 - ROAD_B);
+    c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(0, ROAD_T, tw, 3); c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(0, ROAD_B - 3, tw, 3);
+    strokes(c, [0, ROAD_T + 18, tw, ROAD_T + 18, 0, ROAD_B - 18, tw, ROAD_B - 18], 3, 0.12);          // sulcos das rodas
+    for (let i = 0; i < 30; i++) { c.fillStyle = `rgba(0,0,0,${0.08 + r() * 0.1})`; c.beginPath(); c.ellipse(r() * tw, ROAD_T + 8 + r() * (ROAD_B - ROAD_T - 16), 2 + r() * 4, 1.5 + r() * 2, 0, 0, 6.283); c.fill(); }
+    const tuft = (x, y, h, col) => { c.fillStyle = col; for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(x + k * 3 - 2, y); c.quadraticCurveTo(x + k * 5, y - h * 0.6, x + k * 7, y - h); c.lineTo(x + k * 3 + 2, y); c.fill(); } };
+    for (let i = 0; i < 26; i++) tuft(r() * tw, BASE + 8 + r() * (ROAD_T - BASE - 6), 8 + r() * 10, B.grass);
+    for (let i = 0; i < 20; i++) tuft(r() * tw, ROAD_B + 8 + r() * 24, 10 + r() * 12, sh(B.grass, -0.1));
+    if (B.id === 'ermo') { const s = []; for (let i = 0; i < 10; i++) { const x = r() * tw, y = BASE + 8 + r() * 28; s.push(x, y, x + 10, y + 4, x + 10, y + 4, x + 20, y + 1, x + 10, y + 4, x + 13, y + 10); } strokes(c, s, 1.6, 0.28); }
+    if (B.id === 'serra') { c.fillStyle = 'rgba(240,244,250,.7)'; for (let i = 0; i < 8; i++) { c.beginPath(); c.ellipse(r() * tw, ROAD_B + 14 + r() * 20, 14 + r() * 20, 4, 0, 0, 6.283); c.fill(); } }
+    if (B.id === 'bosque') { const cols = ['#b07a3a', '#8a6a2a', '#a8582a']; for (let i = 0; i < 24; i++) { c.fillStyle = cols[i % 3]; c.beginPath(); c.ellipse(r() * tw, ROAD_T + 4 + r() * (ROAD_B - ROAD_T), 3, 1.6, r() * 3, 0, 6.283); c.fill(); } }
+    if (B.id === 'costa') { c.fillStyle = 'rgba(255,250,235,.5)'; for (let i = 0; i < 16; i++) c.fillRect(r() * tw, ROAD_B + 6 + r() * 26, 2, 2); }
+  }
+  // mato da frente (parallax 1,25): passa mais rápido que a estrada e dá profundidade sem tapar os pés
+  function paintFront(c, tw, B) {
+    const r = rnd(AoB.hashStr(B.id + 'front')), col = sh(B.id === 'ermo' ? '#5a4a2a' : B.grass, -0.45);
+    c.fillStyle = col;
+    for (let x = 0; x < tw; x += 50 + r() * 110) {
+      if (r() < 0.3) continue;
+      if (B.id === 'serra' && r() < 0.4) { poly(c, [x - 30, H0 + 2, x - 18, H0 - 26, x + 8, H0 - 34, x + 30, H0 + 2]); c.fill(); continue; }
+      const n = 4 + Math.floor(r() * 4), hh = 22 + r() * 30;
+      for (let k = 0; k < n; k++) { const a = -Math.PI / 2 + (k - (n - 1) / 2) * 0.38, ex = x + Math.cos(a) * hh * 1.3, ey = H0 + Math.sin(a) * hh; c.beginPath(); c.moveTo(x - 4, H0 + 2); c.quadraticCurveTo((x + ex) / 2 - 7, (H0 + ey) / 2 - 5, ex, ey); c.quadraticCurveTo((x + ex) / 2 + 7, (H0 + ey) / 2 + 4, x + 4, H0 + 2); c.fill(); }
+    }
+  }
+
+  // ---------- portões, placas e marcos ----------
+  // portão da cidade: duas torres, arco, ameias, estandarte na cor da cidade, tochas; o muro segue para FORA da estrada (esquerda)
+  function paintGate(c, r, P) {
+    c.fillStyle = P.wall2; c.fillRect(-1200, -210, 1120, 210); c.fillStyle = sh(P.wall2, -0.18); c.fillRect(-1200, -210, 1120, 16);
+    for (let x = -1200; x < -90; x += 36) { c.fillStyle = P.wall2; c.fillRect(x, -232, 22, 24); }
+    c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(-1200, -210, 1120, 212);
+    for (let y = -180; y < 0; y += 34) strokes(c, [-1200, y, -90, y], 1.6, 0.2);
+    for (const s of [-1, 1]) {
+      const x0 = s * 92 - 44;
+      c.fillStyle = P.wall; c.fillRect(x0, -300, 88, 300); c.fillStyle = sh(P.wall, -0.25); c.fillRect(x0 + 58, -300, 30, 300);
+      for (let i = 0; i < 4; i++) { c.fillStyle = P.wall; c.fillRect(x0 - 6 + i * 26, -324, 18, 26); }
+      c.strokeStyle = INK; c.lineWidth = 3; c.strokeRect(x0, -300, 88, 300);
+      for (let y = -260; y < 0; y += 40) strokes(c, [x0, y, x0 + 88, y], 1.6, 0.25);
+      c.fillStyle = '#2a1f16'; c.fillRect(x0 + 34, -250, 16, 30);
+      poly(c, [x0 - 10, -324, x0 + 44, -372, x0 + 98, -324]); ink(c, P.roof, 3);
+    }
+    c.beginPath(); c.moveTo(-48, 0); c.lineTo(-48, -150); c.quadraticCurveTo(0, -214, 48, -150); c.lineTo(48, 0); c.closePath(); ink(c, '#22180f', 3);
+    c.fillStyle = P.wall; c.fillRect(-48, -228, 96, 40); c.strokeStyle = INK; c.strokeRect(-48, -228, 96, 40);
+    strokes(c, [-40, -150, -40, -8, -20, -176, -20, -8, 0, -182, 0, -8, 20, -176, 20, -8, 40, -150, 40, -8], 3, 0.45, '#7a6a5a');   // grade
+    c.fillStyle = P.accent; poly(c, [-22, -226, 22, -226, 22, -150, 0, -136, -22, -150]); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.6; c.stroke();
+    for (const s of [-1, 1]) { const x = s * 66; c.fillStyle = '#3a2a1e'; c.fillRect(x - 3, -120, 6, 26); }
+  }
+  const GATE_TORCH = [[-66, -128], [66, -128]];
+  // placa de divisa: poste com duas tábuas em seta (o nome da terra que começa e da cidade de destino)
+  function paintSign(c, r, a, b) {
+    c.fillStyle = '#6a4c34'; c.fillRect(-6, -150, 12, 150); c.strokeStyle = INK; c.lineWidth = 2.6; c.strokeRect(-6, -150, 12, 150);
+    const board = (y, dir, text, col) => {
+      c.font = '600 13px Cinzel, serif'; const tw = Math.max(80, c.measureText(text).width + 26), x0 = dir > 0 ? -10 : 10 - tw;
+      poly(c, dir > 0 ? [x0, y, x0 + tw, y, x0 + tw + 16, y + 14, x0 + tw, y + 28, x0, y + 28] : [x0 + tw, y, x0, y, x0 - 16, y + 14, x0, y + 28, x0 + tw, y + 28]); ink(c, col, 2.6);
+      c.fillStyle = '#2a1f16'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x0 + tw / 2 + dir * 4, y + 15);
+    };
+    board(-144, 1, b, '#c49a64'); board(-108, -1, a, '#b08454');
+  }
+  // marco de légua: pedra com o nome do destino e quantas léguas faltam
+  function paintMark(c, r, name, n) {
+    c.beginPath(); c.moveTo(-26, 0); c.lineTo(-24, -70); c.quadraticCurveTo(0, -92, 24, -70); c.lineTo(26, 0); c.closePath(); ink(c, '#bdb4a0', 3);
+    c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(10, -100, 20, 100); c.restore();
+    c.fillStyle = '#3a3026'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = '700 26px Cinzel, serif'; c.fillText(String(n), 0, -50); c.font = '600 8px Cinzel, serif'; c.fillText(name.toUpperCase(), 0, -24);
+  }
+
+  // ---------- bichos e carroça (desenhados vivos) ----------
+  /** Bicho da terra. (x, y) = pé; facing ±1; t = relógio; run = correndo (pulo/galope). */
+  function drawAnimal(c, kind, x, y, s, facing, t, run) {
+    c.save(); c.translate(x, y); c.scale(facing * s, s); c.lineJoin = 'round'; c.lineCap = 'round';
+    const ph = t * (run ? 14 : 4), hop = run ? Math.abs(Math.sin(ph)) : 0;
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(0, 2, kind === 'cervo' || kind === 'cabra' ? 30 : 16, 4, 0, 0, 6.283); c.fill();
+    if (kind === 'coelho') {
+      c.translate(0, -hop * 16);
+      c.beginPath(); c.ellipse(-2, -12, 15, 11, 0, 0, 6.283); ink(c, '#b49a7a', 2.4);
+      c.beginPath(); c.ellipse(12, -20, 8, 7, 0, 0, 6.283); ink(c, '#b49a7a', 2.4);
+      for (const a of [-0.25, 0.1]) { c.save(); c.translate(12, -26); c.rotate(a - (run ? 0.6 : 0)); c.beginPath(); c.ellipse(0, -10, 3, 10, 0, 0, 6.283); ink(c, '#b49a7a', 2); c.restore(); }
+      c.fillStyle = '#f4efe6'; c.beginPath(); c.arc(-16, -14, 4, 0, 6.283); c.fill(); c.fillStyle = INK; c.beginPath(); c.arc(15, -21, 1.6, 0, 6.283); c.fill();
+    } else if (kind === 'lagarto') {
+      const w = Math.sin(ph) * (run ? 6 : 1.5);
+      c.beginPath(); c.moveTo(-34, -2 + w * 0.3); c.quadraticCurveTo(-16, -8 - w, 0, -7); c.quadraticCurveTo(14, -10, 22, -6); c.quadraticCurveTo(14, -1, 0, -2); c.quadraticCurveTo(-14, -1, -34, -2 + w * 0.3); ink(c, '#8a8a4a', 2.2);
+      strokes(c, [-8, -4, -12 + w, 2, 8, -4, 12 - w, 2], 2.4, 1); c.fillStyle = INK; c.beginPath(); c.arc(17, -7, 1.4, 0, 6.283); c.fill();
+    } else {   // cervo (bosque) e cabra (serra): corpo, quatro pernas que andam, chifres
+      const deer = kind === 'cervo', col = deer ? '#f0ece0' : '#a89a86', L = deer ? 30 : 20, sw = Math.sin(ph) * (run ? 0.6 : 0.25);
+      c.translate(0, -hop * 10);
+      for (const [lx, p] of [[-16, 1], [-10, -1], [14, -1], [20, 1]]) { c.save(); c.translate(lx, -L); c.rotate(sw * p); poly(c, [-2.5, 0, 2.5, 0, 2, L, -2, L]); ink(c, sh(col, -0.15), 2); c.restore(); }
+      c.beginPath(); c.ellipse(2, -L - 8, 26, 12, 0, 0, 6.283); ink(c, col, 2.6);
+      poly(c, [18, -L - 14, 30, -L - 34, 38, -L - 30, 28, -L - 8]); ink(c, col, 2.4);
+      c.beginPath(); c.ellipse(36, -L - 32, 8, 6, 0.3, 0, 6.283); ink(c, col, 2.4);
+      if (deer) strokes(c, [32, -L - 38, 26, -L - 58, 28, -L - 48, 20, -L - 54, 38, -L - 38, 46, -L - 56, 44, -L - 48, 52, -L - 52], 2.6, 1, '#8a6a44');
+      else { c.beginPath(); c.moveTo(32, -L - 36); c.quadraticCurveTo(20, -L - 50, 24, -L - 30); c.lineWidth = 4; c.strokeStyle = '#4a4036'; c.stroke(); c.fillStyle = '#d8d0c0'; poly(c, [38, -L - 28, 44, -L - 16, 40, -L - 26]); c.fill(); }
+      c.fillStyle = INK; c.beginPath(); c.arc(38, -L - 33, 1.6, 0, 6.283); c.fill();
+    }
+    c.restore();
+  }
+  /** Carroça de caravana puxada por um boi: (x, y) = chão no meio da carroça; facing = para onde vai. */
+  function drawCart(c, x, y, t, facing, col, moving) {
+    c.save(); c.translate(x, y); c.scale(facing, 1); c.lineJoin = 'round'; c.lineCap = 'round';
+    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(30, 4, 170, 9, 0, 0, 6.283); c.fill();
+    // boi na frente
+    const ph = moving ? t * 5 : 0, sw = Math.sin(ph) * 0.35;
+    for (const [lx, p] of [[118, 1], [128, -1], [168, -1], [178, 1]]) { c.save(); c.translate(lx, -44); c.rotate(sw * p); poly(c, [-4, 0, 4, 0, 3.5, 42, -3.5, 42]); ink(c, '#6a4e36', 2.2); c.restore(); }
+    c.beginPath(); c.ellipse(148, -60, 42, 22, 0, 0, 6.283); ink(c, '#8a6a4a', 2.8);
+    c.beginPath(); c.ellipse(196, -66 + Math.sin(ph * 0.5) * 2, 16, 13, 0.2, 0, 6.283); ink(c, '#8a6a4a', 2.6);
+    strokes(c, [200, -78, 214, -90, 190, -78, 182, -92], 3, 1, '#e8dcc0'); c.fillStyle = INK; c.beginPath(); c.arc(202, -68, 1.8, 0, 6.283); c.fill();
+    strokes(c, [70, -50, 110, -60], 4, 1, '#4a3624');            // varal
+    // carroça: caixa de madeira, lona em arco na cor da caravana
+    poly(c, [-90, -34, 72, -34, 72, -78, -90, -78]); ink(c, '#8a6a44', 3); strokes(c, [-90, -56, 72, -56, -40, -78, -40, -34, 20, -78, 20, -34], 2, 0.3);
+    c.beginPath(); c.moveTo(-86, -78); c.bezierCurveTo(-86, -150, 68, -150, 68, -78); c.closePath(); ink(c, col, 3);
+    c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(20, -160, 60, 90); strokes(c, [-50, -78, -46, -138, -10, -78, -10, -146, 30, -78, 26, -140], 2, 0.25); c.restore();
+    // rodas com raios que giram
+    for (const wx of [-56, 40]) { c.save(); c.translate(wx, -24); c.beginPath(); c.arc(0, 0, 24, 0, 6.283); ink(c, '#6a4c34', 3); c.rotate(moving ? t * 3 : 0); strokes(c, [-22, 0, 22, 0, 0, -22, 0, 22, -15, -15, 15, 15, -15, 15, 15, -15], 2.4, 0.8); c.restore(); }
+    c.restore();
+  }
+  // um bando de pássaros em V que cruza o céu (gaivota branca, corvo preto, andorinha azul-escura)
+  const BIRD = { gaivota: '#f4f2ea', corvo: '#1c1a1e', andorinha: '#2a3448' };
+  function drawFlock(c, f, k) {
+    c.save(); c.lineWidth = 2.2 * k; c.lineCap = 'round';
+    for (let i = 0; i < f.n; i++) {
+      const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1, bx = f.x - row * 22 * k * f.dir, by = f.y + row * 12 * k * side * 0.6 + side * row * 4 * k, fl = Math.sin(f.t * 9 + i) * 6 * k, wl = 9 * k;
+      c.strokeStyle = INK; c.beginPath(); c.moveTo(bx - wl, by - fl); c.quadraticCurveTo(bx - wl * 0.4, by - 4 * k, bx, by); c.quadraticCurveTo(bx + wl * 0.4, by - 4 * k, bx + wl, by - fl); c.stroke();
+      if (f.kind === 'gaivota') { c.strokeStyle = BIRD.gaivota; c.lineWidth = 1.2 * k; c.stroke(); c.lineWidth = 2.2 * k; }
+    }
+    c.restore();
+  }
+
+  // ---------- céu por terra (a paleta do céu é a da cidade daquela terra) ----------
+  const SKYPAL = id => ({ costa: D.cities.porto.palette, ermo: D.cities.gorkhal.palette, bosque: D.cities.sylvaneth.palette, serra: D.cities.kharzum.palette,
+    campos: { skyTop: '#2e5a86', skyMid: '#86aecb', skyLow: '#f0dca6', night: '#0c1626' } }[id]);
+  // a mistura sai em #rrggbb: o céu (src/render/sky.js) lê hexadecimal; rgb() virava preto nas divisas
+  const mixHex = (a, b, t) => { const A = rgb(a), B = rgb(b); return '#' + [0, 1, 2].map(i => Math.round(lerp(A[i], B[i], t)).toString(16).padStart(2, '0')).join(''); };
+  const mixPal = (a, b, t) => ({ skyTop: mixHex(a.skyTop, b.skyTop, t), skyMid: mixHex(a.skyMid, b.skyMid, t), skyLow: mixHex(a.skyLow, b.skyLow, t), night: mixHex(a.night, b.night, t) });
+  function glowSprite(col) { const s = AoB.canvas(128, 128), x = s.getContext('2d'), gr = x.createRadialGradient(64, 64, 3, 64, 64, 64); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return s; }
+
+  class Road {
+    /** o: { layout (Game.roadLayout), seed, time, weather } */
+    constructor(o) {
+      this.L = o.layout; this.seed = o.seed >>> 0; this.time = o.time === undefined ? 10 : o.time; this.weather = o.weather || 'clear';
+      this.w = 0; this.h = 0; this.k = 1; this.t = 0; this.dpr = 1; this.bio = {}; this.fixed = {}; this.chunks = new Map(); this.sky = null; this.skyKey = '';
+      this.marks = Game.roadMarks(this.L); this.signs = this.L.zones.slice(1).map((z, i) => ({ x: Math.round(z.x0) + (i ? 260 : -260), a: D.biomes[this.L.zones[i].biome].name, b: D.biomes[z.biome].name }));
+      this.gates = [{ id: 'from', city: this.L.from, x: GATE, flip: false }, { id: 'to', city: this.L.to, x: LEN - GATE, flip: true }];
+      this.flocks = []; this.flockT = 3; this.lights = [];
+      this._sprites();
+      this.wx = new R.Weather({ weather: this.weather, time: this.time, seed: this.seed % 9973, pal: SKYPAL('campos'),
+        onThunder: (d, pw) => g.setTimeout(() => { if (AoB.Engine.sceneId === 'road') AoB.Audio.play('thunder', { vol: 0.3 + pw * 0.45, rate: 0.9 + AoB.cosmetic.float(0, 0.16) }); }, d * 1000) });
+      this.dark = new R.Darkness({ scroll: true });
+      if (AoB.Gfx) AoB.Gfx.track(this);
+    }
+    _sprites() { this.glow = glowSprite('rgba(255,180,90,.95)'); this.glowF = glowSprite('rgba(220,255,140,.95)'); this.glowW = glowSprite('rgba(255,250,235,.9)'); }
+    gfxReset() { this._sprites(); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; this.skyKey = ''; if (this.w) this.resize(this.w, this.h, this.dpr); }
+    get light() { return R.Sky.light(this.time); }
+    setTime(time, weather) { if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, weather); }
+    resize(w, h, dpr) {
+      this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this.bio = {}; this.fixed = {}; this.skyKey = '';
+      for (const G of this.gates) this._mk(this.fixed, 'gate_' + G.id, 1500, 400, 1260, 380, (x, r) => paintGate(x, r, D.cities[G.city].palette));
+      this.signs.forEach((s, i) => this._mk(this.fixed, 'sign' + i, 640, 170, 320, 160, (x, r) => paintSign(x, r, s.a, s.b)));
+      for (const m of this.marks) this._mk(this.fixed, 'mark' + m.n, 80, 110, 40, 104, (x, r) => paintMark(x, r, Road.short(this.L.to), m.n));
+    }
+    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _mk(store, key, wu, hu, ax, ay, fn) { const { cv, x } = this._canvas(wu, hu); x.translate(ax, ay); fn(x, rnd(AoB.hashStr(key) ^ this.seed)); store[key] = { cv, wu, hu, ax, ay }; }
+    // as peças de uma terra, na ordem em que são pintadas aos poucos
+    _pieces(id) {
+      const B = D.biomes[id], list = [
+        ['far', () => { const o = this._canvas(1600, BASE + 4); paintFar(o.x, 1600, B); return { cv: o.cv, tw: 1600 }; }],
+        ['mid', () => { const o = this._canvas(1400, BASE + 4); paintMid(o.x, 1400, B); return { cv: o.cv, tw: 1400 }; }],
+        ['ground', () => { const o = this._canvas(480, H0 - BASE); o.x.translate(0, -BASE); paintGround(o.x, 480, B); return { cv: o.cv, tw: 480 }; }],
+        ['front', () => { const o = this._canvas(900, 80); o.x.translate(0, -(H0 - 80)); paintFront(o.x, 900, B); return { cv: o.cv, tw: 900 }; }]];
+      for (const P of PROPS[id]) list.push(['p_' + P[0], () => { const pad = 30, st = {}; this._mk(st, P[0], P[1] + pad * 2, P[2] + 20, P[1] / 2 + pad, P[2] + 10, (x, r) => P[4](x, r, B)); return st[P[0]]; }]);
+      return list;
+    }
+    /** Pinta o que falta de uma terra: tudo (n = Infinity) ou só n peças (pré-carregamento, uma por quadro). */
+    _ensure(id, n = Infinity) {
+      const b = this.bio[id] || (this.bio[id] = {}); let done = 0;
+      for (const [key, fn] of this._pieces(id)) { if (b[key]) continue; if (done >= n) return false; b[key] = fn(); done++; }
+      return true;
+    }
+    // coisas da beira de um trecho: sorteadas com a semente da viagem e o peso de cada terra em cada ponto
+    _chunk(i) {
+      let ch = this.chunks.get(i); if (ch) return ch;
+      const r = rnd((this.seed ^ Math.imul(i + 1, 2654435761)) >>> 0), out = [], x0 = i * CH, x1 = x0 + CH;
+      const busy = [[0, GATE + 520], [LEN - GATE - 520, LEN]].concat(this.marks.map(m => [m.x - 130, m.x + 130]), this.signs.map(s => [s.x - 220, s.x + 220]));
+      for (let x = x0 + r() * 120; x < x1;) {
+        const mix = Game.biomeMix(this.L, x), id = mix.length > 1 && r() < mix[1].w ? mix[1].id : mix[0].id, P = PROPS[id];
+        if (!busy.some(([a, b]) => x > a && x < b)) {
+          let tot = 0; for (const p of P) tot += p[3]; let q = r() * tot, pick = P[0]; for (const p of P) { if ((q -= p[3]) <= 0) { pick = p; break; } }
+          const back = r() < 0.4; out.push({ x, id, key: 'p_' + pick[0], w: pick[1], s: (back ? 0.72 : 0.9) + r() * 0.22, flip: r() < 0.5, y: back ? BASE - 8 : BASE + 2 });
+        }
+        x += STEP[id] * (0.55 + r() * 0.9);
+      }
+      out.sort((a, b) => a.y - b.y);
+      ch = { i, list: out }; this.chunks.set(i, ch);
+      if (this.chunks.size > 10) for (const k of this.chunks.keys()) { if (Math.abs(k - i) > 3) this.chunks.delete(k); if (this.chunks.size <= 8) break; }
+      return ch;
+    }
+    _paintSky(camX) {
+      const mix = Game.biomeMix(this.L, camX), pal = mix.length > 1 ? mixPal(SKYPAL(mix[0].id), SKYPAL(mix[1].id), mix[1].w) : SKYPAL(mix[0].id);
+      const key = `${Math.round(this.time * 20)}|${this.weather}|${mix.map(m => m.id + Math.round(m.w * 20)).join()}|${this.w}x${this.h}`;
+      if (key === this.skyKey) return; this.skyKey = key;
+      const w = this.w, h = this.h, dpr = this.dpr || 1, cv = this.sky || AoB.canvas(1, 1); this.sky = cv; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr * BASE / H0 + 2);
+      const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const L = this.light, cloudy = this.weather === 'cloud' || this.weather === 'rain', gy = h * BASE / H0, sc = R.Sky.colors(pal, this.time, this.weather);
+      const gr = x.createLinearGradient(0, 0, 0, gy); gr.addColorStop(0, sc[0]); gr.addColorStop(0.55, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, gy + 2);
+      if (AoB.Gfx) AoB.Gfx.probe('estrada', cv, 2, 2);
+      const rr = AoB.makeRng(29);
+      if (L.night > 0.4 && !cloudy) for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(255,250,230,${(0.25 + rr.next() * 0.6) * L.night})`; x.fillRect(rr.next() * w, rr.next() * gy * 0.65, 1.5, 1.5); }
+      const t = this.time, isDay = L.day > 0.5, f = isDay ? clamp((t - 6) / 13, 0, 1) : clamp(((t + 24 - 19) % 24) / 11, 0, 1);
+      const bx = w * (0.12 + f * 0.76), by = gy * (0.7 - Math.sin(f * Math.PI) * 0.5), br = h * 0.045;
+      if (!cloudy || !isDay) { x.fillStyle = isDay ? 'rgba(255,240,190,.35)' : 'rgba(220,230,255,.18)'; x.beginPath(); x.arc(bx, by, br * 2.1, 0, 6.283); x.fill(); x.fillStyle = isDay ? '#fff3c8' : '#e8ecf4'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill(); }
+      this.wx.pal = pal;
+    }
+    /** Relógio e o que vive no céu; pré-carrega (uma peça por quadro) a terra que a câmera vai encontrar. */
+    update(dt, camX) {
+      this.t += dt; this.wx.update(dt);
+      if (this.w) {
+        let todo = null;
+        for (const z of this.L.zones) if (camX > z.x0 - Game.ROAD.BLEND - 6000 && camX < z.x1 + Game.ROAD.BLEND + 6000 && !(this.bio[z.biome] && this.bio[z.biome].done)) { todo = z.biome; break; }
+        if (todo && this._ensure(todo, 1)) this.bio[todo].done = true;
+        // gera o próximo trecho de beira antes de ele aparecer
+        const ci = Math.floor((camX + 1500) / CH); if (!this.chunks.has(ci)) this._chunk(ci);
+      }
+      // bandos de pássaros: de vez em quando um cruza o céu (a ave é a da terra onde a câmera está)
+      if ((this.flockT -= dt) <= 0 && this.light.day > 0.3 && this.weather !== 'rain') {
+        this.flockT = AoB.cosmetic.float(9, 20); const dir = AoB.cosmetic.float(0, 1) < 0.5 ? 1 : -1, B = D.biomes[Game.biomeAt(this.L, camX)];
+        this.flocks.push({ x: dir > 0 ? -60 : this.w + 60, y: AoB.cosmetic.float(0.12, 0.42) * this.h, dir, spd: AoB.cosmetic.float(60, 110), n: 3 + Math.floor(AoB.cosmetic.float(0, 5)), kind: B.bird, t: 0 });
+      }
+      for (const f of this.flocks) { f.t += dt; f.x += f.dir * f.spd * dt; f.y += Math.sin(f.t * 0.7) * 6 * dt; }
+      if (this.flocks.length && (this.flocks[0].x < -200 || this.flocks[0].x > this.w + 200)) this.flocks.shift();
+    }
+    _stamp(c, C, x, y, s = 1, flip = false) {
+      if (!C) return;
+      if (flip) { c.save(); c.translate(x, y); c.scale(-s, s); c.drawImage(C.cv, -C.ax, -C.ay, C.wu, C.hu); c.restore(); }
+      else c.drawImage(C.cv, x - C.ax * s, y - C.ay * s, C.wu * s, C.hu * s);
+    }
+    _layer(c, mix, key, par, y0, hu, camX) {
+      const w = this.w, k = this.k;
+      for (let i = 0; i < mix.length; i++) {
+        const T = this.bio[mix[i].id] && this.bio[mix[i].id][key]; if (!T) continue;
+        const a = i === 0 ? 1 : mix[i].w; if (a < 0.02) continue;
+        c.globalAlpha = a; const tw = T.tw * k; let x0 = ((-camX * par * k) % tw + tw) % tw - tw;
+        // bordas em pixel inteiro e 1 px de sobra: borda fracionária deixa uma linha fina do céu aparecendo entre dois ladrilhos
+        for (let x = x0; x < w; x += tw) { const a0 = Math.floor(x); c.drawImage(T.cv, a0, y0 * k, Math.floor(x + tw) - a0 + 1, hu * k); }
+      }
+      c.globalAlpha = 1;
+    }
+    /** Tudo o que fica ATRÁS dos personagens. camX em unidades do mundo (centro da tela). */
+    drawBack(c, camX) {
+      const w = this.w, h = this.h, k = this.k;
+      if (!w) return;
+      const mix = Game.biomeMix(this.L, camX); for (const m of mix) this._ensure(m.id);
+      this._paintSky(camX);
+      c.drawImage(this.sky, 0, 0, w, h * BASE / H0 + 2 / (this.dpr || 1));
+      this.wx.drawSky(c, w, h, h * BASE / H0, k);
+      this._layer(c, mix, 'far', 0.12, 0, BASE + 4, camX);
+      for (const f of this.flocks) drawFlock(c, f, k);
+      this._layer(c, mix, 'mid', 0.42, 0, BASE + 4, camX);
+      const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10, sxOf = wx => Math.floor((wx - camX) * k + w / 2);
+      // o chão em coordenadas de tela, emendado em pixel inteiro (mesmo motivo do _layer: sem fresta entre ladrilhos)
+      for (let i = 0; i < mix.length; i++) {
+        const G = this.bio[mix[i].id].ground, a = i === 0 ? 1 : mix[i].w; if (!G || a < 0.02) continue;
+        c.globalAlpha = a; for (let gx = Math.floor(vl / G.tw) * G.tw; gx < vr; gx += G.tw) { const a0 = sxOf(gx); c.drawImage(G.cv, a0, BASE * k, sxOf(gx + G.tw) - a0 + 1, (H0 - BASE) * k + 1); }
+      }
+      c.globalAlpha = 1;
+      c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
+      // coisas da beira (só as da tela), portões, placas e marcos
+      for (let ci = Math.floor((vl - 200) / CH); ci <= Math.floor((vr + 200) / CH); ci++) {
+        if (ci < 0 || ci * CH > LEN) continue;
+        for (const p of this._chunk(ci).list) { if (p.x + p.w < vl || p.x - p.w > vr) continue; const B = this.bio[p.id]; if (!B || !B[p.key]) this._ensure(p.id); this._stamp(c, this.bio[p.id][p.key], p.x, p.y, p.s, p.flip); }
+      }
+      this.signs.forEach((s, i) => { if (s.x + 260 > vl && s.x - 260 < vr) this._stamp(c, this.fixed['sign' + i], s.x, BASE + 4); });
+      for (const m of this.marks) if (m.x + 50 > vl && m.x - 50 < vr) this._stamp(c, this.fixed['mark' + m.n], m.x, BASE + 14);
+      for (const G of this.gates) if (G.x + 1300 > vl && G.x - 1300 < vr) this._stamp(c, this.fixed['gate_' + G.id], G.x, BASE + 30, 1, G.flip);
+      c.restore();
+      this.wx.drawFog(c, w, h, (BASE + 18) * k, k, camX);
+    }
+    /** Luz do dia/noite, mato da frente, brilhos e clima — por cima dos personagens. lights: [{ x, y, r, a }] (lanternas da cena). */
+    drawFront(c, camX, focus, lights) {
+      const w = this.w, h = this.h, k = this.k, L = this.light, t = this.t;
+      if (!w) return;
+      const mix = Game.biomeMix(this.L, camX), vl = camX - w / k / 2 - 40, vr = camX + w / k / 2 + 40, sx = wx => (wx - camX) * k + w / 2, rain = this.weather === 'rain';
+      this._layer(c, mix, 'front', 1.25, H0 - 80, 80, camX);
+      // a estrada é aberta (como a praça): de noite escurece bem, mas as tochas dos portões e as lanternas recortam o escuro
+      const dark = (L.night * 0.62 + (rain ? 0.1 : 0)) * (1 - this.wx.flash * 0.8);
+      const dl = camX - w / k * 0.85 - 170, dr = camX + w / k * 0.85 + 170;
+      if (this.dark.begin(w, h, SKYPAL(mix[0].id).night, dark, 0.3, camX * k)) {
+        for (const G of this.gates) if (G.x > dl - 200 && G.x < dr + 200) for (const [tx, ty] of GATE_TORCH) this.dark.hole(sx(G.x + (G.flip ? -tx : tx)), (BASE + 30 + ty) * k, 170 * k, 0.9, 0.55);
+        for (const l of lights || []) if (l.x > dl && l.x < dr) this.dark.hole(sx(l.x), l.y * k, l.r * k, l.a, 0.4);
+        if (focus) this.dark.hole(sx(focus.x), (focus.y - 60) * k, 150 * k, 0.35);
+        this.dark.draw(c);
+      }
+      if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.1).toFixed(3)})`; c.fillRect(0, 0, w, h); }
+      if (rain) { c.fillStyle = 'rgba(30,46,52,.14)'; c.fillRect(0, 0, w, h); }
+      c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k); c.globalCompositeOperation = 'lighter';
+      const glow = (img, x, y, r, a) => { if (a <= 0.01 || x + r < vl || x - r > vr) return; c.globalAlpha = Math.min(1, a); c.drawImage(img, x - r, y - r, r * 2, r * 2); };
+      for (const G of this.gates) for (const [tx, ty] of GATE_TORCH) glow(this.glow, G.x + (G.flip ? -tx : tx), BASE + 30 + ty - 6, 40 + Math.sin(t * 11 + tx) * 4, 0.35 + Math.max(L.night, L.dusk) * 0.5);
+      for (const l of lights || []) glow(this.glow, l.x, l.y, l.r * 0.3, 0.25 + L.night * 0.5);
+      const here = Game.biomeAt(this.L, camX);
+      // vagalumes no bosque à noite; poeira dourada no ermo de dia; flocos finos na serra
+      if (here === 'bosque' && L.night > 0.2) for (let i = 0; i < 18; i++) { const bx = Math.floor(vl / 300) * 300 + i * 70, x = bx + Math.sin(t * 0.5 + i) * 40, y = 300 + ((i * 53) % 150) + Math.sin(t * 0.8 + i * 1.3) * 20; glow(this.glowF, x, y, 9, L.night * (0.5 + Math.sin(t * 3 + i * 3) * 0.5)); }
+      if (here === 'ermo' && L.day > 0.4) for (let i = 0; i < 12; i++) { const x = vl + ((i * 173 + t * 40) % (vr - vl)), y = 300 + ((i * 61) % 150) + Math.sin(t + i) * 10; glow(this.glow, x, y, 5, 0.25 * L.day); }
+      if (here === 'serra' && !rain) for (let i = 0; i < 16; i++) { const x = vl + ((i * 131 + t * 18) % (vr - vl)), y = ((i * 97 + t * 30) % 520); glow(this.glowW, x, y, 4, 0.5); }
+      c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.restore();
+      this.wx.drawFront(c, w, h, BASE * k, k);
+    }
+    /** O que está sob um ponto do mundo (clique/toque): um dos portões. */
+    placeAt(wx, wy) {
+      for (const G of this.gates) if (Math.abs(wx - G.x) < 90 && wy > BASE - 340 && wy < BASE + 60) return G;
+      return null;
+    }
+  }
+  // nome curto da cidade (marcos de pedra, placas e o HUD da estrada)
+  const SHORT = { porto: 'Porto', gorkhal: 'Gorkhal', sylvaneth: 'Sylvaneth', kharzum: 'Kharzum' };
+  Road.short = id => SHORT[id] || (D.cities[id] ? D.cities[id].name : id);
+  Object.assign(Road, { H0, BASE, WALK, NPC_Y, ROAD_T, ROAD_B, CH, PROPS, drawAnimal, drawCart });
+  R.Road = Road;
+})(typeof window !== 'undefined' ? window : globalThis);

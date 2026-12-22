@@ -229,11 +229,19 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Canto (a arma canta / o canto corta) | `whiff` (1.6) / `hit_blade` (1.45) + `whiff` (1.7) | zumbido agudo e o corte de novo |
 | Olho Fino / Orvalho / Espinheiro | `arrow_whizz` (1.35) / `heal` (1.45, baixo) / `trap_trigger` (1.25) | mira / gotas / galhos saindo do chão |
 | Pacto, Castigo, Mártir, Anjo (linhagens) | `bleed`+`buff`, `barrier` grave, `drum_deep`+`heal`, `cast`+`heal` agudos | ver §4.14 da especificação |
+| Estrada: passos | `step_stone` (serra, ermo) / `step_grass` (bosque, campos) / `step_dirt` (costa) a cada 4º passo, `step_dirt` nos outros; tom ±8% | o chão de terra batida da estrada com o piso da terra por cima |
+| Estrada: fundo de cada terra | `amb_sea` 0,2 + `amb_birds` 0,28 (costa), `amb_birds` 0,34 + `amb_wind` 0,12 (campos), `amb_wind` 0,3 (ermo), `amb_birds` 0,42 (bosque), `amb_wind` 0,4 (serra); misturados pelo mesmo peso das terras na divisa; de noite `amb_crickets`, com chuva `amb_rain` | o som troca junto com a paisagem, aos poucos |
+| Estrada: portão, faixa de terra nova | `door_open` (0.45–0.5) / `title_hit` (0.3, tom 1.1) | o portão da cidade / a mesma vinheta das faixas de título |
+| Estrada: carroça, viajante, bicho | — (sem som próprio ainda) | **falta**: rodas de madeira, boi, casco e o salto do bicho entram com a #26 (sons gravados) |
 
 **Músicas gravadas** (`assets/audio/music/`, lista por cena em `src/data/music-manifest.js`, tocador em `src/core/music.js`). Todas **CC0**
 (OpenGameArt, licença conferida na página de cada uma; páginas com CC-BY, OGA-BY ou NC ficaram de fora). Mixkit não entra: a licença de
 música da Mixkit proíbe uso em videogames. A trilha procedural de antes continua como reserva: toca se o arquivo falha ou demora (3 s; 1,5 s
 se nada estiver tocando) e cede lugar à gravada quando ela chega.
+
+**Estrada a pé** (sem arquivo novo): cada terra toca uma faixa da sua cidade com os mesmos pontos de laço — Costa: `porto_minstrel`; Campos do
+Meio: `forest_peace`/`forest_explore`; Ermo: `gorkhal_tribal`; Bosque: `sylvaneth_whisper`; Serra: `kharzum_shore`; de noite, `forest_dark` em
+toda estrada. Troca na divisa com o crossfade de 1,6 s; a reserva gerada é a da floresta. A estrada ainda não tem trilha própria.
 
 Escolha: as faixas não foram ouvidas por uma pessoa — foram escolhidas pela descrição do autor, pela medição (loudness, faixa dinâmica LRA)
 e pelo espectrograma (`tools/music/ana.py`). Ficaram de fora as que tinham cara de sintetizador/chiptune ou MIDI cru: *Fighting is not an

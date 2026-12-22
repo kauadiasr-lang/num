@@ -22,6 +22,15 @@
       hub_night: [{ f: 'night_bard.mp3', loop: [0.5, 58.18986] }, { f: 'night_inn.mp3', loop: [0.5, 50.41138] }],  // praça à noite: conto do bardo e a velha taverna
       forest_day: [{ f: 'forest_peace.mp3', loop: [0.5, 63.56937] }, { f: 'forest_explore.mp3', loop: [0.5, 79.04] }],  // Floresta Ancestral de dia
       forest_night: [{ f: 'forest_dark.mp3', loop: [0.5, 93.52186] }],  // Floresta Ancestral à noite
+      // estrada a pé: cada terra toca uma das músicas da cidade dela (troca na divisa, com o cruzamento de ~1,6 s do tocador); os Campos
+      // do Meio tocam a mata calma; à noite, a música tensa da floresta em toda estrada. São as mesmas faixas CC0 acima, reaproveitadas
+      // com os mesmos pontos de laço: nenhum arquivo novo (a estrada ainda não tem trilha própria).
+      road_costa: [{ f: 'porto_minstrel.mp3', loop: [0.5, 56.76771] }],
+      road_campos: [{ f: 'forest_peace.mp3', loop: [0.5, 63.56937] }, { f: 'forest_explore.mp3', loop: [0.5, 79.04] }],
+      road_ermo: [{ f: 'gorkhal_tribal.mp3', loop: [0.5, 48.5] }],
+      road_bosque: [{ f: 'sylvaneth_whisper.mp3', loop: [0.5, 82.74571] }],
+      road_serra: [{ f: 'kharzum_shore.mp3', loop: [0.5, 49.84884] }],
+      road_night: [{ f: 'forest_dark.mp3', loop: [0.5, 93.52186] }],
       victory: [{ f: 'sting_victory.mp3', once: true }],  // vinheta de vitória (uma vez)
       defeat: [{ f: 'sting_defeat.mp3', once: true }],  // vinheta de derrota (uma vez)
     },

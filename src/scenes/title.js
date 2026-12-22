@@ -23,7 +23,8 @@
       if (!r.state) { UI.toast('Este save não pôde ser lido. Tente outro slot.', { icon: 'info', kind: 'bad' }); return; }
       if (r.usedBackup) UI.toast('O save principal estava danificado; carreguei a cópia de segurança.', { icon: 'info', kind: 'warn', ms: 6000 });
       AoB.Settings.set('lastSlot', n); UI.closeAll();
-      AoB.Engine.go('plaza', { state: r.state, slot: n }, { cx: 0.5, cy: 0.6 });
+      // salvou no meio de uma viagem a pé: volta para o mesmo ponto da estrada
+      AoB.Engine.go(r.state.world.road ? 'road' : 'plaza', { state: r.state, slot: n }, { cx: 0.5, cy: 0.6 });
     },
 
     /** mode: 'load' | 'new'. 'new' = escolher qual slot sobrescrever. */

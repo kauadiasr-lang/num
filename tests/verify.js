@@ -622,6 +622,50 @@ section('renome', () => {
   s2.hero.renown = 400; s2.world.city = 'kharzum'; ok('a fala usa o gosto da cidade', D.renownTiers.length === 6 && G.fameLine(s2, a => a[1]).includes('resistência'), G.fameLine(s2, a => a[1]));
 });
 
+section('estrada', () => {
+  const R = G.ROAD;
+  ok('cada cidade tem a sua terra, e todas as terras existem', D.cityOrder.every(c => D.biomes[D.cityBiome[c]]) && D.biomeOrder.every(id => D.biomes[id] && iconNames.has(D.biomes[id].icon) && D.biomes[id].people.every(o => D.origins[o])));
+  const L = G.roadLayout('porto', 'gorkhal');
+  ok('caminho: terra de saída, Campos do Meio, terra de chegada, sem buraco', L.zones.map(z => z.biome).join() === 'costa,campos,ermo' && L.zones[0].x0 === 0 && L.zones[2].x1 === R.LEN && L.zones.every((z, i) => !i || z.x0 === L.zones[i - 1].x1), L.zones);
+  ok('o mesmo par de cidades dá o mesmo caminho', JSON.stringify(G.roadLayout('porto', 'gorkhal')) === JSON.stringify(L));
+  // a mistura das terras: pesos sempre somam 1, metade-metade na divisa, uma terra só longe dela (a troca é gradual, nunca de repente)
+  let sumOk = true, maxJump = 0, prev = null;
+  for (let x = 0; x <= R.LEN; x += 50) { const m = G.biomeMix(L, x), s = m.reduce((a, b) => a + b.w, 0); if (Math.abs(s - 1) > 1e-9) sumOk = false; const wc = (m.find(e => e.id === 'campos') || { w: 0 }).w; if (prev != null) maxJump = Math.max(maxJump, Math.abs(wc - prev)); prev = wc; }
+  ok('pesos da mistura somam 1 no caminho inteiro', sumOk);
+  ok('a troca de terra é gradual (no máximo 3% a cada 50 passos)', maxJump <= 0.03, maxJump.toFixed(4));
+  const mid = G.biomeMix(L, L.zones[0].x1); ok('na divisa é metade de cada', mid.length === 2 && Math.abs(mid[0].w - 0.5) < 1e-9, mid);
+  ok('longe da divisa é uma terra só', G.biomeMix(L, 5000).length === 1 && G.biomeAt(L, 5000) === 'costa' && G.biomeAt(L, R.LEN - 5000) === 'ermo');
+  ok('marcos de légua: 5 a 1, em ordem', G.roadMarks(L).map(m => m.n).join() === '5,4,3,2,1' && G.roadMarks(L).every((m, i, a) => !i || m.x > a[i - 1].x));
+  // começar, andar, chegar
+  const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.world.city = 'porto'; st.world.time = 14;
+  ok('não começa para a própria cidade nem para cidade que não existe', G.startRoad(st, 'porto') === null && G.startRoad(st, 'atlantida') === null && !st.world.road);
+  const r = G.startRoad(st, 'sylvaneth');
+  ok('começa no portão de saída', r && st.world.road === r && r.from === 'porto' && r.to === 'sylvaneth' && r.x > R.GATE && r.x < R.GATE + 400);
+  ok('não começa outra com uma em andamento', G.startRoad(st, 'gorkhal') === null && st.world.road.to === 'sylvaneth');
+  // andar a viagem inteira em passos de quadro: o relógio anda as mesmas horas da caravana (e vira o dia se passar da meia-noite)
+  const t0 = st.world.day * 24 + st.world.time, xs = r.x; let guard = 0; while (st.world.road.x < R.LEN - R.EDGE - 1 && guard++ < 1e5) G.roadWalk(st, 370 / 60);
+  const hrs = st.world.day * 24 + st.world.time - t0;
+  ok('a viagem inteira leva ~' + R.HOURS + ' h no relógio', Math.abs(hrs - R.HOURS * (R.LEN - R.EDGE - xs) / R.LEN) < 0.025, hrs.toFixed(3));
+  ok('não passa do fim da estrada', st.world.road.x === R.LEN - R.EDGE && G.roadWalk(st, 999) === 0);
+  ok('andar para trás também conta tempo (o relógio não volta)', (() => { const a = st.world.day * 24 + st.world.time; for (let i = 0; i < 300; i++) G.roadWalk(st, -10); return st.world.day * 24 + st.world.time > a; })());
+  ok('progresso 0..1', G.roadProgress(st) > 0.9 && G.roadProgress(st) <= 1);
+  const trips0 = st.stats.trips || 0, city = G.arriveRoad(st);
+  ok('chegar: cidade nova, visitada, sem estrada, +1 viagem', city === 'sylvaneth' && st.world.city === 'sylvaneth' && st.world.visited.includes('sylvaneth') && !st.world.road && st.stats.trips === trips0 + 1);
+  ok('chegar sem estrada não faz nada', G.arriveRoad(st) === null && st.world.city === 'sylvaneth');
+  G.startRoad(st, 'kharzum'); G.roadWalk(st, 5000); G.abandonRoad(st);
+  ok('voltar: fica na cidade de saída, sem estrada', st.world.city === 'sylvaneth' && !st.world.road && !st.world.visited.includes('kharzum'));
+  // save: a viagem em andamento volta no mesmo ponto; dados estranhos são limpos ou descartados
+  G.startRoad(st, 'porto'); G.roadWalk(st, 12000); const x = st.world.road.x;
+  const sv = G.sanitize(JSON.parse(JSON.stringify(st)));
+  ok('save guarda a viagem no mesmo ponto', sv.world.road && sv.world.road.x === Math.round(x) && sv.world.road.to === 'porto' && sv.world.city === 'sylvaneth');
+  const bad = JSON.parse(JSON.stringify(st)); bad.world.road = { from: 'sylvaneth', to: 'atlantida', x: 5 };
+  ok('viagem para cidade que não existe é descartada', !G.sanitize(bad).world.road);
+  const odd = JSON.parse(JSON.stringify(st)); odd.world.road.x = 1e9; odd.world.road.seed = 'x';
+  const so = G.sanitize(odd).world.road; ok('posição fora da estrada volta para dentro', so && so.x === R.LEN - R.EDGE && so.seed >= 1);
+  const old = JSON.parse(JSON.stringify(st)); delete old.world.road; delete old.stats.trips;
+  ok('save antigo: sem viagem e 0 viagens', !G.sanitize(old).world.road && G.sanitize(old).stats.trips === 0);
+});
+
 section('save', () => {
   // dados estranhos são limpos sem perder o resto (jogadores editam saves)
   const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' });

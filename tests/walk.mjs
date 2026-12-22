@@ -168,6 +168,35 @@ const STEPS = [
     await go(p, 'combat', 'G.forestFoes(window.__st)[0]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await t.shot('floresta_luta');
     t.check('luta da floresta termina', await fightToEnd(p));
   }],
+  ['estrada', async (p, t) => {
+    // Portão → "A pé" → a estrada andável: o relógio anda com os passos, o jogo guarda o ponto, e o portão do fim entra na outra cidade
+    await newRun(p, { level: 8, time: 16 });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(400); await t.layout('portão (a pé e caravana)'); await t.shot('portao');
+    const to = await p.evaluate(() => AoB.Data.cityOrder.find(c => c !== AoB.Run.state.world.city));
+    await p.locator('.panel button:has-text("A pé")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(1800);
+    t.check('a viagem a pé começou', await p.evaluate(() => AoB.Run.state.world.road && AoB.Run.state.world.road.to) === to);
+    await t.shot('estrada');
+    const a = await p.evaluate(() => ({ x: AoB.qaRoad.x(), t: AoB.Run.state.world.time }));
+    await p.keyboard.down('KeyD'); await p.keyboard.down('ShiftLeft'); await p.waitForTimeout(3200); await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyD'); await p.waitForTimeout(300);
+    const b = await p.evaluate(() => ({ x: AoB.qaRoad.x(), t: AoB.Run.state.world.time }));
+    t.check('o herói anda pela estrada', b.x - a.x > 700, [a.x, b.x]);
+    t.check('o relógio anda com os passos', b.t > a.t, [a.t, b.t]);
+    // no meio do caminho: a terra muda devagar, e o "Continuar" do título volta para o mesmo ponto
+    await p.evaluate(() => AoB.qaRoad.tp(AoB.Game.ROAD.LEN * 0.36)); await p.waitForTimeout(1500); await t.shot('estrada_divisa');
+    await p.evaluate(() => AoB.Run.save());
+    const saved = await p.evaluate(() => AoB.Save.read(1).state.world.road.x);
+    await p.reload(); await p.waitForFunction(() => window.AoB && AoB.Engine && AoB.Engine.sceneId === 'title', null, { timeout: 20000 }); await p.evaluate(() => AoB.gameReady); await p.waitForTimeout(400);
+    await p.click('.title__cont'); await t.scene('road', 8000); await p.waitForTimeout(900);
+    t.check('continuar volta para a estrada no mesmo ponto', Math.abs(await p.evaluate(() => AoB.qaRoad.x()) - saved) < 2, saved);
+    // o fim: portão da outra cidade, entrar → praça de lá
+    await p.evaluate(() => AoB.qaRoad.tp(AoB.Game.ROAD.LEN - 520)); await p.waitForTimeout(900);
+    t.check('portão de chegada ao alcance', await p.evaluate(() => AoB.qaRoad.near()) === 'gate');
+    await t.shot('estrada_chegada');
+    await p.keyboard.press('KeyE'); await t.scene('plaza', 8000); await p.waitForTimeout(1200);
+    const end = await p.evaluate(() => { const w = AoB.Run.state.world; return { city: w.city, road: !!w.road, seen: w.visited, trips: AoB.Run.state.stats.trips }; });
+    t.check('chegou na outra cidade', end.city === to && !end.road && end.seen.includes(to) && end.trips === 1, end);
+  }],
   ['pecas', async (p, t) => {
     // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
     await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2'] });

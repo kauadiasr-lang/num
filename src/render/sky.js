@@ -37,8 +37,11 @@
   /** Disco macio (luz/buraco na escuridão): branco no centro, transparente na borda. */
   function softDisc(size = 128) { const s = canvas(size, size), x = cpu(s), gr = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.45, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, size, size); return s; }
   /** Nuvem: bolhas sobrepostas com a base achatada, pintada na cor pedida (refeita só quando a hora/tempo muda). */
+  // a nuvem maior sobe até ~19 un. acima do topo de 130: com a tela de 130 ela saía com o alto cortado reto (visto nas fotos da estrada).
+  // A tela agora tem CLOUD_PAD a mais em cima; os rolos continuam medidos de baixo, então a forma e o lugar de cada nuvem não mudam.
+  const CLOUD_PAD = 40;
   function cloudSprite(seed, col, shade) {
-    const r = AoB.makeRng(seed), W = 360, H = 130, s = canvas(W, H), x = s.getContext('2d');
+    const r = AoB.makeRng(seed), W = 360, H = 130 + CLOUD_PAD, s = canvas(W, H), x = s.getContext('2d');
     const puffs = []; const n = 7 + Math.floor(r.next() * 4);
     for (let i = 0; i < n; i++) { const px = 50 + (i / (n - 1)) * (W - 100) + (r.next() - 0.5) * 30, rad = 26 + Math.sin(i / (n - 1) * Math.PI) * 30 + r.next() * 14; puffs.push([px, H - 30 - rad * 0.55 - r.next() * 10, rad]); }
     x.fillStyle = shade; for (const [px, py, rad] of puffs) { x.beginPath(); x.arc(px, py + rad * 0.18, rad, 0, 6.283); x.fill(); }
@@ -99,8 +102,8 @@
       const n = this.cloudCount, S = this._sprites; if (!S) return;
       const wind = this.weather === 'wind' ? 4 : 1;
       for (let i = 0; i < n; i++) {
-        const cl = this.clouds[i], img = S.clouds[cl.k], cw = 360 * cl.s * k * (this.weather === 'rain' ? 1.5 : 1.15), ch = 130 * cl.s * k * (this.weather === 'rain' ? 1.3 : 1.1);
-        const x = (((cl.x + this.t * cl.v * wind) % 1.3) - 0.15) * w, y = horizon * (0.05 + cl.y * 0.55) - ch * 0.4;
+        const cl = this.clouds[i], img = S.clouds[cl.k], cw = 360 * cl.s * k * (this.weather === 'rain' ? 1.5 : 1.15), ch0 = 130 * cl.s * k * (this.weather === 'rain' ? 1.3 : 1.1), ch = ch0 * (130 + CLOUD_PAD) / 130;
+        const x = (((cl.x + this.t * cl.v * wind) % 1.3) - 0.15) * w, y = horizon * (0.05 + cl.y * 0.55) - ch0 * 0.4 - (ch - ch0);
         c.globalAlpha = this.weather === 'clear' ? 0.55 : 0.92; c.drawImage(img, x - cw / 2, y, cw, ch);
       }
       c.globalAlpha = 1;

@@ -1,0 +1,379 @@
+/* Estrada entre cidades — a viagem a pé, como a praça e a floresta: o herói anda (teclas, joystick ou um toque no destino), corre,
+ * e o mundo passa: as terras mudam devagar, o relógio anda com os passos, gente vai e vem (viajantes que cumprimentam, caravanas
+ * com boi, guardas nos portões) e os bichos de cada terra pastam na beira e fogem de quem chega correndo.
+ * A regra mora em src/game/road.js (caminho, terras, relógio, chegada); o desenho em src/render/road.js. Aqui só se anda e se olha.
+ * Tudo que é só paisagem (quem passa, que bicho aparece) usa o sorteio cosmético: muda a cada visita sem mexer no jogo. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, el = AoB.el, doc = g.document, { clamp } = AoB;
+  const WALK_SPD = 210, RUN_SPD = 370, CAM_EASE = 5;
+  const ORIGIN_OF = { porto: 'humano', gorkhal: 'orc', sylvaneth: 'elfo', kharzum: 'anao' };
+  const GATE_EQUIP = { cls: 'spear', body: 'medium', bodyTier: 1, head: 2, shield: true, shieldTier: 1 };
+  const SKINS = { humano: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638'], orc: ['#6a8a4a', '#7a9a52', '#5a7a40'], elfo: ['#f0d2b0', '#e8cdb0', '#e0bd9b'], anao: ['#e0bd9b', '#c99a73', '#a77550'] };
+  const KIT = [{ cls: 'staff', body: 'light' }, { cls: 'fist', body: 'light' }, { cls: 'sword', body: 'light' }, { cls: 'spear', body: 'medium' }, { cls: 'bow', body: 'light' }, { cls: 'hammer', body: 'medium' }];
+
+  // página do guia (lida das tabelas: terras, tempo, distância)
+  AoB.guidePage({ id: 'estrada', label: 'Estrada', icon: 'advance', order: 59, build() {
+    const D = AoB.Data, Game = AoB.Game, R = Game.ROAD;
+    return [
+      { title: 'Viajar a pé', intro: `Pelo Portão: "A pé" leva você à estrada, e você anda até a outra cidade (uns ${Math.round(R.LEN / 210 / 60)} minutos andando, menos de ${Math.ceil(R.LEN / 370 / 60)} correndo). O relógio do mundo anda com os passos: a viagem inteira são as mesmas ${R.HOURS} horas da caravana, então dá para sair de tarde e chegar de noite. A caravana continua lá para quem só quer chegar.`, steps: [
+        { icon: 'advance', name: 'Andar e correr', text: 'Teclas ou joystick; segure Correr. Um toque no chão ou num ponto do mapa leva até lá.' },
+        { icon: 'flag', name: 'Marcos de légua', text: 'Pedras na beira dizem quantas léguas faltam (cada légua é uma hora de caminhada).' },
+        { icon: 'gate', name: 'Voltar', text: 'O portão de saída continua lá atrás: dá para desistir e voltar para a cidade de onde saiu.' },
+        { icon: 'pause', name: 'Salvar no caminho', text: 'O jogo guarda onde você parou. Continuar do título volta para o mesmo ponto da estrada.' }] },
+      { title: 'As terras do caminho', intro: 'Toda viagem atravessa três terras: a da cidade de saída, os Campos do Meio e a do destino. Nas divisas elas se misturam devagar (há uma placa).',
+        entries: D.biomeOrder.map(id => { const B = D.biomes[id], city = D.cityOrder.find(c => D.cityBiome[c] === id); return { icon: B.icon, name: B.name, tags: [city ? ['gate', D.cities[city].name] : ['leaf', 'no meio de toda viagem'], ['paw', { coelho: 'Coelhos', lagarto: 'Lagartos', cervo: 'Cervos', cabra: 'Cabras' }[B.animal]]], text: B.lines[0] }; }) },
+    ];
+  } });
+
+  AoB.Scenes.road = function () {
+    const S = { id: 'road' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels;
+    const RR = R.Road, LEN = Game.ROAD.LEN, GATE = Game.ROAD.GATE, EDGE = Game.ROAD.EDGE;
+    let state, trip, L, road, hero, guards = [], walkers = [], animals = [], carts = [], all = [], lights = [], cast = [], driver = null;
+    let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0, music = null, zone = null, zoneT = 0, saveT = 0, spawnT = { walker: 2, cart: 14, animal: 3 };
+    let hud = {}, cleanups = [], say = null, shownHour = -1;
+    const C = () => AoB.cosmetic;
+    const isNight = () => { const t = state.world.time; return t >= 20 || t < 6; };
+    const viewW = () => w / k;
+
+    function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants, state.hero.runes); }
+    function npcLook(base, name) {
+      const hsh = AoB.hashStr(name), first = name.split(' ')[0].replace(/[^a-zà-ú]/gi, ''), fem = /a$/i.test(first);
+      return Object.assign({ sex: fem ? 'f' : 'm', hairStyle: [0, 2, 3, 0, 1, 5][hsh % 6], beard: fem ? 0 : (hsh >> 3) % 3, plume: base.tint }, base);
+    }
+    // ---------- guardas dos portões (o vigia de cada cidade fica do lado de fora, andando de um lado para o outro) ----------
+    function makeGuards() {
+      guards = [];
+      for (const [cityId, gx, dir] of [[trip.from, GATE, 1], [trip.to, LEN - GATE, -1]]) {
+        const def = (D.npcs[cityId] || {}).gate; if (!def) continue;
+        const pup = new R.Puppet({ look: npcLook(def.look, def.name), origin: ORIGIN_OF[cityId], equip: GATE_EQUIP, facing: dir, scale: 0.96 });
+        // a ronda fica fora da área do portão (até 260 passos dele): perto do portão, "usar" é sempre entrar ou voltar
+        pup.driven = true; pup.x = pup.px = pup.tx = gx + dir * 420; pup.y = RR.NPC_Y;
+        guards.push({ pup, def, city: cityId, a: gx + dir * 380, b: gx + dir * 820, goal: gx + dir * 820, wait: 1.5, greeted: false, home: cityId === trip.to });
+      }
+    }
+    // ---------- quem passa: viajantes, caravanas e bichos (aparecem fora da tela, somem quando ficam longe) ----------
+    // ---------- elenco: os corpos dos viajantes são pintados na entrada da cena (atrás da transição), não no meio da caminhada ----------
+    // Pintar um corpo novo (R.Body.warm) custa ~25 ms num computador e ~100 ms num celular fraco: medido, era o único engasgo da estrada.
+    // A pintura cara depende só de sexo + pele + roupa + equipamento; cabelo, barba, penacho e tamanho são desenhados a cada quadro.
+    // Então cada viajante que aparece reusa um corpo do elenco com cabelo, barba e tamanho sorteados de novo: parece outra pessoa, de graça.
+    const CAST_N = 5;
+    function makeCast() {
+      const peoples = [];
+      for (const z of L.zones) for (const o of D.biomes[z.biome].people) if (!peoples.includes(o)) peoples.push(o);
+      cast = [];
+      for (let i = 0; i < CAST_N; i++) {
+        const origin = peoples[i % peoples.length], sex = i % 3 === 1 ? 'f' : 'm';
+        const look = { sex, skin: C().pick(SKINS[origin]), hair: C().pick(D.looks.hair), tint: C().pick(D.looks.tint), plume: C().pick(D.looks.plume), hairStyle: 0, beard: 0 };
+        const pup = new R.Puppet({ look, origin, equip: Object.assign({ head: -1 }, KIT[i % KIT.length]), facing: 1, scale: 0.94 }); pup.driven = true;
+        cast.push({ pup, origin, busy: false });
+      }
+      const B = D.biomes[L.zones[1].biome], origin = C().pick(B.people);
+      driver = new R.Puppet({ look: { sex: 'm', skin: C().pick(SKINS[origin]), hair: C().pick(D.looks.hair), tint: C().pick(D.looks.tint), hairStyle: 1, beard: 1 }, origin, equip: { cls: 'staff', body: 'light', head: -1 }, facing: 1, scale: 0.94 });
+      driver.driven = true;
+    }
+    function makeWalker() {
+      const vw = viewW(), side = C().float(0, 1) < 0.6 ? hero.facing : -hero.facing, x = clamp(cam.x + side * (vw / 2 + 260), GATE + 700, LEN - GATE - 700);
+      if (Math.abs(x - hero.x) < vw / 2) return;
+      const B = D.biomes[Game.biomeAt(L, x)], free = cast.filter(m => !m.busy); if (!free.length) return;
+      const m = free.find(f => B.people.includes(f.origin) && C().float(0, 1) < 0.8) || C().pick(free), pup = m.pup, lk = pup.look;
+      m.busy = true; lk.hair = C().pick(D.looks.hair); lk.plume = C().pick(D.looks.plume); lk.hairStyle = Math.floor(C().float(0, 6)); lk.beard = lk.sex === 'f' ? 0 : m.origin === 'anao' ? 2 : Math.floor(C().float(0, 3));
+      const dir = C().float(0, 1) < 0.5 ? 1 : -1; pup.scale = C().float(0.88, 0.98); pup.facing = dir;
+      pup.x = pup.px = pup.tx = x; pup.y = RR.WALK - 10 + C().float(-6, 6); pup.setState('walk', { dir: 1 });
+      walkers.push({ pup, m, dir, spd: C().float(62, 92), line: C().pick(B.lines.concat(D.roadLines)), greeted: false, pause: 0 });
+    }
+    function makeCart() {
+      // a carroça aparece à frente de quem anda (indo ou vindo): uma que surgisse atrás nunca seria alcançada a 52 passos por segundo
+      const vw = viewW(), dir = C().float(0, 1) < 0.5 ? 1 : -1, x = clamp(cam.x + hero.facing * (vw / 2 + 420), GATE + 900, LEN - GATE - 900);
+      if (Math.abs(x - hero.x) < vw / 2 + 200) return;
+      const cityCol = D.cities[C().pick(D.cityOrder)].palette.accent, pup = driver;
+      pup.look.plume = cityCol; pup.look.hair = C().pick(D.looks.hair); pup.facing = dir; pup.y = RR.WALK + 6; pup.setState('walk', { dir: 1 });
+      carts.push({ x, dir, spd: 52, col: cityCol, pup, y: RR.WALK - 2, greeted: false, line: C().pick(['Mercadoria para a feira. Abra caminho, por favor!', 'Esse boi anda no tempo dele.', 'Viu bandidos por aí? Pago bem por uma escolta... um dia.']) });
+    }
+    function makeAnimal() {
+      const vw = viewW(), x = cam.x + (C().float(0, 1) < 0.7 ? hero.facing : -hero.facing) * C().float(vw * 0.55, vw * 0.95);
+      if (x < GATE + 900 || x > LEN - GATE - 900) return;
+      const B = D.biomes[Game.biomeAt(L, x)], back = C().float(0, 1) < 0.6, kind = B.animal;
+      animals.push({ kind, x, y: back ? RR.BASE + 22 + C().float(0, 10) : RR.ROAD_B + 12 + C().float(0, 14), facing: C().float(0, 1) < 0.5 ? 1 : -1, t: C().float(0, 9), run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: C().float(1, 4) });
+    }
+    function rebuildAll() { all = guards.map(n => n.pup).concat(walkers.map(n => n.pup), carts.map(n => n.pup), [hero]); }
+
+    // ---------- HUD ----------
+    function buildHud() {
+      const root = el('div', { class: 'pz' });
+      hud.name = el('span', null, state.hero.name); hud.lvl = el('small'); hud.xp = UI.bar('xp'); hud.xp.classList.add('bar--sm'); hud.gold = el('span', { class: 'pz-gold' });
+      const sheetBtn = UI.btn('Ficha', { variant: 'ghost', cls: 'btn--sm', icon: 'crown', key: 'sheet', onClick: () => openSheet() });
+      const bagBtn = UI.btn('Bolsa', { variant: 'ghost', cls: 'btn--sm', icon: 'bag', key: 'item', onClick: () => openSheet('gear') });
+      root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.3rem' } }, bagBtn, sheetBtn))));
+      hud.zone = el('span'); hud.route = el('small');
+      hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, hud.zone, hud.route), hud.clock = el('div', { class: 'pz-clock' }));
+      root.append(hud.place);
+      hud.map = el('nav', { class: 'pz-map rd-map', 'aria-label': 'Caminho da viagem' });
+      hud.track = el('div', { class: 'pz-map__track' }); hud.map.append(hud.track); root.append(hud.map);
+      hud.prompt = el('div', { class: 'pz-prompt', 'aria-live': 'polite' }); root.append(hud.prompt);
+      say = el('div', { class: 'pz-say', role: 'status' }); root.append(say);
+      doc.getElementById('hud').append(root); hud.root = root;
+      requestAnimationFrame(() => root.classList.add('is-in'));
+      buildPins(); refreshHud(true);
+    }
+    // a linha do mapa é o caminho inteiro: cada terra com a sua cor (misturadas nas divisas), os dois portões e os marcos de légua
+    function buildPins() {
+      const tr = hud.track; if (!tr) return; tr.innerHTML = '';
+      const pc = x => (x / LEN * 100).toFixed(2) + '%', B = id => D.biomes[id].accent, Z = L.zones, bl = Game.ROAD.BLEND;
+      tr.style.background = `linear-gradient(90deg, ${B(Z[0].biome)} 0%, ${B(Z[0].biome)} ${pc(Z[0].x1 - bl)}, ${B(Z[1].biome)} ${pc(Z[1].x0 + bl)}, ${B(Z[1].biome)} ${pc(Z[1].x1 - bl)}, ${B(Z[2].biome)} ${pc(Z[2].x0 + bl)}, ${B(Z[2].biome)} 100%)`;
+      const pin = (x, icon, tip, onclick, cls = '') => { const b = el('button', { type: 'button', class: 'pz-map__pin ' + cls, style: { left: pc(x) }, 'aria-label': 'Ir até: ' + tip, 'data-tip': tip, onclick }); b.innerHTML = AoB.Icons.svg(icon, 16); tr.append(b); };
+      pin(GATE, 'gate', D.cities[trip.from].name + ' (voltar)', () => walkTo(GATE + 120, { gate: 'from' }));
+      pin(LEN - GATE, 'flag', D.cities[trip.to].name, () => walkTo(LEN - GATE - 120, { gate: 'to' }), 'pz-map__pin--hero');
+      for (const m of Game.roadMarks(L)) tr.append(el('span', { class: 'pz-map__dot rd-mark', style: { left: pc(m.x) }, title: `${m.n} légua${m.n > 1 ? 's' : ''}`, 'aria-hidden': 'true' }));
+      hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
+    }
+    let shown = {};
+    function refreshHud(force) {
+      const hr = state.hero, need = Game.xpToNext(hr.level), wd = state.world, z = Game.biomeAt(L, hero ? hero.x : trip.x);
+      const sig = `${hr.level}|${hr.xp}|${hr.gold}|${wd.day}|${Math.floor(wd.time)}|${wd.weather}|${z}`;
+      if (!force && sig === shown.sig) return; shown = { sig };
+      hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`);
+      hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold'));
+      hud.zone.textContent = D.biomes[z].name; hud.route.textContent = '';
+      const t = wd.time, night = t >= 20 || t < 6, wIco = { rain: 'rain', cloud: 'cloud', wind: 'cloud' }[wd.weather];
+      hud.clock.innerHTML = ''; hud.clock.append(UI.chip(night ? 'moon' : 'sun', `Dia ${wd.day} · ${AoB.pad(Math.floor(t), 2)}h`));
+      if (wIco) hud.clock.append(UI.chip(wIco, { rain: 'Chuva', cloud: 'Nublado', wind: 'Vento' }[wd.weather]));
+      const left = Math.max(0, (LEN - GATE - (hero ? hero.x : trip.x)) / LEN * Game.ROAD.HOURS);
+      hud.clock.append(UI.chip('flag', `${RR.short(trip.to)} · ${left < 0.15 ? 'chegando' : `${left < 1 ? '<1' : Math.round(left)} légua${left >= 1.5 ? 's' : ''}`}`));
+    }
+
+    // ---------- ações ----------
+    function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(tab); after(hd); }
+    function after(hd) { if (!hd) return; const prev = hd.onClose; hd.onClose = () => { if (prev) prev(); if (AoB.Engine.sceneId !== 'road' || !hero) return; hero.equip = Object.assign(hero.equip, heroEquip()); hero.look = state.hero.look; refreshHud(true); }; }
+    function walkTo(x, what) { if (UI.stack.length) return; target = Object.assign({ x: clamp(x, EDGE, LEN - EDGE), run: Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 }); }
+    function showSay(pup, name, text) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.4; say.classList.add('is-on'); }
+    function stop(faceX) { target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
+    function talk(n, name, line) { stop(n.x); n.facing = hero.x >= n.x ? 1 : -1; showSay(n, name, line); AoB.Audio.play('ui_open', { vol: 0.3 }); }
+
+    async function arrive() {
+      if (UI.stack.length || AoB.Engine.busy) return;
+      stop(LEN - GATE);
+      // a cidade nova é montada com a tela fechada (transição do motor), e a viagem só conta depois que a troca foi aceita
+      AoB.Audio.play('door_open', { vol: 0.5 });
+      const gate = R.Plaza.PLACES.find(p => p.id === 'gate'), ok = AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true, at: gate.x + 170 }, { cx: 0.62, cy: 0.62 });
+      Game.arriveRoad(state); Run.save(); await ok;
+    }
+    async function goBack() {
+      if (UI.stack.length || AoB.Engine.busy) return;
+      stop(GATE);
+      const from = D.cities[trip.from];
+      const ok = await UI.confirm({ title: `Voltar para ${from.name}?`, icon: 'gate', yes: 'Voltar', no: 'Seguir viagem', text: 'A viagem acaba aqui; o caminho já andado não volta o relógio.' });
+      if (!ok || AoB.Engine.sceneId !== 'road' || AoB.Engine.busy) return;
+      AoB.Audio.play('door_open', { vol: 0.45 });
+      const gate = R.Plaza.PLACES.find(p => p.id === 'gate'), go = AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true, at: gate.x + 170 }, { cx: 0.38, cy: 0.62 });
+      Game.abandonRoad(state); Run.save(); await go;
+    }
+    function use(n) {
+      if (!n) return;
+      if (n.kind === 'gate') { if (n.id === 'to') arrive(); else goBack(); }
+      else if (n.kind === 'guard') talk(n.g.pup, n.g.def.name, n.g.home ? `Bem-vindo a ${D.cities[n.g.city].name}. O portão está aberto.` : n.g.def.lines[1] || n.g.def.lines[0]);
+      else if (n.kind === 'walker') { n.n.pause = 3.5; n.n.pup.setState('idle'); talk(n.n.pup, 'Viajante', n.n.line); }
+      else if (n.kind === 'cart') talk(n.n.pup, 'Caravaneiro', n.n.line);
+    }
+    function openPause() {
+      if (UI.stack.length) return; stop(); Run.save();
+      const h2 = UI.open({ id: 'pause', title: 'Pausa', icon: 'pause', width: '24rem', cls: 'panel--small', body: el('div', { class: 'stack' },
+        UI.btn('Continuar', { variant: 'primary', icon: 'advance', onClick: () => h2.close() }),
+        UI.btn('Ficha do herói', { variant: 'ghost', icon: 'crown', onClick: () => { h2.close(); openSheet(); } }),
+        UI.btn('Configurações', { variant: 'ghost', icon: 'gear', onClick: () => AoB.SettingsUI.open() }),
+        AoB.Guide ? UI.btn('Guia do jogo', { variant: 'ghost', icon: 'book', onClick: () => AoB.Guide.open('estrada') }) : null,
+        UI.btn('Salvar e voltar ao título', { variant: 'quiet', icon: 'flag', onClick: () => { Run.save(); UI.saveIcon && UI.saveIcon(); UI.closeAll(); AoB.Engine.go('title', {}, { cx: 0.2, cy: 0.5 }); } })) });
+    }
+    // música e som de fundo da terra onde o herói está (de noite, a mesma música tensa para todas)
+    function syncWorld() {
+      const wd = state.world; road.setTime(wd.time, wd.weather);
+      const z = Game.biomeAt(L, hero.x), want = isNight() ? 'road_night' : 'road_' + z;
+      if (want !== music) { music = want; AoB.Music.play(want); }
+      ambience(true);
+    }
+    let ambSig = '';
+    function ambience(force) {
+      const wd = state.world, night = isNight(), mix = Game.biomeMix(L, hero.x), amb = {};
+      for (const m of mix) for (const id in D.biomes[m.id].amb) amb[id] = (amb[id] || 0) + D.biomes[m.id].amb[id] * m.w;
+      if (night) { delete amb.amb_birds; amb.amb_crickets = wd.weather === 'rain' ? 0.12 : 0.34; }
+      if (wd.weather === 'rain') { amb.amb_rain = 0.5; if (amb.amb_birds) amb.amb_birds *= 0.3; }
+      if (wd.weather === 'wind') amb.amb_wind = Math.max(amb.amb_wind || 0, 0.42);
+      for (const id in amb) amb[id] = Math.round(amb[id] * 16) / 16;
+      const sig = JSON.stringify(amb); if (!force && sig === ambSig) return; ambSig = sig; AoB.Audio.ambience(amb);
+    }
+
+    // ---------- ciclo de vida ----------
+    S.enter = function (params) {
+      state = params.state; Run.set(state, params.slot || Run.slot || 1);
+      trip = state.world.road;
+      if (!trip) { g.setTimeout(() => AoB.Engine.go('plaza', { state, slot: Run.slot }, { instant: true }), 0); return; }
+      L = Game.roadLayout(trip.from, trip.to);
+      road = new RR({ layout: L, seed: trip.seed, time: state.world.time, weather: state.world.weather });
+      hero = new R.Puppet({ look: state.hero.look, origin: state.hero.origin, style: state.hero.styleId, equip: heroEquip(), facing: 1 });
+      hero.driven = true; hero.y = RR.WALK;
+      hero.x = params.at != null ? params.at : trip.x; trip.x = hero.x; hero.px = hero.tx = hero.x;
+      cam.x = cam.px = hero.x; zone = Game.biomeAt(L, hero.x); shownHour = Math.floor(state.world.time);
+      makeGuards(); makeCast(); rebuildAll(); buildHud();
+      AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
+      music = null; syncWorld();
+      const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'road') openPause(); });
+      const offW = AoB.bus.on('world-changed', () => { refreshHud(true); syncWorld(); });
+      cleanups.push(offP, offW);
+      if (params.arrive) g.setTimeout(() => { if (AoB.Engine.sceneId === 'road') { UI.banner(D.biomes[zone].name, `${D.cities[trip.from].name} → ${D.cities[trip.to].name}`, { kind: 'gold', ms: 1900 }); AoB.Audio.play('title_hit', { vol: 0.4, rate: 0.9 }); } }, 500);
+      Run.save();
+      if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, LEN - EDGE); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
+        counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone };
+    };
+    S.exit = function () {
+      for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
+      if (hud.root) hud.root.remove(); hud = {}; say = null;
+      const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
+      AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
+      road = null; hero = null; guards = []; walkers = []; animals = []; carts = []; all = []; cast = []; driver = null;
+    };
+    S.resize = function (W, H) { w = W; h = H; k = h / RR.H0; if (road) road.resize(w, h, AoB.Engine.dpr); };
+
+    // toque/clique: num portão, guarda ou viajante, ir até lá e usar; no chão, só ir
+    function onPointer(e) {
+      if (!hero || UI.stack.length || AoB.Input.blocked || e.button > 0) return;
+      const r = AoB.Engine.canvas.getBoundingClientRect(), wx = (e.clientX - r.left - w / 2) / k + cam.x, wy = (e.clientY - r.top) / k;
+      const hit = p => Math.abs(wx - p.x) < 30 && wy > p.y - p.height && wy < p.y + 6;
+      for (const gd of guards) if (hit(gd.pup)) { walkTo(gd.pup.x - Math.sign(gd.pup.x - hero.x) * 60, { guard: gd }); return; }
+      for (const n of walkers) if (hit(n.pup)) { walkTo(n.pup.x - Math.sign(n.pup.x - hero.x) * 60, { walker: n }); return; }
+      const G = road.placeAt(wx, wy); if (G) { walkTo(G.x + (G.id === 'to' ? -110 : 110), { gate: G.id }); return; }
+      if (wy > RR.BASE - 10) walkTo(wx, null);
+    }
+    AoB.Engine.canvas && AoB.Engine.canvas.addEventListener('pointerdown', onPointer);
+    cleanups.push(() => AoB.Engine.canvas.removeEventListener('pointerdown', onPointer));
+
+    S.update = function (dt) {
+      if (!hero) return;
+      time += dt;
+      const In = AoB.Input, ax = In.axis().x, run = In.down('run'), x0 = hero.x;
+      let vx = 0;
+      if (Math.abs(ax) > 0.15) { target = null; vx = ax * (run ? RUN_SPD : WALK_SPD); }
+      else if (target) {
+        const dx = target.x - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
+        if (Math.abs(dx) <= spd * dt + 0.5) {
+          hero.x = target.x; const t0 = target; target = null;
+          if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker });
+        } else vx = Math.sign(dx) * spd;
+      }
+      hero.update(dt);
+      if (vx) {
+        hero.x = clamp(hero.x + vx * dt, EDGE, LEN - EDGE); hero.tx = hero.x;
+        const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
+        if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
+        hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);
+        const z = Game.biomeAt(L, hero.x), snd = z === 'serra' || z === 'ermo' ? 'step_stone' : z === 'bosque' || z === 'campos' ? 'step_grass' : 'step_dirt';
+        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 4 ? 'step_dirt' : snd, { vol: Math.abs(vx) > WALK_SPD ? 0.3 : 0.2, rate: 1 + C().float(-0.08, 0.08) }); }
+      } else if (hero.state === 'walk') hero.setState('idle');
+      // o relógio anda com os passos (a regra decide quanto); salva a cada ~8 s de caminhada
+      const moved = hero.x - x0;
+      if (moved) {
+        const rolled = Game.roadWalk(state, moved); trip.x = hero.x; saveT += dt;
+        if (rolled) { refreshHud(true); syncWorld(); }
+        if (saveT > 8) { saveT = 0; Run.save(); }
+      }
+      const hr = Math.floor(state.world.time); if (hr !== shownHour) { shownHour = hr; syncWorld(); refreshHud(true); }
+      road.setTime(state.world.time, state.world.weather);
+      // mudou de terra: faixa com o nome (uma vez por divisa; ida e volta com folga para não piscar)
+      const z = Game.biomeAt(L, hero.x); zoneT -= dt;
+      if (z !== zone && zoneT <= 0) { zone = z; zoneT = 6; const B = D.biomes[z]; if (!UI.stack.length) UI.banner(B.name, B.lines[0], { kind: 'gold', ms: 2200 }); AoB.Audio.play('title_hit', { vol: 0.3, rate: 1.1 }); refreshHud(true); syncWorld(); }
+      ambience(false);
+
+      // quem passa
+      const vw = viewW(), far = vw / 2 + 900;
+      if ((spawnT.walker -= dt) <= 0) { spawnT.walker = C().float(7, 15); if (walkers.length < 3) { makeWalker(); rebuildAll(); } }
+      if ((spawnT.cart -= dt) <= 0) { spawnT.cart = C().float(35, 70); if (!carts.length) { makeCart(); rebuildAll(); } }
+      if ((spawnT.animal -= dt) <= 0) { spawnT.animal = C().float(6, 14); if (animals.length < 3 && C().float(0, 1) < 0.75) makeAnimal(); }
+      for (const n of walkers) {
+        n.pup.update(dt);
+        if (n.pause > 0) { n.pause -= dt; n.pup.facing = hero.x >= n.pup.x ? 1 : -1; if (n.pause <= 0) { n.pup.facing = n.dir; n.pup.setState('walk', { dir: 1 }); } continue; }
+        n.pup.x += n.dir * n.spd * dt; n.pup.tx = n.pup.x;
+        const d = Math.abs(hero.x - n.pup.x);
+        if (d < 150 && !n.greeted && !UI.stack.length) { n.greeted = true; showSay(n.pup, 'Viajante', n.line); }
+      }
+      for (const c of carts) {
+        c.x += c.dir * c.spd * dt; c.pup.x = c.pup.tx = c.x + c.dir * 230; c.pup.update(dt);
+        if (Math.abs(hero.x - c.x) < 220 && !c.greeted && !UI.stack.length) { c.greeted = true; showSay(c.pup, 'Caravaneiro', c.line); }
+      }
+      for (const a of animals) {
+        a.t += dt; const d = Math.abs(hero.x - a.x), fleeR = Math.abs(vx) > WALK_SPD ? 300 : vx ? 170 : 90;
+        if (d < fleeR && a.run <= 0) { a.run = C().float(2.2, 3.4); a.facing = a.x >= hero.x ? 1 : -1; }
+        if (a.run > 0) { a.run -= dt; a.x += a.facing * (a.kind === 'lagarto' ? 260 : 330) * dt; }
+        else if ((a.nibble -= dt) <= 0) { a.nibble = C().float(2, 6); if (C().float(0, 1) < 0.3) a.facing = -a.facing; }
+      }
+      for (const gd of guards) {
+        gd.pup.update(dt); const dx = hero.x - gd.pup.x;
+        if (gd.wait > 0) { gd.wait -= dt; if (Math.abs(dx) < 260) gd.pup.facing = Math.sign(dx) || gd.pup.facing; if (gd.wait <= 0) { gd.goal = gd.goal === gd.a ? gd.b : gd.a; gd.pup.setState('walk', { dir: 1 }); } }
+        else { const s = Math.sign(gd.goal - gd.pup.x); gd.pup.facing = s || gd.pup.facing; gd.pup.x += s * 55 * dt; gd.pup.tx = gd.pup.x; if (Math.abs(gd.goal - gd.pup.x) < 4) { gd.wait = C().float(2, 4); gd.pup.setState('idle'); } }
+        if (Math.abs(dx) < 170 && !gd.greeted && !UI.stack.length) { gd.greeted = true; showSay(gd.pup, gd.def.name, gd.home ? `${D.cities[gd.city].name} logo ali. Bem-vindo.` : gd.def.lines[0]); }
+        if (Math.abs(dx) > 900) gd.greeted = false;
+      }
+      // quem ficou longe some (e o lugar fica livre para outro)
+      const nW = walkers.length, nC = carts.length;
+      walkers = walkers.filter(n => { const keep = Math.abs(n.pup.x - cam.x) < far + 400; if (!keep) n.m.busy = false; return keep; }); carts = carts.filter(c => Math.abs(c.x - cam.x) < far + 900); animals = animals.filter(a => Math.abs(a.x - cam.x) < far);
+      if (walkers.length !== nW || carts.length !== nC) rebuildAll();
+      lights.length = 0; if (isNight() || state.world.weather === 'rain') for (const c of carts) lights.push({ x: c.x + c.dir * 72, y: RR.WALK - 120, r: 170, a: 0.8 });
+
+      // o que dá para usar agora (o mais perto ganha)
+      near = null; let best = 1e9;
+      for (const gd of guards) { const d = Math.abs(hero.x - gd.pup.x); if (d < 90 && d < best) { best = d; near = { kind: 'guard', g: gd }; } }
+      for (const n of walkers) { const d = Math.abs(hero.x - n.pup.x); if (d < 80 && d < best) { best = d; near = { kind: 'walker', n }; } }
+      for (const c of carts) { const d = Math.abs(hero.x - c.pup.x); if (d < 90 && d < best) { best = d; near = { kind: 'cart', n: c }; } }
+      for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
+      if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
+      if (In.pressed('sheet')) openSheet();
+      if (In.pressed('item')) openSheet('gear');
+      if (In.pressed('cancel')) openPause();
+
+      cam.px = cam.x;
+      let tx = hero.x + hero.facing * (vx ? 110 : 40);
+      tx = clamp(tx, -700 + vw / 2, LEN + 700 - vw / 2);       // nas pontas a câmera mostra o muro da cidade (nunca o vazio além dele)
+      cam.x += (tx - cam.x) * (1 - Math.exp(-CAM_EASE * dt));
+      road.update(dt, cam.x);
+      if (say && say._t > 0) { say._t -= dt; if (say._t <= 0) say.classList.remove('is-on'); }
+      if (!(Math.floor(time * 4) % 2)) refreshHud(false);
+    };
+
+    S.draw = function (c, alpha) {
+      if (!road || !hero) return;
+      const cx = cam.px + (cam.x - cam.px) * alpha;
+      road.drawBack(c, cx);
+      c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
+      const vl = cx - w / k / 2 - 260, vr = cx + w / k / 2 + 260;
+      // bichos da beira de trás antes de todo mundo; carroças e gente em ordem de profundidade; bichos da beira da frente por último
+      for (const a of animals) if (a.y < RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
+      for (const cr of carts) if (cr.x > vl - 200 && cr.x < vr + 200) RR.drawCart(c, cr.x, cr.y, time, cr.dir, cr.col, true);
+      all.sort((a, b) => a.y - b.y);
+      for (const p of all) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
+      for (const a of animals) if (a.y >= RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
+      c.restore();
+      road.drawFront(c, cx, hero, lights);
+      placeDom(cx);
+    };
+    let lastPrompt = '';
+    function placeDom(cx) {
+      const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
+      if (near && !UI.stack.length) {
+        const lab = near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : 'Conversar';
+        const name = near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
+        const key = near.kind + lab + name;
+        if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
+        const pup = near.kind === 'guard' ? near.g.pup : near.kind === 'walker' || near.kind === 'cart' ? near.n.pup : null;
+        const ax = pup ? pup.x : near.id === 'to' ? LEN - GATE : GATE, ay = pup ? pup.y - pup.height - 16 : RR.BASE - 220;
+        const [sx, sy] = toS(ax, ay);
+        hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
+        hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
+      } else { hud.prompt.classList.remove('is-on'); lastPrompt = ''; if (ib) ib.classList.remove('is-ready'); }
+      if (say && say._t > 0 && say._pup) {
+        const [sx, sy] = toS(say._pup.x, say._pup.y - say._pup.height - 22);
+        if (sx < -40 || sx > w + 40) { say._t = 0; say.classList.remove('is-on'); }      // quem falou ficou para trás: a fala não fica presa na borda
+        else say.style.transform = `translate(${Math.round(clamp(sx, 140, w - 140))}px, ${Math.round(Math.max(70, sy))}px) translate(-50%, -100%)`;
+      }
+      const pct = (hero.x / LEN * 100).toFixed(1); if (hud.me && hud.me._p !== pct) { hud.me._p = pct; hud.me.style.left = pct + '%'; hud.me.classList.toggle('is-left', hero.facing < 0); }
+    }
+    return S;
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

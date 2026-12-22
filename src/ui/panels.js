@@ -249,16 +249,21 @@
         h.close(); AoB.Audio.play('step_dirt', { vol: 0.4 });
         await AoB.Engine.fade(0.8, () => { Game.advanceTime(state, 1); Game.refreshWorld(state); });
         Run.save(); AoB.Engine.go('forest', { state, slot: Run.slot, arrive: true }, { instant: true }); } })));
-    box.append(el('p', { class: 'prose muted' }, `A caravana leva você a outra cidade em 6 horas (${cost} de ouro). Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
+    box.append(el('p', { class: 'prose muted' }, `A pé é de graça: você anda pela estrada até lá (uns 5 minutos; o relógio anda junto, 6 horas no total). A caravana leva em 6 horas sem você andar (${cost} de ouro). Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
     for (const id of D.cityOrder) {
       const c = D.cities[id], here = id === state.world.city, seen = state.world.visited.includes(id), pal = c.palette;
-      const btn = here ? UI.chip('pin', 'Você está aqui') : UI.btn('Viajar', { variant: 'primary', cls: 'btn--sm', icon: 'advance', disabled: hero.gold < cost, why: `Faltam ${cost - hero.gold} de ouro.`, onClick: async () => {
+      // a pé: a estrada andável (src/scenes/road.js); caravana: o atalho pago de sempre
+      const foot = here ? null : UI.btn('A pé', { variant: 'primary', cls: 'btn--sm', icon: 'advance', onClick: async () => {
+        // a transição do próprio motor monta a estrada com a tela fechada (montar custa ~1 s num celular fraco: medido)
+        h.close(); AoB.Audio.play('door_open', { vol: 0.45 });
+        if (!Game.startRoad(state, id)) return; Run.save(); AoB.Engine.go('road', { state, slot: Run.slot, arrive: true }); } });
+      const btn = here ? UI.chip('pin', 'Você está aqui') : UI.btn('Caravana', { variant: 'ghost', cls: 'btn--sm', icon: 'coin', disabled: hero.gold < cost, why: `Faltam ${cost - hero.gold} de ouro.`, tip: `6 horas, ${cost} de ouro`, onClick: async () => {
         hero.gold -= cost; AoB.Audio.play('coin'); h.close();
         await AoB.Engine.fade(1.1, () => { state.world.city = id; if (!state.world.visited.includes(id)) state.world.visited.push(id); Game.advanceTime(state, 6); Game.refreshWorld(state); });
         Run.save(); AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true }, { instant: true }); } });
       box.append(el('div', { class: `card row${here ? ' is-selected' : ''}`, style: { borderLeft: `6px solid ${pal.accent}` } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, c.name, ' ', UI.chip(D.origins[c.origin].icon, D.origins[c.origin].name)), el('div', { class: 'item__meta' }, c.blurb), el('div', { class: 'item__meta' }, `Especialidade: ${c.specialty.map(s => (D.weaponClasses && D.weaponClasses[s] && D.weaponClasses[s].name) || (s === 'shield' ? 'Escudos' : s)).join(', ')}${seen ? '' : ' · nunca visitada'}`),
         // o ofício rúnico da cidade (Forja de Kharzum, Ateliê de Sylvaneth): o motivo de ir até lá
-        ...Object.values(D.runeCultures || {}).filter(C => C.city === id).map(C => el('div', { class: 'item__meta', style: { color: C.color } }, el('span', { html: I().svg(C.icon, 13) }), ` ${C.place}: ${C.name.toLowerCase()}`))), btn));
+        ...Object.values(D.runeCultures || {}).filter(C => C.city === id).map(C => el('div', { class: 'item__meta', style: { color: C.color } }, el('span', { html: I().svg(C.icon, 13) }), ` ${C.place}: ${C.name.toLowerCase()}`))), el('div', { class: 'row gate-go', style: { gap: '.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' } }, foot, btn)));
     }
     return h;
   };
