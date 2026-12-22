@@ -138,7 +138,7 @@
         UI.btn('Continuar', { variant: 'primary', icon: 'advance', onClick: () => h2.close() }),
         UI.btn('Ficha do herói', { variant: 'ghost', icon: 'crown', onClick: () => { h2.close(); openSheet(); } }),
         UI.btn('Configurações', { variant: 'ghost', icon: 'gear', onClick: () => AoB.SettingsUI.open() }),
-        AoB.Guide ? UI.btn('Guia de combate', { variant: 'ghost', icon: 'book', onClick: () => AoB.Guide.open() }) : null,
+        AoB.Guide ? UI.btn('Guia do jogo', { variant: 'ghost', icon: 'book', onClick: () => AoB.Guide.open() }) : null,
         UI.btn('Salvar e voltar ao título', { variant: 'quiet', icon: 'flag', onClick: () => { Run.save(); UI.saveIcon && UI.saveIcon(); UI.closeAll(); AoB.Engine.go('title', {}, { cx: 0.2, cy: 0.5 }); } })) });
     }
     // Hora, clima, música e ambiente acompanham o estado do mundo (dormir na taverna ou viajar mudam tudo de uma vez).

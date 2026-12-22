@@ -77,7 +77,7 @@
           while (i < keys.length) {
             const key = keys[i++];
             try {
-              const res = await fetch(`assets/audio/${key}.mp3`);
+              const res = await fetch(AoB.v(`assets/audio/${key}.mp3`));
               if (!res.ok) throw new Error(res.status);
               this.buffers[key] = await this.ctx.decodeAudioData(await res.arrayBuffer());
             } catch (e) { AoB.missingAudio = (AoB.missingAudio || []).concat(key); }

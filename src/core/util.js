@@ -4,6 +4,10 @@
   'use strict';
   const AoB = g.AoB = g.AoB || {};
   AoB.VERSION = '2.0.0';
+  // Carimbo dos arquivos (tools/stamp.py grava em index.html a cada envio): o GitHub Pages guarda arquivos por ~10 min, e sem isto
+  // um jogador podia receber o index novo com scripts ou artes da versão anterior (partes que não se encaixam).
+  AoB.BUILD = g.AOB_V || '';
+  AoB.v = u => (AoB.BUILD ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + AoB.BUILD : u);
   AoB.SAVE_VERSION = 1;
 
   // ---------- matemática ----------

@@ -99,6 +99,20 @@ arma nova, ou se exibe na armadura) e os números que mudaram sobem no quadro (+
 Filtros (Tudo, Armas, Defesa, Amuletos, Itens) e Ordenar (tipo de peça, depois a melhor). No celular deitado,
 boneco, bolsa e detalhe ficam em três colunas, para nada sair da altura da tela.
 
+### 4.9 Guia do jogo
+`src/ui/guide.js` (botão "Guia do jogo" no título e na pausa da praça). Nada nele é escrito à mão duas vezes: cada página monta
+as entradas a partir das tabelas do jogo (habilidades, estados, estilos, itens, regras de itens, origens, cidades, ligas,
+contratos), então um número que mudar no balanceamento muda no guia também. Sistemas novos registram a própria página com
+`AoB.Guide.page({ id, label, icon, order, build })` no arquivo deles. A busca procura em todas as páginas ao mesmo tempo; Esc
+limpa a busca e, com ela vazia, fecha o guia. Com uma partida aberta, as habilidades que o herói já sabe ganham a marca "você
+conhece".
+
+### 4.10 Versão dos arquivos no site
+O site é o GitHub Pages deste branch, que deixa os arquivos guardados por ~10 minutos. `python3 tools/stamp.py` (rodar antes de
+cada envio) grava em `index.html` um carimbo tirado do conteúdo dos arquivos do jogo: `?v=` nos scripts e estilos da página e
+`window.AOB_V`, que `AoB.v()` acrescenta aos scripts carregados depois, às artes do corpo e aos sons. Sem isso, logo depois de um
+envio, um jogador podia receber partes de duas versões ao mesmo tempo.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

@@ -287,7 +287,7 @@
   /** Carregador de scripts em sequência (o título aparece antes do resto do jogo terminar de carregar). */
   AoB.loadScripts = function (list) {
     return list.reduce((p, src) => p.then(() => new Promise((res, rej) => {
-      const s = doc.createElement('script'); s.src = src; s.async = false; s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar ' + src)); doc.head.append(s);
+      const s = doc.createElement('script'); s.src = AoB.v(src); s.async = false; s.onload = res; s.onerror = () => rej(new Error('Falha ao carregar ' + src)); doc.head.append(s);
     })), Promise.resolve());
   };
 })(typeof window !== 'undefined' ? window : globalThis);

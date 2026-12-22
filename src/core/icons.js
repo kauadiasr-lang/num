@@ -68,6 +68,7 @@
     arrowUp: '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     minus: '<path d="M5 12h14"/>',
+    search: '<circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.300 15.300L21 21"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.500"/><circle cx="12" cy="7.800" r=".6"/>',
     swap: '<path d="M4 8h14l-3-3"/><path d="M20 16H6l3 3"/>',
     sleep: '<path d="M4 6h5l-5 6h5"/><path d="M12 12h4.500l-4.500 5.500h4.500"/><path d="M17 4h3l-3 3.500h3"/>',

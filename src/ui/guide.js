@@ -1,0 +1,188 @@
+/* Guia do jogo — tudo que ele mostra é lido das tabelas do próprio jogo (Data.*, Game.ITEM_RULES), nunca copiado à mão:
+ * uma habilidade, item ou linhagem nova aparece aqui sozinha, com o número certo. Sistemas novos registram a própria página com
+ * AoB.Guide.page({...}) no arquivo deles, então o guia cresce junto com o conteúdo sem este arquivo virar um catálogo manual.
+ * A busca procura em TODAS as páginas: quem quer saber "o que é Exposto" não precisa adivinhar em que aba isso mora. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, el = AoB.el, I = () => AoB.Icons;
+  const D = () => AoB.Data, Game = () => AoB.Game, UI = () => AoB.UI;
+
+  const pages = [];
+  const Guide = AoB.Guide = {
+    /** page({ id, label, icon, order, build: () => [seção] }); seção = { title, intro?, steps?, entries? } */
+    page(p) { const i = pages.findIndex(x => x.id === p.id); if (i >= 0) pages.splice(i, 1, p); else pages.push(p); pages.sort((a, b) => (a.order || 50) - (b.order || 50)); },
+    pages: () => pages.slice(),
+    open, entriesFor,
+  };
+
+  // ---------- ajudantes de texto ----------
+  const range = r => (r[0] === r[1] ? `${r[0]} casa${r[0] > 1 ? 's' : ''}` : `${r[0]}–${r[1]} casas`);
+  const knows = id => { const h = AoB.Run && AoB.Run.state && AoB.Run.state.hero; return !!(h && ((h.skills || []).includes(id) || (Game().loadoutOf && Game().loadoutOf(h).includes(id)))); };
+  function skillTags(sk) {
+    const t = [];
+    if (sk.cost && sk.cost.mp) t.push(['mana', sk.cost.mp + ' de mana']);
+    if (sk.cost && sk.cost.res) t.push(['bolt', 'recurso ' + sk.cost.res + '+']);
+    if (sk.cd) t.push(['hourglass', 'recarga ' + sk.cd]);
+    if (sk.kind === 'attack' || sk.kind === 'cast') t.push(['pin', sk.range === 'weapon' ? 'alcance da arma' : range(sk.range)]);
+    if (sk.needs === 'shield') t.push(['shield', 'exige escudo']); if (sk.needs === 'bow') t.push(['bow', 'exige arco']);
+    if (sk.stat === 'int') t.push(['book', 'usa Inteligência']);
+    return t;
+  }
+  const attrList = o => Object.keys(o).map(k => `${o[k] > 0 ? '+' : ''}${o[k]} ${D().attrNames[k]}`).join(', ');
+
+  // ---------- páginas do jogo base ----------
+  Guide.page({ id: 'inicio', label: 'Começo', icon: 'flag', order: 10, build() {
+    const touch = AoB.Input && AoB.Input.mode === 'touch';
+    const ctl = (action, name, text) => ({ key: action, name, text });
+    return [
+      { title: 'O ciclo de um gladiador', intro: 'Cada volta deixa o seu herói mais forte e abre a próxima liga. No topo da Liga Lendária, o Imperador espera.',
+        steps: [
+          { icon: 'gate', name: 'Praça', text: 'Ande pela cidade, fale com os moradores, compre armas, armaduras, poções e tomos.' },
+          { icon: 'sword', name: 'Arena', text: 'No Quadro de Duelos: lutas rápidas, contratos do dia e a Escada da liga com os campeões.' },
+          { icon: 'coin', name: 'Recompensa', text: 'Vencer dá ouro e experiência. Contratos cumpridos pagam a mais. Campeões deixam peças raras.' },
+          { icon: 'star', name: 'Evolução', text: 'Cada nível dá 3 pontos de atributo e 1 de estilo. Vença o campeão da liga para subir.' }] },
+      { title: 'Controles', intro: touch ? 'No toque: o direcional anda, o botão Usar entra e conversa, e cada ação da luta tem o seu botão.' : 'Todas as teclas podem ser trocadas em Configurações → Controles.',
+        entries: touch ? [] : [
+          ctl('left', 'Andar / Recuar', 'Na praça, anda. Na luta, recua.'), ctl('right', 'Andar / Avançar', 'Na praça, anda. Na luta, avança.'),
+          ctl('run', 'Correr', 'Segure para correr pela praça.'), ctl('interact', 'Usar', 'Entra num lugar ou conversa com quem está perto.'),
+          ctl('sheet', 'Ficha', 'Atributos, inventário e habilidades.'), ctl('item', 'Bolsa / Itens', 'Na praça abre o inventário; na luta, as poções.'),
+          ctl('confirm', 'Golpear', 'Golpe básico com a arma.'), ctl('up', 'Segurar', 'Fica parado: recupera mana e soma recurso de estilo.'),
+          ctl('down', 'Guardar', 'Defende o próximo golpe.'), ctl('skill1', 'Habilidades', 'Teclas 1 a 6, na ordem da barra.'), ctl('cancel', 'Pausa', 'Pausa, configurações e este guia.')] },
+      { title: 'Tempo, noite e clima', entries: [
+        { icon: 'sun', name: 'O relógio', text: 'Cada duelo leva 2 horas, cada viagem 6. A noite vai das 20h às 6h: a praça escurece, as tochas acendem e a música muda.' },
+        { icon: 'bed', name: 'Dormir', text: 'Na taverna, dormir até as 6h começa um dia novo (contratos, estoque e duelos mudam) e deixa você Descansado: +10% de experiência nas 3 lutas seguintes.' },
+        { icon: 'rain', name: 'Clima', text: 'Cada dia sorteia o tempo: céu limpo, nublado, chuva ou vento. A praça e a arena mostram o tempo do dia.' }] },
+    ];
+  } });
+
+  Guide.page({ id: 'combate', label: 'Combate', icon: 'sword', order: 20, build() {
+    const d = D(), heavy = Object.values(d.skills).filter(s => s.heavy);
+    return [
+      { title: 'A pista', intro: 'A luta acontece numa pista de 10 casas, em turnos. Você começa na casa 3 e o rival na 8: cinco casas de distância. Toda arma tem um alcance; fora dele, o golpe não sai.',
+        entries: [
+          { icon: 'pin', name: 'Alcance', text: 'Espada, machado e martelo alcançam 1–2 casas; adaga e punhos, só 1; lança e cajado mais longe; o arco, de longe. Colado numa arma de longe, o golpe sai, mas fraco e impreciso.' },
+          { icon: 'retreat', name: 'Distância é defesa', text: 'Sair do alcance do rival vale tanto quanto bloquear. Arcos e lanças recuam 3 casas por turno, os outros 2.' }] },
+      { title: 'Ações do turno', entries: [
+        { icon: 'sword', name: 'Golpear', text: 'Golpe básico com a arma. Rola precisão contra a esquiva do rival; crítico causa ×1,6.' },
+        { icon: 'guard', name: 'Guardar', text: 'Reduz o dano do próximo golpe à metade (escudos e técnicas aumentam) e anula críticos. A resposta certa ao golpe avisado.' },
+        { icon: 'advance', name: 'Avançar', text: 'Anda 2 casas para a frente.' },
+        { icon: 'retreat', name: 'Recuar', text: 'Anda para trás e sai do alcance de golpes pesados.' },
+        { icon: 'hold', name: 'Segurar', text: 'Fica parado: recupera um pouco de mana e soma recurso em estilos que gostam de esperar.' },
+        { icon: 'bolt', name: 'Habilidades', text: 'Gastam mana ou o recurso do estilo e têm recarga em turnos. Cada uma faz uma coisa diferente: investir, atordoar, armar, curar.' },
+        { icon: 'bag', name: 'Itens', text: 'Poções e bombas da bolsa. Usar um item gasta o turno.' },
+        { icon: 'flag', name: 'Render', text: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }] },
+      { title: 'Golpes avisados', intro: 'Os golpes mais perigosos são anunciados um turno antes, sempre do mesmo jeito: o rival muda de pose e um aviso vermelho aparece. Guardar, sair do alcance ou atordoar anulam o golpe, e errar um golpe grande deixa o rival Exposto.',
+        entries: heavy.map(s => ({ icon: s.icon, name: s.name, tags: [['pin', range(s.range)]], text: `Aviso: ${s.tell}. ${s.desc}` })) },
+      { title: 'Estados', intro: 'Todo estado aparece com ícone, nome e número de turnos, nunca só com cor.',
+        entries: Object.keys(d.statuses).map(id => { const s = d.statuses[id]; return { icon: s.icon, name: s.name, tags: [[s.kind === 'good' ? 'check' : 'minus', s.kind === 'good' ? 'bom' : 'ruim']].concat(s.stack > 1 ? [['plus', 'acumula ' + s.stack]] : []), text: s.desc }; }) },
+    ];
+  } });
+
+  Guide.page({ id: 'estilos', label: 'Estilos', icon: 'crown', order: 30, build() {
+    const d = D();
+    const out = [{ title: 'Estilos de combate', intro: `Cada estilo tem um recurso próprio que sobe e zera com o que você FAZ na luta, e uma árvore de 6 técnicas paga com pontos de estilo (1 por nível). Trocar de estilo no Mestre de Estilos custa 60 de ouro por nível; as técnicas ficam guardadas para quando você voltar.` }];
+    for (const id of d.styleOrder) {
+      const s = d.styles[id];
+      out.push({ title: s.name, icon: s.icon, intro: `${s.summary} Arma: ${s.needs}.`, entries: [
+        { icon: s.res.icon, name: `Recurso: ${s.res.name}`, tags: [['bolt', 'máx. ' + s.res.max]], text: s.res.desc },
+        ...s.tree.map(n => { const sk = n.skill && d.skills[n.skill]; return { icon: n.icon, name: n.name, tags: [['star', `técnica ${n.tier} de ${s.tree.length}`], ['book', n.cost + ' ponto' + (n.cost > 1 ? 's' : '')]].concat(n.skill === s.signature ? [['crown', 'assinatura']] : []), text: sk ? sk.desc : n.desc }; })] });
+    }
+    return out;
+  } });
+
+  Guide.page({ id: 'habilidades', label: 'Habilidades', icon: 'bolt', order: 40, build() {
+    const d = D(), own = id => (knows(id) ? [['check', 'você conhece']] : []);
+    const origins = d.originOrder.map(o => d.origins[o]).filter(o => o.skill && d.skills[o.skill]);
+    return [
+      { title: 'Tomos do Mercado Arcano', intro: 'Comprados no Mercado Arcano de cada cidade; cada cidade tem os seus tomos em destaque. Aprender é para sempre.',
+        entries: d.skillBooks.map(id => { const s = d.skills[id]; return { icon: s.icon, name: s.name, tags: [['coin', (d.bookPrice[id] || '?') + ' de ouro']].concat(skillTags(s), own(id)), text: s.desc }; }) },
+      { title: 'Habilidades de origem', intro: 'Todo herói nasce sabendo a técnica do seu povo.',
+        entries: origins.map(o => { const s = d.skills[o.skill]; return { icon: s.icon, name: s.name, tags: [[o.icon, o.name]].concat(skillTags(s)), text: s.desc }; }) },
+    ];
+  } });
+
+  Guide.page({ id: 'equipamento', label: 'Equipamento', icon: 'armor', order: 50, build() {
+    const d = D(), rules = Game().ITEM_RULES || {};
+    const slot = (icon, name, text) => ({ icon, name, text });
+    return [
+      { title: 'Espaços do corpo', intro: 'Arraste da bolsa para o boneco, ou dê dois cliques, para vestir. A seta verde na bolsa marca a peça melhor que a vestida.', entries: [
+        slot('sword', 'Arma', 'Define o dano, o alcance e o atributo que soma no golpe. Sem arma, você luta de punhos.'),
+        slot('shield', 'Mão secundária', 'Escudo (armadura e guarda melhor) ou foco arcano (Inteligência e mana).'),
+        slot('armor', 'Armadura', 'Leve, média ou pesada: mais armadura custa esquiva.'),
+        slot('helm', 'Elmo', 'Armadura extra.'),
+        slot('charm', 'Amuleto', 'Não dá números: muda uma regra (ouro, experiência, sorte, vingança...).')] },
+      { title: 'Raridade e tier', intro: `Os tiers vão de ${d.tierNames.join(', ')}. A raridade tem cor E forma no ícone; peças raras trazem uma regra própria.`,
+        entries: d.rarities.map(r => ({ icon: d.rarityIcon[r], name: d.rarityNames[r], cls: 'rar rar--' + r, text: { common: 'Só números.', uncommon: 'Números melhores.', rare: 'Traz uma regra própria.', epic: 'Regra forte e números altos.', legend: 'Única. Deixada pelos campeões.' }[r] || '' })) },
+      { title: 'Armas', entries: Object.keys(d.weaponClasses).map(k => { const c = d.weaponClasses[k]; return { icon: c.icon, name: c.name, tags: [['pin', range(c.range)], ['crown', d.attrNames[c.stat]]].concat(c.acc ? [['eye', (c.acc > 0 ? '+' : '') + c.acc + '% precisão']] : [], c.crit ? [['star', '+' + c.crit + '% crítico']] : []), text: c.desc }; }) },
+      { title: 'Regras de itens', intro: 'Peças raras, épicas e lendárias mudam como a luta funciona, não só os números.',
+        entries: Object.keys(rules).map(k => { const r = rules[k]; return { icon: 'sparkle', name: r.name, text: typeof r.desc === 'function' ? r.desc(1) : (r.desc || '') }; }).filter(e => e.text) },
+      { title: 'Itens de combate', entries: Object.values(d.consumables).map(c => ({ icon: c.icon, name: c.name, tags: [['coin', c.price + ' de ouro']], text: c.desc })) },
+    ];
+  } });
+
+  Guide.page({ id: 'mundo', label: 'Mundo', icon: 'gate', order: 60, build() {
+    const d = D();
+    return [
+      { title: 'Origens', entries: d.originOrder.map(id => { const o = d.origins[id]; return { icon: o.icon, name: o.name, tags: [['plus', attrList(o.bonus)]], text: `${o.passive ? o.passive.name + ': ' + o.passive.desc + ' ' : ''}${o.blurb || ''}` }; }) },
+      { title: 'Cidades', intro: 'O Portão leva de uma cidade a outra (6 horas de viagem). Cada uma tem arena, estoque e tomos próprios.',
+        entries: d.cityOrder.map(id => { const c = d.cities[id]; return { icon: d.origins[c.origin] ? d.origins[c.origin].icon : 'gate', name: c.name, tags: [['sword', c.arena]].concat((c.specialty || []).map(s => [d.weaponClasses[s] ? d.weaponClasses[s].icon : 'shield', d.weaponClasses[s] ? d.weaponClasses[s].name : 'Escudos'])), text: c.blurb }; }) },
+      { title: 'Ligas', intro: 'Vencer o campeão da liga abre a próxima. A Escada mostra quem falta.',
+        steps: d.leagues.map(l => ({ icon: 'crown', name: `${l.name} · níveis ${l.levels[0]}–${l.levels[1]}`, text: l.intro })) },
+      { title: 'Contratos do dia', intro: 'Três por dia no Quadro de Duelos. Cumprir paga ouro e experiência extra.',
+        entries: d.contractTemplates.map(t => ({ icon: t.icon, name: t.name, text: t.text.replace('{n}', t.n.join('/')) })) },
+    ];
+  } });
+
+  // ---------- busca e montagem ----------
+  function entriesFor(p) {
+    const out = [];
+    for (const sec of p.build()) for (const e of (sec.entries || []).concat(sec.steps || [])) out.push({ page: p, sec, e });
+    return out;
+  }
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function entryCard(e, i) {
+    const ico = e.key ? AoB.UI.keycap(e.key) : el('span', { class: 'gd-ico', html: I().svg(e.icon || 'info', 20) });
+    const tags = (e.tags || []).map(([ic, t]) => el('span', { class: 'gd-tag' }, el('span', { html: I().svg(ic, 12) }), t));
+    const card = el('article', { class: `gd-card ${e.cls || ''}`, style: { '--i': Math.min(i, 14) } }, ico,
+      el('div', { class: 'gd-card__b' }, el('h4', { class: 'gd-card__n' }, e.name), tags.length ? el('div', { class: 'gd-tags' }, tags) : null, e.text ? el('p', { class: 'gd-card__t' }, e.text) : null));
+    return card;
+  }
+  function section(sec) {
+    const box = el('section', { class: 'gd-sec' });
+    box.append(el('h3', { class: 'gd-sec__t' }, sec.icon ? el('span', { html: I().svg(sec.icon, 18) }) : null, sec.title));
+    if (sec.intro) box.append(el('p', { class: 'gd-sec__i' }, sec.intro));
+    if (sec.steps) { const ol = el('ol', { class: 'gd-steps' }); sec.steps.forEach((s, i) => ol.append(el('li', { class: 'gd-step', style: { '--i': i } }, el('span', { class: 'gd-step__ico', html: I().svg(s.icon, 22) }), el('b', null, s.name), el('span', null, s.text)))); box.append(ol); }
+    if (sec.entries && sec.entries.length) { const grid = el('div', { class: 'gd-grid' }); sec.entries.forEach((e, i) => grid.append(entryCard(e, i))); box.append(grid); }
+    return box;
+  }
+  function renderPage(p) { const box = el('div', { class: 'gd-page' }); for (const sec of p.build()) box.append(section(sec)); return box; }
+
+  function open(initial) {
+    const UIk = UI();
+    const ex = UIk.stack.find(s => s.id === 'guide'); if (ex) return ex;
+    const search = el('input', { class: 'gd-search__in', type: 'search', placeholder: 'Procurar no guia (ex.: Exposto, arco, sangramento)', 'aria-label': 'Procurar no guia', autocomplete: 'off', spellcheck: 'false' });
+    const results = el('div', { class: 'gd-results', hidden: true });
+    const tabs = UIk.tabs(pages.map(p => ({ id: p.id, label: p.label, icon: p.icon, render: () => renderPage(p) })), { initial: initial || Guide._last || pages[0].id, onChange: id => { Guide._last = id; } });
+    // botão próprio de limpar (o "x" nativo do campo de busca é azul e some no toque); só aparece com texto
+    const clear = el('button', { class: 'gd-search__x', type: 'button', 'aria-label': 'Limpar busca', hidden: true, html: I().svg('close', 14), onclick: () => { search.value = ''; search.dispatchEvent(new Event('input')); search.focus(); } });
+    const body = el('div', { class: 'gd' }, el('label', { class: 'gd-search' }, el('span', { html: I().svg('search', 16) }), search, clear), results, tabs);
+    const h = UIk.open({ id: 'guide', title: 'Guia do jogo', icon: 'book', width: '54rem', cls: 'panel--tall', body });
+    let last = '', tickAt = 0;
+    search.addEventListener('input', () => {
+      const q = norm(search.value.trim());
+      if (q === last) return; last = q;
+      results.innerHTML = ''; results.hidden = !q; tabs.hidden = !!q; clear.hidden = !q;
+      if (!q) return;
+      const hits = []; for (const p of pages) for (const r of entriesFor(p)) { const hay = norm([r.e.name, r.e.text, (r.e.tags || []).map(t => t[1]).join(' '), r.sec.title].join(' ')); if (hay.includes(q)) hits.push(r); }
+      const now = performance.now(); if (now - tickAt > 90) { tickAt = now; AoB.Audio.play('ui_tick', { vol: 0.35, rate: hits.length ? 1.1 : 0.7 }); }
+      if (!hits.length) { results.append(el('p', { class: 'gd-sec__i' }, `Nada encontrado para "${search.value.trim()}". Tente outra palavra.`)); return; }
+      results.append(el('p', { class: 'gd-count' }, `${hits.length} resultado${hits.length > 1 ? 's' : ''}`));
+      const grid = el('div', { class: 'gd-grid' });
+      hits.slice(0, 60).forEach((r, i) => { const c = entryCard(r.e, i); c.prepend(el('span', { class: 'gd-where' }, r.page.label + ' · ' + r.sec.title)); grid.append(c); });
+      results.append(grid);
+    });
+    // Esc com texto limpa a busca; com a busca vazia fecha o guia (o atalho global ignora teclas digitadas num campo de texto)
+    search.addEventListener('keydown', e => { if (e.key !== 'Escape') return; e.stopPropagation(); if (search.value) { search.value = ''; search.dispatchEvent(new Event('input')); } else h.close(); });
+    return h;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

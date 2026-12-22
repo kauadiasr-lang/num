@@ -95,7 +95,7 @@
       const ld = UI.btn('Carregar', { variant: 'ghost', icon: 'book', onClick: () => AoB.TitleUI.openSlots('load') });
       const tools = el('div', { class: 'title__tools' },
         UI.iconBtn('gear', 'Configurações', () => AoB.SettingsUI.open(), { sfx: 'click' }),
-        UI.iconBtn('book', 'Guia de combate', async () => { await AoB.TitleUI.gameReady(); AoB.Guide && AoB.Guide.open(); }),
+        UI.iconBtn('book', 'Guia do jogo', async () => { await AoB.TitleUI.gameReady(); AoB.Guide && AoB.Guide.open(); }),
         UI.iconBtn('crown', 'Créditos', () => AoB.TitleUI.openCredits()));
       const legacy = AoB.Save.legacyHeroes();
       if (legacy.length) tools.append(UI.iconBtn('scroll', `Importar herói do jogo antigo (${legacy.length})`, () => AoB.TitleUI.openImport()));

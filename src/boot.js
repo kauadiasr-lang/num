@@ -11,7 +11,7 @@
     'src/render/gladiator.js', 'assets/art/body-meta.js', 'src/render/body.js', 'src/render/fx.js', 'src/render/arena.js',
     'src/ui/result.js', 'src/scenes/combat.js',
     // praça e criação: sem estes o "Novo jogo" caía em "Cena inexistente: creation" (os arquivos existiam, mas não eram carregados)
-    'src/ui/panels.js', 'src/ui/inventory.js', 'src/ui/sheet.js', 'src/scenes/creation.js', 'src/render/plaza.js', 'src/scenes/plaza.js',
+    'src/ui/panels.js', 'src/ui/inventory.js', 'src/ui/guide.js', 'src/ui/sheet.js', 'src/scenes/creation.js', 'src/render/plaza.js', 'src/scenes/plaza.js',
   ];
 
   /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus abre uma luta direto, sem passar pela criação. */
