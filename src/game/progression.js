@@ -90,6 +90,7 @@
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
       sold: { day: Math.round(num(w.sold && w.sold.day, 0, 0, 1e6)), ids: Array.isArray(w.sold && w.sold.ids) ? w.sold.ids.filter(x => typeof x === 'string').slice(0, 80) : [] }, visited: Array.isArray(w.visited) ? w.visited.filter(valid.city) : [O.city], duelSeq: Math.round(num(w.duelSeq, 0, 0, 1e6)) };
+    if (w.vamps && typeof w.vamps === 'object') out.world.vamps = { night: Math.round(num(w.vamps.night, 0, -1, 1e6)), beaten: Array.isArray(w.vamps.beaten) ? w.vamps.beaten.filter(x => typeof x === 'string' && /^vamp_/.test(x)).slice(0, 12) : [] };
     const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
     const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
     const fl = s.flags || {}; out.flags = { finished: !!fl.finished, assistUsed: !!fl.assistUsed, imported: !!fl.imported };
@@ -240,6 +241,9 @@
       if (B.stats.minHp >= 0.6) { bump('flawless', 1); rec.flawless++; }
       if (B.round <= 12) for (const c of state.world.contracts.list) { const t = D.contractTemplates.find(x => x.id === c.tpl); if (c.state === 'accepted' && t.metric === 'quick' && B.round <= c.n) { c.progress = c.n; c.state = 'done'; rewards.contractsDone.push(c.tpl); } }
       if (B.stats.items === 0) bump('noitems', 1);
+      // criaturas: materiais (Essência Vampírica...) e o vampiro vencido some da rua até a próxima noite
+      if (foeDef.mats) { rewards.mats = {}; for (const m in foeDef.mats) { const [lo, hi] = foeDef.mats[m], n = B.rng.int(lo, hi); Game.addMat(hero, m, n); rewards.mats[m] = n; } }
+      if (foeDef.night && Game.beatVampire) Game.beatVampire(state, foeDef.id);
       if (!rec.fewestTurns || B.round < rec.fewestTurns) rec.fewestTurns = B.round;
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }

@@ -298,7 +298,8 @@
       this.city = o.city; this.pal = o.city.palette; this.arch = o.city.arch || 'marble';
       this.time = o.time === undefined ? 10 : o.time; this.weather = o.weather || 'clear';
       this.w = 0; this.h = 0; this.k = 1; this.t = 0; this.caches = {}; this.windows = []; this.far = null; this.ground = null; this.sky = null;
-      this.icons = {}; this._iconsPainted = false; this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)');
+      this.icons = {}; this._iconsPainted = false; this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.glowR = glowSprite('rgba(255,40,60,.95)');
+      this.shades = [];      // vultos da noite (vampiros): {x, y, h} — luz fraca para a silhueta ler no escuro e olhos vermelhos por cima
       this._loadIcons();
       // clima vivo (nuvens, chuva, relâmpago, vento, neblina) e a noite recortada pelas luzes: os mesmos da arena (src/render/sky.js)
       this.wx = new R.Weather({ weather: this.weather, time: this.time, seed: AoB.hashStr(this.city.id || 'praça'), pal: this.pal,
@@ -307,7 +308,7 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // céu, prédios e chão guardados em canvas: repinta se o contexto gráfico cair
     }
     // numa perda, telas NOVAS: o contexto da antiga pode ter morrido, e repintar nela não faria nada
-    gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
+    gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.glowR = glowSprite('rgba(255,40,60,.95)'); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
     _loadIcons() {
       const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book'], loads = [];
       for (const n of need) {
@@ -411,6 +412,8 @@
         const sm = PLACES[2]; D.hole(sx(sm.x), (BASE - 30) * k, 190 * k * f, 0.85, 0.5);
         const ac = PLACES[5]; for (const s2 of [-1, 1]) D.hole(sx(ac.x + s2 * 120), (BASE - 128) * k, 95 * k, 0.6);
         if (torch > 0.25) { const ar = PLACES[4]; for (const s2 of [-1, 1]) D.hole(sx(ar.x + s2 * 96), (BASE - 146) * k, 170 * k * f, torch * 0.95, torch * 0.55); }
+        // vampiros: luar fraco sobre o vulto (posição arredondada a 24 un., para a camada não ser refeita a cada passo deles)
+        for (const v of this.shades) if (v.x > dl && v.x < dr) D.hole(sx(Math.round(v.x / 24) * 24), (v.y - v.h * 0.5) * k, v.h * 0.75 * k, 0.42);
         D.draw(c);
         // o herói nunca some no escuro: um brilho pequeno que anda com ele (fora da camada da noite, senão ela seria refeita a cada passo)
         if (focus && dark > 0.15) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = dark * 0.22; const r = 120 * k; c.drawImage(this.glow, sx(focus.x) - r, (focus.y - 70) * k - r, r * 2, r * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
@@ -432,6 +435,8 @@
       if (rain && lit) for (const lx of LAMPS) if (lx > vl && lx < vr) { c.globalAlpha = lit * 0.32; c.drawImage(this.glow, lx + 15 - 26, BASE + 4, 52, 150); }
       // tochas do portão da arena: acesas do entardecer em diante
       if (torch > 0.25) { const ar = PLACES[4]; for (const s of [-1, 1]) { const tx = ar.x + s * 96, ty = BASE - 146; glow(this.glow, tx, ty, 56, torch * 0.55); } }
+      // olhos dos vampiros acima da escuridão: dois pontos vermelhos que piscam devagar (o vulto se anuncia antes do nome)
+      for (const v of this.shades) if (v.x > vl && v.x < vr && v.eye) { const bl = Math.sin(t * 1.7 + v.x) > 0.96 ? 0.15 : 1; glow(this.glowR, v.eye.x, v.eye.y, 10, (0.3 + L.night * 0.45) * bl); }
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
       if (torch > 0.25) { const ar = PLACES[4]; for (const s of [-1, 1]) { const tx = ar.x + s * 96, ty = BASE - 140, f = Math.sin(t * 17 + s * 2) * 2; c.fillStyle = '#ff9a3c'; c.beginPath(); c.moveTo(tx - 6, ty); c.quadraticCurveTo(tx - 7, ty - 14, tx + f, ty - 24); c.quadraticCurveTo(tx + 7, ty - 14, tx + 6, ty); c.fill(); c.fillStyle = '#ffe08a'; c.beginPath(); c.moveTo(tx - 3, ty); c.quadraticCurveTo(tx - 3, ty - 8, tx + f * 0.6, ty - 14); c.quadraticCurveTo(tx + 3, ty - 8, tx + 3, ty); c.fill(); } }
       c.restore();

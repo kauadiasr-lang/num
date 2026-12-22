@@ -201,6 +201,7 @@
     if (!B.over || d.hp > 0) {
       const ctx = { B, f: a, t: d, dmg, crit, guarded, skill: sk, rt: 0 };
       for (const r of A.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onHit && !B.over) { ctx.rt = r.rt; def.onHit(ctx); } }
+      if (!B.over && sk.drain && dmg > 0) heal(B, a, Math.max(1, Math.round(dmg * sk.drain)), 'drain');     // Mordida e afins: cura parte do dano
       if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a });
       if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a });
       resEvent(B, a, 'hit', { crit, skill: sk }); resEvent(B, d, 'hurt');

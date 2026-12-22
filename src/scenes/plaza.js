@@ -16,10 +16,29 @@
   const ORIGIN_OF = { porto: 'humano', gorkhal: 'orc', sylvaneth: 'elfo', kharzum: 'anao' };
   const STEP_SND = { marble: 'step_stone', stone: 'step_stone', rock: 'step_dirt', wood: 'step_grass' };
 
+  // página do guia dos vampiros (lida das tabelas: fraquezas, Mordida, materiais)
+  AoB.guidePage({ id: 'vampiros', label: 'Vampiros', icon: 'bat', order: 62, build() {
+    const D = AoB.Data, bite = D.skills.v_bite, weak = (D.weakness.vampiro || []).map(e => D.enchants[e].name).join(' e ');
+    return [
+      { title: 'Quando aparecem', intro: 'Só à noite, das 20h às 6h. Em cada cidade há dois por noite, parados no escuro entre as construções. De dia, nenhum.', steps: [
+        { icon: 'moon', name: 'Anoitece', text: 'Os olhos vermelhos aparecem nos vãos da rua. A mesma noite tem sempre os mesmos dois.' },
+        { icon: 'hand', name: 'Chegue perto', text: 'Eles falam uma vez. Aperte Interagir para desafiar; a janela mostra o nível e o que ele faz.' },
+        { icon: 'sword', name: 'A luta', text: 'Na arena vazia, à noite. Duas horas passam, como numa luta comum.' },
+        { icon: 'drop', name: 'Vencer', text: 'Ouro, experiência e 1 ou 2 Essências Vampíricas. O vencido some até a próxima noite.' }] },
+      { title: 'O que eles fazem', intro: 'Mais difíceis que um duelo normal; o segundo da noite é um nível acima.', entries: [
+        { icon: 'heart', name: 'Sede', text: 'Cada golpe que o vampiro acerta cura 12% do dano causado. Bater forte e rápido vale mais que trocar golpes.' },
+        { icon: bite.icon, name: bite.name, tags: [['pin', 'alcance 1'], ['mana', bite.cost.mp + ' de mana']], text: bite.desc },
+        { icon: 'moon', name: 'Névoa', text: 'Uma vez por luta, abaixo de 25% de vida, vira névoa e esquiva por 2 turnos. Guarde o golpe forte para depois.' },
+        { icon: 'bolt', name: 'Fraqueza', text: `Sofre 25% a mais de ${weak} (encantamentos do Mercado Arcano).` }] },
+      { title: 'Para que serve a Essência', entries: [
+        { icon: 'moon', name: D.enchants.profano.name, text: `O encantamento profano pede ${D.enchants.profano.mats.ess_vamp} Essências além do ouro.` }].concat(D.lineageUses ? D.lineageUses('ess_vamp') : []) },
+    ];
+  } });
+
   AoB.Scenes.plaza = function () {
     const S = { id: 'plaza' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels;
     const PL = R.Plaza.PLACES, WORLD_W = R.Plaza.WORLD_W;
-    let state, city, plaza, hero, npcs = [], walkers = [], all = [];
+    let state, city, plaza, hero, npcs = [], walkers = [], vamps = [], all = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, lastNear = null, stepN = 0, moved = false, time = 0, nightMusic = null;
     let hud = {}, cleanups = [], say = null;
 
@@ -51,6 +70,42 @@
       all = npcs.map(n => n.pup).concat(walkers.map(n => n.pup), [hero]);
     }
     function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants); }
+
+    // ---------- vampiros (só à noite) ----------
+    // Os dois da noite ficam parados nos vãos entre as construções (nunca na frente de uma porta), do anoitecer ao amanhecer.
+    // A lista vem de Game.nightVampires (mesma semente → mesmos vampiros); quem foi vencido some, e de dia não há nenhum.
+    function vampSpots() {
+      const xs = PL.map(p => p.x).sort((a, b) => a - b), gaps = [];
+      for (let i = 0; i < xs.length - 1; i++) if (xs[i + 1] - xs[i] > 360) gaps.push((xs[i] + xs[i + 1]) / 2);
+      return gaps.length ? gaps : [WORLD_W * 0.3, WORLD_W * 0.7];
+    }
+    function syncVamps() {
+      const list = Game.nightVampires ? Game.nightVampires(state) : [], ids = list.map(d => d.id), spots = vampSpots();
+      vamps = vamps.filter(v => ids.includes(v.def.id));
+      for (const def of list) {
+        if (vamps.some(v => v.def.id === def.id)) continue;
+        // cada um num vão diferente (o segundo do outro lado da rua), nunca os dois juntos
+        const i = +def.id.split('_')[3] || 0, base = AoB.hashStr(def.id.split('_').slice(0, 3).join('_')), x = spots[(base + i * Math.max(1, Math.floor(spots.length / 2))) % spots.length];
+        const pup = new R.Puppet({ look: def.look, origin: def.origin, equip: R.equipLook({ weapon: def.weapon, body: def.body, head: null, offhand: null }), facing: x < hero.x ? 1 : -1, scale: 0.97 });
+        pup.driven = true; pup.x = pup.px = pup.tx = x; pup.y = R.Plaza.WALK - 4;
+        vamps.push({ pup, def, greeted: false });
+      }
+      all = npcs.map(n => n.pup).concat(walkers.map(n => n.pup), vamps.map(v => v.pup), [hero]);
+      plaza.shades = vamps.map(v => ({ x: v.pup.x, y: v.pup.y, h: v.pup.height, eye: null, pup: v.pup }));
+    }
+    async function challenge(v) {
+      if (UI.stack.length || AoB.Engine.busy) return;
+      target = null; hero.setState('idle'); hero.facing = v.pup.x >= hero.x ? 1 : -1; v.pup.facing = -hero.facing;
+      const d = v.def, weak = (D.weakness.vampiro || []).map(e => D.enchants[e].name).join(' e ');
+      AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.8 });
+      const ok = await UI.confirm({ title: d.name, icon: 'bat', yes: 'Lutar', no: 'Deixar para lá',
+        text: `Vampiro, nível ${d.level}. Sede: cada golpe que acerta cura um pouco. Mordida: de perto, cura muito. Névoa: com pouca vida, some por 2 turnos. Fraco contra ${weak}. Vencer dá Essência Vampírica.` });
+      if (!ok || AoB.Engine.sceneId !== 'plaza') return;
+      const at = hero.x; Run.save();
+      const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'),
+        ret: () => AoB.Engine.go('plaza', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }) }, { cx: 0.5, cy: 0.55 });
+      go(d);
+    }
 
     // ---------- HUD ----------
     function buildHud() {
@@ -143,7 +198,7 @@
     }
     // Hora, clima, música e ambiente acompanham o estado do mundo (dormir na taverna ou viajar mudam tudo de uma vez).
     function syncWorld() {
-      const wd = state.world; plaza.setTime(wd.time, wd.weather);
+      const wd = state.world; plaza.setTime(wd.time, wd.weather); if (hero) syncVamps();
       const night = isNight();
       if (night !== nightMusic) { nightMusic = night; AoB.Music.play(night ? 'hub_night' : (city.music || 'hub_day')); }
       const amb = {}; for (const a of city.ambience || []) amb[a] = a === 'amb_crowd' ? (night ? 0.08 : 0.22) : 0.32;
@@ -161,10 +216,10 @@
       hero.driven = true; hero.y = R.Plaza.WALK;
       // de onde o herói aparece: chegando de viagem, pelo Portão; voltando de uma luta, na porta da Arena; ao carregar, perto dela
       const arena = placeById('arena'), gate = placeById('gate');
-      hero.x = params.arrive ? gate.x + 250 : params.from === 'combat' ? arena.x + 30 : arena.x - 180;
+      hero.x = params.at != null ? params.at : params.arrive ? gate.x + 250 : params.from === 'combat' ? arena.x + 30 : arena.x - 180;
       hero.px = hero.tx = hero.x; hero.facing = params.from === 'combat' ? -1 : 1;
       cam.x = cam.px = hero.x;
-      makeNpcs(); buildHud();
+      makeNpcs(); syncVamps(); buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       nightMusic = null; syncWorld();
       const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'plaza') openPause(); });
@@ -175,6 +230,8 @@
       }
       if (params.first) g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza' && !moved && AoB.Tips) AoB.Tips.maybe('move', AoB.Input.mode === 'touch' ? 'Arraste o direcional para andar, ou toque num lugar do mapa lá embaixo.' : D.tips.move, { icon: 'advance', ms: 60000 }); }, 2300);
       if (!params.first) Run.save();
+      // QA (?qa=1): onde estão os vampiros e o herói, e um atalho para andar até um ponto
+      if (AoB.qa) AoB.qaPlaza = { vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; } };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
@@ -182,7 +239,7 @@
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none');
       if (AoB.Tips) AoB.Tips.hide(true);
-      plaza = null; hero = null; npcs = []; walkers = []; all = [];
+      plaza = null; hero = null; npcs = []; walkers = []; vamps = []; all = [];
     };
     S.resize = function (W, H) { w = W; h = H; k = h / R.Plaza.H0; if (plaza) plaza.resize(w, h, AoB.Engine.dpr); };
 
@@ -192,6 +249,7 @@
       const r = AoB.Engine.canvas.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
       const wx = (sx - w / 2) / k + cam.x, wy = sy / k;
       for (const n of walkers) if (Math.abs(wx - n.pup.x) < 30 && wy > n.pup.y - n.pup.height && wy < n.pup.y + 6) { target = { x: n.pup.x - Math.sign(n.pup.x - hero.x) * 50, talk: n }; return; }
+      for (const v of vamps) if (Math.abs(wx - v.pup.x) < 30 && wy > v.pup.y - v.pup.height && wy < v.pup.y + 6) { target = { x: v.pup.x - Math.sign(v.pup.x - hero.x) * 56, vamp: v }; return; }
       const p = plaza.placeAt(wx, wy) || (npcs.find(n => Math.abs(wx - n.pup.x) < 32 && wy > n.pup.y - n.pup.height && wy < n.pup.y + 6) || {}).place;
       if (p) { goTo(p, true); return; }
       if (wy > R.Plaza.BASE - 20) target = { x: clamp(wx, 90, WORLD_W - 60), place: null };
@@ -207,7 +265,7 @@
       if (Math.abs(ax) > 0.15) { target = null; vx = ax * (run ? RUN_SPD : WALK_SPD); }
       else if (target) {
         const dx = target.x - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
-        if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.place) openPlace(t0.place); else if (t0.talk) talk(t0.talk); }
+        if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.place) openPlace(t0.place); else if (t0.talk) talk(t0.talk); else if (t0.vamp) challenge(t0.vamp); }
         else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
@@ -245,12 +303,21 @@
         n.pup.t += dt * (n.spd / WALK_SPD - 1);
       }
 
+      // vampiros: parados no escuro, acompanham o herói com o olhar; de perto, uma frase (uma vez por aproximação)
+      for (const v of vamps) {
+        v.pup.update(dt);
+        const dx = hero.x - v.pup.x; if (Math.abs(dx) < 520 && Math.abs(dx) > 14) v.pup.facing = Math.sign(dx);
+        if (Math.abs(dx) < 170 && !v.greeted && !UI.stack.length) { v.greeted = true; showSay(v.pup, v.def.name, v.def.line); AoB.Audio.play('gasp', { vol: 0.25, rate: 0.7 }); }
+        if (Math.abs(dx) > 600) v.greeted = false;
+      }
+      for (const s2 of plaza.shades) { const a = s2.pup.anchor('head', 1); s2.eye = { x: a.x + s2.pup.facing * 5, y: a.y + 9 }; }
       // o que dá para usar agora (o mais perto ganha)
       near = null; let best = 1e9;
       for (const p of PL) { const d = Math.abs(hero.x - p.x), r = Math.max(84, p.w * 0.34); if (d < r && d < best) { best = d; near = { kind: 'place', p }; } }
       for (const n of walkers) { const d = Math.abs(hero.x - n.pup.x); if (d < 64 && d < best * 0.8) { best = d; near = { kind: 'talk', n }; } }
+      for (const v of vamps) { const d = Math.abs(hero.x - v.pup.x); if (d < 80 && d < best * 0.9) { best = d; near = { kind: 'vamp', v }; } }
       if (near && near.kind === 'place' && AoB.Tips && moved) AoB.Tips.maybe('npc', AoB.Input.mode === 'touch' ? 'Toque em Usar para entrar ou conversar.' : D.tips.npc, { icon: 'hand', ms: 60000 });
-      if ((In.pressed('interact') || In.pressed('confirm')) && near) { if (near.kind === 'place') openPlace(near.p); else talk(near.n); }
+      if ((In.pressed('interact') || In.pressed('confirm')) && near) { if (near.kind === 'place') openPlace(near.p); else if (near.kind === 'vamp') challenge(near.v); else talk(near.n); }
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('item')) openSheet('gear');
       if (In.pressed('cancel')) openPause();
@@ -282,10 +349,11 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k];
       const ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
-        const label = near.kind === 'place' ? near.p.verb : 'Conversar', name = near.kind === 'place' ? near.p.name : near.n.def.name;
+        const label = near.kind === 'place' ? near.p.verb : near.kind === 'vamp' ? 'Desafiar' : 'Conversar', name = near.kind === 'place' ? near.p.name : near.kind === 'vamp' ? near.v.def.name : near.n.def.name;
         const key = near.kind + label + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, label), el('span', null, name)); }
-        const ax = near.kind === 'place' ? near.p.x : near.n.pup.x, ay = near.kind === 'place' ? R.Plaza.BASE - Math.min(near.p.h, 250) - 6 : near.n.pup.y - near.n.pup.height - 16;
+        const np = near.kind === 'vamp' ? near.v.pup : near.n && near.n.pup;
+        const ax = near.kind === 'place' ? near.p.x : np.x, ay = near.kind === 'place' ? R.Plaza.BASE - Math.min(near.p.h, 250) - 6 : np.y - np.height - 16;
         const [sx, sy] = toS(ax, ay);
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');

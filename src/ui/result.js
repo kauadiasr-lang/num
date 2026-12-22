@@ -63,6 +63,9 @@
         const it = D.item(rw.drop) || { name: rw.drop, rarity: 'common', icon: 'bag' };
         body.append(el('div', { class: `res__drop rar--${it.rarity || 'common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'bag', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, `${(D.rarityNames && D.rarityNames[it.rarity]) || it.rarity || ''} · novo no seu baú`))));
       }
+      // materiais de criatura (Essência Vampírica...): um cartão por material, na cor dele
+      for (const m in rw.mats || {}) { const M = D.mats[m]; if (!M || !rw.mats[m]) continue;
+        body.append(el('div', { class: 'res__drop rar--rare', style: { '--rc': M.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(M.icon, 26), style: { color: M.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${rw.mats[m]} × ${M.name}`), el('div', { class: 'item__meta' }, M.desc)))); }
       for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro de Contratos.')))); }
       if (!win) { const tip = defeatTip(B, state); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
       if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
@@ -76,6 +79,7 @@
       let t = 350; counters.forEach(c => { g.setTimeout(() => UI.countUp(c.s.b, 0, c.val, 700, { fmt: c.o.fmt || (n => String(Math.round(n))) }), t); t += 420; });
       if (rw.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 1 }); UI.banner(`Nível ${rw.levels[rw.levels.length - 1]}`, 'Você ficou mais forte', { kind: 'gold', ms: 1800 }); }, t + 100);
       if (rw.drop) g.setTimeout(() => AoB.Audio.play(({ uncommon: 'reveal_uncommon', rare: 'reveal_rare', epic: 'reveal_rare', legend: 'reveal_legend' })[(D.item(rw.drop) || {}).rarity] || 'pickup'), t + 300);
+      else if (rw.mats && Object.keys(rw.mats).length) g.setTimeout(() => AoB.Audio.play('reveal_uncommon'), t + 300);
       AoB.Engine.crumb('resultado ' + result);
       return h;
     },

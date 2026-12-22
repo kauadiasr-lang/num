@@ -14,6 +14,9 @@
   const Body = R.Body = { ready: false, sets: {}, U, debugRest: false };
   const PIV = { legB_up: 'hipB', legB_lo: 'knB', legF_up: 'hipF', legF_lo: 'knF', armB_up: 'shB', armB_lo: 'elB', armF_up: 'shF', armF_lo: 'elF', torso: 'pelvis', head: 'neck' };
   const WX = { humano: 1, orc: 1.2, elfo: 0.9, anao: 1.2 };   // alargamento horizontal por origem (o desenho é humano; orc e anão ficam largos, elfo esguio)
+  // pupilas medidas nos rostos do usuário (atlas de tinta, células 'faces', mesmo espaço do drawImage do rosto): só os de olho
+  // aberto. Usado para os olhos vermelhos dos vampiros; rostos de olho fechado (dor, tonto) ficam como estão.
+  const VAMP_EYES = { m: { bravo: [[142, 66], [186, 70]], medo: [[141, 67], [187, 72]] }, f: { bravo: [[129, 62], [173, 66]], medo: [[133, 64], [174, 67]] } };
   const SKULL = { m: [66, 52], f: [60, 48] };              // centro do crânio em px da peça "head" (medido no desenho)
   // Roupa de baixo do gladiador, em px da figura na moldura do tronco (medida no desenho). O cinto (balteus) cobre a cintura fina e a borda de
   // cima da sunga cavada do rascunho; a aba da tanga (subligaculum) cobre o "V" da sunga. belt/panel = [alto-esq, alto-dir, baixo-dir, baixo-esq];
@@ -361,8 +364,15 @@
     /** kind 'faces' = a zona do rosto inteira (logo depois da cabeça); 'fronts' = o que volta por cima da barba (boca; no orc, o focinho). */
     _faceArt(c, ctx, kind) {
       const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
-      const p = cells[this._faceKey()] || cells.bravo; if (!p) return; const f = 1 / (1 << lvl);
-      frame(c, S, T, 'head', () => c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h));
+      const key = this._faceKey(), p = cells[key] || cells.bravo; if (!p) return; const f = 1 / (1 << lvl);
+      const sx = this.look.sex === 'f' ? 'f' : 'm', eyes = kind === 'faces' && this.look.vamp && VAMP_EYES[sx][key];
+      frame(c, S, T, 'head', () => {
+        c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h);
+        if (eyes) for (const [ex, ey] of eyes) {       // vampiro: a pupila do desenho vira uma brasa vermelha (o resto do rosto fica igual)
+          c.fillStyle = 'rgba(255,40,60,.28)'; c.beginPath(); c.arc(ex, ey, 9, 0, 6.283); c.fill();
+          c.fillStyle = '#ff2a3a'; c.beginPath(); c.arc(ex, ey, 3.6, 0, 6.283); c.fill();
+        }
+      });
     },
 
     // ---------- cabeça: cabelo, barba, orelhas, capacete ----------

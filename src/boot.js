@@ -7,7 +7,7 @@
   // Ordem importa: dados puros → regras puras (rodam também no Node) → desenho → cenas.
   AoB.GAME_SCRIPTS = [
     'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js', 'src/data/arcana.js',
-    'src/game/itemrules.js', 'src/game/enchant.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js',
+    'src/game/itemrules.js', 'src/game/enchant.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js', 'src/game/night.js',
     'src/render/gladiator.js', 'assets/art/body-meta.js', 'src/render/body.js', 'src/render/fx.js', 'src/render/sky.js', 'src/render/arena.js',
     'src/ui/result.js', 'src/scenes/combat.js',
     // praça e criação: sem estes o "Novo jogo" caía em "Cena inexistente: creation" (os arquivos existiam, mas não eram carregados)

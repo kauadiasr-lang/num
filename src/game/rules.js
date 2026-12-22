@@ -49,6 +49,8 @@
     for (const it of [W, off, body, head, charm]) if (it && it.rule && Game.ITEM_RULES[it.rule]) rules.push({ id: it.rule, rt: it.tier || 0, item: it.id });
     // encantamento da arma (src/game/enchant.js): mais uma regra, com o nível da arma
     if (f.enchant && Game.ITEM_RULES['en_' + f.enchant]) rules.push({ id: 'en_' + f.enchant, rt: W.tier || 0, item: W.id, ench: true });
+    // criatura (vampiro...) e, mais tarde, linhagem: a regra própria entra como as de item
+    if (f.creature && Game.ITEM_RULES['cr_' + f.creature]) rules.push({ id: 'cr_' + f.creature, rt: 0 });
     const origin = D.origins[f.origin] || {};
     const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0 };
     for (const r of rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.mods) for (const k in def.mods) m[k] = (m[k] || 0) + def.mods[k]; }

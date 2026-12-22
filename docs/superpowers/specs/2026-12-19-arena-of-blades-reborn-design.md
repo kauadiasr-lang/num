@@ -153,6 +153,23 @@ material). Preço pelo tier da arma (120 a 2.200). O encantamento fica na peça 
 próprios (sons reaproveitados do banco: `fire_hit`, `ice`, `thunder` em tom alto, `debuff`, `bleed`, `heal`). Página própria no guia.
 Saves antigos chegam sem `hero.enchants`/`hero.mats` e começam vazios (`Game.sanitize`). Atalho de QA: `&weapon=w_sword_1&ench=fogo`.
 
+### 4.13 Vampiros (noite)
+`src/game/night.js` (puro). Das 20h às 6h, cada cidade tem dois vampiros (`Game.nightVampires`: mesma semente e mesma noite → os
+mesmos dois, nomes sem repetição, corpo de acordo com o nome); o vencido some até a próxima noite (`world.vamps`), de dia não há
+nenhum. Ficam parados nos vãos entre as construções, nunca na frente de uma porta, com pele pálida, roupa vinho e olhos vermelhos
+(as pupilas dos rostos do usuário viram brasas, medidas no atlas; na praça, dois pontos vermelhos acima da escuridão e um luar
+fraco sobre o vulto). Chegar perto: uma fala; Interagir abre a janela com nível, verbos e fraqueza; a luta é na arena à noite e o
+herói volta para o mesmo ponto da rua.
+
+Verbos (regra de criatura `cr_vampiro`, entra no `derive` como as de item): **Sede** (cada golpe cura 12% do dano), **Névoa** (uma
+vez por luta, abaixo de 25% de vida, esquiva 2 turnos, com fumaça e som próprios) e a **Mordida** (`v_bite`, alcance 1, cura 45% do
+dano e pode abrir sangramento; campo genérico `drain` nas habilidades). Fracos contra sagrado e fogo (+25%). Vencer: ouro,
+experiência e 1–2 Essências Vampíricas (cartão no resultado). Bots (`tests/bots.js`, 30 lutas por célula): o vampiro do nível do
+herói fica entre o duelo normal e o difícil (ex.: hábil/colosso L8 80% contra 97% normal e 90% difícil; médio/dança L3 17% contra
+50% e 20%). Página própria no guia. Custo (celular simulado 844×390, 4× CPU, andando às 23h): ~12–13 ms por quadro com os dois
+vampiros na tela contra ~9–10 ms sem eles: são dois bonecos a mais; a camada da noite não é refeita por causa deles (9 refações em 3 s
+contra 7) e nenhum atlas novo é pintado durante a caminhada.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

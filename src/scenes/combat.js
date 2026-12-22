@@ -223,6 +223,11 @@
     // encantamentos: cada um com cor, som e partícula próprios (a explosão da Brasa, o estalo da Geada, o arco do raio...)
     const ENCH_SND = { fogo: ['fire_hit', 1], gelo: ['ice', 1.1], raio: ['thunder', 2.2], veneno: ['debuff', 0.8], sangue: ['bleed', 1], sagrado: ['heal', 1.3], profano: ['debuff', 0.6] };
     function enchEvent(ev) {
+      if (ev.id === 'nevoa') {        // vampiro vira névoa: fumaça cinza-arroxeada subindo do corpo e o som de esquiva, mais grave
+        const c0 = chestOf(ev.side); for (let i = 0; i < 3; i++) fx.dust(c0.x + (i - 1) * 22, c0.y + 30 - i * 26, 10, 'rgba(170,150,190,.55)');
+        fx.ring(c0.x, c0.y, { r1: 80, color: '#b9a6d6', life: 0.45, width: 3 }); AoB.Audio.play('dodge', { vol: 0.8, rate: 0.6 }); AoB.Audio.play('gasp', { vol: 0.4, rate: 0.7 });
+        puppetOf(ev.side).setState('dodge'); wait = Math.max(wait, 0.45); return;
+      }
       const E = D.enchants[ev.id]; if (!E) return; const dst = ev.dst || (ev.side === 'p' ? 'e' : 'p'), c = chestOf(dst), [snd, rate] = ENCH_SND[ev.id] || ['cast', 1];
       if (ev.cost) { disp[ev.side].hp = ev.hp; syncSide(ev.side); const me = chestOf(ev.side); fx.text(headOf(ev.side).x, headOf(ev.side).y, '−' + ev.cost, { color: E.color, size: 18 }); fx.spark(me.x, me.y, { n: 6, color: E.color, speed: 120, gravity: -40 }); return; }
       AoB.Audio.play(snd, { vol: ev.burst ? 0.85 : 0.55, rate });
