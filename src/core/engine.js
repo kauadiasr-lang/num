@@ -254,7 +254,7 @@
    * Duas formas de perceber: o evento de contexto restaurado do canvas principal, e uma sonda de 1 px num canvas guardado que
    * precisa estar opaco (o evento não existe em todo navegador e não cobre memória esgotada). */
   const Gfx = {
-    resets: 0, _subs: [], _probes: {}, _last: 0, _scratch: null, _nextCheck: 0,
+    resets: 0, _subs: [], _probes: {}, _last: 0, _scratch: null, _nextCheck: 0, _suspect: null,
     /** obj.gfxReset() é chamado numa perda. Guarda referência fraca: a cena que acabou não fica presa na memória. */
     track(obj) { this._subs = this._subs.filter(r => r.deref ? r.deref() : r); this._subs.push(g.WeakRef ? new g.WeakRef(obj) : obj); return obj; },
     /** Um pixel (x, y) de um canvas guardado que precisa estar opaco. Uma sonda por nome; a mais nova substitui.
@@ -262,15 +262,26 @@
     probe(name, cv, x, y) { this._probes[name] = typeof cv === 'function' ? { fn: cv } : { ref: g.WeakRef ? new g.WeakRef(cv) : cv, x: x | 0, y: y | 0 }; },
     /** true se alguma sonda voltou transparente (e então já repintou tudo). */
     check(why) {
-      const sc = this._scratch || (this._scratch = doc.createElement('canvas')); sc.width = sc.height = 1;
-      const q = sc.getContext('2d', { willReadFrequently: true });
+      const sc = this._scratch || (this._scratch = AoB.canvas(1, 1)), q = sc.getContext('2d');
       for (const k in this._probes) {
-        const pr = this._probes[k], got = pr.fn ? pr.fn() : null, cv = pr.fn ? got && got[0] : pr.ref.deref ? pr.ref.deref() : pr.ref;
-        if (!cv) { if (!pr.fn) delete this._probes[k]; continue; }
-        if (!cv.width || !cv.height) continue;
-        const px = pr.fn ? got[1] | 0 : pr.x, py = pr.fn ? got[2] | 0 : pr.y;
-        try { q.clearRect(0, 0, 1, 1); q.drawImage(cv, px, py, 1, 1, 0, 0, 1, 1); if (q.getImageData(0, 0, 1, 1).data[3] === 0) { this.reset(why + ': ' + k + ' em branco'); return true; } } catch (e) { /* canvas sem contexto: a próxima sonda tenta de novo */ }
+        const pr = this._probes[k];
+        let list;
+        if (pr.fn) { const got = pr.fn(); list = !got ? [] : Array.isArray(got[0]) ? got : [got]; }       // a função pode devolver um alvo ou uma lista
+        else { const cv = pr.ref.deref ? pr.ref.deref() : pr.ref; if (!cv) { delete this._probes[k]; continue; } list = [[cv, pr.x, pr.y]]; }
+        for (const [cv, x, y] of list) {
+          if (!cv || !cv.width || !cv.height) continue;
+          let blank;
+          // um canvas cujo contexto morreu pode recusar a leitura: isso também conta como perdido (antes a sonda só esperava a próxima vez)
+          try { q.clearRect(0, 0, 1, 1); q.drawImage(cv, x | 0, y | 0, 1, 1, 0, 0, 1, 1); blank = q.getImageData(0, 0, 1, 1).data[3] === 0; } catch (e) { blank = true; }
+          if (blank) {
+            // confere duas vezes (0,4 s depois) antes de repintar: logo após uma queda da placa de vídeo a leitura pode falhar por
+            // um instante mesmo com a pintura intacta, e repintar tudo à toa é um engasgo
+            if (this._suspect !== k) { this._suspect = k; this._nextCheck = performance.now() + 400; return false; }
+            this._suspect = null; this.reset(why + ': ' + k + ' em branco'); return true;
+          }
+        }
       }
+      this._suspect = null;
       return false;
     },
     reset(why) {

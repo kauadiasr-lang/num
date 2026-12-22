@@ -113,6 +113,24 @@ cada envio) grava em `index.html` um carimbo tirado do conteúdo dos arquivos do
 `window.AOB_V`, que `AoB.v()` acrescenta aos scripts carregados depois, às artes do corpo e aos sons. Sem isso, logo depois de um
 envio, um jogador podia receber partes de duas versões ao mesmo tempo.
 
+### 4.11 Dia, noite e clima nos fundos
+`src/render/sky.js` é compartilhado pela praça e pela arena:
+- `R.Sky.colors(paleta, hora, tempo)` dá o degradê do céu de cada hora (madrugada, amanhecer, dia, entardecer, noite), puxado para o
+  cinza com chuva;
+- `R.Weather` desenha nuvens que andam (mais rápidas com vento), relâmpagos na chuva (a cada 9–20 s, com trovão atrasado pela
+  distância), chuva em duas camadas com respingos no chão, poeira e folhas no vento e neblina baixa;
+- `R.Darkness` é a noite: uma camada escura com buracos de luz macios onde há fogo (postes, janelas, forja, tochas e braseiros da
+  arena, a pista de combate e quem luta), com um tom quente perto do fogo e a vinheta das bordas.
+
+A arena lê a hora e o tempo do dia (`state.world`): céu, sol ou lua, estrelas, o horizonte de cada cidade (montanhas, copas de árvore,
+paliçada com fumaça, templos), toldo nos dias limpos, menos gente e roupa escura na chuva, areia molhada com poças, tochas acesas do
+entardecer ao amanhecer. O som acompanha (chuva, vento, grilos à noite, multidão mais baixa na chuva).
+
+Custo, medido num celular simulado (844×390, processador 4× mais lento): a camada da noite só é refeita quando uma luz muda de verdade
+(cada refação custava ~6 ms) e, na praça, fica presa ao mundo e só desliza com a câmera. Luta à noite na chuva: 3,8 ms por quadro
+(dia limpo, 3,4 ms; a versão sem clima, 3,9 ms). Praça andando à noite com chuva: ~8,5 ms contra ~6,4 ms da versão sem clima (as nuvens
+de chuva são o maior custo restante). Atalho de QA: `?qa=1&go=combat&...&time=22&weather=rain`.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

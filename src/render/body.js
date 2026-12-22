@@ -58,11 +58,14 @@
   const cache = new Map();
   // perda do contexto gráfico: os atlas pintados voltam em branco; limpar faz cada lutador repintar o seu no próximo quadro
   AoB.bus.on('gfx-reset', () => cache.clear());
-  // sonda: o centro do tronco de qualquer atlas vivo é sempre pele ou pano opaco; transparente = contexto perdido (AoB.Gfx)
-  if (AoB.Gfx) AoB.Gfx.probe('corpo', () => { let e = null; for (const v of cache.values()) e = v; return e && [e[0], e.px, e.py]; });
+  // sonda: o centro do tronco de TODO atlas guardado é sempre pele ou pano opaco; transparente = pintura perdida (AoB.Gfx).
+  // Antes só o atlas mais novo era conferido: se ele tinha sido pintado depois da perda, os mais velhos (o herói, os NPCs da
+  // praça) ficavam em branco para sempre — era o que os prints mostravam mesmo depois da primeira correção.
+  // (cada nível de tamanho também: o lutador desenha o menor que serve, e é esse que aparece na tela)
+  if (AoB.Gfx) AoB.Gfx.probe('corpo', () => { const out = []; for (const e of cache.values()) for (let i = 0; i < e.length; i++) out.push([e[i], e.px / (1 << i), e.py / (1 << i)]); return out; });
   const free = cv => { cv.width = cv.height = 0; };          // devolve a memória de vídeo já (o coletor de lixo demora, e são ~2 MB cada)
   function tinted(S, col, mask, w, h) {
-    const k = doc.createElement('canvas'); k.width = w; k.height = h; const q = k.getContext('2d');
+    const k = AoB.canvas(w, h), q = k.getContext('2d');
     q.fillStyle = col; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'multiply'; q.drawImage(mask, 0, 0); q.globalCompositeOperation = 'destination-in'; q.drawImage(mask, 0, 0); return k;
   }
   /** Atlas já pintado. lvl 0 = tamanho cheio; 1 e 2 = metade e um quarto (filtrados uma vez, para o desenho em tela pequena não cintilar).
@@ -71,14 +74,14 @@
   Body.atlas = function (sx, skin, cloth, lvl, gear) {
     const key = sx + skin + cloth + (gear ? gear.kind + gear.tb : ''); let e = cache.get(key);
     if (!e) {
-      const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = doc.createElement('canvas'); cv.width = w; cv.height = h; const t = cv.getContext('2d');
+      const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = AoB.canvas(w, h), t = cv.getContext('2d');
       for (const k of [tinted(S, skin, S.skin, w, h), tinted(S, cloth, S.cloth, w, h), gear ? bake(S, sx, gear.kind, gear.tb, cloth) : null]) if (k) { t.drawImage(k, 0, 0); free(k); }
       t.drawImage(S.ink, 0, 0);
       const tp = S.meta.parts.torso; e = [cv]; e.px = tp.x + tp.w / 2; e.py = tp.y + tp.h / 2; cache.set(key, e);
       if (cache.size > 20) { const old = cache.keys().next().value; cache.get(old).forEach(free); cache.delete(old); }   // no máximo ~20 atlas pintados (≈2,6 MB cada, com as versões menores)
     }
     while (e.length <= lvl) {
-      const prev = e[e.length - 1], cv = doc.createElement('canvas'); cv.width = Math.ceil(prev.width / 2); cv.height = Math.ceil(prev.height / 2);
+      const prev = e[e.length - 1], cv = AoB.canvas(prev.width / 2, prev.height / 2);
       const t = cv.getContext('2d'); t.imageSmoothingQuality = 'high'; t.drawImage(prev, 0, 0, cv.width, cv.height); e.push(cv);
     }
     return e[lvl];
@@ -302,7 +305,7 @@
   }
   /** Pinta a camada de roupa de todo o atlas (uma vez por visual de herói): cada peça recebe só o que cabe nela, multiplicado pelo sombreado da pele e recortado pela silhueta. */
   function bake(S, sx, kind, tb, tint) {
-    const [w, h] = S.meta.atlas, mk = () => { const k = doc.createElement('canvas'); k.width = w; k.height = h; return k; };
+    const [w, h] = S.meta.atlas, mk = () => AoB.canvas(w, h);
     const L = mk(), q = L.getContext('2d'), g = { J: S.meta.joints, sx, kind, tb, mt: METAL[tb], mtd: METAL_D[tb], tint };
     for (const name in S.meta.parts) {
       const fn = GEAR[name]; if (!fn) continue; const p = S.meta.parts[name];

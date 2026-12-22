@@ -291,7 +291,7 @@
     strokes(c, segs, 2, 0.28);
   }
   // brilho pronto (pintado uma vez; carimbar com 'lighter' custa quase nada)
-  function glowSprite(col) { const s = doc.createElement('canvas'); s.width = s.height = 128; const x = s.getContext('2d'), gr = x.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return s; }
+  function glowSprite(col) { const s = AoB.canvas(128, 128), x = s.getContext('2d'), gr = x.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return s; }
 
   class Plaza {
     constructor(o) {
@@ -299,12 +299,15 @@
       this.time = o.time === undefined ? 10 : o.time; this.weather = o.weather || 'clear';
       this.w = 0; this.h = 0; this.k = 1; this.t = 0; this.caches = {}; this.windows = []; this.far = null; this.ground = null; this.sky = null;
       this.icons = {}; this._iconsPainted = false; this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)');
-      this.drops = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), v: 0.9 + Math.random() * 0.5 }));
-      this.leaves = Array.from({ length: 14 }, () => ({ x: Math.random(), y: 0.3 + Math.random() * 0.6, v: 0.05 + Math.random() * 0.08, ph: Math.random() * 6.28 }));
       this._loadIcons();
+      // clima vivo (nuvens, chuva, relâmpago, vento, neblina) e a noite recortada pelas luzes: os mesmos da arena (src/render/sky.js)
+      this.wx = new R.Weather({ weather: this.weather, time: this.time, seed: AoB.hashStr(this.city.id || 'praça'), pal: this.pal,
+        onThunder: (d, pw) => g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza') AoB.Audio.play('thunder', { vol: 0.3 + pw * 0.45, rate: 0.92 + AoB.cosmetic.float(0, 0.16) }); }, d * 1000) });
+      this.dark = new R.Darkness({ scroll: true });        // presa ao mundo: andar só desliza a camada, não a refaz
       if (AoB.Gfx) AoB.Gfx.track(this);                        // céu, prédios e chão guardados em canvas: repinta se o contexto gráfico cair
     }
-    gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); if (this.w) this.resize(this.w, this.h, this.dpr); }
+    // numa perda, telas NOVAS: o contexto da antiga pode ter morrido, e repintar nela não faria nada
+    gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
     _loadIcons() {
       const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book'], loads = [];
       for (const n of need) {
@@ -315,14 +318,10 @@
       // as placas aparecem quando os ícones decodificam (alguns ms); repinta uma única vez
       this.ready = Promise.all(loads).then(() => { if (this.w) this._paintBuildings(); });
     }
-    get light() {
-      const t = this.time, day = smooth(5.5, 7.5, t) * (1 - smooth(17.6, 20.2, t));
-      const dusk = clamp(Math.max(0, 1 - Math.abs(t - 18.7) / 1.6) + Math.max(0, 1 - Math.abs(t - 6.4) / 1.0) * 0.6, 0, 1);
-      return { day, night: 1 - day, dusk };
-    }
-    setTime(time, weather) { if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; if (this.w) this._paintSky(); }
+    get light() { return R.Sky.light(this.time); }
+    setTime(time, weather) { if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, weather); if (this.w) this._paintSky(); }
     resize(w, h, dpr) { this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this._paintSky(); this._paintTiles(); this._paintBuildings(); }
-    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = doc.createElement('canvas'); cv.width = Math.max(1, Math.ceil(wu * s)); cv.height = Math.max(1, Math.ceil(hu * s)); const x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(wu * s, hu * s), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _S(seed) { const r = AoB.makeRng(seed); return { pal: this.pal, arch: this.arch, icons: this.icons, rng: () => r.next() }; }
     _paintBuildings() {
       this.windows.length = 0;
@@ -339,12 +338,12 @@
       const GW = 312; o = this._canvas(GW, H0 - BASE); o.x.translate(0, -BASE); paintGround(o.x, this._S(5), GW); this.ground = { cv: o.cv, tw: GW };
     }
     _paintSky() {
-      const w = this.w, h = this.h, dpr = this.dpr || 1, cv = this.sky || doc.createElement('canvas'); this.sky = cv; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr * BASE / H0 + 2);
+      const w = this.w, h = this.h, dpr = this.dpr || 1, cv = this.sky || AoB.canvas(1, 1); this.sky = cv; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr * BASE / H0 + 2);
       const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
       const L = this.light, pal = this.pal, cloudy = this.weather === 'cloud' || this.weather === 'rain', grey = '#7d8590';
       const tone = (col, k) => { let c2 = mixc(col, pal.night, L.night * k); if (cloudy) c2 = mixc(c2, mixc(grey, pal.night, L.night * 0.8), 0.5); return c2; };
-      const gy = h * BASE / H0, gr = x.createLinearGradient(0, 0, 0, gy);
-      gr.addColorStop(0, tone(pal.skyTop, 0.85)); gr.addColorStop(0.55, tone(pal.skyMid, 0.9)); gr.addColorStop(1, tone(L.dusk > 0.3 ? mixc(pal.skyLow, '#ff8a4a', L.dusk * 0.4) : pal.skyLow, 0.88));
+      const gy = h * BASE / H0, gr = x.createLinearGradient(0, 0, 0, gy), sc = R.Sky.colors(pal, this.time, this.weather);
+      gr.addColorStop(0, sc[0]); gr.addColorStop(0.55, sc[1]); gr.addColorStop(1, sc[2]);
       x.fillStyle = gr; x.fillRect(0, 0, w, gy + 2);
       if (AoB.Gfx) AoB.Gfx.probe('praça', cv, 2, 2);
       const rr = AoB.makeRng(11);
@@ -353,10 +352,9 @@
       const t = this.time, isDay = L.day > 0.5, f = isDay ? clamp((t - 6) / 13, 0, 1) : clamp(((t + 24 - 19) % 24) / 11, 0, 1);
       const bx = w * (0.12 + f * 0.76), by = gy * (0.75 - Math.sin(f * Math.PI) * 0.55), br = h * 0.05;
       if (!cloudy || !isDay) { x.fillStyle = isDay ? 'rgba(255,240,190,.35)' : 'rgba(220,230,255,.18)'; x.beginPath(); x.arc(bx, by, br * 2.1, 0, 6.283); x.fill(); x.fillStyle = isDay ? '#fff3c8' : '#e8ecf4'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill(); if (!isDay) { x.fillStyle = tone(pal.skyTop, 0.85); x.beginPath(); x.arc(bx + br * 0.45, by - br * 0.2, br * 0.85, 0, 6.283); x.fill(); } }
-      if (cloudy) { x.fillStyle = `rgba(${L.night > 0.5 ? '60,64,74' : '220,224,230'},.55)`; for (let i = 0; i < 7; i++) { const cx = rr.next() * w, cy = gy * (0.12 + rr.next() * 0.4), s = h * (0.05 + rr.next() * 0.05); x.beginPath(); x.ellipse(cx, cy, s * 2.4, s, 0, 0, 6.283); x.ellipse(cx + s, cy - s * 0.5, s * 1.4, s * 0.9, 0, 0, 6.283); x.fill(); } }
     }
 
-    update(dt) { this.t += dt; }
+    update(dt) { this.t += dt; this.wx.update(dt); }
 
     /** Tudo o que fica ATRÁS dos personagens. camX em unidades do mundo (centro da tela). */
     drawBack(c, camX) {
@@ -364,6 +362,7 @@
       if (!this.sky) return;
       if (!this._iconsPainted && Object.keys(this.icons).length) this._paintBuildings();
       c.drawImage(this.sky, 0, 0, w, h * BASE / H0 + 2 / (this.dpr || 1));
+      this.wx.drawSky(c, w, h, h * BASE / H0, k);
       // casario distante (parallax 0.3), em espaço de tela
       const F = this.far, tw = F.tw * k; let x0 = ((-camX * 0.3 * k) % tw + tw) % tw - tw;
       for (let x = x0; x < w; x += tw) c.drawImage(F.cv, x, 0, tw, (BASE + 4) * k);
@@ -390,17 +389,35 @@
       // postes de luz entre as construções
       for (const lx of LAMPS) { if (lx < vl - 30 || lx > vr + 30) continue; box(c, lx - 3, BASE - 150, 6, 152, '#2e2620', 2); box(c, lx - 10, BASE - 2, 20, 8, '#2e2620', 2); strokes(c, [lx, BASE - 150, lx + 14, BASE - 150], 3, 1); box(c, lx + 6, BASE - 150, 18, 24, L.night > 0.35 ? '#ffd07a' : '#3a302a', 2.6); }
       c.restore();
+      this.wx.drawFog(c, w, h, (BASE + 18) * k, k, camX);
     }
     /** Luz do dia/noite, janelas acesas, brilhos e clima — por cima dos personagens. */
-    drawFront(c, camX) {
+    drawFront(c, camX, focus) {
       const w = this.w, h = this.h, k = this.k, L = this.light, t = this.t, pal = this.pal;
       if (!this.sky) return;
-      if (L.night > 0.02) { c.globalAlpha = L.night * 0.52; c.fillStyle = pal.night; c.fillRect(0, 0, w, h); c.globalAlpha = 1; }
-      if (L.dusk > 0.05) { c.fillStyle = `rgba(255,128,60,${(L.dusk * 0.1).toFixed(3)})`; c.fillRect(0, 0, w, h); }
-      if (this.weather === 'rain') { c.fillStyle = 'rgba(40,52,72,.16)'; c.fillRect(0, 0, w, h); }
-      c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       const vl = camX - w / k / 2 - 40, vr = camX + w / k / 2 + 40;
-      const lit = L.night > 0.3 ? smooth(0.3, 0.7, L.night) : 0;
+      const lit = L.night > 0.3 ? smooth(0.3, 0.7, L.night) : 0, torch = Math.max(L.dusk, L.night);
+      const sx = wx => (wx - camX) * k + w / 2, D = this.dark, rain = this.weather === 'rain';
+      const dark = (L.night * 0.68 + (rain ? 0.07 : 0) * L.night) * (1 - this.wx.flash * 0.8);
+      // luzes da camada da noite: tudo o que cabe na camada (tela + folga dos dois lados), não só o que está à vista — senão cada
+      // poste que entra na tela mudaria a assinatura e a camada seria refeita a cada passo
+      const dl = camX - w / k * 0.85 - 170, dr = camX + w / k * 0.85 + 170;
+      if (D.begin(w, h, pal.night, dark, dark > 0.05 ? 0.3 : 0, camX * k)) {
+        const f = 1;   // raio fixo: a chama desenhada tremula, a luz não (a camada da noite só é refeita quando algo muda de verdade)
+        if (lit) {   // postes e janelas: buraco de luz + tom quente na própria camada da noite (sem brilho aditivo por cima)
+          for (const lx of LAMPS) if (lx > dl && lx < dr) { D.hole(sx(lx + 15), (BASE - 138) * k, 165 * k, lit * 0.95, lit * 0.5); D.hole(sx(lx + 15), (BASE + 40) * k, 120 * k, lit * 0.55); }
+          for (const wv of this.windows) if (wv.x < dr && wv.x + wv.w > dl) D.hole(sx(wv.x + wv.w / 2), (wv.y + wv.h / 2) * k, 70 * k, lit * 0.45, wv.kind === 'o' ? 0 : lit * 0.35);
+        }
+        const sm = PLACES[2]; D.hole(sx(sm.x), (BASE - 30) * k, 190 * k * f, 0.85, 0.5);
+        const ac = PLACES[5]; for (const s2 of [-1, 1]) D.hole(sx(ac.x + s2 * 120), (BASE - 128) * k, 95 * k, 0.6);
+        if (torch > 0.25) { const ar = PLACES[4]; for (const s2 of [-1, 1]) D.hole(sx(ar.x + s2 * 96), (BASE - 146) * k, 170 * k * f, torch * 0.95, torch * 0.55); }
+        D.draw(c);
+        // o herói nunca some no escuro: um brilho pequeno que anda com ele (fora da camada da noite, senão ela seria refeita a cada passo)
+        if (focus && dark > 0.15) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = dark * 0.22; const r = 120 * k; c.drawImage(this.glow, sx(focus.x) - r, (focus.y - 70) * k - r, r * 2, r * 2); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+      }
+      if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.13).toFixed(3)})`; c.fillRect(0, 0, w, h); }
+      if (rain) { c.fillStyle = 'rgba(40,52,72,.17)'; c.fillRect(0, 0, w, h); }
+      c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       if (lit) {
         c.fillStyle = '#ffcf7a'; c.globalAlpha = lit * 0.92;
         for (const wv of this.windows) { if (wv.x > vr || wv.x + wv.w < vl) continue; if (wv.kind === 'o') { c.fillStyle = '#b79bff'; c.beginPath(); c.arc(wv.x + wv.w / 2, wv.y + wv.h / 2, wv.w / 2, 0, 6.283); c.fill(); c.fillStyle = '#ffcf7a'; } else if (wv.kind) { archP(c, wv.x + wv.w / 2, wv.y + wv.h, wv.w - 4, wv.h - 3); c.fill(); } else c.fillRect(wv.x + 2, wv.y + 2, wv.w - 4, wv.h - 4); }
@@ -408,23 +425,18 @@
       }
       c.globalCompositeOperation = 'lighter';
       const glow = (img, x, y, r, a) => { if (a <= 0.01) return; c.globalAlpha = Math.min(1, a); c.drawImage(img, x - r, y - r, r * 2, r * 2); };
-      if (lit) { for (const wv of this.windows) if (wv.x < vr && wv.x + wv.w > vl) glow(wv.kind === 'o' ? this.glowV : this.glow, wv.x + wv.w / 2, wv.y + wv.h / 2, 46, lit * 0.32); for (const lx of LAMPS) if (lx > vl && lx < vr) glow(this.glow, lx + 15, BASE - 138, 86, lit * 0.6); }
+      if (lit) for (const wv of this.windows) if (wv.kind === 'o' && wv.x < vr && wv.x + wv.w > vl) glow(this.glowV, wv.x + wv.w / 2, wv.y + wv.h / 2, 46, lit * 0.32);   // só a janela arcana brilha roxo; as outras ganham tom quente na camada da noite
       const sm = PLACES[2]; glow(this.glow, sm.x, BASE - 30, 90 + Math.sin(t * 13) * 6 + Math.sin(t * 7.3) * 4, 0.28 + L.night * 0.35 + Math.sin(t * 11) * 0.05);
       const ac = PLACES[5]; for (const s of [-1, 1]) glow(this.glowV, ac.x + s * 120, BASE - 128, 40, 0.3 + L.night * 0.45 + Math.sin(t * 2 + s) * 0.08);
+      // chão molhado: cada poste e tocha se espelha na calçada (faixa alongada para baixo)
+      if (rain && lit) for (const lx of LAMPS) if (lx > vl && lx < vr) { c.globalAlpha = lit * 0.32; c.drawImage(this.glow, lx + 15 - 26, BASE + 4, 52, 150); }
       // tochas do portão da arena: acesas do entardecer em diante
-      const torch = Math.max(L.dusk, L.night); if (torch > 0.25) { const ar = PLACES[4]; for (const s of [-1, 1]) { const tx = ar.x + s * 96, ty = BASE - 146; glow(this.glow, tx, ty, 56, torch * 0.55); } }
+      if (torch > 0.25) { const ar = PLACES[4]; for (const s of [-1, 1]) { const tx = ar.x + s * 96, ty = BASE - 146; glow(this.glow, tx, ty, 56, torch * 0.55); } }
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
       if (torch > 0.25) { const ar = PLACES[4]; for (const s of [-1, 1]) { const tx = ar.x + s * 96, ty = BASE - 140, f = Math.sin(t * 17 + s * 2) * 2; c.fillStyle = '#ff9a3c'; c.beginPath(); c.moveTo(tx - 6, ty); c.quadraticCurveTo(tx - 7, ty - 14, tx + f, ty - 24); c.quadraticCurveTo(tx + 7, ty - 14, tx + 6, ty); c.fill(); c.fillStyle = '#ffe08a'; c.beginPath(); c.moveTo(tx - 3, ty); c.quadraticCurveTo(tx - 3, ty - 8, tx + f * 0.6, ty - 14); c.quadraticCurveTo(tx + 3, ty - 8, tx + 3, ty); c.fill(); } }
       c.restore();
-      // clima em espaço de tela
-      if (this.weather === 'rain') {
-        c.strokeStyle = 'rgba(190,210,235,.45)'; c.lineWidth = Math.max(1, k); c.beginPath();
-        for (const d of this.drops) { const x = ((d.x * w + t * 120 * d.v) % (w + 40)) - 20, y = ((d.y + t * 1.6 * d.v) % 1) * h; c.moveTo(x, y); c.lineTo(x - 5 * k, y + 16 * k); }
-        c.stroke();
-      } else if (this.weather === 'wind') {
-        c.fillStyle = L.night > 0.5 ? 'rgba(150,140,120,.5)' : 'rgba(150,120,70,.55)';
-        for (const d of this.leaves) { const x = ((d.x + t * d.v) % 1.1) * w - w * 0.05, y = d.y * h + Math.sin(t * 2 + d.ph) * 14 * k; c.save(); c.translate(x, y); c.rotate(t * 3 + d.ph); c.fillRect(-4 * k, -1.5 * k, 8 * k, 3 * k); c.restore(); }
-      }
+      // clima em espaço de tela (src/render/sky.js)
+      this.wx.drawFront(c, w, h, BASE * k, k);
     }
     _mullions(vl, vr) { const s = this._mseg || (this._mseg = []); s.length = 0; for (const wv of this.windows) { if (wv.kind === 'o' || wv.x > vr || wv.x + wv.w < vl) continue; s.push(wv.x + wv.w / 2, wv.y + 4, wv.x + wv.w / 2, wv.y + wv.h, wv.x, wv.y + wv.h * 0.55, wv.x + wv.w, wv.y + wv.h * 0.55); } return s; }
     /** O que está sob um ponto do mundo (clique/toque). */

@@ -117,7 +117,7 @@
 
     // ---------- fundo estático (céu, sol, coliseu, areia) numa tela fora da vista ----------
     function buildStatic() {
-      const dpr = AoB.Engine.dpr, c = static_ || doc.createElement('canvas'); static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      const dpr = AoB.Engine.dpr, c = static_ || AoB.canvas(1, 1); static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (AoB.Gfx) AoB.Gfx.probe('título', c, 2, 2);
       const hz = h * 0.66;
@@ -151,7 +151,7 @@
       S._hz = hz; S._sun = { x: sx, y: sy, r: sr };
     }
     S.resize = function (W, H) { w = W; h = H; buildStatic(); };
-    S.gfxReset = function () { if (static_) buildStatic(); };       // fundo guardado em canvas: repinta se o contexto gráfico cair
+    S.gfxReset = function () { if (static_) { static_ = null; buildStatic(); } };   // tela nova: a antiga pode ter perdido o contexto       // fundo guardado em canvas: repinta se o contexto gráfico cair
     if (AoB.Gfx) AoB.Gfx.track(S);
 
     // silhueta de gladiador: peças simples, contra o sol (sombra pura + fio de luz bronze na lâmina)

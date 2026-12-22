@@ -31,13 +31,15 @@
       hero = hf; foe = ff;
       B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe });
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
-      arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel') });
+      // hora e tempo do mundo: lutar às 22h numa noite de chuva é lutar no escuro, com tochas, areia molhada e trovão
+      const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;
+      arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather });
       fx = new R.FX();
       const mk = (f, side, isHero) => new R.Puppet({ look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: R.equipLook(f.equip), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
-      AoB.Music.play(P.foe.champion ? 'boss' : 'combat'); AoB.Audio.ambience({ amb_crowd: 0.5 });
+      AoB.Music.play(P.foe.champion ? 'boss' : 'combat'); AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
       buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
       pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;
       // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
@@ -304,20 +306,25 @@
       if (pu) { pu.p.y = pu.e.y = L.gy; pu.p.scale = pu.e.scale = L.sc; pu.p.tx = pu.p.x = pu.p.px = bodyX('p', B.p.pos); pu.e.tx = pu.e.x = pu.e.px = bodyX('e', B.e.pos); }
     }
     S.resize = resize;
+    const camMap = { z: 1, pan: 0, _o: [0, 0], toS(x, y) { const o = this._o; o[0] = (x - (w / 2 + this.pan)) * this.z + w / 2; o[1] = (y - L.gy) * this.z + L.gy; return o; } };
     S.draw = function (c, alpha, W, H) {
       // O recorte da câmera nunca pode sair da arena (senão aparece uma faixa preta na borda): o deslocamento lateral é limitado pelo que o zoom sobra.
       const maxPan = w / 2 * (1 - 1 / cam.z), pan = clamp((cam.x - w / 2) * 0.55, -maxPan, maxPan);
-      c.save(); c.translate(w / 2, L.gy); c.scale(cam.z, cam.z); c.translate(-(w / 2 + pan), -L.gy);
+      const inCam = () => { c.save(); c.translate(w / 2, L.gy); c.scale(cam.z, cam.z); c.translate(-(w / 2 + pan), -L.gy); };
+      inCam();
       arena.draw(c);
       drawLane(c);
       // sombra no chão e gladiadores; quem está mais perto do jogador desenha por cima
       const order = [pu.p, pu.e]; for (const p of order) p.draw(c, alpha);
       drawTraps(c);
-      fx.drawWorld(c); fx.drawText(c);
       c.restore();
+      // noite + vinheta numa camada só, em espaço de tela: escuridão recortada pelas tochas e pela luz sobre quem luta; a pista
+      // fica clara (é informação de jogo). Os efeitos e números vêm DEPOIS, para nunca sumirem no escuro.
+      camMap.z = cam.z; camMap.pan = pan;
+      arena.drawFront(c, camMap, order, { y: L.gy - 6, h: Math.max(10, h * 0.034) + 16 });
+      inCam(); fx.drawWorld(c); fx.drawText(c); c.restore();
+      arena.drawWeather(c, W, H);
       fx.drawTop(c, W, H);
-      // vinheta
-      const gr = c.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.95); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.45)'); c.fillStyle = gr; c.fillRect(0, 0, W, H);
       if (B.p.hp / B.p.d.hpMax < 0.25 && !B.over) { c.globalAlpha = 0.18 + Math.sin(time * 6) * 0.08; const lg = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9); lg.addColorStop(0, 'rgba(160,0,0,0)'); lg.addColorStop(1, 'rgba(160,0,0,1)'); c.fillStyle = lg; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
       hud.dist && (hud.dist.textContent = `Distância ${C().dist(B)}`);
     };

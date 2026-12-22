@@ -41,6 +41,27 @@ temporários da pintura do atlas (2 de cor, a camada de roupa e 2 máscaras dela
 lixo. Teste: apagar todos os canvases fora da tela no meio da luta e da praça reproduz o print do usuário, e o jogo se recupera sozinho em até
 3 s (pela sonda) ou na hora (pelo evento). Num jogo normal, a sonda não disparou nenhuma vez (heroína e herói, praça e luta).
 
+**O mesmo bug voltou (usuário, segundo "Alerta de bug", mesma cara: herói só com cabelo, ombreira e cinto; arena escura com os
+pontinhos da plateia).** A primeira correção tinha dois furos:
+- a sonda do corpo olhava só o atlas MAIS NOVO. Se ele tinha sido pintado depois da perda (um NPC novo, outra cidade), os mais velhos
+  (o herói, os NPCs que já estavam na praça) ficavam em branco para sempre e a sonda dizia que estava tudo bem;
+- a repintura usava o MESMO canvas. Se o contexto dele tinha morrido, pintar nele não fazia nada, e o fundo da arena seguia escuro.
+
+Correção de raiz: todo canvas que guarda pintura agora nasce por `AoB.canvas(w, h)` (`src/core/util.js`), que cria o contexto com
+`willReadFrequently: true`. Isso deixa o canvas na memória comum do computador, como uma imagem: a placa de vídeo recebe a pintura pronta
+e o navegador a reenvia sozinho se a placa reiniciar. Os prints mostravam exatamente isso: só sobrevivia o que é desenhado direto de
+imagens (cabelo, arma, escudo, cinto). Além disso a sonda do corpo confere todo atlas e todo tamanho dele, a repintura cria canvases
+novos, e uma leitura em branco é conferida de novo 0,4 s depois antes de repintar (logo após a queda a leitura pode falhar por um instante).
+
+Testes (Chromium sem janela):
+- queda da placa de vídeo de verdade (`Browser.crashGpuProcess` pelo protocolo de depuração) no meio da luta: antes, o fundo da arena
+  ficava igual ao print; agora corpos, arena e praça seguem desenhados no quadro seguinte;
+- apagar o atlas mais velho e o fundo da arena reproduz o print do usuário pixel a pixel, e o jogo repinta sozinho em até ~3,5 s;
+- custo igual: luta num celular simulado (844×390, processador 4× mais lento) com mediana de 5,1–5,3 ms de trabalho por quadro, contra
+  4,8–5,3 ms da versão anterior medida na mesma hora.
+Não testado: uma placa de vídeo de verdade (o Chromium sem janela desenha o canvas no processador), então o custo de enviar as pinturas à
+placa num computador real não foi medido aqui.
+
 **Memória decodificada:** 3 camadas × 1024 × 478 × 4 B ≈ 5,9 MB (homem) + 4,8 MB (mulher). Cada visual pintado gera um atlas de ≈ 2,6 MB
 (homem; 3 níveis: cheio, 1/2 e 1/4); o cache guarda no máximo 20 (≈ 52 MB no pior caso). Medido na praça: 11 atlas vivos e 43 MB de canvases
 fora da tela no total (prédios, céu e chão incluídos). Pintar um corpo novo leva ≈ 6 ms (medido, sem limitação de CPU) e é feito na criação

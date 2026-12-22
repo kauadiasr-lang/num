@@ -8,6 +8,16 @@
   // um jogador podia receber o index novo com scripts ou artes da versão anterior (partes que não se encaixam).
   AoB.BUILD = g.AOB_V || '';
   AoB.v = u => (AoB.BUILD ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'v=' + AoB.BUILD : u);
+  /** Canvas para guardar uma pintura (corpo do lutador, fundo da arena, prédios, céu...), na memória COMUM do computador.
+   *  Por quê: um canvas comum pode ficar na memória da placa de vídeo, e quando ela reinicia (computador volta da suspensão,
+   *  driver reinicia, falta memória de vídeo) o conteúdo some sem aviso. Nos prints do usuário só sobrava o que é desenhado
+   *  direto de imagens (cabelo, arma, escudo, cinto) — imagens ficam na memória comum e o navegador as reenvia sozinho.
+   *  willReadFrequently pede exatamente isso: o navegador mantém o canvas na memória comum, e a pintura pronta é enviada à placa
+   *  uma vez e reaproveitada, como uma imagem. O contexto é criado aqui, na hora: o primeiro getContext decide onde o canvas mora. */
+  AoB.canvas = (w, h) => {
+    const c = g.document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w || 1)); c.height = Math.max(1, Math.ceil(h || 1));
+    c.getContext('2d', { willReadFrequently: true }); return c;
+  };
   AoB.SAVE_VERSION = 1;
 
   // ---------- matemática ----------

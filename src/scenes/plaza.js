@@ -273,7 +273,7 @@
       all.sort((a, b) => a.y - b.y);
       for (const p of all) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
       c.restore();
-      plaza.drawFront(c, cx);
+      plaza.drawFront(c, cx, hero);
       placeDom(cx);
     };
     // prompt e fala acompanham o mundo (posição em tela calculada do mundo, nunca chumbada)

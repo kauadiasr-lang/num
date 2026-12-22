@@ -1,37 +1,67 @@
-/* Arena — fundo da luta. Cada liga muda hora do dia, plateia e iluminação; cada cidade muda pedra, bandeiras e cores.
- * A camada estática (céu, arquibancada, muro, areia) é pintada uma vez numa tela fora da vista; só tochas, plateia e poeira se mexem. */
+/* Arena — fundo da luta. A HORA e o TEMPO são os do mundo (state.world): uma luta às 22h numa noite de chuva acontece no escuro,
+ * com tochas acesas, areia molhada e trovão. A liga muda a plateia e os enfeites (a Lendária ganha braseiros e bandeiras de ouro);
+ * a cidade muda pedra, bandeiras, cores e o que aparece atrás das arquibancadas (templos, paliçada, árvores, montanhas).
+ * A camada estática (céu, horizonte, arquibancada, muro, areia) é pintada uma vez numa tela fora da vista; só tochas, plateia,
+ * bandeiras, poeira e clima se mexem. Céu, clima e escuridão vêm de src/render/sky.js — os mesmos da praça. */
 (function (g) {
   'use strict';
-  const AoB = g.AoB, R = AoB.Render = AoB.Render || {}, { clamp, lerp } = AoB, doc = g.document;
+  const AoB = g.AoB, R = AoB.Render = AoB.Render || {}, { clamp } = AoB, doc = g.document;
 
-  // por liga: céu de cima→baixo, cor da areia, tochas acesas, estrelas
+  // por liga: areia, muro, quanto de plateia e enfeites; a cor do céu vem da hora (Sky.colors), não da liga
   const THEMES = {
-    sand:  { sky: ['#6fa0d0', '#b5cfe0', '#f0dcb4'], sand: ['#d9bf8c', '#b89a66'], wall: ['#9c8662', '#6d5b40'], torch: false, stars: 0, light: 'rgba(255,240,200,.10)' },
-    dusk:  { sky: ['#3b3a78', '#b86a6a', '#f0a868'], sand: ['#c9a574', '#9d7c52'], wall: ['#6e5048', '#3e2c2c'], torch: true, stars: 0, light: 'rgba(255,170,110,.12)' },
-    torch: { sky: ['#14122c', '#2d2250', '#6a3a4c'], sand: ['#b58f5f', '#8a6a42'], wall: ['#4a3430', '#241816'], torch: true, stars: 40, light: 'rgba(255,150,70,.14)' },
-    moon:  { sky: ['#070b1c', '#14224a', '#2c3e6e'], sand: ['#a2a08a', '#767864'], wall: ['#3a4256', '#1a2030'], torch: true, stars: 90, light: 'rgba(150,190,255,.12)', moon: true },
-    gold:  { sky: ['#2a1432', '#7a3a4a', '#e8a85a'], sand: ['#d9b46a', '#a8843e'], wall: ['#7a5a2e', '#3e2c14'], torch: true, stars: 20, light: 'rgba(255,214,120,.16)', gold: true },
+    sand:  { sand: ['#d9bf8c', '#b89a66'], wall: ['#9c8662', '#6d5b40'] },
+    dusk:  { sand: ['#c9a574', '#9d7c52'], wall: ['#8a6a56', '#4e3a32'] },
+    torch: { sand: ['#c29a66', '#8f6e44'], wall: ['#6e524a', '#3a2a26'], braziers: true },
+    moon:  { sand: ['#b7ae92', '#857e66'], wall: ['#5c6274', '#30364a'], braziers: true },
+    gold:  { sand: ['#d9b46a', '#a8843e'], wall: ['#8a6a3a', '#4a3418'], braziers: true, gold: true },
   };
+  const FALLBACK_PAL = { skyTop: '#27406b', skyMid: '#6d8fbf', skyLow: '#f4c58a', accent: '#d6483f', night: '#0f1a33', wall2: '#9c8662' };
+  const TORCH_X = [0.06, 0.28, 0.5, 0.72, 0.94];
+  const SKINS = ['#e8b48c', '#c98e62', '#8a5a3a', '#f0c9a4'];
 
   class Arena {
     constructor(o) {
-      this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null; this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
-      this.audience = []; this.cheer = 0; this.dust = Array.from({ length: 22 }, () => ({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2, v: 0.01 + Math.random() * 0.03, ph: Math.random() * 6.28 }));
+      this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.pal = Object.assign({}, FALLBACK_PAL, this.city.palette || {});
+      this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null;
+      this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
+      this.time = o.time === undefined ? 15 : o.time; this.weather = o.weather || 'clear'; this.L = R.Sky.light(this.time);
+      this.audience = []; this.cheer = 0;
+      this.dust = Array.from({ length: 22 }, () => ({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2, v: 0.01 + Math.random() * 0.03, ph: Math.random() * 6.28 }));
       this.banner = o.banner || null;
+      this.wx = new R.Weather({ weather: this.weather, time: this.time, seed: this.seed_ + 3, pal: this.pal,
+        onThunder: (d, pw) => g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') AoB.Audio.play('thunder', { vol: 0.32 + pw * 0.45, rate: 0.9 + AoB.cosmetic.float(0, 0.18) }); }, d * 1000) });
+      this.dark = new R.Darkness();
       if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
+    /** Tochas acesas do entardecer até o amanhecer, e sempre com chuva escura ou nas ligas de braseiros à noite. */
+    get torchLit() { const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
     resize(w, h, dpr) {
-      this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || doc.createElement('canvas'); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-      const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this._paint(x, w, h);
+      this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h);
       if (AoB.Gfx) AoB.Gfx.probe('arena', c, 2, 2);            // o céu no canto é sempre opaco
     }
-    gfxReset() { if (this.static_ && this.w) { this.rng = AoB.makeRng(this.seed_ || 1); this.resize(this.w, this.h, this.dpr || 1); } }
+    // numa perda, tela NOVA: o contexto da antiga pode ter morrido, e repintar nela não faria nada (o fundo ficava escuro para sempre)
+    gfxReset() { this.wx.gfxReset(); this.dark.gfxReset(); if (this.static_ && this.w) { this.static_ = null; this.resize(this.w, this.h, this.dpr || 1); } }
+
     _paint(x, w, h) {
-      const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.city.palette || {};
-      let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, T.sky[0]); gr.addColorStop(0.6, T.sky[1]); gr.addColorStop(1, T.sky[2]); x.fillStyle = gr; x.fillRect(0, 0, w, hz + 4);
-      const r = this.rng; for (let i = 0; i < T.stars; i++) { x.fillStyle = `rgba(255,255,240,${0.3 + r.next() * 0.6})`; x.fillRect(r.next() * w, r.next() * hz * 0.7, 1.4, 1.4); }
-      if (T.moon) { const mx = w * 0.78, my = h * 0.16, mr = h * 0.055; const mg = x.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 4); mg.addColorStop(0, 'rgba(220,235,255,.5)'); mg.addColorStop(1, 'rgba(220,235,255,0)'); x.fillStyle = mg; x.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8); x.fillStyle = '#e8f0ff'; x.beginPath(); x.arc(mx, my, mr, 0, 6.283); x.fill(); }
-      if (T.gold) { const sx = w * 0.5, sy = hz * 0.95, sr = h * 0.07; const sg = x.createRadialGradient(sx, sy, sr * 0.3, sx, sy, sr * 5); sg.addColorStop(0, 'rgba(255,230,160,.85)'); sg.addColorStop(1, 'rgba(255,170,80,0)'); x.fillStyle = sg; x.fillRect(0, 0, w, hz); }
+      const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.pal, L = this.L, r = this.rng, rain = this.weather === 'rain', cloudy = rain || this.weather === 'cloud';
+      // céu da hora
+      const sc = R.Sky.colors(P, this.time, this.weather);
+      let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, sc[0]); gr.addColorStop(0.6, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, hz + 4);
+      if (L.night > 0.45 && !cloudy) for (let i = 0; i < 110; i++) { x.fillStyle = `rgba(255,255,240,${((0.25 + r.next() * 0.65) * L.night).toFixed(3)})`; const s = r.next() < 0.1 ? 2.2 : 1.3; x.fillRect(r.next() * w, r.next() * hz * 0.72, s, s); }
+      // sol ou lua andando pelo céu pela hora; nuvens fechadas escondem o sol, mas a lua ainda vaza
+      const isDay = L.day > 0.5, f = isDay ? clamp((this.time - 6) / 13, 0, 1) : clamp(((this.time + 24 - 19) % 24) / 11, 0, 1);
+      const bx = w * (0.12 + f * 0.76), by = hz * (0.78 - Math.sin(f * Math.PI) * 0.6), br = h * 0.045;
+      if (!cloudy || !isDay) {
+        const halo = x.createRadialGradient(bx, by, br * 0.6, bx, by, br * (isDay ? 6 : 4.5));
+        halo.addColorStop(0, isDay ? (L.dusk > 0.3 ? 'rgba(255,190,120,.6)' : 'rgba(255,244,200,.55)') : 'rgba(215,228,255,.32)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = halo; x.fillRect(bx - br * 7, by - br * 7, br * 14, br * 14);
+        x.fillStyle = isDay ? (L.dusk > 0.3 ? '#ffd29a' : '#fff6d6') : '#eef2fa'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill();
+        if (!isDay) { x.fillStyle = sc[0]; x.globalAlpha = 0.9; x.beginPath(); x.arc(bx + br * 0.42, by - br * 0.22, br * 0.84, 0, 6.283); x.fill(); x.globalAlpha = 1; }
+      }
+      if (T.gold && !cloudy) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
+      // horizonte da cidade atrás das arquibancadas (silhueta de um tom só, mais azulada quanto mais longe)
+      this._skyline(x, w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
       // arquibancadas: três degraus de pedra com arcos escuros
       const wallTop = hz - h * 0.13, tiers = 3;
       for (let t = 0; t < tiers; t++) {
@@ -40,43 +70,114 @@
         x.fillStyle = 'rgba(0,0,0,.35)'; const n = 14 + t * 2, aw = w / n; for (let i = 0; i < n; i++) { const ax = i * aw + aw * 0.2, bw = aw * 0.6; x.beginPath(); x.moveTo(ax, y0 + hh); x.lineTo(ax, y0 + hh * 0.5); x.arc(ax + bw / 2, y0 + hh * 0.5, bw / 2, Math.PI, 0); x.lineTo(ax + bw, y0 + hh); x.fill(); }
         x.fillStyle = 'rgba(255,230,180,.16)'; x.fillRect(0, y0, w, 2);
       }
-      // plateia: posições fixas por semente (cada cabeça balança sozinha no desenho dinâmico)
-      this.audience = []; const rows = 5, per = Math.round(34 * this.crowdK + 6), y0 = wallTop + 6, y1 = gy - h * 0.13, cols = ['#d6483f', '#e6bf5a', '#6dbb8a', '#5b8fd6', '#9a7bd0', '#f1e8d6', '#c98a5a', '#b9ab91'];
-      for (let rI = 0; rI < rows; rI++) for (let i = 0; i < per; i++) { if (r.next() > this.crowdK + 0.25) continue; this.audience.push({ x: (i + r.next() * 0.8) / per * w, y: y0 + (rI + r.next() * 0.4) / rows * (y1 - y0), c: cols[Math.floor(r.next() * cols.length)], s: 3.4 + rI * 0.55, ph: r.next() * 6.28 }); }
-      // bandeiras da cidade
-      const ac = P.accent || '#d6483f'; for (let i = 0; i < 4; i++) { const bx = w * (0.12 + i * 0.26), by = wallTop - h * 0.02; x.fillStyle = '#1a120d'; x.fillRect(bx - 1.5, by - h * 0.08, 3, h * 0.2); x.fillStyle = ac; x.beginPath(); x.moveTo(bx + 1.5, by - h * 0.075); x.lineTo(bx + h * 0.075, by - h * 0.04); x.lineTo(bx + 1.5, by - h * 0.005); x.closePath(); x.fill(); }
+      // toldo (velário) no alto das arquibancadas com sol forte: faixas de pano na cor da cidade, sombra embaixo
+      if (L.day > 0.6 && !cloudy) {
+        const ac = P.accent, n = 9, sw = w / n;
+        for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? ac : '#efe4cc'; x.beginPath(); x.moveTo(i * sw, wallTop - h * 0.012); x.lineTo((i + 1) * sw, wallTop - h * 0.012); x.quadraticCurveTo((i + 0.5) * sw, wallTop + h * 0.03, i * sw, wallTop - h * 0.012); x.fill(); }
+        x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(0, wallTop + h * 0.02, w, h * 0.05);
+      }
+      // plateia: posições fixas por semente (cada cabeça balança sozinha no desenho dinâmico); com chuva, menos gente e capuzes escuros
+      this.audience = []; const rows = 5, crowd = this.crowdK * (rain ? 0.7 : 1), per = Math.round(34 * crowd + 6), y0 = wallTop + 6, y1 = gy - h * 0.13;
+      const cols = rain ? ['#4a4f5a', '#5a4e44', '#3e4a52', '#6a5a4a', '#7a6a5a', '#525a66'] : ['#d6483f', '#e6bf5a', '#6dbb8a', '#5b8fd6', '#9a7bd0', '#f1e8d6', '#c98a5a', '#b9ab91'];
+      for (let rI = 0; rI < rows; rI++) for (let i = 0; i < per; i++) { if (r.next() > crowd + 0.25) continue; this.audience.push({ x: (i + r.next() * 0.8) / per * w, y: y0 + (rI + r.next() * 0.4) / rows * (y1 - y0), c: cols[Math.floor(r.next() * cols.length)], sk: Math.floor(r.next() * SKINS.length), s: 3.4 + rI * 0.55, ph: r.next() * 6.28 }); }
+      this._wallTop = wallTop;
       // muro da arena e areia
       const wl = x.createLinearGradient(0, gy - h * 0.1, 0, gy); wl.addColorStop(0, T.wall[0]); wl.addColorStop(1, T.wall[1]); x.fillStyle = wl; x.fillRect(0, gy - h * 0.1, w, h * 0.1);
       x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, gy - h * 0.1, w, 3); x.fillStyle = 'rgba(255,230,180,.22)'; x.fillRect(0, gy - h * 0.1 + 3, w, 2);
       const bw = w / 18; for (let i = 0; i < 18; i++) { x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(i * bw, gy - h * 0.1 + 6, 1.5, h * 0.1 - 6); }
-      gr = x.createLinearGradient(0, gy - 4, 0, h); gr.addColorStop(0, T.sand[0]); gr.addColorStop(1, T.sand[1]); x.fillStyle = gr; x.fillRect(0, gy - 4, w, h - gy + 4);
+      // suportes das tochas no muro (o fogo é desenhado vivo)
+      for (const tx of TORCH_X) {   // arandela de ferro: haste curva saindo do muro e uma cuia (o fogo é desenhado vivo)
+        const ax = tx * w, ay = gy - h * 0.125; x.strokeStyle = '#1a120d'; x.lineWidth = 3; x.beginPath(); x.moveTo(ax, ay + h * 0.05); x.quadraticCurveTo(ax, ay + h * 0.012, ax, ay + 4); x.stroke(); x.lineWidth = 1;
+        x.fillStyle = '#2a1c12'; x.beginPath(); x.moveTo(ax - 8, ay); x.lineTo(ax + 8, ay); x.lineTo(ax + 5, ay + 7); x.lineTo(ax - 5, ay + 7); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(255,220,160,.25)'; x.fillRect(ax - 7, ay, 14, 1.5); x.fillStyle = '#1a120d'; x.fillRect(ax - 4, ay + h * 0.05, 8, 3);
+      }
+      const sand = rain ? [R.Sky.mix(T.sand[0], '#4a4438', 0.35), R.Sky.mix(T.sand[1], '#3a342a', 0.4)] : T.sand;
+      gr = x.createLinearGradient(0, gy - 4, 0, h); gr.addColorStop(0, sand[0]); gr.addColorStop(1, sand[1]); x.fillStyle = gr; x.fillRect(0, gy - 4, w, h - gy + 4);
       x.strokeStyle = 'rgba(80,55,30,.22)'; x.lineWidth = 1; for (let i = 0; i < 46; i++) { const yy = gy + 6 + r.next() * (h - gy - 8), xx = r.next() * w, ll = 20 + r.next() * 80; x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx + ll, yy + (r.next() - 0.5) * 3); x.stroke(); }
+      if (rain) {   // poças: o céu se espelha na areia molhada
+        for (let i = 0; i < 9; i++) { const px = r.next() * w, py = gy + 14 + r.next() * (h - gy - 24), pw = 40 + r.next() * 110, ph = 4 + r.next() * 7;
+          const pg = x.createLinearGradient(0, py - ph, 0, py + ph); pg.addColorStop(0, sc[2]); pg.addColorStop(1, sc[1]); x.globalAlpha = 0.45; x.fillStyle = pg; x.beginPath(); x.ellipse(px, py, pw, ph, 0, 0, 6.283); x.fill();
+          x.globalAlpha = 0.5; x.strokeStyle = 'rgba(255,255,255,.25)'; x.beginPath(); x.ellipse(px, py, pw, ph, 0, Math.PI * 1.05, Math.PI * 1.6); x.stroke(); x.globalAlpha = 1; }
+      }
       x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, gy - 4, w, 5);                    // sombra do muro na areia
       this._staticDone = true;
     }
-    update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); }
+    /** Silhueta distante por cidade: templos (mármore), paliçada e fumaça (rocha), copas (madeira), montanhas (pedra). */
+    _skyline(x, w, h, hz, col) {
+      const r = AoB.makeRng(this.seed_ * 13 + 5), arch = this.city.arch || 'marble', base = hz - h * 0.11;
+      x.fillStyle = col; x.beginPath(); x.moveTo(0, base + 4);
+      if (arch === 'stone') { let px = 0; while (px < w) { const pw = w * (0.08 + r.next() * 0.12), ph = h * (0.1 + r.next() * 0.14); x.lineTo(px + pw * 0.5, base - ph); x.lineTo(px + pw, base - ph * 0.3); px += pw; } }
+      else if (arch === 'wood') { let px = 0; while (px < w) { const rr = h * (0.03 + r.next() * 0.035); x.arc(px + rr, base - h * 0.03 - r.next() * h * 0.03, rr, Math.PI, 0); px += rr * 1.6; } }
+      else if (arch === 'rock') { for (let px = 0; px < w; px += w / 46) { const ph = h * (0.035 + (r.next() < 0.15 ? 0.04 : 0)); x.lineTo(px, base - ph); x.lineTo(px + w / 92, base - ph - h * 0.012); x.lineTo(px + w / 46, base - ph); } }
+      else { let px = 0; while (px < w) { const bw = w * (0.04 + r.next() * 0.06), bh = h * (0.04 + r.next() * 0.06); x.lineTo(px, base - bh); if (r.next() < 0.35) { x.lineTo(px + bw / 2, base - bh - h * 0.025); } x.lineTo(px + bw, base - bh); px += bw + w * 0.01; x.lineTo(px, base - h * 0.02); } }
+      x.lineTo(w, base + 4); x.closePath(); x.fill();
+      if (arch === 'rock') { x.fillStyle = 'rgba(80,70,70,.35)'; for (let i = 0; i < 3; i++) { const sx = w * (0.15 + i * 0.33 + r.next() * 0.1); x.beginPath(); x.ellipse(sx, base - h * 0.12, w * 0.02, h * 0.05, 0.2, 0, 6.283); x.fill(); } }
+    }
+
+    update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
     draw(c, torchScale = 1) {
       if (!this.static_) return; c.drawImage(this.static_, 0, 0, this.w, this.h);
-      // plateia (agrupada por cor para poucos fillStyle)
-      const t = this.t, amp = 0.8 + this.cheer * 3.2, byColor = {};
-      for (const a of this.audience) (byColor[a.c] = byColor[a.c] || []).push(a);
-      for (const col in byColor) { c.fillStyle = col; c.beginPath(); for (const a of byColor[col]) { const yy = a.y - Math.abs(Math.sin(t * (2.4 + this.cheer * 2) + a.ph)) * amp * (a.s / 4); c.moveTo(a.x + a.s, yy); c.arc(a.x, yy, a.s, 0, 6.283); } c.fill(); }
-      // corpos escuros por baixo das cabeças dão massa à plateia
-      c.fillStyle = 'rgba(8,5,4,.38)'; c.fillRect(0, this.groundY - this.h * 0.205, this.w, this.h * 0.012);
-      if (this.theme.torch) for (const tx of [this.w * 0.06, this.w * 0.94, this.w * 0.5]) this._torch(c, tx, this.groundY - this.h * 0.125, torchScale);
-      // luz ambiente
-      c.fillStyle = this.theme.light; c.fillRect(0, 0, this.w, this.h * 0.5);
-      // poeira
-      c.fillStyle = 'rgba(255,240,210,.22)'; for (const d of this.dust) { const x = ((d.x + t * d.v) % 1) * this.w, y = this.groundY - this.h * 0.4 + d.y * this.h * 0.4 + Math.sin(t * 0.8 + d.ph) * 6; c.fillRect(x, y, d.s, d.s); }
+      const t = this.t, w = this.w, h = this.h, gy = this.groundY, P = this.pal;
+      // nuvens andando por cima do céu pintado (atrás das arquibancadas só no céu: o recorte é a linha do topo do muro)
+      c.save(); c.beginPath(); c.rect(0, 0, w, (this._wallTop || h * 0.37) - h * 0.03); c.clip(); this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.restore();
+      // plateia: ombros na cor da roupa e cabeça em tom de pele (gente, não confete); agrupada por cor para poucos fillStyle
+      const amp = 0.8 + this.cheer * 3.2, sp = 2.4 + this.cheer * 2, byColor = this._byColor || (this._byColor = {}), bySkin = this._bySkin || (this._bySkin = SKINS.map(() => []));
+      for (const k in byColor) byColor[k].length = 0; for (const l of bySkin) l.length = 0;
+      for (const a of this.audience) { a.yy = a.y - Math.abs(Math.sin(t * sp + a.ph)) * amp * (a.s / 4); (byColor[a.c] = byColor[a.c] || []).push(a); bySkin[a.sk].push(a); }
+      for (const col in byColor) { const L2 = byColor[col]; if (!L2.length) continue; c.fillStyle = col; c.beginPath(); for (const a of L2) { const sy = a.yy + a.s * 2.1; c.moveTo(a.x - a.s * 1.7, sy + a.s * 0.9); c.ellipse(a.x, sy + a.s * 0.9, a.s * 1.7, a.s * 1.5, 0, Math.PI, 0); } c.fill(); }
+      for (let i = 0; i < SKINS.length; i++) { const L2 = bySkin[i]; if (!L2.length) continue; c.fillStyle = SKINS[i]; c.beginPath(); for (const a of L2) { c.moveTo(a.x + a.s, a.yy); c.arc(a.x, a.yy, a.s, 0, 6.283); } c.fill(); }
+      c.fillStyle = 'rgba(8,5,4,.38)'; c.fillRect(0, gy - h * 0.205, w, h * 0.012);
+      // bandeiras da cidade: tremulam mais com vento (desenho vivo, não pintado)
+      const wv = this.weather === 'wind' ? 2.2 : this.weather === 'rain' ? 0.6 : 1, ac = this.theme.gold ? '#e6b84a' : P.accent, wt = this._wallTop || h * 0.37;
+      for (let i = 0; i < 4; i++) {
+        const bx = w * (0.12 + i * 0.26), by = wt - h * 0.02; c.fillStyle = '#1a120d'; c.fillRect(bx - 1.5, by - h * 0.08, 3, h * 0.2);
+        const top = by - h * 0.075, L0 = h * 0.07, H0 = h * 0.05; c.fillStyle = ac; c.beginPath(); c.moveTo(bx + 1.5, top);
+        for (let j = 1; j <= 5; j++) c.lineTo(bx + 1.5 + j * L0 / 5, top + Math.sin(t * 4 * wv - j * 0.9 + i) * 2.4 * wv * (j / 5) + j * 0.6);
+        for (let j = 5; j >= 0; j--) c.lineTo(bx + 1.5 + j * L0 / 5, top + H0 - j * H0 * 0.12 + Math.sin(t * 4 * wv - j * 0.9 + i) * 2.4 * wv * (j / 5));
+        c.closePath(); c.fill(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(bx + 1.5, top + H0 * 0.42, L0 * 0.9, 2);
+      }
+      // tochas (e braseiros nas ligas altas) acesas quando escurece
+      const lit = this.torchLit;
+      if (lit > 0.22) { for (const tx of TORCH_X) this._torch(c, tx * w, gy - h * 0.125, torchScale, lit); }
+      if (this.theme.braziers && lit > 0.22) for (const bx of [w * 0.17, w * 0.83]) this._brazier(c, bx, gy - h * 0.012, lit);
+      // poeira dourada no ar (só com tempo seco)
+      if (this.weather !== 'rain') { c.fillStyle = this.L.night > 0.5 ? 'rgba(200,210,255,.14)' : 'rgba(255,240,210,.22)'; for (const d of this.dust) { const x = ((d.x + t * d.v * (this.weather === 'wind' ? 4 : 1)) % 1) * w, y = gy - h * 0.4 + d.y * h * 0.4 + Math.sin(t * 0.8 + d.ph) * 6; c.fillRect(x, y, d.s, d.s); } }
+      this.wx.drawFog(c, w, h, gy + h * 0.02, h / 540);
     }
-    _torch(c, x, y, k) {
-      const f = 0.85 + Math.sin(this.t * 13 + x) * 0.1 + Math.sin(this.t * 7.3 + x * 0.3) * 0.08;
-      c.fillStyle = '#1a120d'; c.fillRect(x - 3, y, 6, this.h * 0.06);
-      c.globalCompositeOperation = 'lighter'; const gr = c.createRadialGradient(x, y, 2, x, y, this.h * 0.22 * f); gr.addColorStop(0, 'rgba(255,190,90,.5)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = gr; c.fillRect(x - this.h * 0.25, y - this.h * 0.25, this.h * 0.5, this.h * 0.5); c.globalCompositeOperation = 'source-over';
-      c.fillStyle = '#ff9a3a'; c.beginPath(); c.moveTo(x - 6 * k, y + 2); c.quadraticCurveTo(x - 7 * k, y - 12 * f, x, y - 22 * f); c.quadraticCurveTo(x + 7 * k, y - 12 * f, x + 6 * k, y + 2); c.fill();
-      c.fillStyle = '#ffe08a'; c.beginPath(); c.moveTo(x - 3 * k, y + 1); c.quadraticCurveTo(x - 3.5 * k, y - 6 * f, x, y - 11 * f); c.quadraticCurveTo(x + 3.5 * k, y - 6 * f, x + 3 * k, y + 1); c.fill();
+    /** Depois dos lutadores, em espaço de TELA: a noite com buracos de luz (tochas, braseiros, quem luta), o tom quente do fogo e a
+     *  vinheta das bordas — tudo numa camada só. cam = { toS(x,y)→[sx,sy], z } converte da arena para a tela; lights = [{x,y}];
+     *  strip = faixa da pista { y, h } (informação de jogo: nunca some no escuro). */
+    drawFront(c, cam, lights, strip, vignette = 0.45) {
+      const L = this.L, w = this.w, h = this.h, gy = this.groundY, D = this.dark, lit = this.torchLit, z = cam.z || 1;
+      const alpha = (L.night * 0.6 + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);
+      if (D.begin(w, h, this.pal.night, alpha, vignette)) {
+        if (alpha > 0.01) {
+          const f = 1;   // o raio da luz fica fixo (a chama desenhada é que tremula): assim a camada da noite não precisa ser refeita todo quadro
+          if (lit > 0.22) { for (const tx of TORCH_X) { const [sx, sy] = cam.toS(tx * w, gy - h * 0.14); D.hole(sx, sy, h * 0.36 * z * f, lit, lit * 0.55); } if (this.theme.braziers) for (const bx of [w * 0.17, w * 0.83]) { const [sx, sy] = cam.toS(bx, gy - h * 0.05); D.hole(sx, sy, h * 0.3 * z * f, lit, lit * 0.6); } }
+          if (strip) { const [, sy] = cam.toS(0, strip.y); D.rect(0, sy, w, strip.h * z, 0.55); }
+          if (lights) for (const p of lights) { const [sx, sy] = cam.toS(p.x, p.y - h * 0.12); D.hole(sx, sy, h * 0.3 * z, 0.62); }
+          D.hole(w * 0.5, h * 0.05, h * 0.5, L.night * 0.25 * (this.weather === 'clear' ? 1 : 0.3));   // luar de cima
+        }
+        D.draw(c);
+      }
+      if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.12).toFixed(3)})`; c.fillRect(0, 0, w, h); }
+    }
+    /** Chuva, respingos, areia no vento e relâmpago — em espaço de tela, por cima de tudo (antes da vinheta). */
+    drawWeather(c, W, H) { this.wx.drawFront(c, W, H, this.groundY, H / 540); }
+    _torch(c, x, y, k, lit) {
+      const f = 0.85 + Math.sin(this.t * 13 + x) * 0.1 + Math.sin(this.t * 7.3 + x * 0.3) * 0.08, wind = this.weather === 'wind' ? Math.sin(this.t * 3 + x) * 5 : 0;
+      c.globalAlpha = clamp(lit * 1.4, 0, 1);
+      c.fillStyle = '#ff9a3a'; c.beginPath(); c.moveTo(x - 6 * k, y + 2); c.quadraticCurveTo(x - 7 * k, y - 12 * f, x + wind, y - 22 * f); c.quadraticCurveTo(x + 7 * k, y - 12 * f, x + 6 * k, y + 2); c.fill();
+      c.fillStyle = '#ffe08a'; c.beginPath(); c.moveTo(x - 3 * k, y + 1); c.quadraticCurveTo(x - 3.5 * k, y - 6 * f, x + wind * 0.6, y - 11 * f); c.quadraticCurveTo(x + 3.5 * k, y - 6 * f, x + 3 * k, y + 1); c.fill();
+      c.globalAlpha = 1;
+    }
+    _brazier(c, x, y, lit) {
+      const h = this.h, f = 0.85 + Math.sin(this.t * 9 + x) * 0.12;
+      c.fillStyle = '#2a1c12'; c.beginPath(); c.moveTo(x - h * 0.035, y - h * 0.06); c.lineTo(x + h * 0.035, y - h * 0.06); c.lineTo(x + h * 0.02, y - h * 0.03); c.lineTo(x - h * 0.02, y - h * 0.03); c.fill(); c.fillRect(x - 3, y - h * 0.03, 6, h * 0.03);
+      c.globalAlpha = clamp(lit * 1.4, 0, 1); c.fillStyle = '#ff8a2a'; c.beginPath(); c.moveTo(x - h * 0.03, y - h * 0.06); c.quadraticCurveTo(x - h * 0.02, y - h * (0.1 + 0.03 * f), x, y - h * (0.13 * f)); c.quadraticCurveTo(x + h * 0.02, y - h * (0.1 + 0.03 * f), x + h * 0.03, y - h * 0.06); c.fill();
+      c.fillStyle = '#ffd77a'; c.beginPath(); c.moveTo(x - h * 0.014, y - h * 0.06); c.quadraticCurveTo(x, y - h * 0.1 * f, x + h * 0.014, y - h * 0.06); c.fill(); c.globalAlpha = 1;
     }
   }
   R.Arena = Arena; R.ARENA_THEMES = THEMES;
