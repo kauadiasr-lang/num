@@ -96,7 +96,7 @@
   for (const id of ['dagna', 'lyra', 'selene', 'isolde', 'nyx', 'zara', 'morgana']) if (R[id]) { R[id].look.sex = 'f'; R[id].look.beard = 0; }
 
   // tomos de habilidade como itens
-  for (const sid of D.skillBooks) {
+  for (const sid of D.skillBooks.concat(D.spellBooks)) {
     const s = D.skills[sid], price = D.bookPrice[sid];
     D.items['book_' + sid] = { id: 'book_' + sid, slot: 'book', skill: sid, name: 'Tomo: ' + s.name, icon: 'book', tier: price > 340 ? 2 : price > 200 ? 1 : 0, rarity: price > 340 ? 'rare' : 'uncommon', price, sell: Math.round(price * 0.4), blurb: s.desc };
   }

@@ -189,7 +189,11 @@
     const tierW = it => (it.tier === lg ? 4 : it.tier === lg - 1 ? 3 : it.tier === lg + 1 ? 1.2 : it.tier < lg - 1 ? 0.5 : 0.1);
     if (shop === 'smith') take(poolOf(it => it.slot === 'weapon' && it.tier <= maxT && it.id !== 'w_fist_0'), 6, it => tierW(it) * (city.specialty.includes(it.cls) ? 2 : 1));
     else if (shop === 'armorer') { take(poolOf(it => it.slot === 'body' && it.tier <= maxT), 3, tierW); take(poolOf(it => it.slot === 'head' && it.tier <= maxT), 2, tierW); take(poolOf(it => it.slot === 'offhand' && it.tier <= maxT), 3, it => tierW(it) * (city.specialty.includes(it.kind) ? 2 : 1)); }
-    else if (shop === 'arcane') { take(poolOf(it => it.slot === 'charm' && it.tier <= maxT + 1), 2, it => 1); take(D.skillBooks.map(b => 'book_' + b).filter(id => !sold.has(id) && !state.hero.skills.includes(all[id].skill) && !(Game.knownSkills(state.hero).includes(all[id].skill))), 3, it => (city.bookSpecialty.includes(it.skill) ? 3 : 1)); }
+    else if (shop === 'arcane') {
+      const unknown = list => list.map(b => 'book_' + b).filter(id => !sold.has(id) && !state.hero.skills.includes(all[id].skill) && !(Game.knownSkills(state.hero).includes(all[id].skill)));
+      take(poolOf(it => it.slot === 'charm' && it.tier <= maxT + 1), 2, it => 1); take(unknown(D.skillBooks), 3, it => (city.bookSpecialty.includes(it.skill) ? 3 : 1));
+      take(unknown(D.spellBooks), 1, it => 1);          // o feitiço do dia vem depois (o sorteio dos tomos de antes não muda)
+    }
     // item "raro do dia": um passo acima da liga, mais caro
     const stock = picks.map(id => ({ id, price: Game.shopPrice(state, all[id]) }));
     if (shop === 'smith' || shop === 'armorer') {

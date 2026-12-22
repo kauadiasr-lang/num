@@ -23,7 +23,7 @@
       if (this.txt.length >= MAX_T) this.txt.shift();
       // vários números de uma vez abrem em leque em vez de se sobrepor
       let fan = 0; for (const t of this.txt) if (t.life < 0.25 && Math.abs(t.x0 - x) < 40) fan++;
-      this.txt.push({ x0: x + (fan % 2 ? 1 : -1) * fan * 16, y0: y - fan * 10, s: String(str), c: o.color || '#fff', size: o.size || 26, life: 0, max: o.life || 1.1, vx: (rnd() - 0.5) * 50, kind: o.kind || 'dmg', icon: o.icon || null });
+      this.txt.push({ x0: x + (fan % 2 ? 1 : -1) * fan * 16, y0: y - fan * 10, s: String(str), c: o.color || '#fff', size: o.size || 26, fan, life: 0, max: o.life || 1.1, vx: (rnd() - 0.5) * 50, kind: o.kind || 'dmg', icon: o.icon || null });
     }
     ring(x, y, o = {}) { this.rings.push({ x, y, r0: o.r0 || 6, r1: o.r1 || 70, life: 0, max: o.life || 0.4, c: o.color || '#fff', w: o.width || 3 }); }
     /** Rastro do golpe: arco entre dois pontos da arma, desenhado com brilho que some. */
@@ -60,12 +60,15 @@
     drawTop(c, w, h) {
       for (const f of this.flashes) { const k = f.life / f.max; c.globalAlpha = f.a * (1 - k); c.fillStyle = f.c; c.fillRect(0, 0, w, h); c.globalAlpha = 1; }
     }
-    drawText(c) {
+    /** bounds (opcional): faixa visível {x0, x1, y0} no mesmo espaço do texto; textos perto da borda (ou subindo para baixo do painel
+     *  de vida) param na beirada em vez de cortar ou sumir atrás do HUD. */
+    drawText(c, bounds) {
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
       for (const t of this.txt) {
         const k = t.life / t.max, pop = k < 0.12 ? 0.5 + (k / 0.12) * 0.75 : k < 0.2 ? 1.25 - (k - 0.12) / 0.08 * 0.25 : 1, rise = 70 * (1 - Math.pow(1 - Math.min(1, k * 1.3), 3)), a = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
         c.globalAlpha = a; const fs = t.size * pop; c.font = `700 ${fs}px "Barlow Condensed", system-ui, sans-serif`;
-        const x = t.x0 + t.vx * k * 0.5, y = t.y0 - rise;
+        let x = t.x0 + t.vx * k * 0.5, y = t.y0 - rise;
+        if (bounds) { const hw = c.measureText(t.s).width / 2 + 6; x = Math.min(bounds.x1 - hw, Math.max(bounds.x0 + hw, x)); if (bounds.y0 !== undefined) y = Math.max(bounds.y0 + fs * (0.6 + t.fan * 0.95), y); }   // o leque continua na beirada
         c.lineWidth = Math.max(4, fs * 0.2); c.strokeStyle = 'rgba(12,8,5,.95)'; c.strokeText(t.s, x, y); c.fillStyle = t.c; c.fillText(t.s, x, y);
       }
       c.globalAlpha = 1;

@@ -10,6 +10,8 @@
   const other = (B, f) => (f === B.p ? B.e : B.p);
   const dist = B => Math.abs(B.p.pos - B.e.pos);
   const has = (f, id) => !!f.status[id];
+  // estados que prendem os pés (pin: true nos dados — Enraizado, Gravidade): não anda, não recua, não investe
+  const pinOf = f => { for (const id in f.status) { const d = D.statuses[id]; if (d && d.pin) return d; } return null; };
   const emit = (B, ev) => { if (B.out) B.out.push(ev); return ev; };
   const dirTo = (B, f) => (other(B, f).pos > f.pos ? 1 : -1);
 
@@ -33,9 +35,10 @@
       if (dist(B) < lo) return { ok: false, why: 'Perto demais' };
       if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance' };
       if (veiled(B, f)) return { ok: false, why: 'Alvo no Véu' };
-      if (sk.dash && dist(B) > r[0] && has(f, 'root')) return { ok: false, why: 'Enraizado' };
+      if (sk.dash && dist(B) > r[0] && pinOf(f)) return { ok: false, why: pinOf(f).name };
     }
-    if (sk.kind === 'move' && sk.move && has(f, 'root')) return { ok: false, why: 'Enraizado' };
+    if (sk.kind === 'move' && (sk.move || sk.blink) && pinOf(f)) return { ok: false, why: pinOf(f).name };
+    if (sk.blink && dist(B) < 3 && !canRetreat(B, f)) return { ok: false, why: 'Já está na ponta' };      // Lampejo de perto vai para a ponta da pista
     if (sk.kind === 'move' && sk.move < 0 && !canRetreat(B, f)) return { ok: false, why: 'Sem espaço' };
     return { ok: true };
   }
@@ -57,7 +60,7 @@
     const s = strikeLegal(B, f); out.push({ type: 'strike', id: 'strike', ok: s.ok, why: s.why });
     for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
     out.push({ type: 'guard', id: 'guard', ok: true });
-    const rooted = has(f, 'root');
+    const rooted = !!pinOf(f);
     out.push({ type: 'advance', id: 'advance', ok: canAdvance(B) && !rooted, why: rooted ? 'Enraizado' : 'Já está colado' });
     out.push({ type: 'retreat', id: 'retreat', ok: canRetreat(B, f) && !rooted, why: rooted ? 'Enraizado' : 'Sem espaço atrás de você' });
     out.push({ type: 'hold', id: 'hold', ok: true });
@@ -77,8 +80,8 @@
       if (f.charging) { f.charging = null; emit(B, { t: 'charge_broken', side: f.side }); if (f.side === 'e') B.stats.counters++; }
     }
     let cur = f.status[id];
-    if (cur) { cur.turns = Math.max(cur.turns, turns); if (def.stack > 1 && cur.stacks < def.stack) cur.stacks++; if (o.power) cur.power = Math.max(cur.power || 0, o.power); }
-    else cur = f.status[id] = { turns, stacks: 1, power: o.power || 0, amount: o.amount || 0, src: o.src ? o.src.side : null };
+    if (cur) { cur.turns = Math.max(cur.turns, turns); if (def.stack > 1 && cur.stacks < def.stack) cur.stacks = Math.min(def.stack, Math.max(cur.stacks + 1, o.stacks || 0)); if (o.power) cur.power = Math.max(cur.power || 0, o.power); }
+    else cur = f.status[id] = { turns, stacks: Math.min(Math.max(1, def.stack || 1), o.stacks || 1), power: o.power || 0, amount: o.amount || 0, src: o.src ? o.src.side : null };
     emit(B, { t: 'status', side: f.side, id, on: true, turns: cur.turns, stacks: cur.stacks });
     return true;
   }
@@ -118,7 +121,7 @@
   // ---------- movimento e armadilhas ----------
   function moveBy(B, f, steps, kind) {
     // steps > 0: aproximar; < 0: afastar. Para ao encostar no oponente, na parede ou numa armadilha inimiga.
-    if (has(f, 'root')) { emit(B, { t: 'text', side: f.side, text: 'Enraizado', icon: 'leaf' }); return 0; }
+    const pin = pinOf(f); if (pin) { emit(B, { t: 'text', side: f.side, text: pin.name, icon: pin.icon }); return 0; }
     const o = other(B, f), dir = steps > 0 ? dirTo(B, f) : -dirTo(B, f), n = Math.abs(steps), from = f.pos; let triggered = null;
     for (let i = 0; i < n; i++) {
       const nx = f.pos + dir; if (nx < 0 || nx > LANE - 1 || nx === o.pos) break;
@@ -188,6 +191,15 @@
       if (d.flags.retreated && d.d.pass.flowOnRetreatDodge) d.flags.retreated = false;
       return { hit: false, dmg: 0 };
     }
+    // Imagem Espelhada: o golpe que acertaria pode acertar uma imagem, que se desfaz — com 2 imagens a chance é 2/3, com 1 é 1/2
+    // (o atacante não sabe qual é a verdadeira). Armadilhas e sangramentos não passam por aqui.
+    if (has(d, 'mirror') && !o.trap && B.rng.chance(d.status.mirror.stacks / (d.status.mirror.stacks + 1))) {
+      const m = d.status.mirror; m.stacks--;
+      if (m.stacks <= 0) removeStatus(B, d, 'mirror'); else emit(B, { t: 'status', side: d.side, id: 'mirror', on: true, turns: m.turns, stacks: m.stacks });
+      emit(B, { t: 'ench', id: 'espelho', side: d.side, src: a.side, left: Math.max(0, m.stacks) });
+      if (a.side === 'p') B.stats.misses++; else B.stats.dodges++;
+      return { hit: false, dmg: 0, image: true };
+    }
     // ---- dano ----
     const magic = sk.stat === 'int' || sk.kind === 'cast';
     let dmg = (magic ? A.spellBase * (1 + A.m.magicMul) : A.atk) * sk.mult * (o.mulMul || 1) * (isClose(B, a, sk) ? 0.7 : 1);
@@ -229,12 +241,16 @@
       if (!B.over && sk.drain && dmg > 0) heal(B, a, Math.max(1, Math.round(dmg * sk.drain)), 'drain');     // Mordida e afins: cura parte do dano
       if (!B.over && sk.mpSteal && d.mp > 0) { const n = Math.min(Math.floor(d.mp), sk.mpSteal); d.mp -= n; a.mp = Math.min(a.d.mpMax, a.mp + n); emit(B, { t: 'mana', side: d.side, mp: d.mp }); emit(B, { t: 'mana', side: a.side, mp: a.mp }); }
       if (!B.over && sk.dispel) {                    // Castigo: apaga o que protege o alvo
-        const gone = ['barrier', 'fury', 'evade', 'ward'].filter(id => d.status[id]); for (const id of gone) removeStatus(B, d, id);
+        const gone = ['barrier', 'fury', 'evade', 'ward', 'mirror'].filter(id => d.status[id]); for (const id of gone) removeStatus(B, d, id);
         if (gone.length) emit(B, { t: 'ench', id: 'dispel', side: a.side, dst: d.side });
       }
       if (!B.over && sk.steal) {                     // Roubar Sombra: a primeira proteção do alvo passa para quem golpeou
         const id = ['fury', 'barrier', 'evade', 'ward', 'regen', 'veil'].find(x => d.status[x]);
         if (id) { const st = d.status[id]; removeStatus(B, d, id); if (id === 'barrier') addBarrier(B, a, st.amount / a.d.hpMax); else addStatus(B, a, id, Math.max(1, st.turns), { power: st.power, src: a }); emit(B, { t: 'ench', id: 'roubo', side: a.side, dst: d.side, what: id }); }
+      }
+      if (!B.over && sk.pull && d.hp > 0 && dist(B) > 1) {       // Poço de Gravidade: puxa o alvo até colar; pisa nas armadilhas de quem puxou
+        emit(B, { t: 'ench', id: 'gravidade', side: a.side, dst: d.side });
+        moveBy(B, d, dist(B) - 1, 'pull');
       }
       if (a.flags.veilStrike && !B.over && d.hp > 0) { a.flags.veilStrike = false; addStatus(B, d, 'fear', 1, { src: a }); }
       if (!B.over && sk.seed && d.hp > 0) {            // Semente Voraz: o dano é calculado agora e brota no 3º turno do alvo
@@ -301,8 +317,14 @@
       const n = Math.max(1, Math.round(f.d.hpMax * (regen.power || 0.05))), got = heal(B, f, n, 'rebrota'), over = n - got;
       if (over > 0 && f.d.hpMax - f.hp <= 0) addBarrier(B, f, over / f.d.hpMax);          // vida cheia: o que sobra vira casca
     }
+    const anc = f.status.anchor;
+    if (anc && anc.turns <= 1 && f.hp > 0) {          // Âncora do Tempo: a vida volta ao ponto marcado ao conjurar (com teto)
+      removeStatus(B, f, 'anchor'); const back = Math.max(0, Math.min(anc.amount - f.hp, Math.round(f.d.hpMax * (anc.power || 0.35))));
+      emit(B, { t: 'ench', id: 'ancora', side: f.side, n: back });
+      if (back > 0) heal(B, f, back, 'ancora');
+    }
     for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onTurn) { def.onTurn({ B, f, t: other(B, f), rt: r.rt }); if (B.over) return 'dead'; } }
-    if (has(f, 'fear') && canRetreat(B, f) && !has(f, 'root')) { emit(B, { t: 'text', side: f.side, text: 'Apavorado!', icon: 'skull' }); moveBy(B, f, -1, 'fear'); }
+    if (has(f, 'fear') && canRetreat(B, f) && !pinOf(f)) { emit(B, { t: 'text', side: f.side, text: 'Apavorado!', icon: 'skull' }); moveBy(B, f, -1, 'fear'); }
     for (const k in f.cd) if (f.cd[k] > 0) f.cd[k]--;
     if ((f.flags.stunImmune || 0) > 0) f.flags.stunImmune--;
     const stunned = has(f, 'stun');
@@ -344,7 +366,17 @@
     if (sk.kind === 'heal') { const n = Math.round(f.d.hpMax * sk.heal * (1 + f.d.m.magicMul) + f.d.at.int * 0.8); emit(B, { t: 'cast', side: f.side, skill: sk.id }); heal(B, f, n, sk.id); return; }
     if (sk.kind === 'buff' && sk.cleanse) for (const id of Object.keys(f.status)) if (D.statuses[id] && D.statuses[id].kind === 'bad') removeStatus(B, f, id);
     if (sk.kind === 'buff' && sk.mpGain) { f.mp = Math.min(f.d.mpMax, f.mp + sk.mpGain); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
-    if (sk.kind === 'buff' || (sk.kind === 'move' && !sk.move)) { emit(B, { t: 'cast', side: f.side, skill: sk.id }); if (sk.barrier) addBarrier(B, f, sk.barrier * (1 + f.d.m.magicMul) + f.d.at.int * 0.002); for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f, power: s.power }); return; }
+    if (sk.blink) {                                   // Lampejo: de longe aparece colado no oponente; de perto, na ponta da pista (teleporte: não pisa em armadilha)
+      const far = dist(B) >= 3, from = f.pos, to = far ? t.pos - dirTo(B, f) : (f.side === 'p' ? 0 : LANE - 1);
+      emit(B, { t: 'cast', side: f.side, skill: sk.id });
+      if (to !== from) { f.pos = to; emit(B, { t: 'move', side: f.side, from, to, kind: 'blink' }); f.flags.moves = (f.flags.moves || 0) + 1; }
+      f.flags.retreated = !far; f.flags.freeAct = true; return;          // o Lampejo não gasta o turno: depois dele ainda se age
+    }
+    if (sk.kind === 'buff' || (sk.kind === 'move' && !sk.move)) {
+      emit(B, { t: 'cast', side: f.side, skill: sk.id }); if (sk.barrier) addBarrier(B, f, sk.barrier * (1 + f.d.m.magicMul) + f.d.at.int * 0.002);
+      if (sk.anchor) addStatus(B, f, 'anchor', 2, { src: f, amount: f.hp, power: sk.anchor });
+      for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f, power: s.power, stacks: s.stacks }); return;
+    }
     if (sk.kind === 'move') { emit(B, { t: 'cast', side: f.side, skill: sk.id }); for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f }); moveBy(B, f, sk.move, 'skill'); f.flags.retreated = true; return; }
     if (sk.kind === 'trap') {
       const dir = dirTo(B, f), cell = clamp(f.pos + dir * sk.trap.ahead, 0, LANE - 1);
@@ -369,8 +401,11 @@
     else if (sk.special === 'retained_fury') { flat = f.stored * 0.7; f.stored = 0; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'stance', value: 0, max: 8 }); }
     else if (sk.special === 'patience_shot') { mulMul = 1 + 0.3 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'tension', value: 0, max: 8 }); }
     if (sk.special && f.side === 'p') B.stats.signature++;
+    const eaten = sk.consume ? Object.keys(t.status).filter(id => D.statuses[id] && D.statuses[id].kind === 'bad') : null;
+    if (eaten) mulMul *= 1 + sk.consume * eaten.length;
     for (let i = 0; i < (sk.hits || 1) && !B.over; i++) {
       const rr = resolveHit(B, f, t, sk, { i, mulMul, flat, heavy: !!sk.heavy });
+      if (rr.hit && i === 0 && eaten && eaten.length && !B.over) { emit(B, { t: 'ench', id: 'tempestade', side: f.side, dst: t.side, n: eaten.length }); for (const id of eaten) removeStatus(B, t, id); }
       if (rr.hit && i === 0) { flat = 0; if (sk.special === 'quake' && spent >= 5) addStatus(B, t, 'stun', 1, { src: f }); if (sk.special === 'patience_shot' && spent >= 4 && f.d.pass.markOnPatience) addStatus(B, t, 'marked', 3, { src: f }); }
       if (t.hp <= 0) break;
     }
@@ -449,7 +484,9 @@
         if (r === 'release') { releaseCharge(B, f); if (B.over) break; afterAction(B, f, true); continue; }
       }
       if (f.side === 'p') { B.waiting = true; break; }
-      const a = Game.AI.choose(B, f); perform(B, f, a); if (B.over) break; afterAction(B, f);
+      const a = Game.AI.choose(B, f); perform(B, f, a); if (B.over) break;
+      if (f.flags.freeAct) { f.flags.freeAct = false; emit(B, { t: 'initiative', side: f.side, free: true }); continue; }
+      afterAction(B, f);
     }
     B.out = null; return out;
   }
@@ -457,7 +494,8 @@
     if (B.over) throw new Error('luta encerrada'); if (!B.waiting) throw new Error('não é a vez do jogador');
     B.waiting = false; B.out = [];
     perform(B, B.p, action);
-    if (!B.over) afterAction(B, B.p);
+    if (!B.over && B.p.flags.freeAct) { B.p.flags.freeAct = false; B.waiting = true; emit(B, { t: 'initiative', side: 'p', free: true }); }   // ação livre (Lampejo)
+    else if (!B.over) afterAction(B, B.p);
     const o = B.out; B.out = null; return o;
   }
   /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */

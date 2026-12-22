@@ -8,13 +8,17 @@
 
   const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', throw: 'swing_light' };
   const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', throw: 'fire_hit' };
-  const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge' };
+  const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge',
+    blink: 'whiff', gravity_well: 'drum_deep', arcane_storm: 'thunder', time_anchor: 'ui_tick', mirror_image: 'reveal_uncommon' };
+  // cor do brilho de quem conjura, por feitiço (o resto usa o dourado de sempre)
+  const CAST_GLOW = { frost_lance: '150,210,255', blink: '190,170,255', gravity_well: '120,90,200', arcane_storm: '150,190,255', time_anchor: '240,210,140', mirror_image: '170,220,255' };
   const RES_NAME = { combo: 'Combo', flow: 'Fluxo', stance: 'Postura', tension: 'Tensão' };
   const STATUS_TURNS = {};
 
   AoB.Scenes.combat = function () {
     const S = { id: 'combat' };
     let P, B, hero, foe, pu, arena, fx, w = 960, h = 540, L = { x0: 0, cell: 0, gy: 0, sc: 1 };
+    let hudY = 0, hudYT = -9, lastCast = { side: null, t: -9 };          // base dos painéis de vida na tela (para os textos não sumirem atrás deles)
     let queue = [], wait = 0, waitFor = null, phase = 'intro', introT = 0, impacted = false, time = 0, cam = { z: 1.07, x: 480 }, hud = {}, disp, busyUntilIdle = false, endT = 0, preview = null, tele = null, hitCount = 0, lastHitAt = -9;
     const cleanups = [];
 
@@ -33,7 +37,7 @@
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
       // hora e tempo do mundo: lutar às 22h numa noite de chuva é lutar no escuro, com tochas, areia molhada e trovão
       const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;
-      // lutas fora da arena (Floresta): clareira na mata, sem plateia nem tochas; no Coração, a clareira é corrompida
+      // lutas fora da arena: clareira na mata (Floresta; no Coração, corrompida) ou a rua da cidade (vampiro na praça) — sem plateia
       const wild = !!P.foe.place;
       arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, corrupt: !!P.foe.heart });
       fx = new R.FX();
@@ -174,7 +178,7 @@
       const side = ev.side || ev.src, p = side ? puppetOf(side) : null;
       switch (ev.t) {
         case 'turn': disp.turn = ev.side; disp.round = ev.round; hud.round.textContent = `Rodada ${ev.round}`; hud.round.dataset.turn = ev.side; waitFor = idle; break;
-        case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption('Ação extra'); break;
+        case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, ev.free ? 'Ação livre!' : 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption(ev.free ? 'Ação livre (Lampejo)' : 'Ação extra'); break;
         case 'attack': {
           impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f), heavy = !!ev.heavy, sk = D.skills[ev.skill];
           const magic = kind === 'magic'; const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[ev.cls] || 'swing_light'));
@@ -183,7 +187,9 @@
           p.attack(kind, { speed: heavy ? 0.78 : 1, heavy, onHit: () => { impacted = true; const t = p.anchor('tip', 1); if (ev.cls === 'bow' && !magic) { const tg = chestOf(side === 'p' ? 'e' : 'p'); fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: 3, bend: 0 }); } else { const bk = p.facing; fx.slash(t.x - bk * 70, t.y - 38, t.x, t.y + 6, { life: 0.2, width: heavy ? 14 : 9, color: magic ? '#bfe4ff' : '#fff6dc' }); } } });
           waitFor = () => impacted || p.state !== 'swing'; hitCount = 0; break;
         }
-        case 'cast': { const pp = p; AoB.Audio.play(SPELL_SND[ev.skill] || 'cast', { vol: 0.9 }); pp.attack('use', {}); fx.glow(pp.anchor('chest', 1).x, pp.anchor('chest', 1).y, { r: 80, life: 0.5, color: ev.skill === 'frost_lance' ? '150,210,255' : '255,210,120' }); wait = 0.35; const sk = D.skills[ev.skill]; if (sk) fx.text(headOf(side).x, headOf(side).y - 10, sk.name, { color: '#bfe4ff', size: 22, life: 1.2 }); break; }
+        case 'cast': { const pp = p; lastCast = { side, t: time };   // o estado bom que o feitiço cria não repete o nome em cima dele AoB.Audio.play(SPELL_SND[ev.skill] || 'cast', { vol: 0.9 }); pp.attack('use', {}); fx.glow(pp.anchor('chest', 1).x, pp.anchor('chest', 1).y, { r: 80, life: 0.5, color: CAST_GLOW[ev.skill] || '255,210,120' });
+          if (ev.skill === 'time_anchor') { const a = pp.anchor('chest', 1); fx.ring(a.x, a.y, { r0: 110, r1: 30, color: '#f0d28c', life: 0.6, width: 3 }); AoB.Audio.play('ui_tick', { vol: 0.7, rate: 0.7, delay: 0.25 }); }
+          if (ev.skill === 'mirror_image') { const a = pp.anchor('chest', 1); for (const dx of [-40, 40]) fx.spark(a.x + dx, a.y, { n: 10, color: '#cfe8ff', spread: 6.28, speed: 140 }); AoB.Audio.play('barrier', { vol: 0.5, rate: 1.4 }); } wait = 0.35; const sk = D.skills[ev.skill]; if (sk) fx.text(headOf(side).x, headOf(side).y - 10, sk.name, { color: '#bfe4ff', size: 22, life: 1.2 }); break; }
         case 'hit': hitEvent(ev); break;
         case 'miss': {
           const d = puppetOf(ev.dst); if (ev.evaded) { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Esquivou', { color: '#9fd0ff', size: 24 }); } else { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Errou', { color: '#cfc4ad', size: 24 }); }
@@ -192,6 +198,12 @@
         case 'whiff': { fx.text(headOf(side).x, headOf(side).y, 'No ar!', { color: '#cfc4ad', size: 24 }); AoB.Audio.play('whiff', { vol: 0.9 }); wait = 0.3; setTelegraph(false); break; }
         case 'move': {
           const nx = bodyX(ev.side, ev.to); const mover = puppetOf(ev.side), dir = Math.sign(ev.to - ev.from) * mover.facing;
+          if (ev.kind === 'blink') {    // Lampejo: some num estalo violeta e reaparece no outro ponto, sem andar
+            const a = mover.anchor('chest', 1); fx.spark(a.x, a.y, { n: 18, color: '#c9b6ff', spread: 6.28, speed: 260 }); fx.ring(a.x, a.y, { r0: 70, r1: 4, color: '#b9a2ff', life: 0.25, width: 3 });
+            mover.x = mover.px = mover.tx = nx; const b = mover.anchor('chest', 1); fx.ring(b.x, b.y, { r0: 6, r1: 90, color: '#d9ccff', life: 0.3, width: 3 }); fx.glow(b.x, b.y, { r: 110, life: 0.4, color: '190,170,255' });
+            AoB.Audio.play('dodge', { vol: 0.8, rate: 1.3 }); mover.setState('idle'); wait = 0.3; break;
+          }
+          if (ev.kind === 'pull') { mover.moveTo(nx); mover.setState('hurt'); mover.stT = 0; fx.dust(mover.anchor('feet', 1).x, mover.y, 9); AoB.Audio.play('step_dirt', { vol: 0.9, rate: 0.8 }); waitFor = () => Math.abs(mover.x - nx) < 4; break; }
           mover.moveTo(nx); if (ev.kind !== 'dash') mover.setState('walk', { dir: dir || 1 }); mover.stT = 0;
           AoB.Audio.play('step_dirt', { vol: 0.7, rate: 1 + (ev.kind === 'retreat' ? 0.08 : 0) }); fx.dust(mover.anchor('feet', 1).x, mover.y, 5);
           waitFor = () => Math.abs(mover.x - nx) < 4; if (ev.kind === 'dash') wait = 0.04; break;
@@ -209,7 +221,7 @@
         case 'heal': { disp[ev.side].hp = ev.hp; syncSide(ev.side); AoB.Audio.play('heal', { vol: 0.9 }); fx.text(headOf(ev.side).x, headOf(ev.side).y, '+' + ev.amount, { color: '#7ee2a0', size: 30, kind: 'heal' }); fx.spark(chestOf(ev.side).x, chestOf(ev.side).y, { n: 12, color: '#9fe0b6', speed: 90, gravity: -80, life: 0.8, size: 3, dir: -1.57, spread: 1.4 }); fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 70, life: 0.5, color: '140,230,170' }); wait = 0.3; break; }
         case 'mana': disp[ev.side].mp = ev.mp; syncSide(ev.side); break;
         case 'res': { const d = disp[ev.side]; const up = ev.value > d.res; d.res = ev.value; d.resMax = ev.max; syncSide(ev.side); const bar = (ev.side === 'p' ? hud.pp : hud.pe).res; if (bar) { bar.classList.remove('heal'); void bar.offsetWidth; if (up) bar.classList.add('heal'); } if (up && ev.side === 'p') AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.9 + ev.value * 0.06 }); break; }
-        case 'status': { setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
+        case 'status': { setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def && !(def.kind === 'good' && lastCast.side === ev.side && time - lastCast.t < 0.5)) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
         case 'text': fx.text(headOf(side).x, headOf(side).y, ev.text, { color: '#ffe08a', size: 22 }); wait = 0.2; break;
         case 'ench': enchEvent(ev); break;
         case 'selfcost': {    // Pacto de Sangue: a vida paga sai em gotas vermelhas do peito
@@ -267,6 +279,29 @@
       bencao(ev) {            // Bênção da Floresta no começo da luta: folhas douradas sobem do lutador abençoado
         const c = chestOf(ev.side); fx.glow(c.x, c.y, { r: 120, life: 0.6, color: '200,230,120' }); fx.spark(c.x, L.gy, { n: 18, color: '#d8f08a', dir: -1.57, spread: 0.9, speed: 220, gravity: -40 });
         fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Bênção da Floresta', { color: '#d8f08a', size: 22 }); AoB.Audio.play('heal', { vol: 0.6 });
+      },
+      // ---- feitiços do Mercado Arcano ----
+      gravidade(ev) {         // Poço de Gravidade: um redemoinho escuro abre no alvo e anéis se fecham em direção a quem conjurou
+        const c = chestOf(ev.dst), me = chestOf(ev.side); fx.ring(c.x, c.y, { r0: 120, r1: 8, color: '#7a5ac8', life: 0.45, width: 5 }); fx.ring(c.x, c.y, { r0: 80, r1: 4, color: '#3e2a6e', life: 0.35, width: 3 });
+        fx.slash(c.x, c.y, me.x, me.y, { color: '#8a6ad8', life: 0.35, width: 5, bend: 0.15 }); fx.text(headOf(ev.dst).x, headOf(ev.dst).y - 30, 'Puxado!', { color: '#b9a2ff', size: 24 });
+        AoB.Audio.play('drum_deep', { vol: 0.8, rate: 0.8 }); AoB.Audio.play('debuff', { vol: 0.5, rate: 0.7, delay: 0.1 }); AoB.Engine.shake(0.25); wait = Math.max(wait, 0.25);
+      },
+      tempestade(ev) {        // Tempestade Arcana: um raio por estado consumido cai no alvo, cada um com o seu estalo
+        const c = chestOf(ev.dst), n = Math.max(1, ev.n || 1), top = c.y - 420;
+        for (let i = 0; i < n; i++) { const x = c.x + (i - (n - 1) / 2) * 26; fx.slash(x + 30, top, x, c.y + 20, { color: '#bcd6ff', life: 0.35 + i * 0.06, width: 8, bend: 0.35 }); }
+        fx.glow(c.x, c.y - 40, { r: 160, life: 0.5, color: '150,190,255' }); fx.spark(c.x, c.y, { n: 12 + n * 8, color: '#dce8ff', spread: 6.28, speed: 320 });
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y - 40, n > 1 ? `${n} estados consumidos` : 'Estado consumido', { color: '#bcd6ff', size: 22 });
+        fx.flash('#cfe0ff', 0.18, 140); AoB.Audio.play('thunder', { vol: 0.6 + n * 0.1, rate: 1.1 }); AoB.Engine.shake(0.2 + n * 0.08); wait = Math.max(wait, 0.35);
+      },
+      ancora(ev) {            // Âncora do Tempo: anéis dourados giram para dentro e a vida volta ao ponto marcado
+        const c = chestOf(ev.side); fx.ring(c.x, c.y, { r0: 30, r1: 130, color: '#f0d28c', life: 0.5, width: 4 }); fx.ring(c.x, c.y, { r0: 130, r1: 20, color: '#fff1c4', life: 0.6, width: 2 });
+        fx.text(headOf(ev.side).x, headOf(ev.side).y - 34, ev.n > 0 ? 'O tempo volta' : 'Âncora sem efeito', { color: '#f0d28c', size: 22 });
+        AoB.Audio.play('ui_tick', { vol: 0.8, rate: 0.6 }); if (ev.n > 0) AoB.Audio.play('heal', { vol: 0.7, rate: 0.8, delay: 0.12 }); wait = Math.max(wait, 0.4);
+      },
+      espelho(ev) {           // a imagem leva o golpe: estilhaços azulados onde ela estava, e o lutador de verdade intacto ao lado
+        const p = puppetOf(ev.side), c = chestOf(ev.side), x = c.x - p.facing * 36; fx.spark(x, c.y, { n: 22, color: '#cfe8ff', spread: 6.28, speed: 300, gravity: 300 });
+        fx.ring(x, c.y, { r1: 70, color: '#9fd0ff', life: 0.3, width: 3 }); fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, ev.left ? 'Imagem!' : 'Última imagem!', { color: '#cfe8ff', size: 24 });
+        AoB.Audio.play('block', { vol: 0.7, rate: 1.6 }); AoB.Audio.play('whiff', { vol: 0.5, rate: 1.3 }); AoB.Engine.hitstop(50); wait = Math.max(wait, 0.3);
       },
       anjo(ev) {              // Anjo Guardião: um raio de luz cai do alto sobre o oponente
         const c = chestOf(ev.dst), top = c.y - 460; fx.slash(c.x + 6, top, c.x, c.y + 30, { color: '#fff1b0', life: 0.55, width: 22, bend: 0 }); fx.slash(c.x - 4, top, c.x, c.y + 30, { color: '#f2c94c', life: 0.4, width: 8, bend: 0 });
@@ -394,6 +429,7 @@
       for (const p of order) {
         // estados que se veem no corpo: no Véu o lutador vira meio sombra; Enraizado, raízes sobem pelos pés (por cima)
         const st = disp[p === pu.p ? 'p' : 'e'].status;
+        if (st.mirror) drawImages(c, p, st.mirror.stacks || 1);          // Imagem Espelhada: as cópias ficam atrás, meio transparentes
         if (st.veil) { c.globalAlpha = 0.42 + Math.sin(time * 3) * 0.06; p.draw(c, alpha); c.globalAlpha = 1; drawVeil(c, p); } else p.draw(c, alpha);
         if (st.root) drawRoots(c, p);
       }
@@ -403,12 +439,23 @@
       // fica clara (é informação de jogo). Os efeitos e números vêm DEPOIS, para nunca sumirem no escuro.
       camMap.z = cam.z; camMap.pan = pan;
       arena.drawFront(c, camMap, order, { y: L.gy - 6, h: Math.max(10, h * 0.034) + 16 });
-      inCam(); fx.drawWorld(c); fx.drawText(c); c.restore();
+      // a faixa de mundo que cabe na tela (inverso do inCam): os textos de quem está na ponta da pista não saem cortados e, no
+      // celular, não sobem para trás dos painéis de vida (a base deles é lida do DOM duas vezes por segundo, não a cada quadro)
+      if (time - hudYT > 0.5 && hud.pp) { hudYT = time; const cv = c.canvas.getBoundingClientRect(); hudY = Math.max(hud.pp.root.getBoundingClientRect().bottom, hud.pe.root.getBoundingClientRect().bottom) - cv.top; }
+      const toW = sx => (sx - w / 2) / cam.z + w / 2 + pan, toWy = sy => (sy - L.gy) / cam.z + L.gy;
+      inCam(); fx.drawWorld(c); fx.drawText(c, { x0: toW(0), x1: toW(w), y0: toWy(hudY + 4) }); c.restore();
       arena.drawWeather(c, W, H);
       fx.drawTop(c, W, H);
       if (B.p.hp / B.p.d.hpMax < 0.25 && !B.over) { c.globalAlpha = 0.18 + Math.sin(time * 6) * 0.08; const lg = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9); lg.addColorStop(0, 'rgba(160,0,0,0)'); lg.addColorStop(1, 'rgba(160,0,0,1)'); c.fillStyle = lg; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
       hud.dist && (hud.dist.textContent = `Distância ${C().dist(B)}`);
     };
+    function drawImages(c, p, n) {
+      for (let i = 0; i < Math.min(2, n); i++) {
+        const dx = -p.facing * (36 + i * 30) + Math.sin(time * 2.4 + i * 2) * 5;
+        c.save(); c.translate(dx, 0); c.globalAlpha = 0.34 - i * 0.08; p.draw(c, 1); c.restore();
+      }
+      c.globalAlpha = 1;
+    }
     function drawRoots(c, p) {
       const x = p.x, y = L.gy + 2, s = p.height / 300;
       c.lineCap = 'round';

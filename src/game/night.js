@@ -41,7 +41,8 @@
       if (done.includes(id)) continue;
       const level = clamp(hero.level + i, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
       const cls = r.pick(['dagger', 'dagger', 'sword', 'fist']), fem = D.vampFem.includes(names[i].split(' ')[0]);   // o corpo combina com o nome
-      out.push({ id, quick: true, night: true, creature: 'vampiro', name: names[i], title: 'Vampiro',
+      // place 'street': a luta é na rua da cidade, onde o vampiro foi encontrado (src/render/arena.js pinta o casario), não no coliseu
+      out.push({ id, quick: true, night: true, place: 'street', creature: 'vampiro', name: names[i], title: 'Vampiro',
         league: tier, level, origin: r.pick(['humano', 'elfo']), weapon: `w_${cls}_${tier}`, offhand: null, body: `b_medium_${tier}`, head: null,
         profile: { for: 3, agi: 4, def: 2, pre: 3, int: 1, sor: 1 }, skills: ['v_bite', cls === 'dagger' ? 'deep_cut' : 'power_strike', 'shadow_step'], ai: 'duelista',
         hpMul: +(1 + 0.08 * ramp).toFixed(2), dmgMul: +(1 + 0.05 * ramp).toFixed(2),

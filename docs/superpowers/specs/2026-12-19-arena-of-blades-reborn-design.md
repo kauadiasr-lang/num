@@ -230,6 +230,40 @@ Bots (bot esperto que usa cada técnica na hora certa, 20 lutas por célula, ní
 Sangue 79%, Vigília 79%, Natureza 76%, Sombras 78%. O Corrompido: ~45% no nível 8, ~88% no 18. Caçador e Vulto ficam perto do vampiro
 do mesmo nível. Página Floresta no guia; a página Linhagens mostra os estados novos.
 
+### 4.16 Feitiços (Mercado Arcano) e lutas fora da arena
+
+Cinco feitiços, um por dia no Mercado Arcano (além dos 3 tomos de técnica; o sorteio deles não mudou). Cada um tem um verbo que
+nenhuma outra técnica tem; o motor lê um campo genérico do dado, sem `if` por feitiço (`src/game/combat.js`):
+
+| Feitiço | Campo | Verbo | Custo |
+|---|---|---|---|
+| Lampejo | `blink` | Teleporte: de 3+ casas aparece colado; de perto, vai para a ponta atrás. **Não gasta o turno** (ação livre); não pisa em armadilha. Bloqueado por estado `pin`. | 12 PM, recarga 5, 320 de ouro |
+| Poço de Gravidade | `pull` | Magia 2–7 casas (×0,5): puxa o alvo até colar (ele pisa nas armadilhas do caminho) e aplica **Gravidade** (`pin`: não anda no turno dele). | 12 PM, recarga 4, 380 |
+| Tempestade Arcana | `consume` | Magia 3–8 casas (×0,7): +45% de dano por estado ruim no alvo, e os consome. | 18 PM, recarga 4, 460 |
+| Âncora do Tempo | `anchor` | Marca a vida; no começo do seu 2º turno ela volta a esse ponto (teto 35% da vida máxima). | 14 PM, recarga 6, 440 |
+| Imagem Espelhada | `self` com `stacks` | 2 imagens por até 5 turnos; cada golpe que acertaria tem 2/3 (com duas) ou 1/2 (com uma) de acertar uma imagem. Castigo as apaga. | 16 PM, recarga 6, 420 |
+
+Generalizações: estados com `pin: true` (Enraizado, Gravidade) prendem os pés; `addStatus` aceita `stacks` inicial; a IA tem uma
+linha por campo (só usa se tiver o feitiço, então os rivais atuais não mudam: `tests/bots.js` idêntico ao de antes).
+
+Bots (bot esperto que usa o feitiço na hora certa; 60 lutas por célula, níveis 8/12/18, duelo difícil; % de vitória sem → com):
+Dança 47 → Lampejo 52, Poço 50, Tempestade 52, Âncora 43, Imagem 52; Colosso 85 → 90/82/88/75/80; Muralha 43 → 70/45/62/52/52;
+Predador 37 → 37/37/30/42/52. O Lampejo na Muralha (+27) é o remédio dela contra arqueiros que recuam; sem a ação livre ele ficava
+abaixo de não ter feitiço (38), então ficou livre com recarga 5. Âncora e Poço são situacionais (perdem se usados fora da hora).
+
+Cena: Lampejo some num estalo violeta e reaparece; Poço abre um redemoinho e arrasta o alvo; Tempestade derruba um raio por estado
+consumido; Âncora gira anéis dourados; as Imagens são cópias meio transparentes atrás do lutador e se estilhaçam ao levar o golpe.
+Textos flutuantes ficam dentro da tela e abaixo dos painéis de vida (antes subiam para trás deles no celular).
+
+**Lutas fora da arena:** o fundo segue o lugar da luta (`place` no rival). Floresta: clareira (§4.15). Vampiro na praça à noite
+(`place: 'street'`): a rua da cidade no traço da praça — casario nas cores e na arquitetura de cada cidade (mármore, pedra, madeira,
+rocha), calçada, chão de pedra, dois postes acesos e janelas que brilham por trás de quem luta —, sem plateia, aplauso nem vaia.
+Arena, escada, duelos e os ritos de linhagem continuam no coliseu (o rito do Conde acontece "na arena" no próprio texto).
+
+Celular simulado (844×390, tela 3×, CPU 4×, dpr do jogo 1,5; rua à noite com chuva, Imagens na tela): parado mediana 7,9 ms, p99
+15,8; trocando golpes e feitiços mediana 9,0, p99 26,1; entrada com cache quente pior quadro 24,5 ms (a primeira carga da página
+custa ~88 ms com qualquer fundo, arena inclusive). Pintura do fundo: rua 12–19 ms, arena 9–12, clareira 9–15 (uma vez por tamanho).
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

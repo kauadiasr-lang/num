@@ -40,6 +40,12 @@
         if (sk.heavy) { if (heavyOk && !o.status.stun) push(op, 78 * W.heavy * aggr * atkMul * (hpr < 0.3 ? 0.8 : 1)); continue; }
         if (sk.special) { push(op, 90 * atkMul); continue; }                // assinaturas do estilo, quando liberadas pelo recurso
         if (sk.kind === 'heal') { if (hpr < 0.45) push(op, 95); continue; }
+        // feitiços do Mercado Arcano: cada um tem a sua hora (sem eles a IA nunca os escolhe, então os rivais de sempre não mudam)
+        if (sk.blink) { const melee = f.d.range[1] <= 2; if ((melee && d >= 3) || (!melee && d <= 1)) push(op, 70); continue; }
+        if (sk.pull) { if (f.d.range[1] <= 2 && d >= 3) push(op, 62); continue; }
+        if (sk.consume) { const n = Object.keys(o.status).filter(id => D.statuses[id] && D.statuses[id].kind === 'bad').length; push(op, n ? 50 + 18 * n : 30); continue; }
+        if (sk.anchor) { if (o.charging && hpr > 0.5) push(op, 74); continue; }
+        if (sk.self && sk.self.some(s => s.id === 'mirror')) { if (!f.status.mirror && (o.charging || d <= 2)) push(op, 58); continue; }
         if (sk.kind === 'buff' && sk.barrier) { if (!f.status.barrier) push(op, 38 * (f.ai === 'mago' || f.ai === 'cauteloso' ? 1.4 : 0.8)); continue; }
         if (sk.kind === 'buff') { if (!f.status.fury && d <= 5) push(op, 36); continue; }
         if (sk.kind === 'move') { if (hpr < 0.55 || d <= 1 && W.kite > 0.5) push(op, 34 * W.evade); continue; }

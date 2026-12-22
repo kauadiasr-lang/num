@@ -96,13 +96,32 @@
     const d = D(), own = id => (knows(id) ? [['check', 'você conhece']] : []);
     const origins = d.originOrder.map(o => d.origins[o]).filter(o => o.skill && d.skills[o.skill]);
     return [
-      { title: 'Tomos do Mercado Arcano', intro: 'Comprados no Mercado Arcano de cada cidade; cada cidade tem os seus tomos em destaque. Aprender é para sempre.',
+      { title: 'Tomos do Mercado Arcano', intro: 'Comprados no Mercado Arcano de cada cidade; cada cidade tem os seus tomos em destaque. Aprender é para sempre. Os feitiços (um por dia) têm página própria.',
         entries: d.skillBooks.map(id => { const s = d.skills[id]; return { icon: s.icon, name: s.name, tags: [['coin', (d.bookPrice[id] || '?') + ' de ouro']].concat(skillTags(s), own(id)), text: s.desc }; }) },
       { title: 'Habilidades de origem', intro: 'Todo herói nasce sabendo a técnica do seu povo.',
         entries: origins.map(o => { const s = d.skills[o.skill]; return { icon: s.icon, name: s.name, tags: [[o.icon, o.name]].concat(skillTags(s)), text: s.desc }; }) },
     ];
   } });
 
+  Guide.page({ id: 'feiticos', label: 'Feitiços', icon: 'sparkle', order: 45, build() {
+    const d = D(), own = id => (knows(id) ? [['check', 'você conhece']] : []);
+    // quando usar: o verbo de cada feitiço em uma linha (o guia ensina a hora, não só o número)
+    const when = { blink: 'Contra arqueiros e lanceiros que recuam: aparece colado e ainda golpeia no mesmo turno. Cercado, use para fugir para a ponta.',
+      gravity_well: 'Quando o rival foge para longe. Arme um laço antes: ele é puxado por cima da armadilha.',
+      arcane_storm: 'Depois de queimar, gelar ou deixar lento. Quanto mais estados ruins no alvo, maior o raio, mas eles somem.',
+      time_anchor: 'Logo antes de um golpe avisado ou de uma troca de golpes: o que você perder nos próximos turnos volta.',
+      mirror_image: 'Contra golpes pesados e rivais de um golpe só. Golpes múltiplos (Saraivada) gastam as imagens depressa.' };
+    return [
+      { title: 'Como conseguir', intro: 'Todo dia o Mercado Arcano de cada cidade vende um tomo de feitiço, além dos tomos de técnica. Aprender é para sempre; leve o feitiço na barra de 6 habilidades pela Ficha. Feitiços gastam mana: Inteligência e cajados ajudam.',
+        entries: d.spellBooks.map(id => { const s = d.skills[id]; return { icon: s.icon, name: s.name, tags: [['coin', (d.bookPrice[id] || '?') + ' de ouro']].concat(skillTags(s), own(id)), text: s.desc + ' ' + (when[id] || '') }; }) },
+      { title: 'Combinações', intro: 'Os feitiços conversam com o resto do jogo.',
+        entries: [
+          { icon: 'vortex', name: 'Poço + Laço', text: 'Arme o Laço entre você e o rival e puxe: ele pisa na armadilha no caminho e chega preso, sem poder recuar no turno dele.' },
+          { icon: 'storm', name: 'Bola de Fogo, Lança de Gelo + Tempestade', text: 'Queimadura e lentidão viram combustível da Tempestade Arcana: dois estados quase dobram o dano.' },
+          { icon: 'mirror', name: 'Imagem contra o golpe avisado', text: 'Quando o rival carrega um golpe pesado, as imagens têm boa chance de levar o golpe inteiro.' },
+          { icon: 'sparkle', name: 'Lampejo + golpe pesado', text: 'O Lampejo não gasta o turno: apareça colado e solte o golpe mais forte que tiver.' }] },
+    ];
+  } });
   Guide.page({ id: 'equipamento', label: 'Equipamento', icon: 'armor', order: 50, build() {
     const d = D(), rules = Game().ITEM_RULES || {};
     const slot = (icon, name, text) => ({ icon, name, text });

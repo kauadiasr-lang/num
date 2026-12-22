@@ -13,7 +13,7 @@
 
   // ---------- estados (o motor lê pelo id: combat.js) ----------
   Object.assign(D.statuses, {
-    root:    { name: 'Enraizado', icon: 'tree', kind: 'bad', stack: 1, desc: 'Raízes prendem os pés: não avança, não recua e não dá investidas. Ainda golpeia, guarda e usa habilidades.' },
+    root:    { name: 'Enraizado', icon: 'tree', kind: 'bad', stack: 1, pin: true, desc: 'Raízes prendem os pés: não avança, não recua e não dá investidas. Ainda golpeia, guarda e usa habilidades.' },
     seed:    { name: 'Semente', icon: 'seed', kind: 'bad', stack: 1, desc: 'Brota no 3º turno de quem a carrega: causa dano, e a mesma vida volta para quem plantou.' },
     regen:   { name: 'Rebrota', icon: 'heart', kind: 'good', stack: 1, desc: 'Cura um pouco no começo de cada turno. Com a vida cheia, a sobra vira Barreira.' },
     firm:    { name: 'Raízes Firmes', icon: 'tree', kind: 'good', stack: 3, desc: 'Cada turno sem sair do lugar: +6% de dano e 5% menos dano recebido (até 3). Andar desfaz.' },
@@ -67,9 +67,9 @@
       { id: 'sb_3', col: 1, row: 2, cost: 1, req: ['sb_1'], name: 'Roubar Sombra', icon: 'swap', skill: 'sb_steal' },
       { id: 'sb_4', col: 2, row: 0, cost: 2, req: ['sb_2', 'sb_3'], name: 'Silêncio', icon: 'mute', skill: 'sb_silence' },
       { id: 'sb_5', col: 2, row: 2, cost: 2, req: ['sb_2', 'sb_3'], name: 'Devorar o Medo', icon: 'drop', desc: 'Em cada turno seu com o oponente Apavorado, Silenciado, Cego ou Enraizado: +6 de mana e cura 3% da vida.' },
-      { id: 'sb_6', col: 3, row: 1, cost: 3, req: ['sb_4', 'sb_5'], name: 'Caçador Noturno', icon: 'eye', desc: 'Contra quem está Apavorado, Silenciado, Cego ou Enraizado, seus golpes passam pela guarda e ignoram metade da armadura.' } ] });
+      { id: 'sb_6', col: 3, row: 1, cost: 3, req: ['sb_4', 'sb_5'], name: 'Caçador Noturno', icon: 'eye', desc: 'Contra quem está Apavorado, Silenciado, Cego, Enraizado ou preso na Gravidade, seus golpes passam pela guarda e ignoram metade da armadura.' } ] });
 
-  const CONTROLLED = ['fear', 'silence', 'blind', 'root'];
+  const CONTROLLED = ['fear', 'silence', 'blind', 'root', 'grav'];
   const controlled = t => CONTROLLED.some(id => t.status[id]);
 
   // ---------- regras de combate das linhagens ----------
@@ -84,7 +84,7 @@
         firmDef(f);
       }
       if (knows(f, 'nt_5') && (f.flags.moss = (f.flags.moss || 0) + 1) % 2 === 0) {     // a cada 2 turnos: o musgo cresce devagar
-        const order = ['bleed', 'burn', 'poison', 'seed', 'fear', 'silence', 'blind', 'slow', 'weaken', 'marked', 'exposed', 'root'];
+        const order = ['bleed', 'burn', 'poison', 'seed', 'fear', 'silence', 'blind', 'slow', 'weaken', 'marked', 'exposed', 'root', 'grav'];
         const id = order.find(x => f.status[x]); if (id) { B.removeStatus(f, id); B.emit({ t: 'ench', id: 'musgo', side: f.side }); }
       }
     },

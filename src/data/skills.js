@@ -18,6 +18,9 @@
     fury:    { name: 'Fúria',       icon: 'buff',    kind: 'good', stack: 1, desc: 'Causa +25% de dano.' },
     guard:   { name: 'Guarda',      icon: 'guard',   kind: 'good', stack: 1, desc: 'Reduz o dano do próximo golpe e anula críticos.' },
     rested:  { name: 'Descansado',  icon: 'bed',     kind: 'good', stack: 1, desc: '+10% de experiência nas próximas lutas.' },
+    anchor:  { name: 'Ancorado', icon: 'hourglass', kind: 'good', stack: 1, desc: 'No começo do seu 2º turno, a vida volta ao ponto em que estava ao conjurar (até 35% da vida máxima).' },
+    grav:    { name: 'Gravidade', icon: 'vortex', kind: 'bad', stack: 1, pin: true, desc: 'Preso pelo Poço de Gravidade: não avança, não recua e não dá investidas neste turno.' },
+    mirror:  { name: 'Imagens', icon: 'mirror', kind: 'good', stack: 2, desc: 'Cada golpe que acertaria pode acertar uma imagem (2 em 3 com duas, 1 em 2 com uma), que recebe tudo e se desfaz.' },
   };
 
   const S = D.skills = {};
@@ -36,6 +39,12 @@
   sk('volley', { name: 'Rajada', icon: 'bow', cost: { mp: 10 }, cd: 3, mult: 0.62, hits: 2, range: [3, 7], needs: 'bow', desc: 'Exige arco. Duas flechas a 3–7 casas.' });
   sk('shadow_step', { name: 'Passo de Sombra', icon: 'evade', kind: 'move', cost: { mp: 10 }, cd: 4, self: [{ id: 'evade', turns: 1 }], move: -2, desc: 'Recua 2 casas e esquiva o próximo golpe.' });
   sk('set_trap', { name: 'Armadilha de Estacas', icon: 'trap', kind: 'trap', cost: { mp: 8 }, cd: 3, mult: 0.9, trap: { ahead: 2 }, status: [{ id: 'bleed', ch: 100, turns: 2, power: 0.1 }, { id: 'slow', ch: 100, turns: 2 }], desc: 'Arma uma armadilha 2 casas à frente. Quem pisar sangra e fica lento.' });
+  // ---------- feitiços (Mercado Arcano, um por dia): cada um com um verbo que nenhuma outra técnica tem ----------
+  sk('blink', { name: 'Lampejo', icon: 'sparkle', kind: 'move', spell: true, blink: true, cost: { mp: 12 }, cd: 5, desc: 'Teleporte que não gasta o turno: de longe (3+ casas) aparece colado no oponente; de perto, na ponta da pista atrás de você. Depois, ainda age. Passa por cima de armadilhas.' });
+  sk('gravity_well', { name: 'Poço de Gravidade', icon: 'vortex', spell: true, cost: { mp: 12 }, cd: 4, mult: 0.5, range: [2, 7], stat: 'int', pull: true, status: [{ id: 'grav', ch: 100, turns: 2 }], desc: 'Magia de 2 a 7 casas: puxa o oponente até colar em você (ele pisa nas suas armadilhas no caminho) e o prende: no turno dele, não anda nem recua. Enraizado não sai do lugar.' });
+  sk('arcane_storm', { name: 'Tempestade Arcana', icon: 'storm', spell: true, cost: { mp: 18 }, cd: 4, mult: 0.7, range: [3, 8], stat: 'int', consume: 0.45, desc: 'Magia de 3 a 8 casas. Cada estado ruim no alvo (queimadura, lentidão, sangramento...) vira +45% de dano, e a tempestade os consome.' });
+  sk('time_anchor', { name: 'Âncora do Tempo', icon: 'hourglass', kind: 'buff', spell: true, cost: { mp: 14 }, cd: 6, anchor: 0.35, desc: 'Marca a sua vida agora. No começo do seu 2º turno, ela volta a esse ponto (até 35% da vida máxima).' });
+  sk('mirror_image', { name: 'Imagem Espelhada', icon: 'mirror', kind: 'buff', spell: true, cost: { mp: 16 }, cd: 6, self: [{ id: 'mirror', turns: 5, stacks: 2 }], desc: 'Duas imagens suas por até 5 turnos. Cada golpe que acertaria você pode acertar uma imagem (2 em 3 com duas, 1 em 2 com uma), que se desfaz.' });
   sk('shoulder_charge', { name: 'Investida de Ombro', icon: 'advance', cost: { mp: 10 }, cd: 4, mult: 0.9, range: [2, 4], dash: 3, status: [{ id: 'stun', ch: 35, turns: 1 }], desc: 'Avança até 3 casas e bate. 35% de atordoar.' });
 
   // ---------- assinaturas e árvores dos estilos ----------
@@ -108,4 +117,7 @@
   // tomos de habilidade comprados no Mercado Arcano (preço por tier da liga)
   D.skillBooks = ['power_strike', 'feint', 'bash', 'deep_cut', 'fireball', 'frost_lance', 'mend', 'arcane_shield', 'warcry', 'volley', 'shadow_step', 'set_trap', 'shoulder_charge'];
   D.bookPrice = { power_strike: 120, feint: 140, bash: 200, deep_cut: 220, fireball: 360, frost_lance: 360, mend: 420, arcane_shield: 420, warcry: 260, volley: 300, shadow_step: 380, set_trap: 340, shoulder_charge: 300 };
+  // feitiços: vendidos à parte (um por dia no Mercado Arcano), mesmos tomos
+  D.spellBooks = ['blink', 'gravity_well', 'arcane_storm', 'time_anchor', 'mirror_image'];
+  Object.assign(D.bookPrice, { blink: 320, gravity_well: 380, arcane_storm: 460, time_anchor: 440, mirror_image: 420 });
 })(typeof window !== 'undefined' ? window : globalThis);

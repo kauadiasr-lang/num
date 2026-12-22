@@ -27,7 +27,7 @@
     if (it.slot === 'head') return `Armadura ${it.armor}`;
     if (it.slot === 'offhand') return it.kind === 'shield' ? `Armadura ${it.armor} · guarda +${Math.round(it.guardBonus * 100)}%` : `Inteligência +${it.attrs.int} · mana +${it.mp}`;
     if (it.slot === 'charm') return it.blurb || '';
-    if (it.slot === 'book') return 'Ensina uma habilidade nova';
+    if (it.slot === 'book') return D.skills[it.skill] && D.skills[it.skill].spell ? 'Ensina um feitiço: ' + D.skills[it.skill].desc : 'Ensina uma habilidade nova';
     if (it.slot === 'consumable') return it.desc;
     return '';
   };
@@ -98,6 +98,7 @@
           const it = D.item(s.id), isBook = it.slot === 'book', known = isBook && Game.knownSkills(state.hero).includes(it.skill);
           const row = el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(s.id, { compare: true })));
           if (s.featured) row.prepend(UI.chip('star', 'Raro do dia', 'chip--gold'));
+          if (isBook && D.skills[it.skill].spell) row.prepend(UI.chip('sparkle', 'Feitiço do dia', 'chip--gold'));
           row.append(buyButton(s.price, known ? 'Você já sabe esta habilidade.' : (state.hero.bag.length >= 60 && !isBook ? 'Bolsa cheia.' : ''), () => doBuy(s.id, s.price, draw)));
           box.append(row);
         }
