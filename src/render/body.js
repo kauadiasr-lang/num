@@ -56,6 +56,11 @@
 
   // ---------- pintura por herói: pele × sombreado, pano × sombreado, traço por cima ----------
   const cache = new Map();
+  // perda do contexto gráfico: os atlas pintados voltam em branco; limpar faz cada lutador repintar o seu no próximo quadro
+  AoB.bus.on('gfx-reset', () => cache.clear());
+  // sonda: o centro do tronco de qualquer atlas vivo é sempre pele ou pano opaco; transparente = contexto perdido (AoB.Gfx)
+  if (AoB.Gfx) AoB.Gfx.probe('corpo', () => { let e = null; for (const v of cache.values()) e = v; return e && [e[0], e.px, e.py]; });
+  const free = cv => { cv.width = cv.height = 0; };          // devolve a memória de vídeo já (o coletor de lixo demora, e são ~2 MB cada)
   function tinted(S, col, mask, w, h) {
     const k = doc.createElement('canvas'); k.width = w; k.height = h; const q = k.getContext('2d');
     q.fillStyle = col; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'multiply'; q.drawImage(mask, 0, 0); q.globalCompositeOperation = 'destination-in'; q.drawImage(mask, 0, 0); return k;
@@ -67,11 +72,10 @@
     const key = sx + skin + cloth + (gear ? gear.kind + gear.tb : ''); let e = cache.get(key);
     if (!e) {
       const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = doc.createElement('canvas'); cv.width = w; cv.height = h; const t = cv.getContext('2d');
-      t.drawImage(tinted(S, skin, S.skin, w, h), 0, 0); t.drawImage(tinted(S, cloth, S.cloth, w, h), 0, 0);
-      if (gear) t.drawImage(bake(S, sx, gear.kind, gear.tb, cloth), 0, 0);
+      for (const k of [tinted(S, skin, S.skin, w, h), tinted(S, cloth, S.cloth, w, h), gear ? bake(S, sx, gear.kind, gear.tb, cloth) : null]) if (k) { t.drawImage(k, 0, 0); free(k); }
       t.drawImage(S.ink, 0, 0);
-      e = [cv]; cache.set(key, e);
-      if (cache.size > 20) cache.delete(cache.keys().next().value);              // no máximo ~20 atlas pintados na memória (≈1 MB cada)
+      const tp = S.meta.parts.torso; e = [cv]; e.px = tp.x + tp.w / 2; e.py = tp.y + tp.h / 2; cache.set(key, e);
+      if (cache.size > 20) { const old = cache.keys().next().value; cache.get(old).forEach(free); cache.delete(old); }   // no máximo ~20 atlas pintados (≈2,6 MB cada, com as versões menores)
     }
     while (e.length <= lvl) {
       const prev = e[e.length - 1], cv = doc.createElement('canvas'); cv.width = Math.ceil(prev.width / 2); cv.height = Math.ceil(prev.height / 2);
@@ -308,6 +312,7 @@
     const sil = mk(), sq = sil.getContext('2d'); sq.drawImage(S.skin, 0, 0); sq.drawImage(S.cloth, 0, 0);
     q.globalCompositeOperation = 'multiply'; q.drawImage(S.skin, 0, 0); q.drawImage(S.cloth, 0, 0);
     q.globalCompositeOperation = 'destination-in'; q.drawImage(A, 0, 0); q.drawImage(sil, 0, 0);
+    free(A); free(sil);
     return L;
   }
 

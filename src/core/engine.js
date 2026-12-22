@@ -31,6 +31,10 @@
         else { this._pauseReasons.delete('hidden'); this._last = performance.now(); }
       });
       g.addEventListener('pagehide', () => AoB.bus.emit('background'));
+      // contexto gráfico perdido e devolvido: os canvases guardados voltam em branco (ver Gfx, abaixo)
+      this.canvas.addEventListener('contextrestored', () => Gfx.reset('contexto restaurado'));
+      const look = () => setTimeout(() => Gfx.check('volta à aba'), 350);
+      doc.addEventListener('visibilitychange', () => { if (!doc.hidden) look(); }); g.addEventListener('focus', look); g.addEventListener('pageshow', look);
       const mq = g.matchMedia && g.matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 820px)');
       if (mq) { const f = () => { if (mq.matches) this._pauseReasons.add('rotate'); else this._pauseReasons.delete('rotate'); this._last = performance.now(); }; (mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f)); f(); }
       g.addEventListener('error', e => this.fail(e.error || new Error(e.message), 'janela'));
@@ -125,6 +129,7 @@
       let dt = (now - this._last) / 1000; this._last = now; if (!(dt > 0)) return; if (dt > 0.25) dt = 0.25;
       const t0 = performance.now();
       try {
+        Gfx.tick(now);
         AoB.Input.poll();
         if (!this.halted) this._advance(dt);
         this._draw();
@@ -240,6 +245,44 @@
     },
   };
   AoB.Engine = Engine;
+
+  // ---------- imagens guardadas fora da tela ----------
+  /* Corpo dos lutadores (atlas pintado), fundo da arena, céu e prédios da praça são pintados UMA vez num canvas fora da tela.
+   * Quando o navegador perde o contexto gráfico (GPU reiniciada, computador saindo da suspensão, falta de memória de vídeo),
+   * esses canvases voltam EM BRANCO e nada avisa o jogo: os lutadores ficavam só com cabelo, ombreira, cinto e arma, e a arena
+   * escura (prints do usuário). Quem guarda canvas se registra aqui e repinta tudo numa perda.
+   * Duas formas de perceber: o evento de contexto restaurado do canvas principal, e uma sonda de 1 px num canvas guardado que
+   * precisa estar opaco (o evento não existe em todo navegador e não cobre memória esgotada). */
+  const Gfx = {
+    resets: 0, _subs: [], _probes: {}, _last: 0, _scratch: null, _nextCheck: 0,
+    /** obj.gfxReset() é chamado numa perda. Guarda referência fraca: a cena que acabou não fica presa na memória. */
+    track(obj) { this._subs = this._subs.filter(r => r.deref ? r.deref() : r); this._subs.push(g.WeakRef ? new g.WeakRef(obj) : obj); return obj; },
+    /** Um pixel (x, y) de um canvas guardado que precisa estar opaco. Uma sonda por nome; a mais nova substitui.
+     *  cv pode ser uma função que devolve [canvas, x, y] na hora da sonda (para caches cujo conteúdo muda, como os atlas do corpo). */
+    probe(name, cv, x, y) { this._probes[name] = typeof cv === 'function' ? { fn: cv } : { ref: g.WeakRef ? new g.WeakRef(cv) : cv, x: x | 0, y: y | 0 }; },
+    /** true se alguma sonda voltou transparente (e então já repintou tudo). */
+    check(why) {
+      const sc = this._scratch || (this._scratch = doc.createElement('canvas')); sc.width = sc.height = 1;
+      const q = sc.getContext('2d', { willReadFrequently: true });
+      for (const k in this._probes) {
+        const pr = this._probes[k], got = pr.fn ? pr.fn() : null, cv = pr.fn ? got && got[0] : pr.ref.deref ? pr.ref.deref() : pr.ref;
+        if (!cv) { if (!pr.fn) delete this._probes[k]; continue; }
+        if (!cv.width || !cv.height) continue;
+        const px = pr.fn ? got[1] | 0 : pr.x, py = pr.fn ? got[2] | 0 : pr.y;
+        try { q.clearRect(0, 0, 1, 1); q.drawImage(cv, px, py, 1, 1, 0, 0, 1, 1); if (q.getImageData(0, 0, 1, 1).data[3] === 0) { this.reset(why + ': ' + k + ' em branco'); return true; } } catch (e) { /* canvas sem contexto: a próxima sonda tenta de novo */ }
+      }
+      return false;
+    },
+    reset(why) {
+      const now = performance.now(); if (now - this._last < 800) return; this._last = now; this.resets++;
+      console.warn('[gráficos] repintando imagens guardadas (' + why + ')'); Engine.crumb('gfx reset: ' + why);
+      AoB.bus.emit('gfx-reset');
+      this._subs = this._subs.filter(r => { const o = r.deref ? r.deref() : r; if (o && o.gfxReset) { try { o.gfxReset(); } catch (e) { console.error('[gráficos]', e); } } return !!o; });
+    },
+    /** Chamado pelo laço: uma sonda a cada 3 s (custa uma leitura de 1 px). */
+    tick(now) { if (now < this._nextCheck) return; this._nextCheck = now + 3000; this.check('sonda'); },
+  };
+  AoB.Gfx = Gfx;
 
   /** Carregador de scripts em sequência (o título aparece antes do resto do jogo terminar de carregar). */
   AoB.loadScripts = function (list) {

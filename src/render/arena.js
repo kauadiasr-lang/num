@@ -15,14 +15,17 @@
 
   class Arena {
     constructor(o) {
-      this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null; this.rng = AoB.makeRng(o.seed || 7);
+      this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null; this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
       this.audience = []; this.cheer = 0; this.dust = Array.from({ length: 22 }, () => ({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2, v: 0.01 + Math.random() * 0.03, ph: Math.random() * 6.28 }));
       this.banner = o.banner || null;
+      if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
     resize(w, h, dpr) {
-      this.w = w; this.h = h; this.groundY = h * 0.735; const c = this.static_ || doc.createElement('canvas'); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || doc.createElement('canvas'); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this._paint(x, w, h);
+      if (AoB.Gfx) AoB.Gfx.probe('arena', c, 2, 2);            // o céu no canto é sempre opaco
     }
+    gfxReset() { if (this.static_ && this.w) { this.rng = AoB.makeRng(this.seed_ || 1); this.resize(this.w, this.h, this.dpr || 1); } }
     _paint(x, w, h) {
       const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.city.palette || {};
       let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, T.sky[0]); gr.addColorStop(0.6, T.sky[1]); gr.addColorStop(1, T.sky[2]); x.fillStyle = gr; x.fillRect(0, 0, w, hz + 4);

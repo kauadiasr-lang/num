@@ -163,7 +163,7 @@ def classify(sx, a, seeds):
 
 
 # ---------------------------------------------------------------- composições no nível do desenho
-def compose(sx, base, top, zone, keep):
+def compose(sx, base, top, zone, keep, core=None):
     """Desenho = base fora da zona; topo dentro da zona, menos a máscara 'keep', que fica do base.
     Usado para o orc com outra expressão: olhos da expressão, focinho do orc por cima (ele fica na frente do olho de longe).
     As cores (branco do olho etc.) vêm de cada desenho de origem: o corte abre o anel do olho, e pintar a região no desenho
@@ -175,7 +175,20 @@ def compose(sx, base, top, zone, keep):
     # senão o olho tonto (espiral sobre a pele) ganhava uma lasca branca ao lado do focinho.
     K = poly_mask(ba.shape, sx, zone) & keep
     col['w'] = np.where(K, bc['w'] & ndi.binary_dilation(tc['w'], iterations=3), col['w'])
-    return np.where(Zm, ta, ba), col
+    a = np.where(Zm, ta, ba)
+    if core is not None:
+        # O traço do olho da expressão continua dentro do recorte, fora do miolo do focinho: sem ele, entre o fim do traço do olho
+        # e o traço do focinho sobrava pele sem contorno, e o branco do olho escapava por ali (orca com medo, olho de perto).
+        band = K & ~ndi.binary_dilation(core, iterations=2) & ndi.binary_dilation(tc['w'], iterations=8)
+        a = np.where(band, np.maximum(a, ta), a)
+        # Branco sempre cercado de traço: a região branca começa 1 px dentro do traço, então a 2-3 px dela tem de haver traço.
+        # Onde não há (o fim do traço do olho encostando no focinho), o branco tocava a pele direto e aparecia uma lasca cor de
+        # pele no contorno. Fecha só ali, na mesma distância do resto do contorno, sem engrossar os outros traços.
+        w = col['w']; d1, d2, d3, d4 = (ndi.binary_dilation(w, iterations=i) for i in (1, 2, 3, 4))
+        leak = d3 & ~d2 & (a <= 110) & poly_mask(ba.shape, sx, zone)
+        fix = ndi.binary_dilation(leak, iterations=2) & d4 & ~d1
+        a = np.where(fix, np.maximum(a, 255), a)
+    return a, col
 
 
 SNOUT_IN = {'m': (27.2, 30.8), 'f': (22.9, 28.5)}           # um ponto no miolo do focinho (unidades de crânio)
@@ -197,7 +210,7 @@ def snout_keep(sx, oa):
     stroke = (oa > 20) & near                                  # o traço do focinho (com a borda suavizada) e as narinas
     lab2, n2 = ndi.label(stroke | ndi.binary_dilation(core, iterations=2))
     keepc = np.isin(lab2, np.unique(lab2[core]))               # só o que está ligado ao miolo (não o traço de outra coisa)
-    return K & keepc
+    return K & keepc, core
 
 
 def features(sx, a, col):
@@ -277,9 +290,9 @@ def drawings(sx, a0, a1, log):
         for k in ('medo', 'dor'):
             D[k] = transplant('m', 'f', M[k], a1, D['bravo'])
             log.append(f'f-{k}: transplantado do masculino (olhos e boca), cílios do rosto base feminino')
-    keep = snout_keep(sx, D['orc'][0])
+    keep, core = snout_keep(sx, D['orc'][0])
     for k in EXPR:
-        D['orc_' + k] = compose(sx, D['orc'], D[k], EYE_Z, keep)
+        D['orc_' + k] = compose(sx, D['orc'], D[k], EYE_Z, keep, core)
     _DRAW[sx] = D
     return D
 

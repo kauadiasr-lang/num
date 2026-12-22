@@ -302,7 +302,9 @@
       this.drops = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), v: 0.9 + Math.random() * 0.5 }));
       this.leaves = Array.from({ length: 14 }, () => ({ x: Math.random(), y: 0.3 + Math.random() * 0.6, v: 0.05 + Math.random() * 0.08, ph: Math.random() * 6.28 }));
       this._loadIcons();
+      if (AoB.Gfx) AoB.Gfx.track(this);                        // céu, prédios e chão guardados em canvas: repinta se o contexto gráfico cair
     }
+    gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); if (this.w) this.resize(this.w, this.h, this.dpr); }
     _loadIcons() {
       const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book'], loads = [];
       for (const n of need) {
@@ -344,6 +346,7 @@
       const gy = h * BASE / H0, gr = x.createLinearGradient(0, 0, 0, gy);
       gr.addColorStop(0, tone(pal.skyTop, 0.85)); gr.addColorStop(0.55, tone(pal.skyMid, 0.9)); gr.addColorStop(1, tone(L.dusk > 0.3 ? mixc(pal.skyLow, '#ff8a4a', L.dusk * 0.4) : pal.skyLow, 0.88));
       x.fillStyle = gr; x.fillRect(0, 0, w, gy + 2);
+      if (AoB.Gfx) AoB.Gfx.probe('praça', cv, 2, 2);
       const rr = AoB.makeRng(11);
       if (L.night > 0.4 && !cloudy) for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(255,250,230,${(0.25 + rr.next() * 0.6) * L.night})`; x.fillRect(rr.next() * w, rr.next() * gy * 0.7, 1.5, 1.5); }
       // sol ou lua andando pelo céu conforme a hora (a mesma hora que o jogo guarda)

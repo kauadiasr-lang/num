@@ -119,6 +119,7 @@
     function buildStatic() {
       const dpr = AoB.Engine.dpr, c = static_ || doc.createElement('canvas'); static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (AoB.Gfx) AoB.Gfx.probe('título', c, 2, 2);
       const hz = h * 0.66;
       let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, '#1d1a38'); gr.addColorStop(0.38, '#5a3a52'); gr.addColorStop(0.7, '#c9703c'); gr.addColorStop(1, '#f2b25a');
       x.fillStyle = gr; x.fillRect(0, 0, w, hz + 2);
@@ -150,6 +151,8 @@
       S._hz = hz; S._sun = { x: sx, y: sy, r: sr };
     }
     S.resize = function (W, H) { w = W; h = H; buildStatic(); };
+    S.gfxReset = function () { if (static_) buildStatic(); };       // fundo guardado em canvas: repinta se o contexto gráfico cair
+    if (AoB.Gfx) AoB.Gfx.track(S);
 
     // silhueta de gladiador: peças simples, contra o sol (sombra pura + fio de luz bronze na lâmina)
     function figure(c, px, py, s, dir, ph) {

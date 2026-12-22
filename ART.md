@@ -25,14 +25,25 @@ sem roupa além de cueca/top). 4587 × 2001 px, 1 066 499 bytes, PNG. Nada foi r
 
 | Arquivo | Dimensões |
 | --- | --- |
-| `body_m_ink.png`, `body_m_skin.png`, `body_m_cloth.png` | 1024 × 214 |
-| `body_f_ink.png`, `body_f_skin.png`, `body_f_cloth.png` | 1024 × 201 |
+| `body_m_ink.png`, `body_m_skin.png`, `body_m_cloth.png` | 1024 × 478 (peças até y = 214, rostos embaixo) |
+| `body_f_ink.png`, `body_f_skin.png`, `body_f_cloth.png` | 1024 × 392 (peças até y = 201, rostos embaixo) |
 | `body-meta.js` | retângulos das peças + juntas (≈ 2,7 KB) |
 
-Total em disco ≈ 210 KB (PNG RGBA, `optimize=True`).
+Total em disco ≈ 370 KB (PNG RGBA, `optimize=True`; 369 693 bytes os seis PNG).
 
-**Memória decodificada:** 3 camadas × 1024 × 214 × 4 B ≈ 2,6 MB (homem) + 2,5 MB (mulher). Cada herói/rival pintado gera um atlas de ≈ 1,2 MB
-(3 níveis: cheio, 1/2 e 1/4); o cache guarda no máximo 14 (≈ 17 MB). Pintar um corpo novo leva ≈ 6 ms (medido, sem limitação de CPU) e é feito na criação
+**Perda do contexto gráfico (corrigido, usuário: "Alerta de bug", lutadores só com cabelo, cinto e arma, arena escura):** o atlas pintado de
+cada visual, o fundo da arena, o céu e os prédios da praça e o fundo do título ficam em canvases fora da tela. Quando o navegador perde o
+contexto gráfico (GPU reiniciada, volta da suspensão, falta de memória de vídeo), esses canvases voltam em branco sem aviso. O cache dos
+atlas é global e sobrevive à troca de cena, por isso a praça repintava os prédios e os corpos continuavam vazios. Agora `AoB.Gfx`
+(`src/core/engine.js`) repinta tudo quando o canvas principal recebe `contextrestored` ou quando uma sonda de 1 px (centro do tronco de
+um atlas vivo, canto do céu da arena, da praça e do título) volta transparente: a sonda roda a cada 3 s e ao voltar para a aba. Os canvases
+temporários da pintura do atlas (2 de cor, a camada de roupa e 2 máscaras dela) e os atlas despejados do cache são zerados na hora, em vez de esperar o coletor de
+lixo. Teste: apagar todos os canvases fora da tela no meio da luta e da praça reproduz o print do usuário, e o jogo se recupera sozinho em até
+3 s (pela sonda) ou na hora (pelo evento). Num jogo normal, a sonda não disparou nenhuma vez (heroína e herói, praça e luta).
+
+**Memória decodificada:** 3 camadas × 1024 × 478 × 4 B ≈ 5,9 MB (homem) + 4,8 MB (mulher). Cada visual pintado gera um atlas de ≈ 2,6 MB
+(homem; 3 níveis: cheio, 1/2 e 1/4); o cache guarda no máximo 20 (≈ 52 MB no pior caso). Medido na praça: 11 atlas vivos e 43 MB de canvases
+fora da tela no total (prédios, céu e chão incluídos). Pintar um corpo novo leva ≈ 6 ms (medido, sem limitação de CPU) e é feito na criação
 do `Puppet`, não no primeiro quadro.
 
 **Em jogo (`src/render/body.js`):** pele × cor da pele e pano × cor do herói por multiplicação + máscara (sem ler pixels, funciona também por `file://`);
@@ -133,6 +144,11 @@ de sobreposição para que todas as armaduras e cabelos funcionem de forma unive
   - no tonto feminino, o olho de longe tinha fundo branco e o de perto não. Agora os dois são espiral sobre a pele, como no tonto masculino;
   - no orc tonto sobrava uma lasca do branco do olho do orc ao lado do focinho, e no orc com medo o branco do olho de perto escapava pela borda
     do recorte do focinho. As duas saíram.
+- **Corrigido** (usuário: "o olho da imagem do meio da fileira inferior está bugado e cor de pele", orc feminino com medo): o contorno do olho
+  de perto vem do desenho de medo, mas o pedaço dele que encosta no focinho ficava dentro do recorte do focinho e sumia. Sobrava uma lasca de
+  pele entre o fim do traço do olho e o traço do focinho. Agora (a) o traço da expressão continua dentro do recorte, fora do miolo do focinho, e
+  (b) o branco tem de estar cercado de traço: onde, a 2–3 px da região branca, não há traço, ele é fechado ali, na mesma distância do resto
+  do contorno (`compose` em `tools/rostos.py`). Vale para os dois corpos; os PNG foram para 369 693 bytes.
 - O orc masculino tem o queixo uns 4 px para dentro do queixo base. A sobreposição não apaga o traço de fora, então ali fica o queixo base.
   O orc feminino tem o queixo maior e a peça passa por cima do pescoço.
 
