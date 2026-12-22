@@ -86,6 +86,19 @@ Quatro cidades como dados (paleta, arena, NPCs, especialidade da loja), mesma pr
 Arena, Ferreiro, Armeiro, Taverna, Mercado Arcano, Mestre de Estilos, Quadro de Contratos e Portão
 (viagem). Dia/noite, clima, moradores que vagam, olham ao redor e conversam.
 
+### 4.8 Ficha e inventário
+A ficha (botão Ficha, tecla Tab) tem Atributos, Inventário e Habilidades; o botão Bolsa (tecla I) abre direto o
+Inventário. Pedido do usuário: "o antigo com quadrados e uma posição para cada peça de armadura era bem mais
+bonito". O inventário (`src/ui/inventory.js`) mostra o herói de corpo inteiro, desenhado ao vivo pelo mesmo
+boneco da arena, com um espaço por peça na altura dela no corpo: Elmo, Armadura e Mão secundária à esquerda;
+Amuleto, Arma e os Itens de combate à direita. A bolsa são 60 quadrados (o limite real), borda na cor da
+raridade e seta verde quando a peça é melhor que a vestida. Arrastar da bolsa para o boneco veste (o espaço
+certo acende; o errado recusa e treme); arrastar do boneco para a bolsa tira. Clique duplo veste; no toque,
+tocar escolhe e tocar de novo veste. Setas e Enter funcionam na grade. Ao trocar, o boneco reage (ataca com a
+arma nova, ou se exibe na armadura) e os números que mudaram sobem no quadro (+29 Ataque, −8% Precisão).
+Filtros (Tudo, Armas, Defesa, Amuletos, Itens) e Ordenar (tipo de peça, depois a melhor). No celular deitado,
+boneco, bolsa e detalhe ficam em três colunas, para nada sair da altura da tela.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

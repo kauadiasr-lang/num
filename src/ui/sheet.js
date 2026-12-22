@@ -3,8 +3,6 @@
 (function (g) {
   'use strict';
   const AoB = g.AoB, Game = AoB.Game, D = AoB.Data, UI = AoB.UI, el = AoB.el, P = AoB.Panels, Run = AoB.Run, I = () => AoB.Icons;
-  const SLOT_NAME = { weapon: 'Arma', offhand: 'Mão secundária', body: 'Armadura', head: 'Elmo', charm: 'Amuleto' };
-  const SLOT_ICON = { weapon: 'sword', offhand: 'shield', body: 'armor', head: 'helm', charm: 'charm' };
 
   const derived = hero => Game.fighterFromHero(hero).d;
 
@@ -14,13 +12,13 @@
     const head = () => {
       const xpb = UI.bar('xp'); UI.setBar(xpb, hero.xp, Game.xpToNext(hero.level), `${hero.xp} / ${Game.xpToNext(hero.level)} XP`);
       const st = D.styles[hero.styleId];
-      return el('div', { class: 'stack' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
+      return el('div', { class: 'stack sheet-head' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
         hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
     };
     const draw = () => {
       const tabs = UI.tabs([
         { id: 'attrs', label: 'Atributos', icon: 'heart', render: () => attrsTab(draw) },
-        { id: 'gear', label: 'Inventário', icon: 'bag', render: () => gearTab(draw) },
+        { id: 'gear', label: 'Inventário', icon: 'bag', render: () => gearTab() },
         { id: 'skills', label: 'Habilidades', icon: 'bolt', render: () => skillsTab(draw) }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; h.body.append(head(), el('div', { style: { height: '.6rem' } }), tabs);
     };
@@ -37,19 +35,10 @@
         line('Esquiva', Math.round(d.dodge) + '%', 'Chance de evitar um golpe.'), line('Precisão', Math.round(d.acc) + '%', 'Chance base de acertar.'), line('Crítico', Math.round(d.crit) + '%', 'Chance de golpe crítico.'), line('Alcance', d.range[0] === d.range[1] ? d.range[0] : d.range[0] + '–' + d.range[1], 'Casas da pista em que sua arma acerta.'));
       box.append(col, stats); return box;
     }
-    function gearTab(redraw) {
-      const box = el('div', { class: 'stack' });
-      for (const slot of ['weapon', 'offhand', 'body', 'head', 'charm']) {
-        const id = hero.equipment[slot], row = el('div', { class: 'card row' }, el('span', { class: 'chip', style: { minWidth: '8.5rem' } }, el('span', { html: I().svg(SLOT_ICON[slot], 15) }), SLOT_NAME[slot]));
-        row.append(id ? el('div', { class: 'grow' }, P.itemRow(id)) : el('div', { class: 'grow muted' }, slot === 'weapon' ? 'Punhos (sem arma)' : 'Vazio'));
-        if (id) row.append(UI.btn('Remover', { variant: 'quiet', cls: 'btn--sm', onClick: () => { Game.unequip(hero, slot); AoB.Audio.play('equip', { rate: 0.85 }); Run.save(); redraw(); } }));
-        box.append(row);
-      }
-      box.append(el('div', { class: 'h-eyebrow' }, `Bolsa (${hero.bag.length}/60)`));
-      if (!hero.bag.length) box.append(el('p', { class: 'prose muted' }, 'Nada na bolsa. Compre equipamento na ferraria e na armaria, ou ganhe peças dos campeões.'));
-      for (const id of hero.bag) box.append(el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(id, { compare: true })), UI.btn('Equipar', { variant: 'primary', cls: 'btn--sm', sfx: 'none', onClick: () => { if (Game.equip(hero, id)) { AoB.Audio.play('equip'); Run.save(); redraw(); } } })));
-      const cons = Object.keys(hero.inventory).filter(k => hero.inventory[k] > 0 && D.consumables[k]);
-      if (cons.length) { box.append(el('div', { class: 'h-eyebrow' }, 'Itens de combate')); box.append(el('div', { class: 'row wrap' }, ...cons.map(k => UI.chip(D.consumables[k].icon, `${D.consumables[k].name} ×${hero.inventory[k]}`)))); }
+    function gearTab() {
+      // boneco + bolsa em quadrados (src/ui/inventory.js); ele mesmo se atualiza a cada troca, sem recriar a ficha
+      const box = el('div');
+      P.inventory(box, { onChange: () => Run.save() });
       return box;
     }
     function skillsTab(redraw) {
