@@ -165,7 +165,7 @@
     const OPEN = { gate: () => P.gate(), tavern: () => P.tavern(), smith: () => P.shop('smith'), armorer: () => P.shop('armorer'), arena: () => P.arena(), arcane: () => P.shop('arcane'), school: () => P.school(), board: () => P.board() };
     function openPlace(p) {
       if (UI.stack.length || AoB.Engine.busy) return;
-      target = null; hero.setState('idle'); hero.facing = p.x >= hero.x ? 1 : -1;
+      target = null; hero.setState('idle'); hero.facing = p.x >= hero.x ? 1 : -1; Run.plazaX = hero.x;     // o rito (Mercado Arcano) volta para cá
       AoB.Audio.play(p.id === 'board' ? 'shuffle' : 'door_open', { vol: 0.5, rate: 1 + AoB.cosmetic.float(-0.05, 0.05) });
       if (AoB.Tips) AoB.Tips.hide();
       afterPanel(OPEN[p.id](), p);

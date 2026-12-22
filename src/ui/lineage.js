@@ -1,0 +1,110 @@
+/* Linhagens na interface: escolher e começar o rito (aba Linhagens do Mercado Arcano), a rede de nós (aqui e na Ficha)
+ * e a página do guia. A regra vive em src/game/lineage.js; aqui só se mostra o custo e o motivo ANTES de pagar.
+ * A rede é desenhada de verdade (linhas entre os nós, como uma constelação), porque cada nó pede UM dos nós ligados antes:
+ * uma lista não mostraria que existem dois caminhos até o último. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, Game = AoB.Game, D = AoB.Data, UI = AoB.UI, el = AoB.el, P = AoB.Panels, Run = AoB.Run, I = () => AoB.Icons;
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const linSel = {};                  // nó selecionado por linhagem (sobrevive ao redesenho do painel)
+  const plural = n => n.split(' ').map(w => w + 's').join(' ');
+
+  /** Começa a luta do rito; ao voltar, o herói reaparece onde estava na rua. */
+  P.startRite = async function (linId) {
+    const state = Run.state, L = D.lineages[linId], ck = Game.canStartRite(state, linId); if (!ck.ok) return;
+    const foe = Game.riteFoe(state, linId), cost = Object.keys(L.cost).map(m => `${L.cost[m]} ${plural(D.mats[m].name)}`).join(', ');
+    AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.75 });
+    const ok = await UI.confirm({ title: L.rite.title, icon: L.icon, yes: 'Começar', no: 'Ainda não',
+      text: `${L.rite.text} ${foe.name}, nível ${foe.level}. ${L.rite.tip} As ${cost} só são gastas se você vencer.` });
+    if (!ok) return;
+    UI.closeAll(); Run.save(); const at = Run.plazaX;
+    const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'),
+      ret: what => { if (what === 'rematch') go(f); else AoB.Engine.go('plaza', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
+    go(foe);
+  };
+
+  // ---------- antes de despertar: as duas linhagens lado a lado ----------
+  function choiceBox(redraw, where) {
+    const state = Run.state, hero = state.hero, box = el('div', { class: 'stack' });
+    box.append(el('p', { class: 'prose muted' }, 'Uma linhagem muda o que você é na arena: um dom fixo, uma fraqueza e uma rede de técnicas que cresce com o seu nível. Só dá para carregar uma.'));
+    const grid = el('div', { class: 'grid cols-2 lin-cards' });
+    for (const id of D.lineageOrder) {
+      const L = D.lineages[id], ck = Game.canStartRite(state, id), have = Object.keys(L.cost).map(m => [m, hero.mats[m] || 0, L.cost[m]]);
+      const card = el('div', { class: 'card lin-card', style: { '--lin': L.color } },
+        el('div', { class: 'item' }, el('span', { class: 'lin-ico', html: I().svg(L.icon, 28) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, L.name), el('div', { class: 'item__meta' }, L.oath))),
+        el('div', { class: 'lin-line' }, el('span', { html: I().svg(L.gift.icon, 16) }), el('span', null, el('b', null, L.gift.name + ': '), L.gift.text)),
+        el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)),
+        el('div', { class: 'lin-req' }, ...have.map(([m, n, need]) => UI.chip(D.mats[m].icon, `${Math.min(n, need)}/${need} ${need > 1 ? plural(D.mats[m].name) : D.mats[m].name}`, n >= need ? 'chip--gold' : '')),
+          UI.chip(L.time === 'night' ? 'moon' : 'sun', L.rite.when.replace('Só ', '').replace('.', '')), UI.chip('star', 'Nível ' + Game.RITE_LEVEL)));
+      if (where === 'arcane') card.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+        UI.btn(L.rite.title, { variant: 'primary', cls: 'btn--sm', icon: L.icon, sfx: 'none', disabled: !ck.ok, why: ck.why || '', onClick: () => P.startRite(id) })));
+      grid.append(card);
+    }
+    box.append(grid);
+    if (where !== 'arcane') box.append(el('p', { class: 'prose muted' }, 'O rito acontece no Mercado Arcano de qualquer cidade, aba Linhagens.'));
+    else box.append(el('p', { class: 'prose muted' }, 'As Essências Vampíricas caem dos vampiros que andam pela praça à noite.'));
+    return box;
+  }
+
+  // ---------- depois: a rede ----------
+  function webBox(redraw) {
+    const hero = Run.state.hero, L = D.lineages[hero.lineage], box = el('div', { class: 'stack lin-web-box', style: { '--lin': L.color } });
+    box.append(el('div', { class: 'row wrap' }, UI.chip(L.icon, L.name, 'chip--gold'), UI.chip('star', `${hero.linPoints} ponto(s) de linhagem`), el('span', { class: 'grow' }),
+      UI.btn('Renunciar', { variant: 'ghost', cls: 'btn--sm', icon: 'close', sfx: 'none', tip: 'Abandonar a linhagem (os pontos voltam).', onClick: async () => {
+        if (!(await UI.confirm({ title: `Renunciar a ${L.name}?`, text: 'O dom, a fraqueza e as técnicas somem. Os pontos gastos voltam para uma linhagem futura, mas as Essências do rito não.', yes: 'Renunciar', no: 'Manter', danger: true }))) return;
+        Game.renounceLineage(hero); AoB.Audio.play('debuff', { vol: 0.6 }); AoB.bus.emit('look-changed'); Run.save(); redraw(); } })));
+    box.append(el('div', { class: 'lin-line' }, el('span', { html: I().svg(L.gift.icon, 16) }), el('span', null, el('b', null, L.gift.name + ': '), L.gift.text)),
+      el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)));
+    // a rede: 4 colunas x 3 linhas, linhas SVG entre os nós (douradas quando os dois lados já foram aprendidos)
+    const web = el('div', { class: 'lin-web', role: 'group', 'aria-label': 'Rede de ' + L.name }), svg = g.document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 400 150'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'lin-links'); web.append(svg);
+    const pos = n => [50 + n.col * 100, 25 + n.row * 50];
+    for (const n of L.nodes) for (const r of n.req) {
+      const a = pos(D.linNodes[r]), b = pos(n), ln = g.document.createElementNS(SVGNS, 'line'), lit = hero.linNodes.includes(r) && hero.linNodes.includes(n.id), open = hero.linNodes.includes(r);
+      ln.setAttribute('x1', a[0]); ln.setAttribute('y1', a[1]); ln.setAttribute('x2', b[0]); ln.setAttribute('y2', b[1]); ln.setAttribute('class', lit ? 'is-lit' : open ? 'is-open' : '');
+      svg.append(ln);
+    }
+    if (!linSel[hero.lineage] || !D.linNodes[linSel[hero.lineage]]) linSel[hero.lineage] = (L.nodes.find(n => Game.linNodeState(hero, n.id) === 'available') || L.nodes[0]).id;
+    for (const n of L.nodes) {
+      const st = Game.linNodeState(hero, n.id), [x, y] = pos(n);
+      const b = el('button', { class: `lin-node is-${st}${linSel[hero.lineage] === n.id ? ' is-sel' : ''}`, type: 'button', style: { left: x / 4 + '%', top: y / 1.5 + '%' }, 'aria-pressed': String(linSel[hero.lineage] === n.id),
+        'aria-label': `${n.name}, ${{ learned: 'aprendido', available: 'pode aprender', poor: 'faltam pontos', locked: 'bloqueado' }[st]}` },
+        el('span', { class: 'lin-node__ico', html: I().svg(n.icon, 22) }), el('span', { class: 'lin-node__name' }, n.name), el('span', { class: 'lin-node__cost' }, String(n.cost)));
+      b.addEventListener('click', () => { linSel[hero.lineage] = n.id; AoB.Audio.play('ui_tab'); redraw(); });
+      web.append(b);
+    }
+    box.append(web);
+    // detalhe do nó escolhido: o que faz, o que pede e o botão
+    const n = D.linNodes[linSel[hero.lineage]], st = Game.linNodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
+    const reqTxt = n.req.length ? 'Pede um destes: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : 'Começo da rede.';
+    const meta = sk ? [sk.cost && sk.cost.mp ? sk.cost.mp + ' PM' : '', sk.hpCost ? Math.round(sk.hpCost * 100) + '% da vida' : '', sk.cd ? 'recarga ' + sk.cd : '', Array.isArray(sk.range) ? `alcance ${sk.range[0]}–${sk.range[1]}` : ''].filter(Boolean).join(' · ') : 'Passiva';
+    const act = st === 'learned' ? UI.chip('check', 'Aprendido', 'chip--gold')
+      : UI.btn(st === 'available' ? `Aprender (${n.cost})` : st === 'poor' ? 'Faltam pontos' : 'Bloqueado', { variant: st === 'available' ? 'primary' : 'ghost', cls: 'btn--sm', icon: st === 'locked' ? 'lock' : 'plus', sfx: 'none',
+        disabled: st !== 'available', why: st === 'locked' ? reqTxt : `Custa ${n.cost} ponto(s); você tem ${hero.linPoints}. Cada nível dá 1.`,
+        onClick: () => { if (!Game.learnLinNode(hero, n.id)) return; AoB.Audio.play('unlock'); AoB.Audio.play('reveal_uncommon', { delay: 0.1, vol: 0.7 }); UI.banner(n.name, L.name, { kind: 'gold', ms: 1300 }); Run.save(); redraw(); } });
+    box.append(el('div', { class: 'card row lin-detail' }, el('span', { class: 'lin-ico', html: I().svg(n.icon, 24) }),
+      el('div', { class: 'grow' }, el('div', { class: 'item__name' }, n.name, ' ', el('span', { class: 'chip chip--sm' }, sk ? 'Técnica' : 'Passiva')), el('div', { class: 'item__meta' }, sk ? sk.desc : n.desc),
+        el('div', { class: 'item__meta' }, meta + ' · ' + reqTxt)), act));
+    return box;
+  }
+
+  /** Aba Linhagens (Mercado Arcano: where = 'arcane'; Ficha: where = 'sheet'). */
+  P.lineageBox = (redraw, where) => (Run.state.hero.lineage ? webBox(redraw) : choiceBox(redraw, where));
+
+  // ---------- guia ----------
+  AoB.guidePage({ id: 'linhagens', label: 'Linhagens', icon: 'bat', order: 64, build() {
+    const sec = [{ title: 'Como despertar', intro: 'Uma linhagem por herói. O rito é no Mercado Arcano (aba Linhagens).', steps: [
+      { icon: 'drop', name: 'Junte Essências', text: 'Vampiros da praça (à noite) deixam 1 ou 2 por vitória. Cada rito pede 8.' },
+      { icon: 'star', name: `Chegue ao nível ${Game.RITE_LEVEL}`, text: 'O guardião luta um nível acima de você.' },
+      { icon: 'moon', name: 'Na hora certa', text: 'O Ritual de Sangue só funciona à noite; a Vigília, só de dia.' },
+      { icon: 'trophy', name: 'Vença o guardião', text: 'As Essências só são gastas se você vencer. Ganha o dom e 2 pontos; depois, +1 por nível.' }] }];
+    for (const id of D.lineageOrder) {
+      const L = D.lineages[id];
+      sec.push({ title: L.name, intro: `${L.oath} ${L.gift.name}: ${L.gift.text} ${L.flaw}`,
+        entries: L.nodes.map(n => { const sk = n.skill && D.skills[n.skill]; return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [sk ? 'bolt' : 'check', sk ? 'técnica' : 'passiva']], text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
+    }
+    sec.push({ title: 'A rede', intro: 'Cada nó pede UM dos nós ligados antes dele: há dois caminhos até o último. Os pontos não dão para tudo cedo, então a ordem é a escolha. Renunciar devolve os pontos gastos.' });
+    sec.push({ title: 'Estados novos', entries: ['blind', 'ward'].map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
+    return sec;
+  } });
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -36,7 +36,7 @@
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null }, bag: [], rested: 0,
-        enchants: {}, mats: {} },
+        enchants: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [] },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
@@ -86,6 +86,10 @@
       enchants: {}, mats: {} };
     if (h.enchants && typeof h.enchants === 'object') for (const id in h.enchants) { const it = D.item(id); if (it && it.slot === 'weapon' && D.enchants[h.enchants[id]]) out.hero.enchants[id] = h.enchants[id]; }
     if (h.mats && typeof h.mats === 'object') for (const id in h.mats) if (D.mats[id]) { const n = Math.round(num(h.mats[id], 0, 0, 999)); if (n > 0) out.hero.mats[id] = n; }
+    // linhagem (src/game/lineage.js): saves antigos chegam sem ela; nós de outra linhagem ou repetidos caem
+    out.hero.lineage = D.lineages && D.lineages[h.lineage] ? h.lineage : null; out.hero.linPoints = Math.round(num(h.linPoints, 0, 0, 999));
+    out.hero.linNodes = out.hero.lineage && Array.isArray(h.linNodes) ? h.linNodes.filter((n, i, a) => D.linNodes[n] && D.linNodes[n].lineage === out.hero.lineage && a.indexOf(n) === i) : [];
+    if (Game.lineageLook) Game.lineageLook(out.hero);
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
@@ -120,6 +124,7 @@
   Game.knownSkills = hero => {
     const out = new Set(hero.skills); for (const id of hero.styleNodes) { const n = D.styleNodes[id]; if (n && n.skill && n.style === hero.styleId) out.add(n.skill); }
     const S = D.styles[hero.styleId]; if (S && hero.styleNodes.includes(S.tree[4].id)) out.add(S.signature);
+    if (Game.lineageSkills) for (const id of Game.lineageSkills(hero)) out.add(id);
     return Array.from(out).filter(id => D.skills[id] && D.skills[id].kind !== 'passive');
   };
   Game.loadoutOf = hero => { const known = new Set(Game.knownSkills(hero)); return hero.loadout.filter(id => known.has(id)).slice(0, 6); };
@@ -244,6 +249,8 @@
       // criaturas: materiais (Essência Vampírica...) e o vampiro vencido some da rua até a próxima noite
       if (foeDef.mats) { rewards.mats = {}; for (const m in foeDef.mats) { const [lo, hi] = foeDef.mats[m], n = B.rng.int(lo, hi); Game.addMat(hero, m, n); rewards.mats[m] = n; } }
       if (foeDef.night && Game.beatVampire) Game.beatVampire(state, foeDef.id);
+      if (foeDef.night && hero.lineage === 'luz') { Game.addMat(hero, 'lagrima', 1); (rewards.mats = rewards.mats || {}).lagrima = 1; }   // a Vigília colhe uma Lágrima de cada vampiro
+      if (foeDef.grant && Game.grantLineage && Game.grantLineage(state, foeDef.grant)) rewards.lineage = foeDef.grant;
       if (!rec.fewestTurns || B.round < rec.fewestTurns) rec.fewestTurns = B.round;
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }

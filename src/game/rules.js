@@ -51,6 +51,7 @@
     if (f.enchant && Game.ITEM_RULES['en_' + f.enchant]) rules.push({ id: 'en_' + f.enchant, rt: W.tier || 0, item: W.id, ench: true });
     // criatura (vampiro...) e, mais tarde, linhagem: a regra própria entra como as de item
     if (f.creature && Game.ITEM_RULES['cr_' + f.creature]) rules.push({ id: 'cr_' + f.creature, rt: 0 });
+    if (f.lineage && Game.ITEM_RULES['ln_' + f.lineage]) rules.push({ id: 'ln_' + f.lineage, rt: 0 });         // src/game/lineage.js
     const origin = D.origins[f.origin] || {};
     const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0 };
     for (const r of rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.mods) for (const k in def.mods) m[k] = (m[k] || 0) + def.mods[k]; }
@@ -74,7 +75,7 @@
       moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet + (W.cls === 'bow' || W.cls === 'spear' ? 1 : 0),   // armas de distância recuam 3: sem isso é impossível "atirar e sair" (todos andam 2)
       pass, isShield: !!(off && off.kind === 'shield'), isBow: W.cls === 'bow',
       // fraquezas: criaturas da noite e linhagens sofrem +25% do elemento oposto (D.weakness)
-      weak: (D.weakness && D.weakness[f.creature]) || [],
+      weak: (D.weakness && D.weakness[f.creature || (f.lineage && D.lineages && D.lineages[f.lineage] && D.lineages[f.lineage].creature)]) || [],
     };
     return d;
   };
@@ -88,6 +89,7 @@
     const f = baseFighter('p', { name: hero.name, level: hero.level, origin: hero.origin, attrs: AoB.clone(hero.attrs), equip: AoB.clone(hero.equipment), style: hero.styleId, nodes: (hero.styleNodes || []).slice(), skills: Game.loadoutOf(hero), look: hero.look, bag: AoB.clone(hero.inventory || {}) });
     f.hp = 0; f.mp = 0; f.rested = !!(hero.rested > 0);
     f.enchant = Game.enchantOf ? Game.enchantOf(hero, hero.equipment.weapon) : null;
+    f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice();
     return Game.finalize(f);
   };
   /** def pode ser um rival de AoB.Data.rivals ou um oponente gerado (mesmo formato). */
@@ -116,6 +118,7 @@
     const levels = []; hero.xp += xp;
     while (hero.level < MAX_LEVEL && hero.xp >= Game.xpToNext(hero.level)) {
       hero.xp -= Game.xpToNext(hero.level); hero.level++; hero.unspent += 3; hero.stylePoints += 1; levels.push(hero.level);
+      if (hero.lineage) hero.linPoints = (hero.linPoints || 0) + 1;          // a linhagem cresce com o herói depois de despertada
     }
     if (hero.level >= MAX_LEVEL) hero.xp = Math.min(hero.xp, Game.xpToNext(MAX_LEVEL) - 1);
     return levels;

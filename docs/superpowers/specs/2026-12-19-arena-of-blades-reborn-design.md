@@ -170,6 +170,34 @@ herói fica entre o duelo normal e o difícil (ex.: hábil/colosso L8 80% contra
 vampiros na tela contra ~9–10 ms sem eles: são dois bonecos a mais; a camada da noite não é refeita por causa deles (9 refações em 3 s
 contra 7) e nenhum atlas novo é pintado durante a caminhada.
 
+### 4.14 Linhagens (rede de técnicas)
+`src/game/lineage.js` (puro) e `src/ui/lineage.js`. Uma linhagem por herói, despertada num rito no Mercado Arcano (aba Linhagens):
+8 Essências Vampíricas, nível 8 e a hora certa (Sangue Antigo à noite, Vigília de dia); a luta é contra o guardião (Conde Valdric /
+Seraphiel), um nível acima do herói, com o equipamento da faixa DO HERÓI e a mesma rampa de vida/dano dos duelos (nível +2 cruzava a
+faixa: no nível 5 era quase impossível e do 10 em diante quase certo). As Essências só são gastas se vencer; perder mostra isso.
+
+Cada linhagem = dom fixo + fraqueza + rede de 6 nós (4 colunas x 3 linhas). Cada nó pede UM dos nós ligados antes (`req` é "qualquer
+um"), então há dois caminhos até o último; pontos: 2 ao despertar, +1 por nível depois (`Game.gainXp`); o total da rede é 10.
+Renunciar devolve os pontos gastos (as Essências não). A rede é desenhada (linhas SVG douradas quando os dois lados foram aprendidos,
+sólidas quando abertas, tracejadas quando fechadas) na aba Linhagem da Ficha e na do Mercado; o detalhe do nó mostra custo, recarga,
+alcance e o que ele pede antes do botão.
+
+| Linhagem | Dom | Fraqueza | Nós (verbo) |
+|---|---|---|---|
+| Sangue Antigo | Sede: golpes curam 8% do dano; olhos vermelhos | sagrado, fogo | Presas (Mordida, drena) · Pacto de Sangue (paga 12% da vida → Fúria + mana) · Névoa (esquiva 2 turnos abaixo de 25%) · Revoada (3 morcegos de longe que roubam mana) · Carne da Noite (à noite, cura 4% por turno) · Senhor da Noite (à noite, Sede dobra e +15% de dano) |
+| Vigília | Luz Interior: golpes contam como sagrados (+25% contra quem é fraco à luz); auréola | profano | Castigo (apaga Barreira/Fúria/Evasão/Santuário) · Santuário (limpa estados ruins e bloqueia novos por 2 turnos) · Vigília (guardar cura 6%) · Luz Cegante (Cegueira: −35 de precisão) · Mártir (uma vez, golpe fatal deixa com 1 de vida e cura 15%) · Anjo Guardião (a cada 3 turnos, um raio do alto golpeia o oponente) |
+
+Motor (`combat.js`): só campos e ganchos genéricos, nenhum `if` por linhagem — habilidades `hpCost`, `mpGain`, `mpSteal`, `dispel`,
+`cleanse`; estados `blind`/`ward`; ganchos de regra `onTurn`, `onGuard`, `onLethal`; `B.night` vem da hora do mundo. Quem não tem
+linhagem joga exatamente igual (bots de campanha idênticos antes/depois, mesma semente). A Vigília também colhe 1 Lágrima de cada
+vampiro. Visual: olhos de brasa (Sangue) e auréola dourada (Vigília) no boneco, na praça e no combate; Pacto (gotas e −vida), Castigo
+(anel que se fecha + "Dissipado"), Mártir (clarão + batida grave) e Anjo (raio vertical) com sons reaproveitados (bleed+buff,
+barrier grave, drum_deep+heal, cast+heal agudos). Resultado do rito: cartão lendário com o dom e o som `reveal_legend`.
+
+Bots (20 lutas por célula, guardião x duelo difícil, níveis 8/12/18/24): média no nível 8 — Conde ~60%, Anjo ~73%, difícil ~63%.
+Cada guardião castiga estilos diferentes de propósito (o Anjo cega: o arqueiro hábil cai para 0–25%; o Conde drena: a Dança sofre)
+— o cartão do rito avisa ("quem depende de precisão sofre"). Página Linhagens no guia; a página Vampiros aponta para ela.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

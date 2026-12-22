@@ -345,7 +345,7 @@
         }
         part(c, S, atlas, lvl, T, n);
         if (n === 'torso') this._torsoGear(c, ctx);
-        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, P); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
+        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
         else if (n === 'armB_up') this._armGear(c, ctx);
       }
       c.restore();
@@ -372,6 +372,17 @@
           c.fillStyle = 'rgba(255,40,60,.28)'; c.beginPath(); c.arc(ex, ey, 9, 0, 6.283); c.fill();
           c.fillStyle = '#ff2a3a'; c.beginPath(); c.arc(ex, ey, 3.6, 0, 6.283); c.fill();
         }
+      });
+    },
+
+    /** Auréola da Vigília: anel dourado acima da cabeça (gira com ela). Dois traços, sem sombra borrada (barato no celular). */
+    _halo(c, ctx) {
+      const { S, T } = ctx, hp = S.meta.parts.head, cx = hp.ox + hp.w * 0.5, cy = hp.oy - 18, t = (this.t || 0);
+      frame(c, S, T, 'head', () => {
+        const a0 = c.globalAlpha, pulse = 0.85 + Math.sin(t * 2.4) * 0.15;
+        c.globalAlpha = a0 * 0.35 * pulse; c.strokeStyle = '#fff1b0'; c.lineWidth = 12; c.beginPath(); c.ellipse(cx, cy, 46, 12, -0.08, 0, 6.283); c.stroke();
+        c.globalAlpha = a0 * pulse; c.strokeStyle = '#f2c94c'; c.lineWidth = 5; c.beginPath(); c.ellipse(cx, cy, 46, 12, -0.08, 0, 6.283); c.stroke();
+        c.globalAlpha = a0;
       });
     },
 

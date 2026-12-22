@@ -13,13 +13,14 @@
       const xpb = UI.bar('xp'); UI.setBar(xpb, hero.xp, Game.xpToNext(hero.level), `${hero.xp} / ${Game.xpToNext(hero.level)} XP`);
       const st = D.styles[hero.styleId];
       return el('div', { class: 'stack sheet-head' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
-        hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
+        hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, hero.lineage && hero.linPoints > 0 ? UI.chip(D.lineages[hero.lineage].icon, hero.linPoints + ' de linhagem', 'chip--gold') : null, hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
     };
     const draw = () => {
       const tabs = UI.tabs([
         { id: 'attrs', label: 'Atributos', icon: 'heart', render: () => attrsTab(draw) },
         { id: 'gear', label: 'Inventário', icon: 'bag', render: () => gearTab() },
-        { id: 'skills', label: 'Habilidades', icon: 'bolt', render: () => skillsTab(draw) }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
+        { id: 'skills', label: 'Habilidades', icon: 'bolt', render: () => skillsTab(draw) },
+        { id: 'lin', label: 'Linhagem', icon: hero.lineage ? D.lineages[hero.lineage].icon : 'bat', render: () => P.lineageBox(draw, 'sheet') }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; h.body.append(head(), el('div', { style: { height: '.6rem' } }), tabs);
     };
     function attrsTab(redraw) {

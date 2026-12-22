@@ -29,7 +29,7 @@
     S.enter = function (params) {
       P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.fighterFromFoe(P.foe);
       hero = hf; foe = ff;
-      B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe });
+      B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe, night: !!(Game.nightKey && Game.nightKey(state) !== null) });
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
       // hora e tempo do mundo: lutar às 22h numa noite de chuva é lutar no escuro, com tochas, areia molhada e trovão
       const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;
@@ -102,11 +102,11 @@
     }
 
     // ---------- barra de ações ----------
-    function skillSub(sk) { const bits = []; if (sk.cost && sk.cost.mp) bits.push(sk.cost.mp + ' PM'); if (sk.cost && sk.cost.res) bits.push(sk.cost.res + ' ' + (RES_NAME[(D.styles[hero.style] || { res: {} }).res.id] || 'rec.')); return bits.join(' · '); }
+    function skillSub(sk) { const bits = []; if (sk.cost && sk.cost.mp) bits.push(sk.cost.mp + ' PM'); if (sk.hpCost) bits.push(Math.round(sk.hpCost * 100) + '% vida'); if (sk.cost && sk.cost.res) bits.push(sk.cost.res + ' ' + (RES_NAME[(D.styles[hero.style] || { res: {} }).res.id] || 'rec.')); return bits.join(' · '); }
     function actBtn(o) {
       const b = el('button', { class: `act ${o.cls || ''}`, type: 'button', 'data-sfx': o.sfx || 'click' });
       b.insertAdjacentHTML('beforeend', AoB.Icons.svg(o.icon, o.big ? 26 : 22, 'act__ico'));
-      b.append(el('span', { class: 'act__t' }, o.label)); if (o.sub) b.append(el('small', { class: 'act__s' }, o.sub));
+      b.append(el('span', { class: 'act__t' }, o.label)); if (o.sub || (o.action && o.action.type === 'skill')) b.append(el('small', { class: 'act__s' }, o.sub || ''));     // habilidade sempre tem a linha (recarga aparece nela)
       if (o.key) b.append(UI.keycap(o.key));
       b.dataset.tip = o.tip || ''; b.onclick = () => doAction(o.action, b);
       b.onpointerenter = b.onfocus = () => { preview = o.action; }; b.onpointerleave = b.onblur = () => { if (preview === o.action) preview = null; };
@@ -130,7 +130,7 @@
         const a = b._o.action; if (a.type === 'items' || a.type === 'yield') continue;
         const op = opts.find(o => o.type === a.type && (a.type !== 'skill' || o.id === a.id)); b._op = op; const ok = op && op.ok;
         b.setAttribute('aria-disabled', ok ? 'false' : 'true'); b.dataset.why = ok ? '' : ((op && op.why) || 'Indisponível agora');
-        if (a.type === 'skill') { const cd = B.p.cd[a.id] || 0; const sk = D.skills[a.id]; b.querySelector('.act__s').textContent = cd > 0 ? `recarga ${cd}` : skillSub(sk); }
+        if (a.type === 'skill') { const cd = B.p.cd[a.id] || 0; const sk = D.skills[a.id]; const sub = b.querySelector('.act__s'); if (sub) sub.textContent = cd > 0 ? `recarga ${cd}` : skillSub(sk); }
       }
     }
     function openItems() {
@@ -208,9 +208,14 @@
         case 'status': { setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
         case 'text': fx.text(headOf(side).x, headOf(side).y, ev.text, { color: '#ffe08a', size: 22 }); wait = 0.2; break;
         case 'ench': enchEvent(ev); break;
+        case 'selfcost': {    // Pacto de Sangue: a vida paga sai em gotas vermelhas do peito
+          disp[ev.side].hp = ev.hp; syncSide(ev.side); const c0 = chestOf(ev.side); p.setState('hurt');
+          fx.spark(c0.x, c0.y, { n: 14, color: '#d23a4e', spread: 6.28, speed: 180, gravity: 300 }); fx.glow(c0.x, c0.y, { r: 90, life: 0.4, color: '210,58,78' });
+          fx.text(headOf(ev.side).x, headOf(ev.side).y, '−' + ev.n, { color: '#ff6a7a', size: 24 }); AoB.Audio.play('bleed', { vol: 0.8, rate: 0.8 }); AoB.Audio.play('buff', { vol: 0.7, delay: 0.1 }); wait = 0.4; break;
+        }
         case 'trap_set': { AoB.Audio.play('trap_set', { vol: 0.8 }); fx.dust(cellX(ev.cell), L.gy + 10, 6); wait = 0.25; break; }
         case 'trap_trigger': { AoB.Audio.play('trap_trigger', { vol: 1 }); fx.spark(cellX(ev.cell), L.gy, { n: 14, color: '#d6c8a8', dir: -1.57, speed: 300 }); AoB.Engine.shake(0.3); fx.text(cellX(ev.cell), L.gy - 90, 'Armadilha!', { color: '#ffb36a', size: 26 }); wait = 0.3; break; }
-        case 'counter': { fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }
+        case 'counter': { if (ev.src === 'anjo') break; fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }     // o golpe do Anjo já tem o próprio efeito
         case 'thorns': { disp[ev.dst].hp = ev.hp; syncSide(ev.dst); fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: '#ffb36a', size: 22 }); break; }
         case 'phase': { setTelegraph(false); UI.banner(ev.banner, ev.sub, { kind: 'crimson', ms: 2400, sound: 'drum_deep' }); fx.flash('#ff3a2a', 0.2, 260); AoB.Engine.shake(0.6); AoB.Engine.punchZoom(1); arena.roar(1); AoB.Audio.play('gasp', { vol: 0.8 }); wait = 1.1; break; }
         case 'lowhp': { AoB.Audio.play('heartbeat', { vol: 0.9 }); UI.caption('Vida baixa'); break; }
@@ -222,12 +227,31 @@
 
     // encantamentos: cada um com cor, som e partícula próprios (a explosão da Brasa, o estalo da Geada, o arco do raio...)
     const ENCH_SND = { fogo: ['fire_hit', 1], gelo: ['ice', 1.1], raio: ['thunder', 2.2], veneno: ['debuff', 0.8], sangue: ['bleed', 1], sagrado: ['heal', 1.3], profano: ['debuff', 0.6] };
+    // verbos das linhagens (src/game/lineage.js): cada um com cor, forma e som próprios (sons reaproveitados, ver AUDIO.md)
+    const LIN_FX = {
+      dispel(ev) {            // Castigo apaga as proteções: anel dourado que se fecha sobre o alvo e o vidro da barreira quebrando
+        const c = chestOf(ev.dst); fx.ring(c.x, c.y, { r0: 90, r1: 10, color: '#f2c94c', life: 0.35, width: 4 }); fx.spark(c.x, c.y, { n: 16, color: '#fff1b0', spread: 6.28, speed: 260 });
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y - 26, 'Dissipado', { color: '#f2c94c', size: 22 }); AoB.Audio.play('barrier', { vol: 0.8, rate: 0.7 }); wait = Math.max(wait, 0.3);
+      },
+      martir(ev) {            // Mártir: a luz segura a vida em 1 — clarão branco, batida grave e o herói de pé
+        const c = chestOf(ev.side); fx.flash('#fff6d8', 0.35, 220); fx.glow(c.x, c.y, { r: 150, life: 0.6, color: '255,236,170' }); fx.ring(c.x, c.y, { r1: 120, color: '#fff1b0', life: 0.5, width: 5 });
+        fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Mártir!', { color: '#fff1b0', size: 30 }); AoB.Audio.play('drum_deep', { vol: 0.7 }); AoB.Audio.play('heal', { vol: 0.9, rate: 1.35, delay: 0.08 });
+        AoB.Engine.hitstop(90); puppetOf(ev.side).setState('guard'); wait = Math.max(wait, 0.6);
+      },
+      anjo(ev) {              // Anjo Guardião: um raio de luz cai do alto sobre o oponente
+        const c = chestOf(ev.dst), top = c.y - 460; fx.slash(c.x + 6, top, c.x, c.y + 30, { color: '#fff1b0', life: 0.55, width: 22, bend: 0 }); fx.slash(c.x - 4, top, c.x, c.y + 30, { color: '#f2c94c', life: 0.4, width: 8, bend: 0 });
+        fx.glow(c.x, c.y - 60, { r: 170, life: 0.7, color: '255,220,130' }); fx.ring(c.x, c.y + 40, { r1: 110, color: '#fff1b0', life: 0.5, width: 4 }); fx.spark(c.x, c.y + 30, { n: 22, color: '#fff1b0', dir: -1.57, speed: 320 });
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y - 40, 'Anjo!', { color: '#fff1b0', size: 26 }); AoB.Engine.shake(0.25); AoB.Audio.play('cast', { vol: 0.7, rate: 1.4 }); AoB.Audio.play('heal', { vol: 0.5, rate: 1.7, delay: 0.05 });
+        wait = Math.max(wait, 0.35);
+      },
+    };
     function enchEvent(ev) {
       if (ev.id === 'nevoa') {        // vampiro vira névoa: fumaça cinza-arroxeada subindo do corpo e o som de esquiva, mais grave
         const c0 = chestOf(ev.side); for (let i = 0; i < 3; i++) fx.dust(c0.x + (i - 1) * 22, c0.y + 30 - i * 26, 10, 'rgba(170,150,190,.55)');
         fx.ring(c0.x, c0.y, { r1: 80, color: '#b9a6d6', life: 0.45, width: 3 }); AoB.Audio.play('dodge', { vol: 0.8, rate: 0.6 }); AoB.Audio.play('gasp', { vol: 0.4, rate: 0.7 });
         puppetOf(ev.side).setState('dodge'); wait = Math.max(wait, 0.45); return;
       }
+      if (LIN_FX[ev.id]) { LIN_FX[ev.id](ev); return; }
       const E = D.enchants[ev.id]; if (!E) return; const dst = ev.dst || (ev.side === 'p' ? 'e' : 'p'), c = chestOf(dst), [snd, rate] = ENCH_SND[ev.id] || ['cast', 1];
       if (ev.cost) { disp[ev.side].hp = ev.hp; syncSide(ev.side); const me = chestOf(ev.side); fx.text(headOf(ev.side).x, headOf(ev.side).y, '−' + ev.cost, { color: E.color, size: 18 }); fx.spark(me.x, me.y, { n: 6, color: E.color, speed: 120, gravity: -40 }); return; }
       AoB.Audio.play(snd, { vol: ev.burst ? 0.85 : 0.55, rate });

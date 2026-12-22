@@ -105,6 +105,7 @@
       };
       const list = [{ id: 'buy', label: 'Comprar', icon: 'coin', render: stockBox }, { id: 'sell', label: 'Bolsa e venda', icon: 'bag', render: () => sellList(draw) }];
       if (kind === 'arcane') list.splice(1, 0, { id: 'ench', label: 'Encantar', icon: 'sparkle', render: () => enchantBox(draw) });
+      if (kind === 'arcane' && P.lineageBox) list.splice(2, 0, { id: 'lin', label: 'Linhagens', icon: 'bat', render: () => P.lineageBox(draw, 'arcane') });
       const tabs = UI.tabs(list, { initial: tabs_cur() });
       h.body.innerHTML = ''; h.body.append(gold, tabs); h._tabs = tabs;
     };

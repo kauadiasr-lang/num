@@ -61,7 +61,7 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .res__drop { display: flex; align-items: center; gap: .8rem; padding: .7rem .9rem; border-radius: 8px; background: rgba(20,16,13,.7); border: 1px solid var(--rc, var(--bronze-2)); box-shadow: 0 0 20px color-mix(in srgb, var(--rc, #b8873a) 35%, transparent); animation: dropin .6s var(--ease-pop); } @keyframes dropin { from { transform: translateY(14px) scale(.9); opacity: 0; } }
 
 /* ---------- Dicas de primeira vez ---------- */
-.coach { position: absolute; left: 50%; top: 21%; transform: translateX(-50%) translateY(10px); width: min(28rem, calc(100vw - 2rem)); padding: .7rem .9rem; border-radius: 8px; display: flex; gap: .65rem; align-items: flex-start; z-index: 60; opacity: 0; transition: opacity .25s, transform .25s var(--ease-out); color: var(--marble); background: linear-gradient(180deg, rgba(48,37,27,.97), rgba(26,20,14,.97)); border: 1px solid var(--bronze-3); box-shadow: var(--shadow-1), 0 0 0 3px rgba(224,180,92,.12); pointer-events: auto; }
+.coach { position: absolute; left: 50%; top: 4.6rem; transform: translateX(-50%) translateY(10px); width: min(28rem, calc(100vw - 2rem)); padding: .7rem .9rem; border-radius: 8px; display: flex; gap: .65rem; align-items: flex-start; z-index: 60; opacity: 0; transition: opacity .25s, transform .25s var(--ease-out); color: var(--marble); background: linear-gradient(180deg, rgba(48,37,27,.97), rgba(26,20,14,.97)); border: 1px solid var(--bronze-3); box-shadow: var(--shadow-1), 0 0 0 3px rgba(224,180,92,.12); pointer-events: auto; }
 .coach.is-in { opacity: 1; transform: translateX(-50%); } .coach svg { flex: none; color: var(--bronze-3); margin-top: .1rem; }
 .coach p { margin: 0; font-size: .98rem; flex: 1; } .coach .btn { align-self: center; flex: none; }
 @media (max-height: 460px) {
@@ -293,3 +293,35 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .ench-card .chip--sm { font-size: .72rem; padding: .05rem .45rem; color: var(--ench); border-color: color-mix(in srgb, var(--ench) 50%, transparent); }
 .ench-line span svg { vertical-align: -2px; }
 @media (max-width: 640px) { .ench-card { flex-wrap: wrap; } .ench-ico { width: 2.1rem; height: 2.1rem; } }
+
+/* ---------- linhagens (src/ui/lineage.js) ---------- */
+.lin-cards { gap: .7rem; }
+.lin-card { --lin: var(--bronze-2); display: flex; flex-direction: column; gap: .5rem; border-top: 3px solid var(--lin); }
+.lin-ico { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%; color: var(--lin); background: radial-gradient(circle, color-mix(in srgb, var(--lin) 25%, transparent), transparent 70%); }
+.lin-line { display: flex; gap: .45rem; align-items: flex-start; font-size: .9rem; line-height: 1.35; }
+.lin-line > span:first-child { flex: none; color: var(--lin); margin-top: .1rem; }
+.lin-line.is-flaw { color: var(--marble-dim); } .lin-line.is-flaw > span:first-child { color: var(--crimson-3); }
+.lin-req { display: flex; flex-wrap: wrap; gap: .3rem; }
+.lin-web-box { --lin: var(--gold); }
+/* a rede: os nós ficam por cima das linhas; 4 colunas x 3 linhas em porcentagem, então cabe em qualquer largura */
+.lin-web { position: relative; height: 13.5rem; margin: .3rem 0; border-radius: 10px; background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--lin) 9%, transparent), transparent 70%), rgba(14,11,9,.55); border: 1px solid rgba(184,135,58,.25); }
+.lin-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.lin-links line { stroke: rgba(185,171,145,.22); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 4 5; }
+.lin-links line.is-open { stroke: color-mix(in srgb, var(--lin) 55%, transparent); stroke-dasharray: none; }
+.lin-links line.is-lit { stroke: var(--lin); stroke-width: 3; stroke-dasharray: none; filter: drop-shadow(0 0 3px var(--lin)); }
+.lin-node { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: .1rem; width: 5.6rem; padding: .25rem .2rem; border: 0; background: none; color: var(--marble); cursor: pointer; font: inherit; }
+.lin-node__ico { position: relative; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; background: var(--ink-2); border: 2px solid rgba(185,171,145,.35); color: var(--marble-dim); transition: transform .18s var(--ease-pop), border-color .18s, box-shadow .18s; }
+.lin-node__name { font-size: .74rem; line-height: 1.1; text-align: center; text-shadow: 0 1px 0 #000; }
+.lin-node__cost { position: absolute; top: .05rem; right: 1rem; min-width: 1.15rem; height: 1.15rem; border-radius: 50%; display: grid; place-items: center; font: 600 .72rem var(--font-num); background: var(--ink-0); border: 1px solid var(--bronze-2); color: var(--gold); }
+.lin-node:hover .lin-node__ico, .lin-node:focus-visible .lin-node__ico { transform: scale(1.08); }
+.lin-node:focus-visible { outline: none; } .lin-node:focus-visible .lin-node__ico { box-shadow: 0 0 0 3px var(--marble); }
+.lin-node.is-learned .lin-node__ico { border-color: var(--lin); color: var(--lin); background: radial-gradient(circle, color-mix(in srgb, var(--lin) 30%, var(--ink-2)), var(--ink-2)); box-shadow: 0 0 12px color-mix(in srgb, var(--lin) 55%, transparent); }
+.lin-node.is-learned .lin-node__cost { display: none; }
+.lin-node.is-available .lin-node__ico { border-color: var(--gold); color: var(--marble); animation: linpulse 1.4s ease-in-out infinite; }
+.lin-node.is-locked { opacity: .45; } .lin-node.is-poor { opacity: .8; }
+.lin-node.is-sel .lin-node__ico { transform: scale(1.12); box-shadow: 0 0 0 3px var(--ink-0), 0 0 0 5px var(--marble); }
+@keyframes linpulse { 50% { box-shadow: 0 0 0 4px rgba(230,191,90,.25), 0 0 14px rgba(230,191,90,.45); } }
+.lin-detail { align-items: center; gap: .7rem; border-left: 3px solid var(--lin); }
+.res__lin { border-width: 2px; }
+@media (max-width: 640px) { .lin-web { height: 11.5rem; } .lin-node { width: 4.6rem; } .lin-node__ico { width: 2.4rem; height: 2.4rem; } .lin-node__name { font-size: .66rem; } .lin-node__cost { right: .6rem; } .lin-detail { flex-wrap: wrap; } .lin-detail > .grow { flex: 1 1 calc(100% - 3.6rem); } .lin-detail > :last-child { margin-left: auto; } }
+@media (prefers-reduced-motion: reduce) { .lin-node.is-available .lin-node__ico { animation: none; } }

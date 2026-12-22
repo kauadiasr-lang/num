@@ -23,6 +23,7 @@
     if (sk.kind === 'passive') return { ok: false, why: 'Passiva' };
     if ((f.cd[id] || 0) > 0) return { ok: false, why: `Recarga: ${f.cd[id]} turno(s)` };
     if (sk.cost.mp && f.mp < sk.cost.mp) return { ok: false, why: 'Mana insuficiente' };
+    if (sk.hpCost && f.hp <= Math.ceil(f.d.hpMax * sk.hpCost)) return { ok: false, why: 'Vida insuficiente' };
     if (sk.cost.res && f.res < sk.cost.res) return { ok: false, why: `Precisa de ${sk.cost.res} de ${(D.styles[f.style] || {}).res ? D.styles[f.style].res.name : 'recurso'}` };
     if (sk.needs === 'shield' && !f.d.isShield) return { ok: false, why: 'Exige escudo' };
     if (sk.needs === 'bow' && !f.d.isBow) return { ok: false, why: 'Exige arco' };
@@ -59,6 +60,7 @@
   // ---------- estados ----------
   function addStatus(B, f, id, turns, o = {}) {
     const def = D.statuses[id]; if (!def || f.hp <= 0) return false;
+    if (def.kind === 'bad' && has(f, 'ward')) { emit(B, { t: 'text', side: f.side, text: 'Protegido', icon: 'sun' }); return false; }
     if (id === 'stun') {
       if ((f.flags.stunImmune || 0) > 0 || f.d.pass.stunImmune) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; }
       if (f.d.m.stunOnce && !f.flags.stunOnceUsed) { f.flags.stunOnceUsed = true; emit(B, { t: 'text', side: f.side, text: 'Firme!', icon: 'shield' }); return false; }
@@ -127,11 +129,14 @@
   function dealDamage(B, a, d, dmg, o = {}) {
     let absorbed = 0; const bar = d.status.barrier;
     if (bar && dmg > 0) { absorbed = Math.min(bar.amount, dmg); bar.amount -= absorbed; dmg -= absorbed; if (bar.amount <= 0) removeStatus(B, d, 'barrier'); else emit(B, { t: 'status', side: d.side, id: 'barrier', on: true, turns: 99, amount: bar.amount }); }
+    let saved = 0;
+    if (dmg >= d.hp && d.hp > 0) for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; const v = def && def.onLethal && def.onLethal({ B, f: d, a, rt: r.rt }); if (v) { dmg = d.hp - 1; saved = +v || 1; break; } }
     const before = d.hp; d.hp = Math.max(0, d.hp - dmg);
     const ev = emit(B, { t: 'hit', src: a.side, dst: d.side, dmg: dmg + absorbed, real: dmg, absorbed, crit: !!o.crit, guarded: !!o.guarded, skill: o.skill ? o.skill.id : 'strike', hp: d.hp, hpBefore: before, kind: o.kind || null, dot: !!o.dot, trap: !!o.trap, i: o.i || 0 });
     if (d.side === 'p') { B.stats.minHp = Math.min(B.stats.minHp, d.hp / d.d.hpMax); if (dmg > 0) B.stats.damageTaken += dmg; }
     else if (dmg > 0) B.stats.damageDealt += dmg;
     if (d.hp <= 0) { endFight(B, d.side === 'p' ? 'lose' : 'win'); return ev; }
+    if (saved) { emit(B, { t: 'ench', id: 'martir', side: d.side }); if (saved > 1) heal(B, d, saved, 'martir'); }
     checkPhases(B); lowHp(B, d);
     return ev;
   }
@@ -145,7 +150,7 @@
   }
 
   const isClose = (B, a, sk) => (sk.range === 'weapon' || sk.id === 'strike') && dist(B) < weaponRange(a)[0];
-  function accOf(B, a, sk) { return a.d.acc + (sk.accBonus || 0) - (B.assist && a.side === 'e' ? 6 : 0) - (isClose(B, a, sk) ? 10 : 0); }
+  function accOf(B, a, sk) { return a.d.acc + (sk.accBonus || 0) - (B.assist && a.side === 'e' ? 6 : 0) - (isClose(B, a, sk) ? 10 : 0) - (has(a, 'blind') ? 35 : 0); }
   function dodgeOf(B, d) {
     let v = d.d.dodge; const P = d.d.pass;
     if (d.style === 'danca') v += d.res * (4 + (P.flowDodge || 0) * 100);
@@ -202,6 +207,11 @@
       const ctx = { B, f: a, t: d, dmg, crit, guarded, skill: sk, rt: 0 };
       for (const r of A.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onHit && !B.over) { ctx.rt = r.rt; def.onHit(ctx); } }
       if (!B.over && sk.drain && dmg > 0) heal(B, a, Math.max(1, Math.round(dmg * sk.drain)), 'drain');     // Mordida e afins: cura parte do dano
+      if (!B.over && sk.mpSteal && d.mp > 0) { const n = Math.min(Math.floor(d.mp), sk.mpSteal); d.mp -= n; a.mp = Math.min(a.d.mpMax, a.mp + n); emit(B, { t: 'mana', side: d.side, mp: d.mp }); emit(B, { t: 'mana', side: a.side, mp: a.mp }); }
+      if (!B.over && sk.dispel) {                    // Castigo: apaga o que protege o alvo
+        const gone = ['barrier', 'fury', 'evade', 'ward'].filter(id => d.status[id]); for (const id of gone) removeStatus(B, d, id);
+        if (gone.length) emit(B, { t: 'ench', id: 'dispel', side: a.side, dst: d.side });
+      }
       if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a });
       if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a });
       resEvent(B, a, 'hit', { crit, skill: sk }); resEvent(B, d, 'hurt');
@@ -249,6 +259,7 @@
       f.mp = Math.max(0, f.mp - 4); emit(B, { t: 'mana', side: f.side, mp: f.mp });
       const n = Math.max(1, Math.round(f.d.hpMax * (poison.power || 0.035) * dotMul(B, poison))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'poison' }); if (B.over) return 'dead';
     }
+    for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onTurn) { def.onTurn({ B, f, t: other(B, f), rt: r.rt }); if (B.over) return 'dead'; } }
     for (const k in f.cd) if (f.cd[k] > 0) f.cd[k]--;
     if ((f.flags.stunImmune || 0) > 0) f.flags.stunImmune--;
     const stunned = has(f, 'stun');
@@ -287,6 +298,8 @@
   function castSkill(B, f, sk, o = {}) {
     const t = other(B, f), d0 = dist(B);
     if (sk.kind === 'heal') { const n = Math.round(f.d.hpMax * sk.heal * (1 + f.d.m.magicMul) + f.d.at.int * 0.8); emit(B, { t: 'cast', side: f.side, skill: sk.id }); heal(B, f, n, sk.id); return; }
+    if (sk.kind === 'buff' && sk.cleanse) for (const id of Object.keys(f.status)) if (D.statuses[id] && D.statuses[id].kind === 'bad') removeStatus(B, f, id);
+    if (sk.kind === 'buff' && sk.mpGain) { f.mp = Math.min(f.d.mpMax, f.mp + sk.mpGain); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
     if (sk.kind === 'buff' || (sk.kind === 'move' && !sk.move)) { emit(B, { t: 'cast', side: f.side, skill: sk.id }); if (sk.barrier) addBarrier(B, f, sk.barrier * (1 + f.d.m.magicMul) + f.d.at.int * 0.002); for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f }); return; }
     if (sk.kind === 'move') { emit(B, { t: 'cast', side: f.side, skill: sk.id }); for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f }); moveBy(B, f, sk.move, 'skill'); f.flags.retreated = true; return; }
     if (sk.kind === 'trap') {
@@ -328,10 +341,11 @@
         const l = skillLegal(B, f, a.id); if (!l.ok) throw new Error('habilidade ilegal: ' + a.id + ' — ' + l.why);
         const sk = D.skills[a.id];
         if (sk.cost.mp) f.mp -= sk.cost.mp;
+        if (sk.hpCost) { const n = Math.round(f.d.hpMax * sk.hpCost); f.hp = Math.max(1, f.hp - n); emit(B, { t: 'selfcost', side: f.side, n, hp: f.hp, skill: sk.id }); }
         if (sk.heavy && !a.released) { f.charging = { skill: sk.id }; emit(B, { t: 'telegraph', side: f.side, skill: sk.id, tell: sk.tell }); break; }
         f.cd[sk.id] = sk.cd; castSkill(B, f, sk); break;
       }
-      case 'guard': f.guard = true; emit(B, { t: 'guard', side: f.side }); break;
+      case 'guard': f.guard = true; emit(B, { t: 'guard', side: f.side }); for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onGuard) def.onGuard({ B, f, rt: r.rt }); } break;
       case 'advance': { if (!canAdvance(B)) throw new Error('avanço ilegal'); resEvent(B, f, 'advance'); f.flags.retreated = false; moveBy(B, f, Math.max(1, f.d.moveAdv - (has(f, 'slow') ? 1 : 0)), 'advance'); break; }
       case 'retreat': { if (!canRetreat(B, f)) throw new Error('recuo ilegal'); moveBy(B, f, -Math.max(1, f.d.moveRet - (has(f, 'slow') ? 1 : 0)), 'retreat'); f.flags.retreated = true; resEvent(B, f, 'retreat'); break; }
       case 'hold': f.flags.held = true; f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * 0.06); emit(B, { t: 'hold', side: f.side }); resEvent(B, f, 'hold'); break;
@@ -360,7 +374,7 @@
   function create(o) {
     const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
       extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, heavyTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
-      foeDef: o.foeDef || null, arena: o.arena || null };
+      foeDef: o.foeDef || null, arena: o.arena || null, night: !!o.night };
     B.dist = () => dist(B); B.inRange = (f, t) => inRangeOf(B, f, weaponRange(f)); B.addStatus = (f, id, turns, x) => addStatus(B, f, id, turns, x);
     B.heal = (f, n, s) => heal(B, f, n, s); B.addBarrier = (f, fr) => addBarrier(B, f, fr); B.freeStrike = (f, t, m, s) => freeStrike(B, f, t, m, s); B.reflect = (f, a, n) => reflect(B, f, a, n);
     // usados pelos encantamentos e pelas linhagens (src/game/enchant.js, src/game/lineage.js)
