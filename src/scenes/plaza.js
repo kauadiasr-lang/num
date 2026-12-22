@@ -200,7 +200,7 @@
     function syncWorld() {
       const wd = state.world; plaza.setTime(wd.time, wd.weather); if (hero) syncVamps();
       const night = isNight();
-      if (night !== nightMusic) { nightMusic = night; AoB.Music.play(night ? 'hub_night' : (city.music || 'hub_day')); }
+      if (night !== nightMusic) { nightMusic = night; AoB.Music.play(night ? 'hub_night' : (city.music || 'hub_day')); AoB.Music.prefetch('combat'); }   // a próxima luta já tem a trilha baixada
       const amb = {}; for (const a of city.ambience || []) amb[a] = a === 'amb_crowd' ? (night ? 0.08 : 0.22) : 0.32;
       if (night) amb.amb_crickets = 0.3; else if (city.arch === 'wood') amb.amb_birds = Math.max(amb.amb_birds || 0, 0.25);
       if (wd.weather === 'rain') amb.amb_rain = 0.5; if (wd.weather === 'wind') amb.amb_wind = Math.max(amb.amb_wind || 0, 0.38);

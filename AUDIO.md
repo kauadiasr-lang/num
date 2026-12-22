@@ -230,5 +230,56 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Olho Fino / Orvalho / Espinheiro | `arrow_whizz` (1.35) / `heal` (1.45, baixo) / `trap_trigger` (1.25) | mira / gotas / galhos saindo do chão |
 | Pacto, Castigo, Mártir, Anjo (linhagens) | `bleed`+`buff`, `barrier` grave, `drum_deep`+`heal`, `cast`+`heal` agudos | ver §4.14 da especificação |
 
-**Músicas:** não há arquivos de música; as trilhas são procedurais (`src/core/music.js`). A Floresta tem duas novas, `forest_day`
-(dórico, 74 bpm, lira esparsa e aulo) e `forest_night` (eólio, 54 bpm, taiko esparso, mais reverberação).
+**Músicas gravadas** (`assets/audio/music/`, lista por cena em `src/data/music-manifest.js`, tocador em `src/core/music.js`). Todas **CC0**
+(OpenGameArt, licença conferida na página de cada uma; páginas com CC-BY, OGA-BY ou NC ficaram de fora). Mixkit não entra: a licença de
+música da Mixkit proíbe uso em videogames. A trilha procedural de antes continua como reserva: toca se o arquivo falha ou demora (3 s; 1,5 s
+se nada estiver tocando) e cede lugar à gravada quando ela chega.
+
+Escolha: as faixas não foram ouvidas por uma pessoa — foram escolhidas pela descrição do autor, pela medição (loudness, faixa dinâmica LRA)
+e pelo espectrograma (`tools/music/ana.py`). Ficaram de fora as que tinham cara de sintetizador/chiptune ou MIDI cru: *Fighting is not an
+option* (inspirada em Mega Man; espectrograma em grade de ondas quadradas), *Final Stand* (LRA 0,6: sem dinâmica nenhuma), *Night of the
+Streets* (o autor avisa que a qualidade é ruim), *Prepare your swords* (exportada do MuseScore), *Shrine* e *Dark Shrine* (LMMS) e
+*Within the abandoned castle* (ambiente quase mudo, −38 LUFS).
+
+Processamento (`tools/music/build.py`): laço pelo período que a própria música repete (`find_loop.py` do pipeline, por croma) refinado
+na batida por correlação da forma de onda (`loopfit.py`); emenda com crossfade de igual potência de 1,2 s (o começo do corpo funde o que
+viria depois do fim com o que vem depois do início); faixas já feitas para laço com 40 ms de sobreposição na emenda; 0,5 s de folga dos dois
+lados (cópia do fim antes, do começo depois) para o atraso do codificador MP3 nunca cair na emenda; loudness por cena (arena −14, campeão
+−13,5, cidades −16,5 a −18, floresta −19 LUFS), limitador a −1 dBFS, MP3 estéreo 44,1 kHz 96 kb/s. Verificação (`seamcheck.py`, no MP3
+já decodificado): periodicidade ±0,25 s em volta da emenda ≥ 0,985 em todos os laços e nenhum degrau na amostra da emenda (os picos de
+energia que aparecem são ataques musicais: o pico de 1 ms na emenda não passa do que vem nos 10 ms seguintes). No navegador: decodificadas a
+32 kHz (metade da memória), laço por `loopStart/loopEnd` exato na amostra, crossfade de 1,6 s entre cenas, posição retomada ao voltar.
+
+| Arquivo | Cena | Faixa (arquivo original) | Autor | Página | Licença | Bytes originais | Bytes no jogo | Corte | Laço (s no arquivo) | LUFS antes → depois |
+| --- | --- | --- | --- | --- | --- | ---: | ---: | --- | --- | --- |
+| `title_legend.mp3` | título | A Legend Will Rise.mp3 | CodeManu | [a-legend-will-rise-orchestral](https://opengameart.org/content/a-legend-will-rise-orchestral) | CC0 | 2.785.768 | 846.412 | peça inteira que recomeça (silêncio aparado) | 0.5–69.95703 | -10.1 → -16.0 |
+| `battle_cynic.mp3` | arena (rodízio) | battleThemeA.mp3 | cynicmusic | [battle-theme-a](https://opengameart.org/content/battle-theme-a) | CC0 | 3.289.143 | 644.224 | corpo 36.05–88.66 s, crossfade 1.2 s | 0.5–53.11227 | -9.8 → -14.0 |
+| `battle_pursuit.mp3` | arena (rodízio) | determined_pursuit_loop.wav | Emma_MA | [determined-pursuit-epic-orchestra-loop](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) | CC0 | 19.052.830 | 1.308.466 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–108.46 | -12.8 → -14.0 |
+| `battle_qazi.mp3` | arena (rodízio) | QaziJamJam.wav | Emma_MA | [qazijamjam-orchestral-battle-theme](https://opengameart.org/content/qazijamjam-orchestral-battle-theme) | CC0 | 41.298.176 | 844.845 | corpo 90.39–159.72 s, crossfade 1.2 s | 0.5–69.83331 | -12.6 → -14.0 |
+| `boss_junkala.mp3` | campeão | Juhani Junkala - Epic Boss Battle [Seamlessly Looping].wav | SubspaceAudio | [boss-battle-music](https://opengameart.org/content/boss-battle-music) | CC0 | 21.773.152 | 1.493.413 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–123.88859 | -6.8 → -13.5 |
+| `boss_heart_evil.mp3` | Coração corrompido | Evil Approach.wav | nene | [evil-approach](https://opengameart.org/content/evil-approach) | CC0 | 19.541.668 | 826.977 | peça inteira que recomeça (silêncio aparado) | 0.5–68.35048 | -15.4 → -14.0 |
+| `street_nightmares.mp3` | vampiro na rua | Fall of Nightmares [orchestral]_mastered.wav | nene | [fall-of-nightmares-epic-orchestral](https://opengameart.org/content/fall-of-nightmares-epic-orchestral) | CC0 | 15.547.474 | 502.223 | corpo 24.70–65.49 s, crossfade 1.2 s | 0.5–41.29 | -15.5 → -14.5 |
+| `crypt_dramatic.mp3` | cripta (Ritual de Sangue) | Heavy Concept A Bass Master.wav | cynicmusic | [dramatic-boss-encounter](https://opengameart.org/content/dramatic-boss-encounter) | CC0 | 7.045.424 | 485.295 | peça inteira que recomeça (silêncio aparado) | 0.5–39.87469 | -16.7 → -15.0 |
+| `temple_endgame.mp3` | templo (Vigília) | ChoirChordsBassMaster.wav | cynicmusic | [epic-endgame-cinematic](https://opengameart.org/content/epic-endgame-cinematic) | CC0 | 32.182.224 | 1.107.218 | peça inteira que recomeça (silêncio aparado) | 0.5–91.70785 | -12.8 → -15.0 |
+| `wild_swordfight.mp3` | luta na mata | Swordfight_0.ogg | Kistol | [swordfight](https://opengameart.org/content/swordfight) | CC0 | 1.663.599 | 691.558 | peça inteira que recomeça (silêncio aparado) | 0.5–57.07143 | -13.4 → -14.5 |
+| `wild_war.mp3` | luta na mata | war theme ver 2_0.ogg | Spring Spring | [war-theme](https://opengameart.org/content/war-theme) | CC0 | 6.890.306 | 693.752 | corpo 203.20–259.95 s, crossfade 1.2 s | 0.5–57.25 | -11.3 → -14.5 |
+| `porto_market.mp3` | Porto Helênico, dia | Loop_Market_Day_0.mp3 | RandomMind | [medieval-market-day](https://opengameart.org/content/medieval-market-day) | CC0 | 2.596.640 | 791.241 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–65.37429 | -8.1 → -17.0 |
+| `porto_minstrel.mp3` | Porto Helênico, dia | Loop_Minstrel_Dance_0.wav | RandomMind | [medieval-minstrel-dance](https://opengameart.org/content/medieval-minstrel-dance) | CC0 | 19.865.506 | 688.110 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–56.76771 | -12.5 → -17.0 |
+| `gorkhal_orcs.mp3` | Gorkhal, dia | orcs_victorious_2024.ogg | Bobjt | [orcs-victorious](https://opengameart.org/content/orcs-victorious) | CC0 | 2.785.181 | 737.011 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–60.8471 | -9.6 → -16.5 |
+| `gorkhal_tribal.mp3` | Gorkhal, dia | Of Far Different Nature - Tribal (CC0).mp3 | Of Far Different Nature | [tribal](https://opengameart.org/content/tribal) | CC0 | 7.692.496 | 588.740 | corpo 142.20–190.20 s, crossfade 0.08 s | 0.5–48.5 | -12.8 → -17.0 |
+| `sylvaneth_whisper.mp3` | Sylvaneth, dia | forest_whisper_theme.zip | CleytonKauffman | [forest-whisper-theme](https://opengameart.org/content/forest-whisper-theme) | CC0 | 14.110.876 | 999.698 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–82.74571 | -29.8 → -18.0 |
+| `sylvaneth_forest.mp3` | Sylvaneth, dia | beautiful_forest_16bit_44.1khz_1.ogg | nene | [beautiful-forest-orchestra](https://opengameart.org/content/beautiful-forest-orchestra) | CC0 | 3.754.646 | 848.920 | peça inteira que recomeça (silêncio aparado) | 0.5–70.18587 | -15.0 → -18.0 |
+| `kharzum_feast.mp3` | Kharzum, dia | Loop_Kings_Feast_0.wav | RandomMind | [medieval-kings-feast](https://opengameart.org/content/medieval-kings-feast) | CC0 | 14.244.516 | 981.204 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–81.20966 | -20.8 → -17.0 |
+| `kharzum_shore.mp3` | Kharzum, dia | vikings_at_shore.wav | Eldritch Grim | [viking-tales](https://opengameart.org/content/viking-tales) | CC0 | 8.712.270 | 605.040 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–49.84884 | -17.7 → -17.0 |
+| `night_bard.mp3` | cidades à noite | Loop_The_Bards_Tale.wav | RandomMind | [medieval-the-bards-tale](https://opengameart.org/content/medieval-the-bards-tale) | CC0 | 10.183.830 | 705.037 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–58.18986 | -12.0 → -18.0 |
+| `night_inn.mp3` | cidades à noite | Loop_The_Old_Tower_Inn.wav | RandomMind | [medieval-the-old-tower-inn](https://opengameart.org/content/medieval-the-old-tower-inn) | CC0 | 8.811.712 | 611.623 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–50.41138 | -17.4 → -18.0 |
+| `forest_peace.mp3` | Floresta, dia | Peaceful Forest.wav | Samza | [peaceful-forest](https://opengameart.org/content/peaceful-forest) | CC0 | 22.265.130 | 769.612 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–63.56937 | -27.8 → -19.0 |
+| `forest_explore.mp3` | Floresta, dia | Exploration_0.mp3 | RandomMind | [medieval-exploration](https://opengameart.org/content/medieval-exploration) | CC0 | 9.446.112 | 955.186 | corpo 97.90–176.44 s, crossfade 1.2 s | 0.5–79.04 | -21.4 → -19.0 |
+| `forest_dark.mp3` | Floresta, noite | GameMusic_ForestTheme_24_0.mp3 | cynicmusic | [dark-forest-theme](https://opengameart.org/content/dark-forest-theme) | CC0 | 1.942.315 | 1.129.161 | arquivo inteiro, feito para laço (40 ms de sobreposição na emenda) | 0.5–93.52186 | -15.5 → -19.0 |
+| `sting_victory.mp3` | vinheta de vitória | victory_0.mp3 | RandomMind | [medieval-victory-theme](https://opengameart.org/content/medieval-victory-theme) | CC0 | 519.985 | 388.433 | uma vez | — | -10.7 → -14.0 |
+| `sting_defeat.mp3` | vinheta de derrota | defeat_0.mp3 | RandomMind | [medieval-defeat-theme](https://opengameart.org/content/medieval-defeat-theme) | CC0 | 726.746 | 542.033 | uma vez | — | -9.6 → -15.0 |
+
+Total no jogo: 20.785.432 bytes (cada cena baixa só as suas, 0,4–1,5 MB).
+
+Trilha procedural de reserva (`src/core/music.js`): título, praça de dia/noite, floresta de dia (dórico, 74 bpm, lira esparsa e aulo) e de noite
+(eólio, 54 bpm, taiko esparso), luta e campeão.

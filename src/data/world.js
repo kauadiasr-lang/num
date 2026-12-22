@@ -25,13 +25,13 @@
   // ---------- as quatro cidades ----------
   D.cities = {
     porto: { id: 'porto', name: 'Porto Helênico', origin: 'humano', arena: 'Coliseu de Porto Helênico', blurb: 'Mármore branco, sal no vento e um coliseu que ocupa metade do porto.', ambience: ['amb_sea', 'amb_crowd'], arch: 'marble', specialty: ['sword', 'dagger'], bookSpecialty: ['feint', 'shadow_step', 'mend'],
-      palette: { skyTop: '#27406b', skyMid: '#6d8fbf', skyLow: '#f4c58a', ground: '#cdbb98', ground2: '#b3a07c', wall: '#eadfc6', wall2: '#cbbd9d', roof: '#b4553a', accent: '#2f6fb0', night: '#0f1a33' }, music: 'hub_day' },
+      palette: { skyTop: '#27406b', skyMid: '#6d8fbf', skyLow: '#f4c58a', ground: '#cdbb98', ground2: '#b3a07c', wall: '#eadfc6', wall2: '#cbbd9d', roof: '#b4553a', accent: '#2f6fb0', night: '#0f1a33' }, music: 'hub_porto' },
     gorkhal: { id: 'gorkhal', name: 'Fortaleza de Gorkhal', origin: 'orc', arena: 'O Fosso de Gorkhal', blurb: 'Rocha vermelha, fumaça de forja e bandeiras com caveiras de troféu.', ambience: ['amb_fire', 'amb_wind'], arch: 'rock', specialty: ['axe', 'hammer'], bookSpecialty: ['warcry', 'power_strike', 'shoulder_charge'],
-      palette: { skyTop: '#3a1d1a', skyMid: '#8c4a30', skyLow: '#e08a3c', ground: '#8a5a3c', ground2: '#6f4730', wall: '#a8614a', wall2: '#7c4636', roof: '#3a2a22', accent: '#d6483f', night: '#1a0c0b' }, music: 'hub_day' },
+      palette: { skyTop: '#3a1d1a', skyMid: '#8c4a30', skyLow: '#e08a3c', ground: '#8a5a3c', ground2: '#6f4730', wall: '#a8614a', wall2: '#7c4636', roof: '#3a2a22', accent: '#d6483f', night: '#1a0c0b' }, music: 'hub_gorkhal' },
     sylvaneth: { id: 'sylvaneth', name: 'Santuário de Sylvaneth', origin: 'elfo', arena: 'A Clareira Anelar', blurb: 'Casas nas raízes, lanternas entre as folhas e um silêncio que ouve você.', ambience: ['amb_birds', 'amb_wind'], arch: 'wood', specialty: ['bow', 'staff'], bookSpecialty: ['volley', 'fireball', 'frost_lance'],
-      palette: { skyTop: '#1f3a35', skyMid: '#5f9a7a', skyLow: '#e8d8a0', ground: '#8a8b5a', ground2: '#6f7448', wall: '#c9b98a', wall2: '#a1936a', roof: '#4a7a52', accent: '#6dbb8a', night: '#0b1a16' }, music: 'hub_day' },
+      palette: { skyTop: '#1f3a35', skyMid: '#5f9a7a', skyLow: '#e8d8a0', ground: '#8a8b5a', ground2: '#6f7448', wall: '#c9b98a', wall2: '#a1936a', roof: '#4a7a52', accent: '#6dbb8a', night: '#0b1a16' }, music: 'hub_sylvaneth' },
     kharzum: { id: 'kharzum', name: 'Reino de Kharzum', origin: 'anao', arena: 'A Câmara de Fogo', blurb: 'Salões escavados na montanha, forjas que nunca esfriam e martelos que cantam.', ambience: ['amb_fire', 'amb_crowd'], arch: 'stone', specialty: ['hammer', 'shield'], bookSpecialty: ['bash', 'arcane_shield', 'set_trap'],
-      palette: { skyTop: '#1c1c26', skyMid: '#4a4c63', skyLow: '#b88a5a', ground: '#6a6a6e', ground2: '#555559', wall: '#8a8a92', wall2: '#64646d', roof: '#3a3a44', accent: '#e0933a', night: '#0a0a10' }, music: 'hub_day' },
+      palette: { skyTop: '#1c1c26', skyMid: '#4a4c63', skyLow: '#b88a5a', ground: '#6a6a6e', ground2: '#555559', wall: '#8a8a92', wall2: '#64646d', roof: '#3a3a44', accent: '#e0933a', night: '#0a0a10' }, music: 'hub_kharzum' },
   };
   D.cityOrder = ['porto', 'gorkhal', 'sylvaneth', 'kharzum'];
 

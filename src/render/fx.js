@@ -21,6 +21,15 @@
         this.p.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (o.up || 0), life: 0, max: (o.life || 0.45) * (0.6 + rnd() * 0.6), g: o.gravity === undefined ? 700 : o.gravity, s: (o.size || 3) * (0.6 + rnd() * 0.8), c: col, kind: o.kind || 'spark', drag: o.drag || 0.9 });
       }
     }
+    /** Energia se juntando: partículas nascem num anel em volta de (x, y) e correm para o centro em `life` segundos (conjuração). */
+    gather(x, y, o = {}) {
+      const n = Math.round((o.n || 14) * this._scale()), R0 = o.r || 64, life = o.life || 0.42, col = o.color || '#bfe4ff';
+      for (let i = 0; i < n; i++) {
+        if (this.p.length >= MAX_P) this.p.shift();
+        const a = rnd() * 6.283, r = R0 * (0.7 + rnd() * 0.5), L = life * (0.75 + rnd() * 0.35), px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+        this.p.push({ x: px, y: py, vx: (x - px) / L, vy: (y - py) / L, life: 0, max: L, g: 0, s: (o.size || 2.4) * (0.7 + rnd() * 0.6), c: col, kind: 'spark', drag: 1 });
+      }
+    }
     dust(x, y, n = 6, col = 'rgba(214,190,150,.55)') { this.spark(x, y, { n, speed: 70, life: 0.7, gravity: -18, size: 6, color: col, kind: 'puff', spread: 3.2, dir: -1.57, drag: 0.94 }); }
     text(x, y, str, o = {}) {
       if (this.txt.length >= MAX_T) this.txt.shift();
@@ -93,7 +102,7 @@
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
       for (const t of this.txt) {
         const k = t.life / t.max, pop = k < 0.12 ? 0.5 + (k / 0.12) * 0.75 : k < 0.2 ? 1.25 - (k - 0.12) / 0.08 * 0.25 : 1, rise = 70 * (1 - Math.pow(1 - Math.min(1, k * 1.3), 3)), a = k > 0.7 ? 1 - (k - 0.7) / 0.3 : 1;
-        c.globalAlpha = a; const fs = t.size * pop; c.font = `700 ${fs}px "Barlow Condensed", system-ui, sans-serif`;
+        c.globalAlpha = a; const fs = t.size * pop; c.font = `${t.kind === 'say' ? 'italic ' : ''}700 ${fs}px "Barlow Condensed", system-ui, sans-serif`;   // 'say': palavra dita por quem conjura
         let x = t.x0 + t.vx * k * 0.5, y = t.y0 - rise;
         if (bounds) { const hw = c.measureText(t.s).width / 2 + 6; x = Math.min(bounds.x1 - hw, Math.max(bounds.x0 + hw, x)); if (bounds.y0 !== undefined) y = Math.max(bounds.y0 + fs * (0.6 + t.fan * 0.95), y); }   // o leque continua na beirada
         c.lineWidth = Math.max(4, fs * 0.2); c.strokeStyle = 'rgba(12,8,5,.95)'; c.strokeText(t.s, x, y); c.fillStyle = t.c; c.fillText(t.s, x, y);

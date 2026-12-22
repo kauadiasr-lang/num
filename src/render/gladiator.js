@@ -60,12 +60,34 @@
   }
 
   // ---------- poses: cada estado devolve parâmetros; o Puppet mistura entre eles ----------
-  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 15, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0 };
+  // breath: o peito enche (0..1, o tronco estica a partir da pelve); sway: o peso passa de um pé ao outro (unidades de mundo);
+  // grip: a mão de longe vai ao cabo (armas de duas mãos). Os três ficam em 0 nos golpes que não os pedem.
+  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 15, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0, breath: 0, sway: 0, grip: 0 };
+  // Respiração de lutador: inspira em ~1,4 s e solta em ~2 s (a curva assimétrica é o que faz parecer respiração, não mola)
+  const breathe = t => { const ph = ((t / 3.4) % 1 + 1) % 1; return ph < 0.42 ? easeInOutQuad(ph / 0.42) : 1 - easeInOutQuad((ph - 0.42) / 0.58); };
+  // Guarda de cada arma: onde a mão da arma fica, o ângulo da arma, se a outra mão vai ao cabo e se o lutador quica na ponta dos pés.
+  // Martelo descansa no ombro; lança aponta para o rival; cajado fica em pé; adaga e punhos ficam baixos e leves, quicando.
+  const STANCE = {
+    sword: { fx: 15, fy: 7, wa: -0.95 },
+    dagger: { fx: 20, fy: 12, wa: -0.3, bounce: 1 },
+    axe: { fx: 14, fy: 13, wa: -0.6, grip: 1 },
+    hammer: { fx: 2, fy: -8, wa: -2.8, grip: 1, heavy: 1 },
+    spear: { fx: 21, fy: 5, wa: -0.2, grip: 1 },
+    staff: { fx: 13, fy: 4, wa: -1.42, grip: 1 },
+    bow: { fx: 16, fy: 9, wa: -0.9 },
+    fist: { fx: 20, fy: -5, bx: 19, by: -3, wa: 0, bounce: 1 },
+  };
+  R.STANCE = STANCE;
   const POSE = {
-    idle: (t, k) => { const b = Math.sin(t * 2.3); return { lean: 0.05 + b * 0.012, fy: 7 + b * 0.9, by: 11 + b * 0.7, crouch: 0.6 + b * 0.5, tilt: Math.sin(t * 0.9) * 0.02, wa: -0.95 + b * 0.03 }; },
+    idle: (t, k, o = {}) => {
+      // fora da luta (praça, floresta) ninguém fica de punhos erguidos nem quicando: só a postura da arma e a respiração
+      const S = (o.fight || o.cls !== 'fist' ? STANCE[o.cls] : null) || STANCE.sword, br = breathe(t * (S.heavy ? 0.82 : 1)), sw = Math.sin(t * 1.05), bo = S.bounce && o.fight ? Math.abs(Math.sin(t * 4.4)) : 0, sh = Math.sin(t * 1.7);
+      return { lean: 0.05 + br * 0.025 + sw * 0.012, breath: br, sway: sw * 1.6, fx: S.fx + br * 0.7, fy: S.fy - br * 1.8 + bo * 1.6, bx: S.bx === undefined ? 9 : S.bx + bo, by: (S.by === undefined ? 11 : S.by) - br * 1.2 + bo * 1.4,
+        crouch: S.bounce ? 1.05 + bo * 1.2 : 0.6, tilt: Math.sin(t * 0.9) * 0.02 - br * 0.025, wa: S.wa + sh * 0.045 + br * 0.04, grip: S.grip || 0 };
+    },
     walk: (t, k, o) => ({ lean: 0.17 * o.dir, phase: t * 9 * o.dir, stride: 13, crouch: 1.2, fx: 12, fy: 8, bx: 6, by: 9, wa: -0.8 }),
-    hold: (t) => { const b = Math.sin(t * 3.4); return { lean: -0.02, crouch: 3.5, fx: 17, fy: 2, wa: -0.4, glow: 0.35 + b * 0.15, stance: 16, by: 6 }; },
-    guard: (t) => ({ lean: 0.12, crouch: 3.5, fx: 9, fy: -6, wa: -1.55, bx: 17, by: 0, shield: 1, stance: 15, glow: 0 }),
+    hold: (t) => { const b = Math.sin(t * 3.4), br = breathe(t * 1.3); return { lean: -0.02, crouch: 3.5, fx: 17, fy: 2 - br, wa: -0.4, glow: 0.35 + b * 0.15, stance: 16, by: 6, breath: br * 0.8 }; },
+    guard: (t) => { const br = breathe(t * 1.5); return { lean: 0.12, crouch: 3.5, fx: 9, fy: -6 - br * 0.8, wa: -1.55, bx: 17, by: 0 - br * 0.6, shield: 1, stance: 15, glow: 0, breath: br * 0.6 }; },
     hurt: (t) => { const k = 1 - clamp(t / 0.34, 0, 1); return { lean: -0.38 * k, ox: -7 * k, fx: 6, fy: 11, wa: -0.2, tilt: -0.3 * k, flash: k, crouch: 2 * k }; },
     dodge: (t) => { const k = Math.sin(clamp(t / 0.4, 0, 1) * Math.PI); return { lean: -0.32 * k, ox: -13 * k, oy: -7 * k, fx: 8, fy: 4, wa: -0.4, crouch: -1 * k, tilt: -0.1 * k }; },
     stun: (t) => ({ lean: 0.2, tilt: Math.sin(t * 9) * 0.22, fx: 6, fy: 16, bx: 3, by: 17, wa: 0.4, crouch: 2 }),
@@ -95,7 +117,126 @@
     dash: { dur: 0.6, hitAt: 0.5, f: k => { const a = clamp(k / 0.4, 0, 1), s = clamp((k - 0.4) / 0.14, 0, 1), r = clamp((k - 0.54) / 0.46, 0, 1);
       return { fx: lerp(lerp(15, -2, a), 30, s) * (1 - r) + 15 * r, fy: 2, wa: lerp(lerp(-0.95, -0.2, a), 0.1, s) * (1 - r) - 0.95 * r, lean: lerp(lerp(0.05, 0.45, a), 0.5, s) * (1 - r) + 0.05 * r, crouch: 3 * a * (1 - r), phase: k * 14, stride: 12 * (1 - r) }; } },
   };
+  // ---------- golpes próprios de cada arma e de cada habilidade ----------
+  // ph(k, a, b): progresso 0..1 de uma fase entre as frações a e b. Cada golpe tem antecipação, golpe e recuperação; o que muda é o caminho.
+  const ph = (k, a, b) => clamp((k - a) / (b - a), 0, 1), E = easeOutCubic, Q = easeInOutQuad;
+  const pulse = (k, a, b) => Math.sin(ph(k, a, b) * Math.PI);      // vai e volta dentro da janela [a, b]
+  Object.assign(SWING, {
+    // espada, golpe de baixo para cima (revés): alterna com o corte descendente
+    slash_up: { dur: 0.5, hitAt: 0.42, f: k => { const a = ph(k, 0, 0.3), s = ph(k, 0.3, 0.46), r = ph(k, 0.46, 1);
+      return { fx: lerp(lerp(15, 6, E(a)), 27, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, 20, E(a)), -16, E(s)) * (1 - r) + 7 * r, wa: lerp(lerp(-0.95, 1.05, E(a)), -2.1, E(s)) * (1 - Q(r)) - 0.95 * Q(r),
+        lean: lerp(lerp(0.05, 0.22, a), 0.3, s) * (1 - r) + 0.05 * r, crouch: 2.4 * a * (1 - s), ox: 6 * s * (1 - r) }; } },
+    // espada pesada / Golpe Poderoso: sobe a lâmina atrás da cabeça e desce com o corpo todo
+    overhead: { dur: 0.66, hitAt: 0.52, f: k => { const a = ph(k, 0, 0.4), s = ph(k, 0.4, 0.54), r = ph(k, 0.6, 1);
+      return { fx: lerp(lerp(15, 1, E(a)), 27, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, -31, E(a)), 13, E(s)) * (1 - r) + 7 * r, wa: lerp(lerp(-0.95, -2.75, E(a)), 0.95, E(s)) * (1 - Q(r)) - 0.95 * Q(r),
+        lean: lerp(lerp(0.05, -0.24, a), 0.5, s) * (1 - r) + 0.05 * r, crouch: lerp(lerp(0, 1.5, a), 4, s) * (1 - r), ox: lerp(-3 * a, 10, s) * (1 - r), oy: -2 * a * (1 - s), grip: 0.6 * (1 - r) }; } },
+    // adaga: duas estocadas rápidas no mesmo gesto (o acerto conta na segunda)
+    stab2: { dur: 0.46, hitAt: 0.6, beats: [0.22], f: k => { const p1 = pulse(k, 0.08, 0.36), p2 = pulse(k, 0.4, 0.78), a = ph(k, 0, 0.12);
+      return { fx: 20 - 6 * a + 15 * p1 + 19 * p2, fy: 12 - 6 * p1 - 9 * p2, wa: -0.3 + 0.2 * p1 + 0.25 * p2, lean: 0.05 + 0.24 * p1 + 0.34 * p2, ox: 5 * p1 + 9 * p2, crouch: 1.6 + 0.8 * p2, stance: 15 + 3 * p2 }; } },
+    // adaga: corte baixo de mão invertida, varrendo de trás para a frente
+    flick: { dur: 0.42, hitAt: 0.45, f: k => { const a = ph(k, 0, 0.3), s = ph(k, 0.3, 0.48), r = ph(k, 0.48, 1);
+      return { fx: lerp(lerp(20, 2, E(a)), 30, E(s)) * (1 - r) + 20 * r, fy: lerp(lerp(12, 16, a), 10, s) * (1 - r) + 12 * r, wa: lerp(lerp(-0.3, 2.2, E(a)), 0.5, E(s)) * (1 - Q(r)) - 0.3 * Q(r),
+        lean: lerp(lerp(0.05, -0.05, a), 0.42, s) * (1 - r) + 0.05 * r, crouch: 2.6 * (1 - r), ox: 8 * s * (1 - r), oy: -3 * pulse(k, 0.25, 0.6) }; } },
+    // várias facadas alternando as mãos (Dança de Facas)
+    flurry: { dur: 0.95, hitAt: 0.74, beats: [0.16, 0.34, 0.52], f: k => { const ps = [pulse(k, 0.06, 0.26), pulse(k, 0.24, 0.44), pulse(k, 0.42, 0.62), pulse(k, 0.62, 0.86)];
+      return { fx: 18 + 17 * (ps[0] + ps[2]) + 22 * ps[3], fy: 10 - 7 * (ps[0] + ps[2] + ps[3]), bx: 12 + 20 * ps[1], by: 6 - 6 * ps[1], wa: -0.3, lean: 0.12 + 0.3 * Math.max(...ps), ox: 4 + 7 * ps[3], crouch: 2.2, stance: 17 }; } },
+    // machado: varredura horizontal larga — a lâmina vai bem para trás e atravessa na altura do peito
+    sweep: { dur: 0.64, hitAt: 0.5, f: k => { const a = ph(k, 0, 0.4), s = ph(k, 0.4, 0.54), r = ph(k, 0.56, 1);
+      return { fx: lerp(lerp(14, -9, E(a)), 30, E(s)) * (1 - r) + 14 * r, fy: lerp(lerp(13, 1, a), 3, s) * (1 - r) + 13 * r, wa: lerp(lerp(-0.6, -2.95, E(a)), 0.45, E(s)) * (1 - Q(r)) - 0.6 * Q(r),
+        lean: lerp(lerp(0.05, -0.28, a), 0.45, s) * (1 - r) + 0.05 * r, crouch: 2.5 * (1 - r), ox: lerp(-4 * a, 9, s) * (1 - r), stance: 15 + 4 * a * (1 - r), grip: 1 }; } },
+    // martelo: sobe acima da cabeça na ponta dos pés e esmaga até o chão (fica um instante no chão antes de voltar)
+    smash: { dur: 0.8, hitAt: 0.5, f: k => { const a = ph(k, 0, 0.42), s = ph(k, 0.42, 0.52), h = ph(k, 0.52, 0.66), r = ph(k, 0.66, 1);
+      return { fx: lerp(lerp(2, -1, E(a)), 25, E(s)) * (1 - r) + 2 * r, fy: lerp(lerp(-8, -36, E(a)), 24, E(s)) * (1 - r) - 8 * r, wa: lerp(lerp(-2.8, -3.05, E(a)), 1.45, E(s)) * (1 - Q(r)) - 2.8 * Q(r),
+        lean: lerp(lerp(0.05, -0.3, a), 0.62, s) * (1 - r) + 0.05 * r, crouch: lerp(lerp(0.6, 0, a), 5.5, s) * (1 - r), oy: -4 * a * (1 - s), ox: 9 * s * (1 - r), shake: 1.2 * s * (1 - h), grip: 1 }; } },
+    // martelo: golpe de baixo para cima, curto
+    hupper: { dur: 0.58, hitAt: 0.46, f: k => { const a = ph(k, 0, 0.34), s = ph(k, 0.34, 0.5), r = ph(k, 0.5, 1);
+      return { fx: lerp(lerp(2, 8, a), 24, E(s)) * (1 - r) + 2 * r, fy: lerp(lerp(-8, 22, E(a)), -18, E(s)) * (1 - r) - 8 * r, wa: lerp(lerp(-2.8, 1.4, E(a)), -1.9, E(s)) * (1 - Q(r)) - 2.8 * Q(r),
+        lean: lerp(lerp(0.05, 0.32, a), 0.18, s) * (1 - r) + 0.05 * r, crouch: 4 * a * (1 - s), ox: 6 * s * (1 - r), grip: 1 }; } },
+    // lança: passo à frente e investida longa com as duas mãos no cabo
+    lunge: { dur: 0.56, hitAt: 0.44, f: k => { const a = ph(k, 0, 0.32), s = ph(k, 0.32, 0.46), r = ph(k, 0.5, 1);
+      return { fx: lerp(lerp(21, 6, E(a)), 40, E(s)) * (1 - r) + 21 * r, fy: lerp(lerp(5, 7, a), 1, s) * (1 - r) + 5 * r, wa: lerp(-0.2, -0.05, s), lean: lerp(lerp(0.05, -0.14, a), 0.42, s) * (1 - r) + 0.05 * r,
+        ox: lerp(-4 * a, 17, E(s)) * (1 - E(r)), stance: lerp(15, 21, s) * (1 - r) + 15 * r, crouch: lerp(1.5 * a, 3.5, s) * (1 - r), grip: 1 }; } },
+    // lança: varre de lado com o cabo, mais curta
+    spear_sweep: { dur: 0.58, hitAt: 0.48, f: k => { const a = ph(k, 0, 0.36), s = ph(k, 0.36, 0.52), r = ph(k, 0.54, 1);
+      return { fx: lerp(lerp(21, 4, E(a)), 30, E(s)) * (1 - r) + 21 * r, fy: lerp(lerp(5, -10, a), 9, s) * (1 - r) + 5 * r, wa: lerp(lerp(-0.2, -2.2, E(a)), 0.7, E(s)) * (1 - Q(r)) - 0.2 * Q(r),
+        lean: lerp(lerp(0.05, -0.18, a), 0.38, s) * (1 - r) + 0.05 * r, crouch: 2.2 * (1 - r), ox: 7 * s * (1 - r), grip: 1 }; } },
+    // cajado: gira uma volta inteira no ar antes de bater
+    twirl: { dur: 0.7, hitAt: 0.58, f: k => { const a = ph(k, 0, 0.46), s = ph(k, 0.46, 0.6), r = ph(k, 0.62, 1);
+      return { fx: lerp(lerp(13, 18, a), 28, E(s)) * (1 - r) + 13 * r, fy: lerp(lerp(4, -6, a), 6, s) * (1 - r) + 4 * r, wa: (lerp(-1.42, -1.42 - Math.PI * 2, Q(a)) + 2.3 * E(s)) * (1 - Q(r)) - 1.42 * Q(r),
+        lean: lerp(lerp(0.05, -0.08, a), 0.36, s) * (1 - r) + 0.05 * r, crouch: 1.8 * (1 - r), ox: 8 * s * (1 - r), grip: 0.7 * (1 - a) * (1 - s) }; } },
+    // punhos: jab rápido com a mão de perto…
+    jab: { dur: 0.3, hitAt: 0.42, f: k => { const p = pulse(k, 0.12, 0.72), a = ph(k, 0, 0.12);
+      return { fx: 20 - 4 * a + 16 * p, fy: -5 + 3 * p, bx: 19, by: -3, wa: 0, lean: 0.06 + 0.22 * p, ox: 5 * p, crouch: 1.2 }; } },
+    // …e o direto com a mão de longe, girando o ombro
+    cross: { dur: 0.38, hitAt: 0.46, f: k => { const p = pulse(k, 0.18, 0.8), a = pulse(k, 0, 0.3);
+      return { fx: 14 - 4 * p, fy: -6, bx: 19 + 22 * p - 4 * a, by: -3 + 2 * p, wa: 0, lean: 0.06 + 0.36 * p - 0.08 * a, ox: 9 * p, crouch: 1.6 + 1.2 * p, stance: 15 + 3 * p }; } },
+    // gancho de baixo para cima (Soco Ascendente): agacha e sobe saindo do chão
+    uppercut: { dur: 0.5, hitAt: 0.46, f: k => { const a = ph(k, 0, 0.32), s = ph(k, 0.32, 0.48), r = ph(k, 0.5, 1);
+      return { fx: lerp(lerp(20, 12, a), 25, E(s)) * (1 - r) + 20 * r, fy: lerp(lerp(-5, 18, E(a)), -30, E(s)) * (1 - r) - 5 * r, bx: 17, by: -3, wa: 0, lean: lerp(lerp(0.06, 0.3, a), -0.12, s) * (1 - r) + 0.06 * r,
+        crouch: lerp(5 * a, 0, s) * (1 - r), oy: -9 * s * (1 - E(r)), ox: 6 * s * (1 - r), tilt: -0.15 * s * (1 - r) }; } },
+    // Finta: ameaça o golpe, recua e entra de verdade
+    feint: { dur: 0.66, hitAt: 0.66, f: k => { const f1 = pulse(k, 0, 0.36), b = pulse(k, 0.3, 0.55), s = ph(k, 0.55, 0.68), r = ph(k, 0.7, 1);
+      return { fx: 15 + 9 * f1 - 8 * b + 15 * E(s) * (1 - r), fy: 7 - 6 * f1 + 2 * b, wa: -0.95 + 0.6 * f1 - 0.4 * b + 1.2 * E(s) * (1 - r), lean: 0.05 + 0.18 * f1 - 0.16 * b + 0.36 * s * (1 - r), ox: 5 * f1 - 4 * b + 10 * s * (1 - r), crouch: 1.5 + b }; } },
+    // Pancada de Escudo: o ombro e o escudo empurram juntos
+    bash: { dur: 0.5, hitAt: 0.42, f: k => { const a = ph(k, 0, 0.3), s = ph(k, 0.3, 0.44), r = ph(k, 0.48, 1);
+      return { fx: 9, fy: -2, wa: -1.55, bx: lerp(lerp(17, 8, a), 34, E(s)) * (1 - r) + 17 * r, by: lerp(lerp(0, 3, a), -2, s), shield: 1, lean: lerp(lerp(0.12, -0.12, a), 0.5, s) * (1 - r) + 0.12 * r,
+        ox: lerp(-4 * a, 15, E(s)) * (1 - E(r)), crouch: 3.5, stance: 15 + 4 * s * (1 - r) }; } },
+    // Corte Cruzado: dois cortes em X (desce e sobe); o acerto é no segundo
+    xcut: { dur: 0.72, hitAt: 0.62, beats: [0.24], f: k => { const s1 = ph(k, 0.12, 0.3), m = ph(k, 0.3, 0.5), s2 = ph(k, 0.5, 0.66), r = ph(k, 0.7, 1), a = ph(k, 0, 0.12);
+      const fy = lerp(lerp(lerp(7, -24, E(a)), 16, E(s1)), -18, E(s2)), wa = lerp(lerp(lerp(-0.95, -2.5, E(a)), 0.9, E(s1)), -2.2, E(s2));
+      return { fx: (15 + 12 * s1 - 6 * m + 12 * s2) * (1 - r) + 15 * r, fy: fy * (1 - r) + 7 * r, wa: wa * (1 - Q(r)) - 0.95 * Q(r), lean: (0.05 + 0.35 * s1 - 0.1 * m + 0.3 * s2) * (1 - r) + 0.05 * r, ox: (6 * s1 + 4 * s2) * (1 - r), crouch: 2 * (1 - r) }; } },
+    // salto e esmagamento (Esmagar)
+    leap: { dur: 0.86, hitAt: 0.54, f: k => { const a = ph(k, 0, 0.2), u = ph(k, 0.2, 0.44), s = ph(k, 0.44, 0.56), r = ph(k, 0.66, 1);
+      return { fx: lerp(lerp(15, 3, a), 26, E(s)) * (1 - r) + 15 * r, fy: lerp(-32 * E(u), 22, E(s)) * (1 - r) + 7 * r * 0 + 7 * r, wa: lerp(lerp(-0.95, -2.9, E(u)), 1.4, E(s)) * (1 - Q(r)) - 0.95 * Q(r), lean: lerp(lerp(0.05, -0.25, u), 0.6, s) * (1 - r) + 0.05 * r,
+        crouch: (4 * a * (1 - u) + 5.5 * s) * (1 - r), oy: -30 * Math.sin(ph(k, 0.18, 0.56) * Math.PI) * (1 - s * 0.6), ox: lerp(0, 18, ph(k, 0.18, 0.56)) * (1 - E(r)), grip: 1 }; } },
+    // giro largo (Golpe Devastador): a arma dá a volta por trás do corpo
+    spin: { dur: 0.86, hitAt: 0.66, f: k => { const a = ph(k, 0, 0.3), sp = ph(k, 0.3, 0.68), r = ph(k, 0.72, 1);
+      return { fx: (15 - 10 * a + 26 * Math.sin(sp * Math.PI * 1.5)) * (1 - r) + 15 * r, fy: (7 - 4 * a) * (1 - r) + 7 * r, wa: lerp(lerp(-0.95, -3.0, E(a)), -3.0 + Math.PI * 1.25, Q(sp)) * (1 - Q(r)) - 0.95 * Q(r),
+        lean: (0.05 - 0.25 * a + 0.55 * sp) * (1 - r) + 0.05 * r, crouch: 3 * (1 - r), ox: 12 * sp * (1 - r), stance: 15 + 5 * (1 - r), grip: 0.8 }; } },
+    // arco: mira longa (Tiro Preciso / Tiro da Paciência)
+    aim: { dur: 1.0, hitAt: 0.76, f: k => { const a = ph(k, 0, 0.62), s = ph(k, 0.7, 0.76), r = ph(k, 0.78, 1);
+      return { fx: 26, fy: -4, bx: (22 - 13 * E(a)) * (1 - s) + 22 * s * (1 - r) + 9 * r, by: -4 * (1 - r) + 11 * r, wa: 0, draw: E(a) * (1 - s), lean: -0.12 * a * (1 - s), crouch: 2.5 * a * (1 - r), stance: 14, tilt: 0.06 * a * (1 - s) }; } },
+    // arco: três tiros seguidos (Rajada / Saraivada)
+    rapid: { dur: 0.9, hitAt: 0.29, beats: [0.59, 0.88], f: k => { const d = [pulse(k, 0, 0.3), pulse(k, 0.3, 0.6), pulse(k, 0.6, 0.9)], dr = Math.max(...d);
+      return { fx: 26, fy: -4, bx: 22 - 12 * dr, by: -4, wa: 0, draw: dr, lean: 0.04 - 0.06 * dr, crouch: 1.5, stance: 14 }; } },
+    // Fúria Retida: treme agachado e explode para a frente
+    release: { dur: 0.7, hitAt: 0.6, f: k => { const a = ph(k, 0, 0.5), s = ph(k, 0.5, 0.62), r = ph(k, 0.64, 1);
+      return { fx: lerp(lerp(15, 2, a), 32, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, -10, a), 4, s) * (1 - r) + 7 * r, wa: lerp(lerp(-0.95, -2.4, a), 0.6, E(s)) * (1 - Q(r)) - 0.95 * Q(r), lean: lerp(lerp(0.05, -0.2, a), 0.55, s) * (1 - r) + 0.05 * r,
+        crouch: (4.5 * a) * (1 - s), shake: 1.4 * a * (1 - s), glow: a * (1 - r), ox: 14 * s * (1 - r) }; } },
+    // Mordida: o vampiro mergulha baixo com a cabeça à frente
+    bite: { dur: 0.56, hitAt: 0.48, f: k => { const a = ph(k, 0, 0.36), s = ph(k, 0.36, 0.5), r = ph(k, 0.56, 1);
+      return { fx: lerp(15, 22, s) * (1 - r) + 15 * r, fy: lerp(7, 14, s), bx: lerp(9, 24, s) * (1 - r) + 9 * r, by: lerp(11, 2, s), lean: lerp(lerp(0.05, -0.15, a), 0.62, E(s)) * (1 - r) + 0.05 * r, tilt: 0.3 * s * (1 - r), crouch: lerp(3 * a, 4, s) * (1 - r), ox: lerp(-3 * a, 20, E(s)) * (1 - E(r)) }; } },
+    // ---------- feitiços: as mãos juntam a energia, a palavra é dita, a magia sai ----------
+    // projétil: as duas mãos se juntam diante do peito e empurram para a frente
+    incant: { dur: 0.92, hitAt: 0.62, f: k => { const a = ph(k, 0, 0.5), s = ph(k, 0.52, 0.64), r = ph(k, 0.68, 1), w = Math.sin(k * 30) * 0.6 * a * (1 - s);
+      return { fx: lerp(lerp(15, 9, E(a)), 30, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, -4 + w, E(a)), -3, s) * (1 - r) + 7 * r, bx: lerp(lerp(9, 11, E(a)), 30, E(s)) * (1 - r) + 9 * r, by: lerp(lerp(11, -2 - w, E(a)), -1, s) * (1 - r) + 11 * r,
+        wa: lerp(-0.95, -1.4, a) * (1 - s) + 0.1 * s, lean: lerp(lerp(0.05, -0.12, a), 0.3, s) * (1 - r) + 0.05 * r, crouch: 1.5 * a * (1 - r), glow: Math.max(a, 1 - r) * (1 - r * r), ox: 6 * s * (1 - r) }; } },
+    // do céu: braços sobem, a energia junta no alto e desce sobre o rival
+    invoke: { dur: 1.0, hitAt: 0.64, f: k => { const a = ph(k, 0, 0.52), s = ph(k, 0.54, 0.66), r = ph(k, 0.7, 1);
+      return { fx: lerp(lerp(15, 10, a), 26, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, -36, E(a)), 6, E(s)) * (1 - r) + 7 * r, bx: lerp(lerp(9, 4, a), 22, E(s)) * (1 - r) + 9 * r, by: lerp(lerp(11, -36, E(a)), 4, E(s)) * (1 - r) + 11 * r,
+        wa: lerp(-0.95, -1.9, a) * (1 - s) + 0.4 * s, lean: lerp(lerp(0.05, -0.2, a), 0.32, s) * (1 - r) + 0.05 * r, tilt: -0.2 * a * (1 - s), oy: -2 * a * (1 - s), glow: Math.max(a, 1 - r) * (1 - r * r) }; } },
+    // da terra: agacha e bate a palma no chão
+    ground: { dur: 0.92, hitAt: 0.6, f: k => { const a = ph(k, 0, 0.46), s = ph(k, 0.48, 0.6), r = ph(k, 0.68, 1);
+      return { fx: lerp(lerp(15, 10, a), 14, s) * (1 - r) + 15 * r, fy: lerp(lerp(7, -16, E(a)), 30, E(s)) * (1 - r) + 7 * r, bx: lerp(lerp(9, 6, a), 24, E(s)) * (1 - r) + 9 * r, by: lerp(lerp(11, -14, E(a)), 32, E(s)) * (1 - r) + 11 * r,
+        wa: -1.3, lean: lerp(lerp(0.05, -0.1, a), 0.7, E(s)) * (1 - r) + 0.05 * r, crouch: lerp(1 * a, 6, s) * (1 - r), glow: Math.max(a, 1 - r) * (1 - r * r), shake: 0.6 * s * (1 - r) }; } },
+    // maldição: a mão de longe agarra o ar diante do rival e puxa
+    curse: { dur: 0.9, hitAt: 0.62, f: k => { const a = ph(k, 0, 0.46), s = ph(k, 0.5, 0.64), r = ph(k, 0.7, 1);
+      return { fx: 10, fy: 5, bx: lerp(lerp(9, 30, E(a)), 12, E(s)) * (1 - r) + 9 * r, by: lerp(lerp(11, -10, E(a)), 2, s) * (1 - r) + 11 * r, wa: -1.2, lean: lerp(lerp(0.05, 0.3, a), -0.16, s) * (1 - r) + 0.05 * r,
+        tilt: 0.12 * a * (1 - s) - 0.1 * s * (1 - r), crouch: 2 * a * (1 - r), glow: Math.max(a, 1 - r) * (1 - r * r), shake: 0.5 * a * (1 - s) }; } },
+    // em si mesmo (bênção, escudo, véu…): mãos ao peito e depois abertas para o alto
+    self: { dur: 0.86, hitAt: 0.58, f: k => { const a = ph(k, 0, 0.44), s = ph(k, 0.46, 0.62), r = ph(k, 0.68, 1);
+      return { fx: lerp(lerp(15, 6, E(a)), 18, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, 0, E(a)), -24, E(s)) * (1 - r) + 7 * r, bx: lerp(lerp(9, 7, a), 2, s) * (1 - r) + 9 * r, by: lerp(lerp(11, 1, E(a)), -24, E(s)) * (1 - r) + 11 * r,
+        wa: lerp(-0.95, -1.5, a), lean: lerp(lerp(0.05, 0.12, a), -0.12, s) * (1 - r) + 0.05 * r, tilt: -0.16 * s * (1 - r), crouch: 1.4 * a * (1 - s), glow: Math.max(a, 1 - r) * (1 - r * r), breath: s * (1 - r) }; } },
+    // Grito de Guerra: enche o peito, abre os braços e grita para o alto
+    shout: { dur: 0.9, hitAt: 0.5, f: k => { const a = ph(k, 0, 0.38), s = ph(k, 0.38, 0.5), r = ph(k, 0.72, 1);
+      return { fx: lerp(lerp(15, 9, a), 22, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, 4, a), -14, E(s)) * (1 - r) + 7 * r, bx: lerp(lerp(9, 8, a), -4, E(s)) * (1 - r) + 9 * r, by: lerp(lerp(11, 6, a), -12, E(s)) * (1 - r) + 11 * r,
+        wa: lerp(-0.95, -2.2, s), lean: lerp(lerp(0.05, 0.25, a), -0.2, s) * (1 - r) + 0.05 * r, tilt: lerp(0.1 * a, -0.34, s) * (1 - r), breath: lerp(a, 1, s) * (1 - r), crouch: 2.5 * a * (1 - s), shake: 0.9 * s * (1 - ph(k, 0.5, 0.72)) }; } },
+  });
   const ATTACK_KIND = { sword: 'slash', dagger: 'thrust', axe: 'chop', hammer: 'chop', spear: 'thrust', staff: 'slash', bow: 'shoot', fist: 'punch' };
+  // Golpe comum: cada arma tem dois e alterna (corte descendo e subindo, varredura e machadada…); o pesado é o golpe de força da arma.
+  const CLASS_SWINGS = { sword: ['slash', 'slash_up'], dagger: ['stab2', 'flick'], axe: ['sweep', 'chop'], hammer: ['smash', 'hupper'], spear: ['lunge', 'spear_sweep'], staff: ['twirl', 'slash'], bow: ['shoot', 'shoot'], fist: ['jab', 'cross'] };
+  const HEAVY_SWING = { sword: 'overhead', dagger: 'flurry', axe: 'sweep', hammer: 'smash', spear: 'lunge', staff: 'twirl', bow: 'aim', fist: 'uppercut' };
+  R.CLASS_SWINGS = CLASS_SWINGS; R.HEAVY_SWING = HEAVY_SWING;
 
   /** Puppet: um gladiador em cena. Dono do estado, do tempo de animação e da posição interpolada. */
   class Puppet {
@@ -105,15 +246,18 @@
       this.x = this.px = o.x || 0; this.tx = this.x; this.y = o.y || 0; this.state = 'idle'; this.t = Math.random() * 5; this.stT = 0; this.prev = null; this.mix = 1;
       this.swing = null; this.pose = Object.assign({}, BASE); this.from = Object.assign({}, BASE); this.hitCb = null; this.doneCb = null; this.tip = { x: 0, y: 0, a: 0 };
       this.walkDir = 1; this.dead = false; this.blink = 0; this.champion = !!o.champion; this.auraT = 0; this.statusFx = {};
+      this.fight = !!o.fight; this.emb = []; this.embT = 0; this.spell = null;   // emb: partículas do encantamento da arma; spell: cor do feitiço sendo proferido
       if (R.Body && R.Body.ready) R.Body.warm(this);                                  // pinta o corpo agora (≈6 ms), não no primeiro quadro da luta
     }
     setState(s, o = {}) { if (this.dead || this.state === s) return; this.from = Object.assign({}, this.pose); this.state = s; this.stT = 0; this.mix = 0; this.walkDir = o.dir || 1; this.swing = null; }
     /** Ataque com janela de impacto: onHit dispara no quadro em que a arma chega, onDone quando volta à guarda. */
     attack(kind, o = {}) {
       if (this.dead) return; const K = SWING[kind] || SWING.slash, sp = o.speed || 1;
-      this.from = Object.assign({}, this.pose); this.state = 'swing'; this.stT = 0; this.mix = 0; this.swing = { K, dur: K.dur / sp, hit: false, kind, heavy: !!o.heavy }; this.hitCb = o.onHit || null; this.doneCb = o.onDone || null;
+      this.from = Object.assign({}, this.pose); this.state = 'swing'; this.stT = 0; this.mix = 0; this.swing = { K, dur: K.dur / sp, hit: false, kind, heavy: !!o.heavy, bi: 0 }; this.hitCb = o.onHit || null; this.doneCb = o.onDone || null; this.beatCb = o.onBeat || null;
     }
     kindFor() { return ATTACK_KIND[this.equip.cls] || 'slash'; }
+    /** Próximo golpe comum da arma: alterna as duas variantes (nunca o mesmo gesto duas vezes seguidas). heavy: o golpe de força. */
+    nextSwing(heavy) { const cls = this.equip.cls; if (heavy) return HEAVY_SWING[cls] || 'overhead'; this.combo = ((this.combo | 0) + 1) % 2; return (CLASS_SWINGS[cls] || CLASS_SWINGS.sword)[this.combo]; }
     die() { if (this.dead) return; this.from = Object.assign({}, this.pose); this.state = 'dead'; this.stT = 0; this.mix = 0; this.dead = true; this.swing = null; }
     moveTo(x) { this.tx = x; }
     update(dt) {
@@ -127,14 +271,16 @@
       this.blink = this.blink > 0 ? this.blink - dt : (Math.random() < dt * 0.35 ? 0.12 : 0);
       if (this.state === 'swing' && this.swing) {
         const k = this.stT / this.swing.dur;
+        const bt = this.swing.K.beats; while (bt && this.swing.bi < bt.length && k >= bt[this.swing.bi]) { const i = this.swing.bi++; if (this.beatCb) this.beatCb(i, this); }   // tempos de um golpe de vários tempos (facadas, flechas)
         if (!this.swing.hit && k >= this.swing.K.hitAt) { this.swing.hit = true; if (this.hitCb) { const f = this.hitCb; this.hitCb = null; f(this); } }
         if (k >= 1) { this.state = 'idle'; this.from = Object.assign({}, this.pose); this.mix = 0; this.stT = 0; const f = this.doneCb; this.swing = null; this.doneCb = null; if (f) f(this); }
       }
       if ((this.state === 'hurt' && this.stT > 0.4) || (this.state === 'dodge' && this.stT > 0.42)) this.setState('idle');
+      this._embUpdate(dt);
       // pose-alvo
       let tgt;
       if (this.state === 'swing' && this.swing) tgt = this.swing.K.f(clamp(this.stT / this.swing.dur, 0, 1));
-      else { const fn = POSE[this.state] || POSE.idle; tgt = fn(this.stT + this.t * 0, 0, { dir: this.walkDir }); if (this.state === 'idle' || this.state === 'hold' || this.state === 'charge' || this.state === 'stun' || this.state === 'walk') tgt = fn(this.t, 0, { dir: this.walkDir }); }
+      else { const fn = POSE[this.state] || POSE.idle, o = { dir: this.walkDir, cls: this.equip.cls, fight: this.fight }; tgt = fn(this.stT, 0, o); if (this.state === 'idle' || this.state === 'hold' || this.state === 'guard' || this.state === 'charge' || this.state === 'stun' || this.state === 'walk') tgt = fn(this.t, 0, o); }
       const P = Object.assign({}, BASE, tgt), m = easeOutCubic(this.mix), out = this.pose;
       for (const key in BASE) out[key] = lerp(this.from[key] === undefined ? BASE[key] : this.from[key], P[key], m);
       // a fase da caminhada precisa continuar de onde estava (não pode interpolar)
@@ -143,7 +289,7 @@
     /** Congela a pose de um estado num instante (galeria, prévia da criação, capturas de tela). */
     freeze(state, t = 0.3, swingKind) {
       this.state = state; this.mix = 1; this.stT = t; this.t = t;
-      const tgt = swingKind ? SWING[swingKind].f(t) : (POSE[state] || POSE.idle)(t, 0, { dir: 1 });
+      const tgt = swingKind ? SWING[swingKind].f(t) : (POSE[state] || POSE.idle)(t, 0, { dir: 1, cls: this.equip.cls, fight: this.fight });
       this.pose = Object.assign({}, BASE, tgt); this.from = Object.assign({}, this.pose); if (state === 'dead') this.dead = true; return this;
     }
     // ---------- desenho ----------
@@ -157,6 +303,8 @@
       if (P.rot) { c.translate(0, -4); c.rotate(P.rot); c.translate(0, 4); }
       this._aura(c);
       this._body(c, P, B);
+      if (this.emb.length) this._embDraw(c);
+      if (this.spell && P.glow > 0.04) this._spellCircle(c, P);
       // posição da ponta da arma no mundo (para faíscas e rastro), a partir da matriz atual
       c.restore();
     }
@@ -495,7 +643,7 @@
       if (this.equip.runes && this.equip.runes.elfo && tipX) this._runeGlint(c, tipX);
       if (P.glow > 0.05) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(P.glow, 0, 1) * 0.55; const gr = c.createRadialGradient(tipX * 0.7, 0, 1, tipX * 0.7, 0, 22); gr.addColorStop(0, 'rgba(255,200,110,.9)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = gr; c.fillRect(tipX * 0.7 - 22, -22, 44, 44); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
       // guarda a ponta em coordenadas do puppet (antes do transform do corpo): rotação do braço + posição da mão
-      this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS };
+      this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS }; this._handLocal = { x: hx, y: hy };
       c.restore();
     }
     /** Brilho do encantamento ao longo da arma: dois traços somados (sem gradiente por quadro), pulsando devagar, na cor do elemento. */
@@ -513,11 +661,70 @@
       c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.strokeStyle = 'rgba(140,240,170,' + (0.55 * a).toFixed(3) + ')'; c.lineWidth = 4;
       c.beginPath(); c.moveTo(x - 5, 0); c.lineTo(x + 5, 0); c.stroke(); c.restore();
     }
+    // ---------- partículas do encantamento ----------
+    // Cada elemento solta a própria coisa ao longo da lâmina, sem parar: fogo solta brasas que sobem, gelo cristais que caem cintilando,
+    // raio estalos curtos, veneno e sangue gotas que pingam, sagrado pó dourado que flutua, profano fumaça violeta. Pool próprio de no
+    // máximo 26 partículas por lutador, em coordenadas do boneco (seguem o lutador; no golpe, as que ficaram para trás desenham o rastro).
+    _embUpdate(dt) {
+      const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench], arr = this.emb;
+      for (let i = arr.length - 1; i >= 0; i--) { const q = arr[i]; q.life += dt; if (q.life >= q.max) { arr.splice(i, 1); continue; } q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
+      if (!E || !this._tipLocal || this.dead) return;
+      const swinging = this.state === 'swing', rate = (swinging ? 46 : 15) * (AoB.Settings.get('reduceMotion') ? 0.4 : 1);
+      this.embT += dt * rate;
+      while (this.embT >= 1) {
+        this.embT -= 1; if (arr.length >= 26) arr.shift();
+        const h = this._handLocal || this._tipLocal, t = this._tipLocal, u = this.equip.cls === 'fist' ? Math.random() : 0.35 + Math.random() * 0.65, P = this.pose;
+        const x = h.x + (t.x - h.x) * u + P.ox, y = h.y + (t.y - h.y) * u + P.oy, r = () => Math.random() - 0.5, id = E.id;
+        const q = { x, y, vx: r() * 14, vy: 0, g: 0, life: 0, max: 0.7 + Math.random() * 0.5, s: 1.6 + Math.random() * 1.6, id, c: E.color };
+        if (id === 'fogo') { q.vy = -26 - Math.random() * 30; q.vx = r() * 22; q.g = -14; q.c = Math.random() < 0.4 ? '#ffd27a' : E.color; }
+        else if (id === 'gelo') { q.vy = 6 + Math.random() * 10; q.g = 10; q.max += 0.3; q.c = Math.random() < 0.5 ? '#ffffff' : E.color; }
+        else if (id === 'raio') { q.max = 0.12 + Math.random() * 0.1; q.s = 5 + Math.random() * 7; q.a = Math.random() * 6.28; }
+        else if (id === 'veneno' || id === 'sangue') { q.vy = 4; q.vx = r() * 4; q.g = 160; q.max = 0.55 + Math.random() * 0.3; q.s = 1.8 + Math.random() * 1.2; if (Math.random() < 0.55) continue; }
+        else if (id === 'sagrado') { q.vy = -10 - Math.random() * 10; q.vx = r() * 16; q.g = -4; q.max += 0.5; }
+        else if (id === 'profano') { q.vy = -12 - Math.random() * 10; q.vx = r() * 10; q.g = -6; q.s = 3 + Math.random() * 3; q.c = Math.random() < 0.5 ? '#7a4ad0' : '#2a1640'; }
+        arr.push(q);
+      }
+    }
+    _embDraw(c) {
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      for (const q of this.emb) {
+        const k = q.life / q.max, a = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+        if (q.id === 'raio') {                    // estalo em zigue-zague
+          c.globalAlpha = a; c.strokeStyle = q.c; c.lineWidth = 1.4; const ca = Math.cos(q.a), sa = Math.sin(q.a), L = q.s;
+          c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x + ca * L * 0.4 - sa * 2.5, q.y + sa * L * 0.4 + ca * 2.5); c.lineTo(q.x + ca * L * 0.65 + sa * 2.5, q.y + sa * L * 0.65 - ca * 2.5); c.lineTo(q.x + ca * L, q.y + sa * L); c.stroke();
+        } else if (q.id === 'profano') {          // fumaça: não soma luz, escurece
+          c.globalCompositeOperation = 'source-over'; c.globalAlpha = a * 0.45; c.fillStyle = q.c; c.beginPath(); c.arc(q.x, q.y, q.s * (1 + k), 0, 6.283); c.fill(); c.globalCompositeOperation = 'lighter';
+        } else if (q.id === 'veneno' || q.id === 'sangue') {   // gota alongada na queda
+          c.globalCompositeOperation = 'source-over'; c.globalAlpha = a; c.strokeStyle = q.c; c.lineWidth = q.s; c.beginPath(); c.moveTo(q.x, q.y - Math.min(6, q.vy * 0.03)); c.lineTo(q.x, q.y); c.stroke(); c.globalCompositeOperation = 'lighter';
+        } else if (q.id === 'gelo') {             // cristal que cintila (pisca)
+          c.globalAlpha = a * (0.55 + 0.45 * Math.sin(q.life * 26)); c.strokeStyle = q.c; c.lineWidth = 1.1; const s = q.s;
+          c.beginPath(); c.moveTo(q.x - s, q.y); c.lineTo(q.x + s, q.y); c.moveTo(q.x, q.y - s); c.lineTo(q.x, q.y + s); c.stroke();
+        } else { c.globalAlpha = a; c.fillStyle = q.c; c.beginPath(); c.arc(q.x, q.y, q.s * (1 - k * 0.5), 0, 6.283); c.fill(); }
+      }
+      c.restore();
+    }
+    /** Círculo do feitiço sendo proferido: dois anéis girando ao contrário com runas, entre as mãos, crescendo com a carga (P.glow).
+     *  Só traços (sem gradiente), para custar pouco. A cena define this.spell = {c:'r,g,b'} antes do gesto e limpa depois. */
+    _spellCircle(c, P) {
+      const rig = this._rig, wx = (R.Body && R.Body.WX && R.Body.WX[this.origin]) || 1, g = clamp(P.glow, 0, 1), col = this.spell.c, t = this.t;
+      let x, y; if (rig && rig.hand && rig.bhand && R.Body && R.Body.ready && !this.proc) { x = (rig.hand.x + rig.bhand.x) / 2 * wx; y = (rig.hand.y + rig.bhand.y) / 2; } else if (this._handLocal) { x = this._handLocal.x; y = this._handLocal.y; } else return;
+      x += 6; const r = 7 + 15 * g;
+      c.save(); c.translate(x, y); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
+      c.globalAlpha = 0.25 * g; c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(0, 0, r * 0.75, 0, 6.283); c.fill();
+      c.globalAlpha = 0.85 * g; c.strokeStyle = `rgb(${col})`; c.lineWidth = 1.6;
+      c.save(); c.rotate(t * 2.2); c.beginPath(); c.arc(0, 0, r, 0, 6.283); c.stroke();
+      for (let i = 0; i < 6; i++) { c.rotate(1.047); c.beginPath(); c.moveTo(r + 2, -2.2); c.lineTo(r + 4.5, 0); c.lineTo(r + 2, 2.2); c.stroke(); }   // runas na borda
+      c.restore(); c.save(); c.rotate(-t * 3.1); c.lineWidth = 1.1; c.beginPath(); c.arc(0, 0, r * 0.62, 0.3, 2.6); c.stroke(); c.beginPath(); c.arc(0, 0, r * 0.62, 3.4, 5.8); c.stroke();
+      c.beginPath(); for (let i = 0; i < 3; i++) { const a = i * 2.094; c.lineTo(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62); } c.closePath(); c.stroke(); c.restore();
+      c.globalAlpha = g; c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, 1.6 + 1.8 * g, 0, 6.283); c.fill();
+      c.restore();
+    }
     /** Ponta da arma e peito em coordenadas de tela (para faíscas, rastros e números flutuantes). Usa a pose atual. */
     anchor(kind, alpha) {
       const B = BODY[this.origin] || BODY.humano, sc = this.scale * (this.look.scale || 1) * B.h, wx = lerp(this.px, this.x, alpha), f = this.facing, P = this.pose;
       let lx, ly;
       if (kind === 'tip' && this._tipLocal) { lx = this._tipLocal.x + P.ox; ly = this._tipLocal.y + P.oy; }
+      else if (kind === 'hand' && this._handLocal) { lx = this._handLocal.x + P.ox; ly = this._handLocal.y + P.oy; }
       else if (kind === 'head') { lx = P.ox + 6; ly = -0.915 * this._bodyH() + P.oy; }
       else if (kind === 'feet') { lx = 0; ly = 0; }
       else { lx = P.ox + 6; ly = -0.69 * this._bodyH() + P.oy; }

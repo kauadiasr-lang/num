@@ -186,7 +186,7 @@
     }
     function changed(before, slot) {
       pup.equip = Object.assign(pup.equip, R.equipLook(hero.equipment, hero.enchants, hero.runes));
-      if (slot === 'weapon' && hero.equipment.weapon) pup.attack(pup.kindFor(), {}); else { pup.setState('victory'); idleAt = pup.t + 0.9; }
+      if (slot === 'weapon' && hero.equipment.weapon) pup.attack(pup.nextSwing(), {}); else { pup.setState('victory'); idleAt = pup.t + 0.9; }
       const b = slotEls[slot]; b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
       renderAll(); floatDeltas(before, derived(hero));
       if (o.onChange) o.onChange();

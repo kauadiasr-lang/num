@@ -42,14 +42,14 @@
       const kit = Game.startKit(m.origin, m.styleId);
       const eq = R.equipLook({ weapon: kit.weapon, body: kit.body, head: null, offhand: kit.offhand });
       pup = new R.Puppet({ look: Object.assign({}, m.look), origin: m.origin, style: m.styleId, equip: eq, facing: 1, scale: 1 });
-      sizePuppet(); if (swing) pup.attack(pup.kindFor(), {});
+      sizePuppet(); if (swing) pup.attack(pup.nextSwing(), {});
     }
     function sizePuppet() { if (!pup) return; pup.scale = clamp(h / 540 * 2.5, 1.2, 4); pup.x = pup.px = pup.tx = w * (w < 760 ? 0.24 : 0.3); pup.y = arena ? arena.groundY + h * 0.13 : h * 0.85; }
     function refresh(opts = {}) {
       if (!pup) return;
       pup.look = Object.assign({}, m.look); pup.origin = m.origin; pup.style = m.styleId;
       const kit = Game.startKit(m.origin, m.styleId); pup.equip = Object.assign(pup.equip, R.equipLook({ weapon: kit.weapon, body: kit.body, head: null, offhand: kit.offhand }));
-      if (opts.swing && pup.state !== 'swing') { pup.attack(pup.kindFor(), {}); AoB.Audio.play('swing', { vol: 0.5, rate: 1 + AoB.cosmetic.float(-0.1, 0.1) }); }
+      if (opts.swing && pup.state !== 'swing') { pup.attack(pup.nextSwing(), {}); AoB.Audio.play('swing', { vol: 0.5, rate: 1 + AoB.cosmetic.float(-0.1, 0.1) }); }
       if (opts.city) { arena = new R.Arena({ theme: 'dusk', crowd: 0.35, city: D.cities[origin().city], seed: AoB.hashStr(m.origin) }); arena.resize(w, h, AoB.Engine.dpr); sizePuppet(); }
       if (caption) caption.textContent = summaryText();
     }
@@ -189,7 +189,7 @@
     S.resize = function (W, H) { w = W; h = H; if (arena) arena.resize(w, h, AoB.Engine.dpr); sizePuppet(); };
     S.update = function (dt) {
       t += dt; if (arena) arena.update(dt); if (pup) pup.update(dt);
-      swingIn -= dt; if (swingIn <= 0 && pup && pup.state === 'idle') { swingIn = AoB.cosmetic.float(3.2, 5.5); pup.attack(pup.kindFor(), {}); AoB.Audio.play('swing', { vol: 0.25 }); }
+      swingIn -= dt; if (swingIn <= 0 && pup && pup.state === 'idle') { swingIn = AoB.cosmetic.float(3.2, 5.5); pup.attack(pup.nextSwing(), {}); AoB.Audio.play('swing', { vol: 0.25 }); }
       if (AoB.Input.pressed('cancel') && !doc.querySelector('.modal')) AoB.Engine.go('title', {}, { cx: 0.2, cy: 0.5 });
     };
     S.draw = function (c, alpha, W, H) { if (arena) arena.draw(c); if (pup) pup.draw(c, alpha); };

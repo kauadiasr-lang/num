@@ -318,7 +318,7 @@
       for (const f of foes) {
         f.pup.update(dt);
         const dx = hero.x - f.pup.x; if (Math.abs(dx) < 560 && Math.abs(dx) > 14) f.pup.facing = Math.sign(dx);
-        if (f.def.creature === 'cacador' && (f.nextAct -= dt) <= 0 && f.pup.state === 'idle' && Math.abs(dx) > 220) { f.nextAct = AoB.cosmetic.float(4, 8); f.pup.attack(f.pup.kindFor(), {}); }
+        if (f.def.creature === 'cacador' && (f.nextAct -= dt) <= 0 && f.pup.state === 'idle' && Math.abs(dx) > 220) { f.nextAct = AoB.cosmetic.float(4, 8); f.pup.attack(f.pup.nextSwing(), {}); }
         if (Math.abs(dx) < 180 && !f.greeted && !UI.stack.length) { f.greeted = true; showSay(f.pup, f.def.name, f.def.line); if (f.def.creature === 'corrompido') AoB.Audio.play('gasp', { vol: 0.25, rate: 0.6, caption: false }); }
         if (Math.abs(dx) > 620) f.greeted = false;
       }

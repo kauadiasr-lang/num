@@ -12,6 +12,21 @@
     blink: 'whiff', gravity_well: 'drum_deep', arcane_storm: 'thunder', time_anchor: 'ui_tick', mirror_image: 'reveal_uncommon' };
   // cor do brilho de quem conjura, por feitiço (o resto usa o dourado de sempre)
   const CAST_GLOW = { frost_lance: '150,210,255', blink: '190,170,255', gravity_well: '120,90,200', arcane_storm: '150,190,255', time_anchor: '240,210,140', mirror_image: '170,220,255' };
+  // Gesto de cada habilidade (render/gladiator.js, SWING). O que não está aqui usa os dois golpes da arma, alternando.
+  const SKILL_SWING = { power_strike: 'overhead', feint: 'feint', bash: 'bash', cross_slash: 'xcut', rising_fist: 'uppercut', quake: 'smash', retained_fury: 'release',
+    precise_shot: 'aim', patience_shot: 'aim', volley: 'rapid', h_volley: 'rapid', h_cleave: 'spin', h_crush: 'leap', h_pierce: 'lunge', h_knives: 'flurry', h_judgement: 'overhead', v_bite: 'bite',
+    fireball: 'incant', frost_lance: 'incant', l_blind: 'incant', nt_seed: 'incant', gravity_well: 'curse', v_swarm: 'curse', sb_fear: 'curse', sb_silence: 'curse', sb_steal: 'curse',
+    arcane_storm: 'invoke', h_inferno: 'invoke', l_smite: 'invoke', nt_root: 'ground' };
+  const CAST_SWING = { warcry: 'shout', nt_regrow: 'ground' };          // feitiços em si mesmo; o resto usa 'self' (mãos ao peito e abertas para o alto)
+  const SPELL_KINDS = new Set(['incant', 'invoke', 'ground', 'curse', 'self', 'magic']);
+  // cor de cada feitiço: círculo nas mãos, energia que se junta e a palavra dita
+  const SPELL_COL = { fireball: '255,140,60', h_inferno: '255,110,40', frost_lance: '150,210,255', gravity_well: '150,110,230', arcane_storm: '150,190,255', l_smite: '255,236,160', l_blind: '255,246,200', l_ward: '255,236,160',
+    nt_root: '130,220,110', nt_seed: '150,230,120', nt_regrow: '130,220,110', sb_fear: '170,110,255', sb_silence: '170,110,255', sb_steal: '140,90,220', sb_veil: '150,120,220', v_swarm: '220,60,80', v_pact: '230,70,80',
+    mend: '150,240,170', arcane_shield: '150,200,255', time_anchor: '240,210,140', mirror_image: '170,220,255' };
+  // a palavra que o conjurador diz ao soltar (latim de taverna: curta, para ler de relance)
+  const INCANT = { fireball: 'Ignis!', h_inferno: 'Infernum!', frost_lance: 'Glacies!', gravity_well: 'Gravitas!', arcane_storm: 'Tempestas!', l_smite: 'Lux!', l_blind: 'Fulgur!', l_ward: 'Sanctum!',
+    nt_root: 'Radix!', nt_seed: 'Germina!', nt_regrow: 'Viresce!', sb_fear: 'Timor!', sb_silence: 'Tace!', sb_steal: 'Umbra!', sb_veil: 'Velum!', v_swarm: 'Volate!', v_pact: 'Sanguis!',
+    mend: 'Sana!', arcane_shield: 'Scutum!', time_anchor: 'Mora!', mirror_image: 'Speculum!', warcry: 'Aaargh!' };
   const RES_NAME = { combo: 'Combo', flow: 'Fluxo', stance: 'Postura', tension: 'Tensão' };
   const STATUS_TURNS = {};
 
@@ -43,11 +58,13 @@
       arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
-      const mk = (f, side, isHero) => new R.Puppet({ look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
+      const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
-      AoB.Music.play(P.foe.champion ? 'boss' : 'combat');
+      // trilha pelo lugar: o Coração corrompido, campeões, a rua do vampiro, a cripta, o templo, a mata; na arena, rodízio de três temas
+      const pl = P.foe.place; AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' ? 'combat_forest' : 'combat');
+      AoB.Music.prefetch('victory'); AoB.Music.prefetch('defeat');   // a vinheta do fim sai na hora
       // cripta: só o crepitar baixo das velas e uma corrente de ar; ao ar livre (mata, rua, templo): pássaros, grilos, vento e chuva da hora
       if (P.foe.place === 'crypt') AoB.Audio.ambience({ amb_fire: 0.2, amb_wind: 0.06 });
       else if (wild) AoB.Audio.ambience({ amb_birds: night || wd.weather === 'rain' ? 0 : 0.3, amb_crickets: night && wd.weather !== 'rain' ? 0.3 : 0, amb_wind: wd.weather === 'wind' ? 0.4 : 0.16, amb_rain: wd.weather === 'rain' ? 0.45 : 0 });
@@ -59,7 +76,7 @@
       const intro = AoB.Engine.sceneParams && P.foe.intro; if (intro) UI.caption(intro);
       UI.banner(P.foe.name, P.foe.title || '', { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });
       if (!wild) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
-      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S };
+      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, act: doAction };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
       cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
     };
@@ -194,10 +211,48 @@
       p.attack('throw', { onHit: () => { const c0 = p.anchor('chest', 1), h = { x: c0.x + p.facing * 34, y: c0.y - 24 }, tg = chestOf(tgSide); fx.projectile(kind, h.x, h.y, tg.x, tg.y, { life, arc: kind === 'funda' ? 18 : kind === 'rede' ? 60 : 36, color: col }); landAt = time + life; p.thrLeft = ev.left; } });
       waitFor = () => time >= landAt; hitCount = 0;
     }
-    function swingKindFor(ev, f) {
-      if (ev.magic || (D.skills[ev.skill] && D.skills[ev.skill].kind === 'cast')) return 'magic';
+    function swingKindFor(ev, f, p) {
       const sk = D.skills[ev.skill]; if (sk && sk.dash) return 'dash';
-      return R.ATTACK_KIND[ev.cls] || 'slash';
+      if (SKILL_SWING[ev.skill]) return SKILL_SWING[ev.skill];
+      if (ev.magic || (sk && sk.kind === 'cast')) return 'incant';
+      return p && p.nextSwing ? p.nextSwing(!!ev.heavy) : (R.ATTACK_KIND[ev.cls] || 'slash');
+    }
+    // Rastro de cada golpe: de onde a arma vem (dx para trás, dy) até a ponta, e a curva. Estocadas e socos são um risco reto e curto.
+    const TRAIL = { slash: [-70, -38, 0.35], slash_up: [-60, 42, -0.35], xcut: [-60, 42, -0.35], feint: [-70, -38, 0.35], overhead: [-34, -84, 0.4], chop: [-34, -80, 0.4], smash: [-30, -90, 0.45], leap: [-30, -90, 0.45],
+      hupper: [-40, 60, -0.4], sweep: [-96, 6, 0.25], spear_sweep: [-80, -30, 0.3], spin: [-112, -12, 0.55], twirl: [-62, -52, 0.5], flick: [-80, 12, 0.3], release: [-80, -30, 0.35] };
+    const GROUND_HIT = new Set(['smash', 'leap']);
+    /** Efeito no quadro do acerto, conforme o gesto: rastro da arma, flecha, ou a forma do feitiço (raio da mão, coluna do céu, chão, maldição). */
+    function swingFx(p, side, kind, ev, heavy, magic) {
+      const t = p.anchor('tip', 1), tgS = side === 'p' ? 'e' : 'p', tg = chestOf(tgS), col = (p.spell && p.spell.c) || SPELL_COL[ev.skill] || '191,228,255', bk = p.facing;
+      if (magic) {
+        const h = p.anchor('hand', 1), feet = puppetOf(tgS).anchor('feet', 1);
+        if (kind === 'invoke') { fx.slash(tg.x + 6, tg.y - 300, tg.x, tg.y + 10, { life: 0.26, width: 13, bend: 0.04, color: `rgb(${col})` }); fx.ring(tg.x, tg.y, { r0: 12, r1: 96, color: `rgb(${col})`, life: 0.4, width: 4 }); }
+        else if (kind === 'ground') { fx.ring(feet.x, feet.y - 4, { r0: 10, r1: 110, color: `rgb(${col})`, life: 0.45, width: 4 }); fx.spark(feet.x, feet.y - 2, { n: 16, color: `rgb(${col})`, dir: -1.57, spread: 1.1, speed: 300, gravity: 500 }); fx.dust(feet.x, feet.y, 6); }
+        else if (kind === 'curse') { fx.ring(tg.x, tg.y, { r0: 100, r1: 8, color: `rgb(${col})`, life: 0.42, width: 4 }); fx.gather(tg.x, tg.y, { n: 12, r: 80, life: 0.3, color: `rgb(${col})` }); }
+        else { fx.slash(h.x, h.y, tg.x, tg.y, { life: 0.2, width: 7, bend: 0.08, color: `rgb(${col})` }); fx.spark(tg.x, tg.y, { n: 10, color: `rgb(${col})`, speed: 220, gravity: 200 }); }
+        fx.glow(tg.x, tg.y, { r: 70, life: 0.35, color: col }); return;
+      }
+      if (ev.cls === 'bow') { fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: kind === 'aim' ? 5 : 3, bend: 0 }); return; }
+      const tr = TRAIL[kind];
+      if (tr) fx.slash(t.x + bk * tr[0], t.y + tr[1], t.x, t.y + 6, { life: 0.2, width: heavy ? 14 : 9, bend: tr[2], color: '#fff6dc' });
+      else fx.slash(t.x - bk * 54, t.y + 2, t.x, t.y, { life: 0.14, width: heavy ? 8 : 5, bend: 0, color: '#fff6dc' });
+      if (GROUND_HIT.has(kind) || ev.skill === 'quake') { fx.dust(t.x, p.y, 10); fx.spark(t.x, p.y - 4, { n: 10, color: '#d6c8a8', dir: -1.57, spread: 2.2, speed: 240 }); AoB.Engine.shake(heavy ? 0.35 : 0.22); }
+    }
+    /** Tempos intermediários de um golpe de vários tempos: cada facada, cada flecha e o primeiro corte do X aparecem e soam. */
+    function swingBeat(p, side, kind, ev) {
+      const t = p.anchor('tip', 1), tg = chestOf(side === 'p' ? 'e' : 'p'), bk = p.facing;
+      if (ev.cls === 'bow') { fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: 3, bend: 0 }); AoB.Audio.play('arrow_shot', { vol: 0.7, rate: 0.95 + Math.random() * 0.1 }); return; }
+      if (kind === 'xcut') fx.slash(t.x - bk * 60, t.y - 60, t.x, t.y + 6, { life: 0.2, width: 9, bend: 0.35, color: '#fff6dc' });
+      else { fx.slash(t.x - bk * 44, t.y + 2, t.x, t.y, { life: 0.12, width: 5, bend: 0, color: '#fff6dc' }); fx.spark(t.x, t.y, { n: 4, speed: 160, life: 0.25 }); }
+      AoB.Audio.play(SWING_SND[ev.cls] || 'swing_light', { vol: 0.55, rate: 1.05 + Math.random() * 0.15 });
+    }
+    /** A palavra sai da boca (na frente do rosto, não em cima da cabeça, onde ficam os números e o "Errou"). */
+    function sayWord(p, w, color) { const ch = p.anchor('chest', 1); fx.text(ch.x + p.facing * 58, p.y - p.height * 0.84, w, { color, size: 19, life: 0.95, kind: 'say' }); }
+    /** Começo de um feitiço: o círculo acende nas mãos, a energia corre para elas e a palavra sai da boca. */
+    function incant(p, side, skill) {
+      const col = SPELL_COL[skill] || CAST_GLOW[skill] || '191,228,255'; p.spell = { c: col };
+      const ch = p.anchor('chest', 1); fx.gather(ch.x + p.facing * 22, ch.y - 6, { n: 16, r: 70, life: 0.45, color: `rgb(${col})` });
+      const w = INCANT[skill]; if (w) sayWord(p, w, `rgb(${col})`);
     }
     function process(ev) {
       const side = ev.side || ev.src, p = side ? puppetOf(side) : null;
@@ -206,16 +261,28 @@
         case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, ev.free ? 'Ação livre!' : 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption(ev.free ? 'Ação livre (Lampejo)' : 'Ação extra'); break;
         case 'attack': {
           if (ev.cls === 'throw') { throwEvent(ev, p, side); break; }
-          impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f), heavy = !!ev.heavy, sk = D.skills[ev.skill];
-          const magic = kind === 'magic'; const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[ev.cls] || 'swing_light'));
+          impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
+          const magic = SPELL_KINDS.has(kind); if (magic) incant(p, side, ev.skill); const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[ev.cls] || 'swing_light'));
           AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: side === 'p' ? -0.2 : 0.2 }); if (magic) AoB.Audio.play('cast', { vol: 0.5 });
           if (sk && sk.dash) fx.dust(p.anchor('feet', 1).x, p.y, 8);
-          p.attack(kind, { speed: heavy ? 0.78 : 1, heavy, onHit: () => { impacted = true; const t = p.anchor('tip', 1); if (ev.cls === 'bow' && !magic) { const tg = chestOf(side === 'p' ? 'e' : 'p'); fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: 3, bend: 0 }); } else { const bk = p.facing; fx.slash(t.x - bk * 70, t.y - 38, t.x, t.y + 6, { life: 0.2, width: heavy ? 14 : 9, color: magic ? '#bfe4ff' : '#fff6dc' }); } } });
+          p.attack(kind, { speed: heavy && !SKILL_SWING[ev.skill] && kind !== R.HEAVY_SWING[ev.cls] ? 0.78 : 1, heavy, onDone: () => { p.spell = null; }, onBeat: () => swingBeat(p, side, kind, ev), onHit: () => { impacted = true; swingFx(p, side, kind, ev, heavy, magic); } });
           waitFor = () => impacted || p.state !== 'swing'; hitCount = 0; break;
         }
-        case 'cast': { const pp = p; lastCast = { side, t: time };   // o estado bom que o feitiço cria não repete o nome em cima dele AoB.Audio.play(SPELL_SND[ev.skill] || 'cast', { vol: 0.9 }); pp.attack('use', {}); fx.glow(pp.anchor('chest', 1).x, pp.anchor('chest', 1).y, { r: 80, life: 0.5, color: CAST_GLOW[ev.skill] || '255,210,120' });
-          if (ev.skill === 'time_anchor') { const a = pp.anchor('chest', 1); fx.ring(a.x, a.y, { r0: 110, r1: 30, color: '#f0d28c', life: 0.6, width: 3 }); AoB.Audio.play('ui_tick', { vol: 0.7, rate: 0.7, delay: 0.25 }); }
-          if (ev.skill === 'mirror_image') { const a = pp.anchor('chest', 1); for (const dx of [-40, 40]) fx.spark(a.x + dx, a.y, { n: 10, color: '#cfe8ff', spread: 6.28, speed: 140 }); AoB.Audio.play('barrier', { vol: 0.5, rate: 1.4 }); } wait = 0.35; const sk = D.skills[ev.skill]; if (sk) fx.text(headOf(side).x, headOf(side).y - 10, sk.name, { color: '#bfe4ff', size: 22, life: 1.2 }); break; }
+        case 'cast': {
+          // O feitiço é proferido: as mãos juntam a energia (círculo e palavra), e o efeito sai no quadro em que o gesto se abre.
+          // (Antes o som, o gesto e o brilho tinham ficado presos dentro do comentário desta linha e nunca rodavam.)
+          const pp = p, skill = ev.skill, gesture = CAST_SWING[skill] || 'self'; lastCast = { side, t: time };   // o estado bom que o feitiço cria não repete o nome em cima dele
+          if (gesture !== 'shout') incant(pp, side, skill); else sayWord(pp, INCANT.warcry, '#ffd27a');
+          AoB.Audio.play('cast', { vol: 0.45 }); let fired = false;
+          pp.attack(gesture, { onDone: () => { pp.spell = null; }, onHit: () => {
+            fired = true; const a = pp.anchor('chest', 1), col = SPELL_COL[skill] || CAST_GLOW[skill] || '255,210,120';
+            AoB.Audio.play(SPELL_SND[skill] || 'cast', { vol: 0.9 }); fx.glow(a.x, a.y, { r: 90, life: 0.55, color: col }); fx.ring(a.x, a.y - 10, { r0: 10, r1: 84, color: `rgb(${col})`, life: 0.45, width: 3 });
+            if (gesture === 'shout') { fx.ring(a.x, a.y - 30, { r0: 20, r1: 140, color: '#ffd27a', life: 0.5, width: 5 }); if (side === 'p') AoB.Engine.shake(0.25); }
+            if (skill === 'time_anchor') { fx.ring(a.x, a.y, { r0: 110, r1: 30, color: '#f0d28c', life: 0.6, width: 3 }); AoB.Audio.play('ui_tick', { vol: 0.7, rate: 0.7, delay: 0.25 }); }
+            if (skill === 'mirror_image') { for (const dx of [-40, 40]) fx.spark(a.x + dx, a.y, { n: 10, color: '#cfe8ff', spread: 6.28, speed: 140 }); AoB.Audio.play('barrier', { vol: 0.5, rate: 1.4 }); }
+            const sk = D.skills[skill]; if (sk) fx.text(headOf(side).x, headOf(side).y - 10, sk.name, { color: '#bfe4ff', size: 22, life: 1.2 });
+          } });
+          waitFor = () => fired || pp.state !== 'swing'; break; }
         case 'hit': hitEvent(ev); break;
         case 'miss': {
           const d = puppetOf(ev.dst); if (ev.evaded) { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Esquivou', { color: '#9fd0ff', size: 24 }); } else { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Errou', { color: '#cfc4ad', size: 24 }); }
@@ -463,6 +530,7 @@
       queue.length = 0; const loser = puppetOf(lose), winnerSide = lose === 'p' ? 'e' : 'p';
       if (ev.result === 'win' || ev.result === 'lose') {
         loser.die(); AoB.Audio.play('death', { vol: 1 }); puppetOf(winnerSide).setState('victory'); arena.roar(1.4);
+        AoB.Music.play(ev.result === 'win' ? 'victory' : 'defeat', { fade: 0.5 });          // a trilha da luta dá lugar à vinheta
         AoB.Engine.slowmo(0.35, 0.9); AoB.Engine.punchZoom(1); AoB.Engine.shake(0.5); fx.flash('#fff', 0.2, 200);
         if (!arena.place) { AoB.Audio.play(ev.result === 'win' ? 'cheer' : 'boo', { vol: 0.9 }); AoB.Audio.play('applause', { vol: 0.5 }); }   // na mata não há plateia
       }

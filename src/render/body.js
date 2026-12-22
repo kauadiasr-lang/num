@@ -14,6 +14,7 @@
   const Body = R.Body = { ready: false, sets: {}, U, debugRest: false };
   const PIV = { legB_up: 'hipB', legB_lo: 'knB', legF_up: 'hipF', legF_lo: 'knF', armB_up: 'shB', armB_lo: 'elB', armF_up: 'shF', armF_lo: 'elF', torso: 'pelvis', head: 'neck' };
   const WX = { humano: 1, orc: 1.2, elfo: 0.9, anao: 1.2 };   // alargamento horizontal por origem (o desenho é humano; orc e anão ficam largos, elfo esguio)
+  Body.WX = WX;
   // pupilas medidas nos rostos do usuário (atlas de tinta, células 'faces', mesmo espaço do drawImage do rosto): só os de olho
   // aberto. Usado para os olhos vermelhos dos vampiros; rostos de olho fechado (dor, tonto) ficam como estão.
   const EYE_COL = { vamp: ['rgba(255,40,60,.28)', '#ff2a3a'], leaf: ['rgba(120,255,140,.3)', '#6dff7a'], shade: ['rgba(170,110,255,.32)', '#b77aff'] };
@@ -121,8 +122,11 @@
     const eF = r.eff.F, eB = r.eff.B, reachF = eF[0] + eF[1], reachB = eB[0] + eB[1];
     const need = (hip, a, reach) => a.y - Math.sqrt(Math.max(0, reach * reach - (a.x - hip.x) * (a.x - hip.x))) - (hip.y + drop);
     drop += Math.max(0, need(r.hipF, ankF, reachF), need(r.hipB, ankB, reachB));
-    const Pv = { x: r.pelvis.x, y: r.pelvis.y + drop + bob };
-    const rot = (n, k) => { const a = lean * k, cs = Math.cos(a), sn = Math.sin(a), dx = r[n].x - r.pelvis.x, dy = r[n].y - r.pelvis.y; return { x: Pv.x + dx * cs - dy * sn, y: Pv.y + dx * sn + dy * cs }; };       // tronco e quadril giram em torno da pelve
+    // Respirar: o tronco estica um pouco a partir da pelve (ombros e cabeça sobem juntos) e o peito alarga. Passar o peso de um pé ao outro:
+    // a pelve anda de lado com os pés plantados (a IK das pernas acompanha). Os dois são pequenos de propósito — lidos de relance, não como mola.
+    const br = dbg ? 0 : clamp(P.breath || 0, 0, 1.2), syT = 1 + br * 0.03, sxT = 1 + br * 0.018, sway = dbg ? 0 : (P.sway || 0);
+    const Pv = { x: r.pelvis.x + sway, y: r.pelvis.y + drop + bob };
+    const rot = (n, k) => { const a = lean * k, cs = Math.cos(a), sn = Math.sin(a), g = k === 1, dx = (r[n].x - r.pelvis.x) * (g ? sxT : 1), dy = (r[n].y - r.pelvis.y) * (g ? syT : 1); return { x: Pv.x + dx * cs - dy * sn, y: Pv.y + dx * sn + dy * cs }; };       // tronco e quadril giram em torno da pelve
     const SF = rot('shF', 1), SB = rot('shB', 1), NK = rot('neck', 1), hipF = rot('hipF', 0.5), hipB = rot('hipB', 0.5);
     // Lutador destro olhando para a direita: o braço direito dele (lado ESQUERDO da tela, peças "B") é o de PERTO — segura a arma e passa
     // na frente do tronco; o esquerdo (lado para onde ele olha, peças "F") é o de LONGE — fica atrás do tronco, com escudo/arco ou pendurado.
@@ -133,12 +137,16 @@
     const fh = dbg ? { x: SB.x + r.haB.x - r.shB.x, y: SB.y + r.haB.y - r.shB.y } : { x: t0.x - back, y: t0.y };
     const jW = ik2(SB.x, SB.y, fh.x, fh.y, r.len.uaB, r.len.laB, 1);
     // braço de longe: pendurado ao lado do corpo, a menos que segure escudo/arco ou esteja em pose de ação
-    const hang = dbg || (!eq.shield && eq.cls !== 'bow' && (pup.state === 'idle' || pup.state === 'walk' || pup.state === 'hold'));
-    const bh = hang ? { x: SF.x + (r.haF.x - r.shF.x) - 1.5 + P.stride * 0.25, y: SF.y + (r.haF.y - r.shF.y) - 1.2 + (dbg ? 0 : Math.sin(pup.t * 2.3 + 1) * 0.9) } : { x: SF.x + (P.bx - 9) * PS + 6, y: SF.y + 26 + (P.by - 11) * PS };
+    // (na luta, quem luta de punhos mantém os dois erguidos na guarda; fora dela o braço fica solto)
+    const hang = dbg || (!eq.shield && eq.cls !== 'bow' && !(eq.cls === 'fist' && pup.fight) && (pup.state === 'idle' || pup.state === 'walk' || pup.state === 'hold'));
+    let bh = hang ? { x: SF.x + (r.haF.x - r.shF.x) - 1.5 + P.stride * 0.25, y: SF.y + (r.haF.y - r.shF.y) - 1.2 + (dbg ? 0 : Math.sin(pup.t * 2.3 + 1) * 0.9) } : { x: SF.x + (P.bx - 9) * PS + 6, y: SF.y + 26 + (P.by - 11) * PS };
+    // armas de duas mãos: a mão de longe vai ao cabo, um palmo à frente da mão da arma, ao longo da haste (P.wa); grip 0..1 mistura com a pose
+    const gp = dbg || eq.shield || eq.cls === 'bow' || eq.cls === 'fist' ? 0 : clamp(P.grip || 0, 0, 1);
+    if (gp > 0) { const d = 13, gx = fh.x + Math.cos(P.wa) * d / (WX[pup.origin] || 1), gy = fh.y + Math.sin(P.wa) * d; bh = { x: bh.x + (gx - bh.x) * gp, y: bh.y + (gy - bh.y) * gp }; }
     const jO = ik2(SF.x, SF.y, bh.x, bh.y, r.len.uaF, r.len.laF, 1);
     const lF = ik2(hipF.x, hipF.y + drop, ankF.x, ankF.y, eF[0], eF[1], -1), lB = ik2(hipB.x, hipB.y + drop, ankB.x, ankB.y, eB[0], eB[1], -1);
     const set = (n, x, y, a) => { const t = T[n] || (T[n] = {}); t.x = x; t.y = y; t.a = a; };
-    set('torso', Pv.x, Pv.y, lean); set('head', NK.x, NK.y, dbg ? 0 : lean * 0.7 + P.tilt);
+    set('torso', Pv.x, Pv.y, lean); T.torso.sx = sxT; T.torso.sy = syT; set('head', NK.x, NK.y, dbg ? 0 : lean * 0.7 + P.tilt);
     set('armB_up', SB.x, SB.y, ang(SB.x, SB.y, jW.kx, jW.ky) - r.ang.uaB); set('armB_lo', jW.kx, jW.ky, ang(jW.kx, jW.ky, jW.x, jW.y) - r.ang.laB);
     set('armF_up', SF.x, SF.y, ang(SF.x, SF.y, jO.kx, jO.ky) - r.ang.uaF); set('armF_lo', jO.kx, jO.ky, ang(jO.kx, jO.ky, jO.x, jO.y) - r.ang.laF);
     set('legF_up', hipF.x, hipF.y + drop, ang(hipF.x, hipF.y + drop, lF.kx, lF.ky) - r.ang.ulF); set('legF_lo', lF.kx, lF.ky, ang(lF.kx, lF.ky, lF.x, lF.y) - r.ang.llF);
@@ -150,14 +158,14 @@
   /** Desenha uma peça do atlas na posição/giro calculados. */
   function part(c, S, atlas, lvl, T, name) {
     const p = S.meta.parts[name], t = T[name], pv = S.meta.joints[PIV[name]], f = 1 / (1 << lvl);
-    c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U, U);
+    c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U * (t.sx || 1), U * (t.sy || 1));
     c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox - pv[0], p.oy - pv[1], p.w, p.h);
     c.restore();
   }
   /** Abre um quadro em px da figura que gira junto com a peça: o equipamento desenhado ali acompanha o membro. */
   function frame(c, S, T, name, fn) {
     const t = T[name], pv = S.meta.joints[PIV[name]];
-    c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U, U); c.translate(-pv[0], -pv[1]); fn(); c.restore();
+    c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U * (t.sx || 1), U * (t.sy || 1)); c.translate(-pv[0], -pv[1]); fn(); c.restore();
   }
 
   // ---------- formas auxiliares (traço fino, como o rascunho) ----------

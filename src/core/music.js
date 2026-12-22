@@ -1,6 +1,9 @@
-/* Música — gerada em tempo real (cosmética: usa o gerador cosmético, nunca o de jogo).
- * Instrumentos: lira dedilhada (Karplus–Strong pré-calculado), pad de cordas detunadas, aulos, baixo e percussão.
- * É uma trilha-base funcional; faixas compostas (ex.: de um gerador de música) podem substituí-la sem tocar no resto. */
+/* Música — faixas gravadas por cenário (assets/audio/music, lista em data/music-manifest.js) e, de reserva, a trilha gerada em tempo real.
+ * Gravadas: baixadas inteiras (fetch), decodificadas a 32 kHz (metade da memória; o MP3 de 96 kb/s já corta acima de ~16 kHz) e tocadas
+ * por AudioBufferSourceNode com loopStart/loopEnd — o laço é exato na amostra, sem o soluço do <audio loop>. Ao trocar de cena a faixa
+ * nova entra em crossfade por cima da velha; cada faixa volta de onde parou se a cena voltar em até 10 min (a praça não recomeça a cada luta).
+ * Reserva: se o arquivo não chega em 3 s (rede lenta) ou falha, toca a trilha gerada (lira Karplus–Strong, pad, aulos, baixo e percussão)
+ * e troca para a gravada quando ela ficar pronta. */
 (function (g) {
   'use strict';
   const AoB = g.AoB;
@@ -28,8 +31,39 @@
   ];
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
+  // cena sem trilha gerada própria usa a mais próxima
+  const PROC_OF = { hub_porto: 'hub_day', hub_gorkhal: 'hub_day', hub_sylvaneth: 'hub_day', hub_kharzum: 'hub_day', combat_forest: 'combat', combat_street: 'boss', combat_crypt: 'boss', combat_temple: 'boss', boss_heart: 'boss' };
+  const KEEP_DECODED = 1;            // faixas decodificadas guardadas além da que toca (32 kHz estéreo: ~15 MB por minuto; no celular cada MB conta)
+
   const Music = {
-    cur: null, _pluck: {}, _noise: null, intensity: 0.5,
+    cur: null, _pluck: {}, _noise: null, intensity: 0.5, _bytes: {}, _dec: [], _pos: {}, _rot: {}, _want: null,
+
+    /** Faixas gravadas de uma cena (várias = rodízio, uma por vez). */
+    _variants(id) { const M = AoB.MusicManifest; return (M && M.tracks && M.tracks[id]) || null; },
+    _url(file) { const M = AoB.MusicManifest; return (M.base || 'assets/audio/music/') + file + (g.AOB_V ? '?v=' + g.AOB_V : ''); },
+    _fetch(file) {
+      if (!this._bytes[file]) {
+        this._bytes[file] = g.fetch(this._url(file)).then(r => { if (!r.ok) throw new Error('música ' + file + ': ' + r.status); return r.arrayBuffer(); });
+        // guarda no máximo 6 MP3 baixados (~5 MB): uma sessão longa não junta as 26 faixas na memória; a repetida volta do cache do navegador
+        const ks = Object.keys(this._bytes); if (ks.length > 6) delete this._bytes[ks[0]];
+      }
+      this._bytes[file].catch(() => { delete this._bytes[file]; });                     // tenta de novo na próxima vez
+      return this._bytes[file];
+    },
+    /** Baixa (sem decodificar) as faixas de uma cena que vem a seguir, para a troca ser instantânea. */
+    prefetch(id) { const v = this._variants(id); if (!v || !g.fetch) return; const k = this._rot[id] || 0; this._fetch(v[k % v.length].f).catch(() => {}); },
+    _decode(file) {
+      const hit = this._dec.find(d => d.file === file); if (hit) { this._dec.splice(this._dec.indexOf(hit), 1); this._dec.push(hit); return hit.p; }
+      const p = this._fetch(file).then(ab => {
+        const copy = ab.slice(0), OAC = g.OfflineAudioContext || g.webkitOfflineAudioContext;
+        let off = null; try { off = OAC ? new OAC(2, 1, 32000) : null; } catch (e) { off = null; }
+        const ctx = off || this._ctx();
+        return new Promise((res, rej) => { const q = ctx.decodeAudioData(copy, res, rej); if (q && q.then) q.then(res, rej); });
+      });
+      this._dec.push({ file, p }); while (this._dec.length > KEEP_DECODED) this._dec.shift();   // a mais antiga sai da memória (quem toca guarda a própria referência)
+      p.catch(() => { const i = this._dec.findIndex(d => d.file === file); if (i >= 0) this._dec.splice(i, 1); });
+      return p;
+    },
 
     _ctx() { return AoB.Audio.ctx; },
     _noiseBuf() {
@@ -51,21 +85,53 @@
       return (this._pluck[midi] = buf);
     },
 
+    /** Toca a trilha de uma cena: a gravada (rodízio entre as variantes), ou a gerada enquanto ela não chega. */
     play(id, opts = {}) {
-      const A = AoB.Audio; if (!A.ctx || !TRACKS[id]) { this._pending = id; return; }
+      const A = AoB.Audio; if (!A.ctx) { this._pending = id; return; }
+      if (this._want && this._want.id === id) return;
+      const vs = this._variants(id);
+      if (!vs || !g.fetch) { this._want = { id }; return this._procPlay(PROC_OF[id] || id, opts, id); }
+      const k = this._rot[id] || 0; this._rot[id] = k + 1; const V = vs[k % vs.length], want = this._want = { id, V };
+      // até a gravada ficar pronta a faixa anterior continua; se nada toca e a rede demora, entra a gerada
+      const fallback = g.setTimeout(() => { if (this._want === want && (!this.cur || this.cur.id !== id)) this._procPlay(PROC_OF[id] || id, opts, id); }, this.cur ? 3000 : 1500);
+      this._decode(V.f).then(buf => { g.clearTimeout(fallback); if (this._want === want) this._recPlay(id, V, buf, opts); })
+        .catch(err => { g.clearTimeout(fallback); if (AoB.Engine && AoB.Engine.crumb) AoB.Engine.crumb(String(err && err.message || err)); if (this._want === want && (!this.cur || this.cur.id !== id)) this._procPlay(PROC_OF[id] || id, opts, id); });
+      this._pending = null;
+    },
+    _recPlay(id, V, buf, opts) {
+      const A = AoB.Audio, ctx = A.ctx; this._stopCur(opts.fade !== undefined ? opts.fade : 1.6);
+      const L0 = V.loop ? V.loop[0] : 0, L1 = V.loop && V.loop[1] ? Math.min(V.loop[1], buf.duration) : buf.duration;
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = !V.once; if (!V.once) { src.loopStart = L0; src.loopEnd = L1; }
+      const out = ctx.createGain(), now = ctx.currentTime; out.gain.value = 0; out.gain.setTargetAtTime(V.gain || 1, now, 0.55);
+      src.connect(out); out.connect(A.bus.music);
+      const P = this._pos[V.f], off = !V.once && P && Date.now() - P.at < 600000 ? P.off : L0;   // volta de onde parou (até 10 min depois); senão do começo do laço
+      src.start(now + 0.02, off); this.cur = { id, rec: true, V, src, out, t0: now + 0.02, off, L0, L1 }; this._pending = null;
+    },
+    _procPlay(tid, opts, id) {
+      const A = AoB.Audio; if (!TRACKS[tid]) return;
       if (this.cur && this.cur.id === id) return;
-      this.stop(opts.fade !== undefined ? opts.fade : 1.4);
+      this._stopCur(opts.fade !== undefined ? opts.fade : 1.4);
       const ctx = A.ctx, T = TRACKS[id], out = ctx.createGain(); out.gain.value = 0;
       out.gain.setTargetAtTime(1, ctx.currentTime, 0.6);
       out.connect(A.bus.music);
       const wet = ctx.createGain(); wet.gain.value = T.reverb; out.connect(wet); wet.connect(A.musicSend);
-      const t = { id, T, out, scale: SCALES[T.scale], step: 0, bar: 0, next: ctx.currentTime + 0.15, rng: AoB.makeRng((Math.random() * 1e9) | 0), phrase: [], timer: null };
+      const t = { id: id || tid, T, out, scale: SCALES[T.scale], step: 0, bar: 0, next: ctx.currentTime + 0.15, rng: AoB.makeRng((Math.random() * 1e9) | 0), phrase: [], timer: null };
       t.timer = g.setInterval(() => this._tick(t), 45);
       this.cur = t; this._pending = null;
     },
-    stop(fade = 1.2) {
+    /** Para a música (cartão de erro, etc.); a próxima play() da mesma cena volta a tocar. */
+    stop(fade = 1.2) { this._want = null; this._stopCur(fade); },
+    _stopCur(fade = 1.2) {
       const t = this.cur; if (!t) return; this.cur = null;
-      const ctx = this._ctx(); g.clearInterval(t.timer);
+      const ctx = this._ctx();
+      if (t.rec && t.V.once) { t.out.gain.setTargetAtTime(0, ctx.currentTime, fade / 3.5); try { t.src.stop(ctx.currentTime + fade + 0.4); } catch (e) { /* ok */ } return; }
+      if (t.rec) {                                                       // guarda a posição dentro do laço para voltar dali
+        const el = ctx.currentTime - t.t0 + t.off, pos = el < t.L1 ? el : t.L0 + ((el - t.L0) % (t.L1 - t.L0));
+        this._pos[t.V.f] = { off: Math.max(0, pos), at: Date.now() };
+        t.out.gain.setTargetAtTime(0, ctx.currentTime, fade / 3.5); try { t.src.stop(ctx.currentTime + fade + 0.4); } catch (e) { /* ok */ }
+        g.setTimeout(() => { try { t.out.disconnect(); } catch (e) { /* ok */ } }, fade * 1000 + 800); return;
+      }
+      g.clearInterval(t.timer);
       t.out.gain.setTargetAtTime(0, ctx.currentTime, fade / 3.5);
       g.setTimeout(() => { try { t.out.disconnect(); } catch (e) { /* ok */ } }, fade * 1000 + 800);
     },
@@ -171,5 +237,5 @@
     },
   };
   AoB.Music = Music;
-  AoB.bus.on('audio-unlocked', () => { if (Music._pending) Music.play(Music._pending); });
+  AoB.bus.on('audio-unlocked', () => { if (Music._pending) { const id = Music._pending; Music._want = null; Music.play(id); } });
 })(typeof window !== 'undefined' ? window : globalThis);
