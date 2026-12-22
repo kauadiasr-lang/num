@@ -114,6 +114,11 @@
 
     // ---------- barra de ações ----------
     function skillSub(sk) { const bits = []; if (sk.cost && sk.cost.mp) bits.push(sk.cost.mp + ' PM'); if (sk.hpCost) bits.push(Math.round(sk.hpCost * 100) + '% vida'); if (sk.cost && sk.cost.res) bits.push(sk.cost.res + ' ' + (RES_NAME[(D.styles[hero.style] || { res: {} }).res.id] || 'rec.')); return bits.join(' · '); }
+    function throwSub() { const T = B.p.d.thr; return `${B.p.throws}/${T.uses} · alc. ${T.range[0]}–${T.range[1]}`; }
+    function throwTip(T) {
+      const fx = { dardos: 'Atravessa parte da armadura.', facas: 'Pode abrir sangramento.', funda: 'Pode atordoar.', rede: 'Prende as pernas do rival: no próximo turno ele não anda nem dá investidas.' }[T.kind] || '';
+      return `Arremessa sem trocar de arma. ${fx}<br><i>${T.uses} por luta; voltam cheios na próxima.</i>`;
+    }
     function actBtn(o) {
       const b = el('button', { class: `act ${o.cls || ''}`, type: 'button', 'data-sfx': o.sfx || 'click' });
       b.insertAdjacentHTML('beforeend', AoB.Icons.svg(o.icon, o.big ? 26 : 22, 'act__ico'));
@@ -130,6 +135,9 @@
       const mk = (type, id, o) => { const op = find(type, id), b = actBtn(Object.assign({ action: { type, id: id || type } }, o)); b._op = op; hud.btns.push(b); return b; };
       const wr = B.p.d.range; const move = group('Posição', mk('retreat', null, { icon: 'retreat', label: 'Recuar', key: 'left', tip: `Anda ${Math.max(1, B.p.d.moveRet)} casas para trás. Sai do alcance de golpes pesados.` }), mk('advance', null, { icon: 'advance', label: 'Avançar', key: 'right', tip: `Anda ${B.p.d.moveAdv} casas para a frente.` }), mk('hold', null, { icon: 'hold', label: 'Segurar', key: 'up', tip: 'Não faz nada: recupera um pouco de mana e acumula o recurso do seu estilo.' }));
       const atk = group('Ataque', mk('strike', null, { icon: B.p.d.W.cls, label: 'Golpear', key: 'confirm', cls: 'act--hero', big: true, sub: `alcance ${wr[0] === wr[1] ? wr[0] : wr[0] + '–' + wr[1]}`, tip: 'Golpe básico com a arma. Só acerta se o rival estiver dentro do alcance.' }));
+      // arremesso: botão próprio ao lado do golpe (a arma da mão continua a mesma); a linha de baixo conta o que resta nesta luta
+      const T = B.p.d.thr;
+      if (T) { const it = D.item(T.id); atk.querySelector('.cb-grp__b').append(mk('throw', null, { icon: it.icon, label: 'Arremessar', key: 'throw', sub: throwSub(), tip: `<b>${T.name}</b><br>${throwTip(T)}` })); }
       B.p.skills.forEach((id, i) => { const sk = D.skills[id]; if (!sk || sk.kind === 'passive' || i > 5) return; atk.querySelector('.cb-grp__b').append(mk('skill', id, { icon: sk.icon, label: sk.name, key: 'skill' + (i + 1), sub: skillSub(sk), tip: `<b>${sk.name}</b><br>${sk.desc}${sk.cd ? `<br><i>Recarga: ${sk.cd} turnos</i>` : ''}` })); });
       const oth = group('Defesa', mk('guard', null, { icon: 'guard', label: 'Guardar', key: 'down', tip: 'Reduz muito o dano do próximo golpe e impede críticos. É a resposta ao golpe pesado avisado.' }), actBtn({ action: { type: 'items' }, icon: 'bag', label: 'Itens', key: 'item', tip: 'Poções e itens de combate.' }), actBtn({ action: { type: 'yield' }, icon: 'flag', label: 'Render', cls: 'act--quiet', tip: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }));
       bar.append(move, atk, oth); hud.btns.push(...[...oth.querySelectorAll('.act')].filter(b => !hud.btns.includes(b)));
@@ -141,6 +149,11 @@
         const a = b._o.action; if (a.type === 'items' || a.type === 'yield') continue;
         const op = opts.find(o => o.type === a.type && (a.type !== 'skill' || o.id === a.id)); b._op = op; const ok = op && op.ok;
         b.setAttribute('aria-disabled', ok ? 'false' : 'true'); b.dataset.why = ok ? '' : ((op && op.why) || 'Indisponível agora');
+        if (a.type === 'throw') {         // a contagem mora no botão (no celular, num número no canto): sem legenda brigando com "Age de novo!"
+          const sub = b.querySelector('.act__s'); if (sub) sub.textContent = throwSub();
+          let n = b.querySelector('.act__n'); if (!n) { n = el('b', { class: 'act__n' }); b.append(n); }
+          if (n.textContent !== String(B.p.throws)) { if (n.textContent) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } n.textContent = String(B.p.throws); }
+        }
         if (a.type === 'skill') { const cd = B.p.cd[a.id] || 0; const sk = D.skills[a.id]; const sub = b.querySelector('.act__s'); if (sub) sub.textContent = cd > 0 ? `recarga ${cd}` : skillSub(sk); }
       }
     }
@@ -172,6 +185,15 @@
     const tipOf = side => puppetOf(side).anchor('tip', 1);
     const chestOf = side => puppetOf(side).anchor('chest', 1);
     const headOf = side => { const p = puppetOf(side); return { x: p.anchor('chest', 1).x, y: p.y - p.height * 1.08 }; };
+    /** Arremesso: o braço lança, o projétil voa até o peito do rival e só então o acerto é resolvido (o dano cai quando ele chega).
+     *  As costas ficam vazias quando acabam os arremessos (puppet.thrLeft). */
+    function throwEvent(ev, p, side) {
+      impacted = false; const tgSide = side === 'p' ? 'e' : 'p', kind = ev.proj, life = kind === 'rede' ? 0.34 : kind === 'funda' ? 0.2 : 0.26;
+      AoB.Audio.play(kind === 'funda' ? 'swing_light' : kind === 'rede' ? 'swing_heavy' : 'swing_light', { vol: 0.85, rate: kind === 'facas' ? 1.25 : kind === 'funda' ? 1.4 : 0.9, pan: side === 'p' ? -0.2 : 0.2 });
+      let landAt = Infinity; const T = side === 'p' ? B.p.d.thr : B.e.d.thr, col = T ? (R.METAL ? R.METAL[Math.min(4, (D.item(T.id) || {}).tier | 0)] : '#c3cbd5') : '#c3cbd5';
+      p.attack('throw', { onHit: () => { const c0 = p.anchor('chest', 1), h = { x: c0.x + p.facing * 34, y: c0.y - 24 }, tg = chestOf(tgSide); fx.projectile(kind, h.x, h.y, tg.x, tg.y, { life, arc: kind === 'funda' ? 18 : kind === 'rede' ? 60 : 36, color: col }); landAt = time + life; p.thrLeft = ev.left; } });
+      waitFor = () => time >= landAt; hitCount = 0;
+    }
     function swingKindFor(ev, f) {
       if (ev.magic || (D.skills[ev.skill] && D.skills[ev.skill].kind === 'cast')) return 'magic';
       const sk = D.skills[ev.skill]; if (sk && sk.dash) return 'dash';
@@ -183,6 +205,7 @@
         case 'turn': disp.turn = ev.side; disp.round = ev.round; hud.round.textContent = `Rodada ${ev.round}`; hud.round.dataset.turn = ev.side; waitFor = idle; break;
         case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, ev.free ? 'Ação livre!' : 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption(ev.free ? 'Ação livre (Lampejo)' : 'Ação extra'); break;
         case 'attack': {
+          if (ev.cls === 'throw') { throwEvent(ev, p, side); break; }
           impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f), heavy = !!ev.heavy, sk = D.skills[ev.skill];
           const magic = kind === 'magic'; const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[ev.cls] || 'swing_light'));
           AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: side === 'p' ? -0.2 : 0.2 }); if (magic) AoB.Audio.play('cast', { vol: 0.5 });
@@ -219,7 +242,8 @@
         case 'charge_broken': { setTelegraph(false); puppetOf(side === 'p' ? 'e' : 'p').dread = false; p.setState('stun'); fx.text(headOf(side).x, headOf(side).y, 'Interrompido!', { color: '#ffe08a', size: 28 }); AoB.Audio.play('stun'); AoB.Engine.shake(0.3); wait = 0.4; break; }
         case 'stun_skip': { fx.text(headOf(side).x, headOf(side).y, 'Atordoado', { color: '#ffe08a', size: 24 }); p.setState('stun'); AoB.Audio.play('stun', { vol: 0.8 }); wait = 0.5; break; }
         case 'guard': { p.setState('guard'); AoB.Audio.play('guard', { vol: 0.9 }); fx.ring(chestOf(side).x + p.facing * 22, chestOf(side).y, { r1: 38, color: '#9fc2e8', life: 0.3 }); wait = 0.3; break; }
-        case 'hold': { p.setState('hold'); AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.7 }); fx.ring(p.anchor('feet', 1).x, p.y - 4, { r0: 30, r1: 6, color: '#b79bea', life: 0.35, width: 2 }); wait = 0.32; break; }
+        case 'hold': { if (ev.mare) { const c0 = chestOf(side); fx.spark(c0.x, c0.y + 20, { n: 10, color: '#8fc6f0', speed: 90, gravity: -60, life: 0.7, spread: 6.28 }); AoB.Audio.play('heal', { vol: 0.4, rate: 1.3 }); say(side, 'Maré: +mana', '#8fc6f0'); }
+          p.setState('hold'); AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.7 }); fx.ring(p.anchor('feet', 1).x, p.y - 4, { r0: 30, r1: 6, color: '#b79bea', life: 0.35, width: 2 }); wait = 0.32; break; }
         case 'item': { const it = D.consumables[ev.id]; p.attack('use', {}); AoB.Audio.play('potion', { vol: 0.9 }); if (it) fx.text(headOf(side).x, headOf(side).y - 8, it.name, { color: '#bfe4ff', size: 20, life: 1.3 }); wait = 0.5; break; }
         case 'heal': { disp[ev.side].hp = ev.hp; syncSide(ev.side); AoB.Audio.play('heal', { vol: 0.9 }); fx.text(headOf(ev.side).x, headOf(ev.side).y, '+' + ev.amount, { color: '#7ee2a0', size: 30, kind: 'heal' }); fx.spark(chestOf(ev.side).x, chestOf(ev.side).y, { n: 12, color: '#9fe0b6', speed: 90, gravity: -80, life: 0.8, size: 3, dir: -1.57, spread: 1.4 }); fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 70, life: 0.5, color: '140,230,170' }); wait = 0.3; break; }
         case 'mana': disp[ev.side].mp = ev.mp; syncSide(ev.side); break;
@@ -313,6 +337,32 @@
         wait = Math.max(wait, 0.35);
       },
     };
+    // regras das peças novas (luvas, calças, botas, anéis): cada uma com uma palavra curta e um gesto no corpo de quem a usa.
+    // Sons: reaproveitados do banco atual (aparo = bloqueio agudo, salto = esquiva, eco = feitiço agudo); gravações próprias na tarefa de sons.
+    const say = (side, txt, col, dy = 26) => fx.text(headOf(side).x, headOf(side).y - dy, txt, { color: col, size: 20 });
+    Object.assign(LIN_FX, {
+      aparo(ev) {            // braçadeiras: a lâmina do rival escorrega; quem atacou fica exposto
+        const d = puppetOf(ev.side), c = chestOf(ev.side), x = c.x + d.facing * 30; d.setState('guard');
+        fx.spark(x, c.y - 10, { n: 16, color: '#fff1c4', dir: d.facing > 0 ? -0.6 : Math.PI + 0.6, spread: 1.4, speed: 340 }); fx.slash(x - d.facing * 10, c.y - 40, x + d.facing * 26, c.y + 18, { width: 6, life: 0.16 });
+        say(ev.side, 'Aparou!', '#ffe08a', 8); AoB.Audio.play('block', { vol: 0.9, rate: 1.3 }); AoB.Audio.play('hit_blade', { vol: 0.4, rate: 1.5 }); AoB.Engine.hitstop(40); wait = Math.max(wait, 0.32);
+      },
+      hop(ev) { const p = puppetOf(ev.side); fx.dust(p.anchor('feet', 1).x, p.y, 6); say(ev.side, 'Bate e sai', '#bfe4ff'); AoB.Audio.play('dodge', { vol: 0.6, rate: 1.2 }); },
+      ancorado(ev) { const p = puppetOf(ev.side); fx.ring(p.anchor('feet', 1).x, p.y - 4, { r0: 60, r1: 20, color: '#c3cbd5', life: 0.3, width: 4 }); fx.dust(p.anchor('feet', 1).x, p.y, 8); say(ev.side, 'Ancorado', '#c3cbd5'); AoB.Audio.play('guard', { vol: 0.7, rate: 0.7 }); wait = Math.max(wait, 0.3); },
+      chao_firme(ev) { const p = puppetOf(ev.side); fx.dust(p.anchor('feet', 1).x, p.y, 6); say(ev.side, 'Chão firme', '#c3cbd5'); AoB.Audio.play('step_dirt', { vol: 0.8, rate: 0.7 }); },
+      brecha(ev) {           // manoplas: o rival abriu a guarda para carregar; o soco entra no meio do gesto
+        const c = chestOf(ev.dst);
+        fx.ring(c.x, c.y - 6, { r0: 18, r1: 64, color: '#ffb35c', life: 0.26, width: 5 }); fx.spark(c.x, c.y - 8, { n: 12, color: '#ffd38a', spread: Math.PI * 2, speed: 260 });
+        say(ev.side, 'Na brecha!', '#ffb35c'); AoB.Audio.play('hit_blunt', { vol: 0.55, rate: 1.15 }); AoB.Engine.hitstop(50);
+      },
+      impulso(ev) { const p = puppetOf(ev.side); fx.dust(p.anchor('feet', 1).x - p.facing * 30, p.y, 8); say(ev.side, 'Impulso!', '#ffd38a'); AoB.Audio.play('whiff', { vol: 0.7, rate: 0.8 }); },
+      falange(ev) { const p = puppetOf(ev.side), c = chestOf(ev.side); fx.ring(c.x + p.facing * 26, c.y, { r1: 52, color: '#c3cbd5', life: 0.32, width: 4 }); say(ev.side, 'Falange', '#c3cbd5'); AoB.Audio.play('guard', { vol: 0.7, rate: 0.85 }); },
+      eco(ev) { const c = chestOf(ev.side); fx.ring(c.x, c.y, { r0: 20, r1: 110, color: '#9fd0ff', life: 0.4, width: 3 }); fx.ring(c.x, c.y, { r0: 10, r1: 70, color: '#cfe8ff', life: 0.3, width: 2 }); say(ev.side, 'Eco: sem custo', '#9fd0ff'); AoB.Audio.play('cast', { vol: 0.5, rate: 1.5 }); },
+      juramento(ev) {        // feitiços somam juramento; o próximo golpe de arma o cumpre
+        const c = chestOf(ev.side);
+        if (ev.n > 0) { fx.glow(c.x, c.y, { r: 60 + ev.n * 14, life: 0.35, color: '240,200,110' }); say(ev.side, `Juramento ${ev.n}`, '#f2c94c'); }
+        else { fx.ring(c.x, c.y, { r0: 10, r1: 100, color: '#f2c94c', life: 0.35, width: 4 }); say(ev.side, 'Juramento cumprido', '#f2c94c'); AoB.Audio.play('barrier', { vol: 0.5, rate: 1.2 }); }
+      },
+    });
     function enchEvent(ev) {
       if (ev.id === 'nevoa') {        // vampiro vira névoa: fumaça cinza-arroxeada subindo do corpo e o som de esquiva, mais grave
         const c0 = chestOf(ev.side); for (let i = 0; i < 3; i++) fx.dust(c0.x + (i - 1) * 22, c0.y + 30 - i * 26, 10, 'rgba(170,150,190,.55)');
@@ -398,7 +448,7 @@
       // entrada
       if (phase === 'input') {
         const I = AoB.Input; if (I.blocked) return;
-        const map = [['confirm', { type: 'strike', id: 'strike' }], ['left', { type: 'retreat', id: 'retreat' }], ['right', { type: 'advance', id: 'advance' }], ['up', { type: 'hold', id: 'hold' }], ['down', { type: 'guard', id: 'guard' }]];
+        const map = [['confirm', { type: 'strike', id: 'strike' }], ['left', { type: 'retreat', id: 'retreat' }], ['right', { type: 'advance', id: 'advance' }], ['up', { type: 'hold', id: 'hold' }], ['down', { type: 'guard', id: 'guard' }], ['throw', { type: 'throw', id: 'throw' }]];
         for (const [act, a] of map) if (I.pressed(act)) { doAction(a, hud.btns.find(b => b._o.action.type === a.type)); return; }
         B.p.skills.forEach((id, i) => { if (i < 6 && I.pressed('skill' + (i + 1))) doAction({ type: 'skill', id }, hud.btns.find(b => b._o.action.id === id)); });
         if (I.pressed('item')) doAction({ type: 'items' });
@@ -435,6 +485,7 @@
         if (st.mirror) drawImages(c, p, st.mirror.stacks || 1);          // Imagem Espelhada: as cópias ficam atrás, meio transparentes
         if (st.veil) { c.globalAlpha = 0.42 + Math.sin(time * 3) * 0.06; p.draw(c, alpha); c.globalAlpha = 1; drawVeil(c, p); } else p.draw(c, alpha);
         if (st.root) drawRoots(c, p);
+        if (st.net) drawNet(c, p);
       }
       drawTraps(c);
       c.restore();
@@ -458,6 +509,16 @@
         c.save(); c.translate(dx, 0); c.globalAlpha = 0.34 - i * 0.08; p.draw(c, 1); c.restore();
       }
       c.globalAlpha = 1;
+    }
+    /** Enredado: a rede caída sobre as pernas, com os pesos no chão (some quando o estado acaba). */
+    function drawNet(c, p) {
+      const x = p.x, y = L.gy + 2, s = p.height / 300, w = 62 * s, h = 120 * s; c.save(); c.lineJoin = 'round';
+      const shape = () => { c.beginPath(); c.moveTo(x - w, y); c.quadraticCurveTo(x - w * 0.6, y - h * 1.05, x, y - h); c.quadraticCurveTo(x + w * 0.6, y - h * 1.05, x + w, y); c.closePath(); };
+      shape(); c.save(); c.clip(); c.strokeStyle = 'rgba(191,167,122,.95)'; c.lineWidth = 2.4 * s + 1;
+      for (let i = -w * 2; i <= w * 2; i += 14 * s + 4) { c.beginPath(); c.moveTo(x + i, y); c.lineTo(x + i + h, y - h); c.stroke(); c.beginPath(); c.moveTo(x + i, y); c.lineTo(x + i - h, y - h); c.stroke(); }
+      c.restore(); shape(); c.strokeStyle = '#1b130d'; c.lineWidth = 3 * s + 1.4; c.stroke();
+      c.fillStyle = '#5a5248'; for (const dx of [-1, -0.4, 0.4, 1]) { c.beginPath(); c.arc(x + dx * w, y - 3, 5 * s + 2, 0, 6.283); c.fill(); c.stroke(); }
+      c.restore();
     }
     function drawRoots(c, p) {
       const x = p.x, y = L.gy + 2, s = p.height / 300;

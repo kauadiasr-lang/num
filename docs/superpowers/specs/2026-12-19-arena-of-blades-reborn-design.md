@@ -90,13 +90,14 @@ Arena, Ferreiro, Armeiro, Taverna, Mercado Arcano, Mestre de Estilos, Quadro de 
 A ficha (botão Ficha, tecla Tab) tem Atributos, Inventário e Habilidades; o botão Bolsa (tecla I) abre direto o
 Inventário. Pedido do usuário: "o antigo com quadrados e uma posição para cada peça de armadura era bem mais
 bonito". O inventário (`src/ui/inventory.js`) mostra o herói de corpo inteiro, desenhado ao vivo pelo mesmo
-boneco da arena, com um espaço por peça na altura dela no corpo: Elmo, Armadura e Mão secundária à esquerda;
-Amuleto, Arma e os Itens de combate à direita. A bolsa são 60 quadrados (o limite real), borda na cor da
+boneco da arena, com um espaço por peça na altura dela no corpo, dez ao todo (§4.18): Elmo, Armadura, Luvas, Pernas e
+Botas à esquerda; Amuleto, Arma, Outra mão, Anel e Arremesso à direita. Os itens de combate ficam no filtro "Itens", com a
+contagem no próprio botão. A bolsa são 60 quadrados (o limite real), borda na cor da
 raridade e seta verde quando a peça é melhor que a vestida. Arrastar da bolsa para o boneco veste (o espaço
 certo acende; o errado recusa e treme); arrastar do boneco para a bolsa tira. Clique duplo veste; no toque,
 tocar escolhe e tocar de novo veste. Setas e Enter funcionam na grade. Ao trocar, o boneco reage (ataca com a
 arma nova, ou se exibe na armadura) e os números que mudaram sobem no quadro (+29 Ataque, −8% Precisão).
-Filtros (Tudo, Armas, Defesa, Amuletos, Itens) e Ordenar (tipo de peça, depois a melhor). No celular deitado,
+Filtros (Tudo, Armas, Defesa, Joias, Itens) e Ordenar (tipo de peça, depois a melhor). No celular deitado,
 boneco, bolsa e detalhe ficam em três colunas, para nada sair da altura da tela.
 
 ### 4.9 Guia do jogo
@@ -275,6 +276,48 @@ Os ritos saíram do coliseu. Cada um tem um lugar próprio (`riteFoe().place`), 
 - A rodada e a distância no alto ganharam um véu esfumado e contorno: liam-se mal sobre o mármore claro (vale para qualquer fundo claro).
 - Celular simulado (844×390, tela 3×, CPU 4×): cripta parada 7,2 ms (p99 13,3), entrada pior quadro 33,6; templo parado 9,9
   (p99 14,4), entrada 26,1; arena na mesma medição 8,8 (p99 21,8), entrada 57,5.
+
+### 4.18 Dez espaços de equipamento (luvas, pernas, botas, anel, arremesso)
+**O que o jogo antigo fazia** (`legacy/js/items.js`, `battle.js`, `ai.js`): dez espaços (cabeça, peito, mãos, pernas, pés,
+mão principal, outra mão, amuleto, anel e uma arma de longo alcance separada), mas as peças novas eram só números (+armadura,
++atributo); o espaço de longo alcance era arco ou besta com munição contada entre lutas; cada peça tinha peso e durabilidade.
+**O que mudou e por quê:**
+- **Cada peça tem um verbo, não um número.** Três tipos por espaço, cada um com uma regra (`Game.ITEM_RULES`), em cinco níveis:
+  - Luvas: *Manoplas* (Na Brecha: o golpe comum em quem carrega um pesado ou ficou Exposto não erra e bate +25–45%),
+    *Braçadeiras* (Aparar: guardando de perto, desvia o golpe inteiro e deixa quem bateu Exposto), *Luvas de arremessador*
+    (+1 arremesso por luta), *Luvas de esgrima* (Golpe Preparado: segurar deixa o próximo golpe com mais crítico).
+  - Pernas: *Grevas* (Falange: segurar também guarda, mais fraca), *Saiote* (Ancorado: o golpe pesado avisado tira menos),
+    *Calças de couro* (Impulso: avançar carrega o próximo golpe).
+  - Botas: *Sandálias* (Passo Largo: anda uma casa a mais), *Botas de areia* (Bater e Sair: chance de recuar de graça depois
+    de acertar, se a arma ainda alcança dali), *Botas cravadas* (Chão Firme: imune a Lento; o que prende os pés dura 1 turno a menos).
+  - Anéis: Eco (1º feitiço grátis), Maré (segurar devolve mais mana), Sangue (paga feitiço com vida), Estrela (+2 de alcance
+    de feitiço), Juramento (cada feitiço carrega o próximo golpe da arma).
+  - Metal dá um pouco de armadura e −1 de esquiva nas pernas e pés; couro é neutro. A escolha é de verbo, não de número.
+- **Arremesso em vez de arco no espaço extra.** O arco já é arma principal; o espaço extra virou o arremesso, que dá a quem
+  luta de perto uma resposta à distância sem trocar de arma: botão Arremessar (tecla R, botão 5 do controle), alcance próprio
+  e um número de usos por luta que volta cheio na próxima. Dardo/pilo (atravessa armadura), facas (sangram), funda (atordoa,
+  e o atordoamento quebra a carga) e rede (Enredado: no próximo turno o rival não anda nem dá investidas). Sem munição
+  para comprar e controlar: a decisão é *quando* arremessar, não *quanto* estocar.
+- **Peso e durabilidade ficaram de fora de propósito.** No jogo antigo eles só tiravam ouro e tempo do jogador sem criar
+  escolha em luta; a escolha que importa aqui é o verbo da peça.
+- **Medido:** o Quebra-Guarda (versão anterior das manoplas) quase nunca disparava (0 golpes do herói em guarda em 160 lutas;
+  só o Thorin guarda), e nas mãos de um rival furava justo a guarda do golpe avisado (Predador 51%→31% contra o Orgrim). Na
+  Brecha: Colosso hábil com manoplas 65%→78% contra o Titan e 43%→64% contra o Valerius; nas mãos do rival, 49% contra 51%
+  e 48% contra 52%. Bater e Sair recuava a adaga para fora do próprio alcance (Dança 61%→20% contra o Vex) e passou a
+  só recuar quando a arma ainda alcança.
+- **Rivais vestem peças** que ensinam o verbo antes de o jogador comprá-lo (Dagna cravadas, Vex rede, Orgrim manoplas,
+  Cassius pilos, Valerius grevas...). A mistura foi escolhida pela medição: com manoplas e botas cravadas o Valerius
+  travava a campanha do Colosso médio.
+- **Bots:** compram as peças do estilo (depois da arma, armadura, elmo e poções, nunca de nível acima do equipamento
+  principal). Arremessam quando o golpe não alcança, um passo também não alcançaria e o rival luta de perto (contra quem
+  luta de longe, chegar perto vale mais). A rede ficou com o Predador (prende quem chega); a Muralha leva a funda. As
+  peças mostraram três falhas do bot habilidoso, corrigidas como um jogador hábil faria: cola na maga quando as magias
+  dela não alcançam a 1 casa (com sandálias ele parava a 2 casas, dentro da Bola de Fogo: Dança 88%→25% contra a Nyx),
+  cura mais cedo queimando ou sangrando, e troca golpe com manoplas só quando tem vida para pagar o pesado.
+- **Desenho:** as peças entram no mesmo atlas do corpo (luvas com placas, grevas, saiote de tiras, calças com faixas na
+  cor da pele escurecida, sandálias de tiras cruzadas, botas de cano) e o arremesso aparece nas costas (pilos, bainha de
+  facas, funda, rede enrolada), some quando acaba, e voa até o alvo (a rede abre no ar e fica nas pernas de quem prendeu).
+- **Sons:** reaproveitados (tabela em `AUDIO.md`); sons gravados próprios ficam para a tarefa de sons.
 
 ## 5. Arquitetura técnica
 

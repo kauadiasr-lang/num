@@ -7,8 +7,11 @@
   const MAX_P = 320, MAX_T = 26;
 
   class FX {
-    constructor() { this.p = []; this.txt = []; this.rings = []; this.slashes = []; this.flashes = []; this.lastFlash = []; this.glows = []; }
-    clear() { this.p.length = 0; this.txt.length = 0; this.rings.length = 0; this.slashes.length = 0; this.flashes.length = 0; this.glows.length = 0; }
+    constructor() { this.p = []; this.txt = []; this.rings = []; this.slashes = []; this.flashes = []; this.lastFlash = []; this.glows = []; this.proj = []; }
+    clear() { this.p.length = 0; this.txt.length = 0; this.rings.length = 0; this.slashes.length = 0; this.flashes.length = 0; this.glows.length = 0; this.proj.length = 0; }
+    /** Projétil de arremesso voando da mão ao alvo num arco curto: dardo (aponta na direção do voo), faca (gira), pedra (com rastro),
+     *  rede (abre enquanto voa). `life` é o tempo de voo; a cena espera esse tempo antes do acerto, então o dano cai quando ele chega. */
+    projectile(kind, x0, y0, x1, y1, o = {}) { this.proj.push({ kind, x0, y0, x1, y1, life: 0, max: o.life || 0.24, arc: o.arc === undefined ? 40 : o.arc, col: o.color || '#c3cbd5' }); }
     _scale() { return AoB.Settings.get('reduceMotion') ? 0.5 : 1; }
     spark(x, y, o = {}) {
       const n = Math.round((o.n || 10) * this._scale()), sp = o.speed || 260, col = o.color || '#ffe9b0';
@@ -38,7 +41,7 @@
     update(dt) {
       for (let i = this.p.length - 1; i >= 0; i--) { const q = this.p[i]; q.life += dt; if (q.life >= q.max) { this.p.splice(i, 1); continue; } q.vy += q.g * dt; q.vx *= Math.pow(q.drag, dt * 60); q.vy *= q.kind === 'puff' ? Math.pow(q.drag, dt * 60) : 1; q.x += q.vx * dt; q.y += q.vy * dt; }
       for (let i = this.txt.length - 1; i >= 0; i--) { const t = this.txt[i]; t.life += dt; if (t.life >= t.max) this.txt.splice(i, 1); }
-      for (const arr of [this.rings, this.slashes, this.flashes, this.glows]) for (let i = arr.length - 1; i >= 0; i--) { arr[i].life += dt; if (arr[i].life >= arr[i].max) arr.splice(i, 1); }
+      for (const arr of [this.rings, this.slashes, this.flashes, this.glows, this.proj]) for (let i = arr.length - 1; i >= 0; i--) { arr[i].life += dt; if (arr[i].life >= arr[i].max) arr.splice(i, 1); }
     }
     drawWorld(c) {
       for (const gl of this.glows) { const k = gl.life / gl.max; c.globalCompositeOperation = 'lighter'; const gr = c.createRadialGradient(gl.x, gl.y, 1, gl.x, gl.y, gl.r * (0.6 + k * 0.6)); gr.addColorStop(0, `rgba(${gl.c},${0.55 * (1 - k)})`); gr.addColorStop(1, `rgba(${gl.c},0)`); c.fillStyle = gr; c.fillRect(gl.x - gl.r * 1.3, gl.y - gl.r * 1.3, gl.r * 2.6, gl.r * 2.6); c.globalCompositeOperation = 'source-over'; }
@@ -54,7 +57,31 @@
         if (q.kind === 'puff') { c.fillStyle = q.c; c.beginPath(); c.arc(q.x, q.y, q.s * (1 + k * 1.6), 0, 6.283); c.fill(); }
         else { c.strokeStyle = q.c; c.lineWidth = q.s * (1 - k * 0.5); c.lineCap = 'round'; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x - q.vx * 0.035, q.y - q.vy * 0.035); c.stroke(); }
       }
+      for (const q of this.proj) this._drawProj(c, q);
       c.globalAlpha = 1;
+    }
+    _drawProj(c, q) {
+      const k = q.life / q.max, at = t => [lerp(q.x0, q.x1, t), lerp(q.y0, q.y1, t) - q.arc * 4 * t * (1 - t)];
+      const [x, y] = at(k), [xa, ya] = at(Math.max(0, k - 0.08)), ang = Math.atan2(y - ya, x - xa), dir = Math.sign(q.x1 - q.x0) || 1;
+      c.save(); c.translate(x, y); c.lineCap = 'round'; c.lineJoin = 'round';
+      if (q.kind === 'dardos') {             // pilo: haste de madeira e ponta de ferro, alinhado ao voo
+        c.rotate(ang); c.strokeStyle = '#1b130d'; c.lineWidth = 6; c.beginPath(); c.moveTo(-58, 0); c.lineTo(10, 0); c.stroke();
+        c.strokeStyle = '#a77b4c'; c.lineWidth = 3; c.stroke(); c.fillStyle = q.col; c.strokeStyle = '#1b130d'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(8, -5); c.lineTo(26, 0); c.lineTo(8, 5); c.closePath(); c.fill(); c.stroke();
+      } else if (q.kind === 'facas') {      // faca: gira duas voltas no ar
+        c.rotate(k * 12.6 * dir); c.fillStyle = q.col; c.strokeStyle = '#1b130d'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(-4, -3); c.lineTo(18, 0); c.lineTo(-4, 3); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#3a281a'; c.fillRect(-14, -3, 10, 6); c.strokeRect(-14, -3, 10, 6);
+      } else if (q.kind === 'funda') {      // pedra com rastro de poeira
+        c.rotate(ang); c.globalAlpha = 0.5; c.strokeStyle = 'rgba(214,190,150,.8)'; c.lineWidth = 5; c.beginPath(); c.moveTo(-40, 0); c.lineTo(-6, 0); c.stroke(); c.globalAlpha = 1;
+        c.fillStyle = '#8b8378'; c.strokeStyle = '#1b130d'; c.lineWidth = 2.4; c.beginPath(); c.arc(0, 0, 6.5, 0, 6.283); c.fill(); c.stroke();
+      } else if (q.kind === 'rede') {       // rede: abre de um rolo a uma malha larga enquanto voa
+        const r = 8 + 46 * Math.min(1, k * 1.3); c.strokeStyle = '#1b130d'; c.lineWidth = 3.4; c.beginPath(); c.ellipse(0, 0, r, r * 0.7, 0, 0, 6.283); c.stroke();
+        c.save(); c.beginPath(); c.ellipse(0, 0, r, r * 0.7, 0, 0, 6.283); c.clip(); c.strokeStyle = '#bfa77a'; c.lineWidth = 1.8;
+        for (let i = -r; i <= r; i += 9) { c.beginPath(); c.moveTo(i, -r); c.lineTo(i + r, r); c.stroke(); c.beginPath(); c.moveTo(i + r, -r); c.lineTo(i, r); c.stroke(); }
+        c.restore(); c.fillStyle = '#5a5248'; for (const a of [0, 1.57, 3.14, 4.71]) { c.beginPath(); c.arc(Math.cos(a) * r, Math.sin(a) * r * 0.7, 3.2, 0, 6.283); c.fill(); }   // os pesos da borda
+      }
+      c.restore();
     }
     /** Números e brilhos ficam por cima de tudo, fora do zoom/tremor da câmera. */
     drawTop(c, w, h) {

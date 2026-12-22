@@ -528,7 +528,9 @@
   /** enchants (opcional): hero.enchants — a arma encantada brilha também na praça e no boneco do inventário, não só na luta. */
   R.equipLook = function (equip, enchants) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
+    const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged);
     return { cls: w ? w.cls : 'fist', wTier: w ? w.tier : 0, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
+      hands: pc(equip.hands), legs: pc(equip.legs), feet: pc(equip.feet), thr: th ? th.kind : null, thrTier: th ? th.tier : 0,     // peças dos espaços novos: aparecem no corpo
       ench: (enchants && equip.weapon && enchants[equip.weapon]) || null };
   };
   R.SWING = SWING; R.ATTACK_KIND = ATTACK_KIND;

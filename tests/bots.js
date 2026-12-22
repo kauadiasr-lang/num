@@ -12,6 +12,28 @@ const BUILD = {
   predador: { alloc: { for: 0, agi: 2, int: 0, def: 1, pre: 4, sor: 1 }, weights: { pre: 4, agi: 3, def: 2, for: 1, sor: 1, int: 0 }, weapons: ['bow'], body: 'light', shield: false },
 };
 const ORIGIN_OF = { colosso: 'orc', danca: 'humano', muralha: 'anao', predador: 'elfo' };
+// peças dos espaços novos que cada estilo compra (a escolha que um jogador do estilo faria; os bots não trocam de peça)
+const PIECES = {
+  colosso:  { hands: 'manoplas', legs: 'grevas', feet: 'sandalias', ranged: 'dardos' },
+  danca:    { hands: 'esgrima', legs: 'calcas', feet: 'sandalias', ranged: 'facas' },
+  muralha:  { hands: 'bracadeiras', legs: 'saiote', feet: 'cravadas', ranged: 'funda' },
+  predador: { hands: 'tiro', legs: 'calcas', feet: 'areia', ranged: 'rede' },
+};
+// arremessar: a rede quando o rival ainda está solto e na distância certa; o resto quando o golpe não alcança E um avanço também
+// não alcançaria (medido: jogar facas em vez de dar um passo derrubava a Dança de 61% para 29% contra o lanceiro Vex)
+function wantThrow(B, p, opts) {
+  const th = opts.find(o => o.type === 'throw' && o.ok); if (!th || B.e.charging) return false;
+  const T = p.d.thr, d = C.dist(B), W = p.d.range, pinned = Object.keys(B.e.status).some(id => D.statuses[id] && D.statuses[id].pin), melee = W[1] <= 2;
+  // a rede: quem luta de perto prende o rival que foge quando um passo já o alcançaria (prende, avança, ele não escapa); a maga
+  // a 5 casas ataca parada, prender não adianta (medido: Muralha contra a Nyx 91% -> 73%). Quem luta de longe prende quem chega.
+  if (T.kind === 'rede') return !pinned && (melee ? d >= 2 && B.e.d.range[1] > 2 && d - p.d.moveAdv <= W[1] : d <= 2);
+  const stuck = Object.keys(p.status).some(id => D.statuses[id] && D.statuses[id].pin);
+  const after = Math.max(1, d - p.d.moveAdv), stepIn = C.canAdvance(B) && !stuck && after >= W[0] && after <= W[1];
+  // contra quem luta de longe (alcance > 2), chegar perto vale mais que o arremesso; só arremessa se não consegue avançar
+  // (medido: o Colosso jogava pilos a 5 casas da Nyx, dentro das magias dela, e caía de 95% para 75%)
+  const foeFar = B.e.d.range[1] > 2, cantClose = stuck || !C.canAdvance(B);
+  return !C.strikeLegal(B, p).ok && !stepIn && (!foeFar || cantClose);
+}
 
 // ---------- decisão de combate por nível de habilidade ----------
 function hpr(f) { return f.hp / f.d.hpMax; }
@@ -24,12 +46,16 @@ function chooseSkilled(B) {
   // 1) golpe pesado a caminho: sair do alcance (grátis) ou guardar; o jogador hábil nunca troca golpe com carga de graça
   if (e.charging) {
     const sk = D.skills[e.charging.skill], r = C.skillRange(e, sk);
+    // com manoplas (Na Brecha) o hábil troca golpe enquanto tem vida para pagar o pesado: o golpe dele não erra e bate mais
+    if (p.d.m.breach && ok('strike') && hpr(p) >= 0.5 && e.d.atk * sk.mult * (sk.hits || 1) < p.hp * 0.35) return { type: 'strike', id: 'strike' };
     if (!sk.dash && ok('retreat') && d + p.d.moveRet > r[1] && (p.style !== 'predador' || true)) return { type: 'retreat', id: 'retreat' };
     if (hpr(p) < 0.7 || e.d.atk * sk.mult * (sk.hits || 1) > p.hp * 0.25) { if (ok('guard')) return { type: 'guard', id: 'guard' }; }
     else if (ok('skill', 'bash') && p.mp >= 10) return { type: 'skill', id: 'bash' };
   }
   // 2) cura
-  if (hpr(p) < 0.38) { const pot = bestPotion(p); if (pot) return { type: 'item', id: pot }; if (ok('skill', 'mend')) return { type: 'skill', id: 'mend' }; }
+  // queimando ou sangrando, o hábil cura mais cedo: a marca tira vida no começo do turno e um feitiço vem junto (medido: com
+  // sandálias a Dança chegava ao alcance da Nyx um turno antes, atacava com 48% queimando e morria, 88% -> 25%)
+  if (hpr(p) < ((p.status.burn || p.status.bleed) ? 0.5 : 0.38)) { const pot = bestPotion(p); if (pot) return { type: 'item', id: pot }; if (ok('skill', 'mend')) return { type: 'skill', id: 'mend' }; }
   if (p.status.bleed && p.bag.antidote > 0 && hpr(p) < 0.6) return { type: 'item', id: 'antidote' };
   // 3) assinatura do estilo
   const S = D.styles[p.style];
@@ -42,13 +68,20 @@ function chooseSkilled(B) {
   if (p.style === 'muralha' && p.res < 4 && d <= e.d.range[1] + 1 && !e.charging && C.strikeLegal(B, p).ok && p.hp > p.d.hpMax * 0.4 && B.rng.chance(0.4)) return { type: 'guard', id: 'guard' };
   if (p.style === 'predador' && ok('skill', 'set_trap') && !B.traps.some(t => t.side === 'p') && d >= 3 && d <= 6) return { type: 'skill', id: 'set_trap' };      // armadilha antes de o rival fechar a distância
   if (p.style === 'predador' && p.res < 3 && d >= 6 && p.hp > p.d.hpMax * 0.5 && ok('hold')) return { type: 'hold', id: 'hold' };
-  // 5) posição: precisa de alcance
+  // 5) posição: precisa de alcance (antes, um arremesso se ele vale a pena)
+  if (wantThrow(B, p, opts)) return { type: 'throw', id: 'throw' };
   const strike = ok('strike');
   if (!strike) {
     if (d < W[0] && ok('retreat')) return { type: 'retreat', id: 'retreat' };
     if (d > W[1] && ok('advance')) return { type: 'advance', id: 'advance' };
     for (const o of opts) if (o.type === 'skill' && o.ok && D.skills[o.id].kind !== 'heal') return { type: 'skill', id: o.id };
     return { type: ok('retreat') ? 'retreat' : 'guard', id: ok('retreat') ? 'retreat' : 'guard' };
+  }
+  // colar em quem luta de longe: se a arma alcança a 1 casa e as magias/habilidades do rival não, o hábil fecha a distância
+  // (medido: com sandálias a Dança parava a 2 casas da Nyx, dentro da Bola de Fogo, e caía de 88% para 25%)
+  if (W[0] <= 1 && d === 2 && ok('advance') && !e.charging) {
+    const far = e.skills.filter(id => { const sk = D.skills[id]; return sk && (sk.kind === 'cast' || sk.kind === 'attack') && C.skillRange(e, sk)[0] >= 2; }).length;
+    if (far >= 2) return { type: 'advance', id: 'advance' };
   }
   // arco/lança: manter distância ideal em vez de colar
   if ((p.d.W.cls === 'bow' || p.d.W.cls === 'spear') && d < W[0] && p.pos >= 2 && ok('retreat') && !e.charging) return { type: 'retreat', id: 'retreat' };   // atira, recua, atira; encostado na parede luta de perto
@@ -65,6 +98,7 @@ function chooseAverage(B) {
   if (e.charging && B.rng.chance(0.5)) return { type: 'guard', id: 'guard' };
   const S = D.styles[p.style]; if (S && ok('skill', S.signature) && p.res >= 4 && B.rng.chance(0.7)) return { type: 'skill', id: S.signature };
   if (ok('strike')) { if (B.rng.chance(0.3)) { const sk = opts.filter(o => o.type === 'skill' && o.ok && !D.skills[o.id].special && ['attack', 'cast'].includes(D.skills[o.id].kind)); if (sk.length) return { type: 'skill', id: B.rng.pick(sk).id }; } if (B.rng.chance(0.12) && ok('guard')) return { type: 'guard', id: 'guard' }; return { type: 'strike', id: 'strike' }; }
+  if (wantThrow(B, p, opts) && B.rng.chance(0.5)) return { type: 'throw', id: 'throw' };
   if (d < p.d.range[0] && ok('retreat') && B.rng.chance(0.6)) return { type: 'retreat', id: 'retreat' };
   if (ok('advance')) return { type: 'advance', id: 'advance' };
   return { type: 'guard', id: 'guard' };
@@ -106,7 +140,12 @@ function manage(state, style, botName) {
   buyBest('armorer', 'head', () => true);
   if (B.shield) buyBest('armorer', 'offhand', it => it.kind === 'shield');
   if (style === 'colosso' && hero.equipment.weapon && D.items[hero.equipment.weapon].cls !== 'fist') { /* mantém arma inicial até comprar punhos */ }
+  const PC = PIECES[style], SHOP = { hands: 'armorer', legs: 'armorer', feet: 'armorer', ranged: 'smith' };
   if (botName !== 'careless') { for (const id of ['pot_hp_s', 'pot_hp_m', 'pot_hp_l']) { const lg = Game.unlockedLeague(state); const want = id === 'pot_hp_s' ? (lg < 2 ? 4 : 1) : id === 'pot_hp_m' ? (lg >= 1 && lg < 3 ? 4 : 1) : (lg >= 2 ? 4 : 0); while ((hero.inventory[id] || 0) < want && hero.gold - D.consumables[id].price >= 30) Game.buy(state, id, D.consumables[id].price); } }
+  // peças por último, e nunca de nível acima da arma/armadura/elmo: o ouro vai primeiro no equipamento principal (medido: comprando
+  // tudo o que aparecia, o Colosso médio terminava 11 de 18 campanhas em vez de 14 — a arma do nível seguinte chegava tarde)
+  const mainT = Math.min(...['weapon', 'body', 'head'].map(k => (D.item(hero.equipment[k]) || { tier: style === 'colosso' && k === 'weapon' ? 0 : -1 }).tier));
+  if (!process.env.AOB_NOBUY) for (const sl in PC) buyBest(SHOP[sl], sl, it => it.kind === PC[sl] && it.tier <= mainT);
 }
 
 // ---------- campanha completa ----------
@@ -140,22 +179,25 @@ function summarize(results) {
   return { runs: n, finished: fin / n, fights: avg(fights), fightsMax: Math.max(...fights), turns: avg(rounds), losses: avg(losses), firstTryRate: avg(rivalFirstTry), level: avg(results.map(r => r.state.hero.level)), days: avg(results.map(r => r.state.world.day)), gold: avg(results.map(r => r.state.hero.gold)) };
 }
 // ---------- retrato do herói num nível, com equipamento do nível certo (mede paridade sem depender da economia) ----------
-function heroAt(style, level, seed = 1, tier) {
+// pieces: veste também luvas, pernas, botas e arremesso do nível (a paridade usa: um jogador no nível do rival já passou pela armaria)
+function heroAt(style, level, seed = 1, tier, pieces = false) {
   const state = Game.newHero({ name: 'Bot', origin: ORIGIN_OF[style], alloc: BUILD[style].alloc, styleId: style, seed }), hero = state.hero, B = BUILD[style];
   tier = tier === undefined ? Math.min(4, Math.floor((level - 1) / 6)) : tier;
   hero.level = level; hero.attrs = Game.statsFromProfile(B.weights, level, ORIGIN_OF[style]); hero.stylePoints = level; hero.unspent = 0;
   for (const n of D.styles[style].tree) Game.learnNode(hero, n.id);
   const W = style === 'colosso' ? `w_fist_${tier}` : `w_${B.weapons[0]}_${tier}`; hero.equipment.weapon = style === 'colosso' && tier === 0 ? null : W;
   hero.equipment.body = `b_${B.body}_${tier}`; hero.equipment.head = `h_${tier}`; hero.equipment.offhand = B.shield ? `s_${tier}` : null;
+  if (pieces) for (const sl in PIECES[style]) hero.equipment[sl] = `${{ hands: 'lu', legs: 'gr', feet: 'bo', ranged: 'ar' }[sl]}_${PIECES[style][sl]}_${tier}`;
   hero.inventory = { pot_hp_s: 2, pot_hp_m: tier >= 1 ? 2 : 0, pot_hp_l: tier >= 2 ? 2 : 0 };
   hero.loadout = Game.loadoutOf(hero); for (const id of ['power_strike']) if (!hero.loadout.includes(id) && hero.loadout.length < 6) hero.loadout.push(id);
   return state;
 }
-module.exports = { heroAt, BUILD, BOTS, fight, campaign, summarize, manage, ORIGIN_OF };
+module.exports = { heroAt, BUILD, BOTS, fight, campaign, summarize, manage, ORIGIN_OF, PIECES };
 
 if (require.main === module && process.argv.includes('--parity')) {
   const runs = +(process.argv[process.argv.indexOf('--runs') + 1] || 40);
-  const rate = (style, bot, mk) => { let w = 0, rounds = 0; for (let i = 0; i < runs; i++) { const st = heroAt(style, mk.level, 500 + i), foe = mk.foe(st, i), B = fight(st, foe, bot, false); if (B.result === 'win') w++; rounds += B.round; } return { w: w / runs, rounds: rounds / runs }; };
+  const pieces = !process.argv.includes('--no-pieces');      // --no-pieces: mede o herói sem as peças novas
+  const rate = (style, bot, mk) => { let w = 0, rounds = 0; for (let i = 0; i < runs; i++) { const st = heroAt(style, mk.level, 500 + i, undefined, pieces), foe = mk.foe(st, i), B = fight(st, foe, bot, false); if (B.result === 'win') w++; rounds += B.round; } return { w: w / runs, rounds: rounds / runs }; };
   console.log('== PARIDADE: herói do nível L (equipamento do nível) contra duelo NORMAL de mesmo nível ==');
   console.log('bot'.padEnd(9) + 'estilo'.padEnd(10) + [1, 4, 8, 14, 20, 28].map(l => ('L' + l).padEnd(12)).join(''));
   for (const bot of Object.keys(BOTS)) for (const style of Object.keys(BUILD)) {

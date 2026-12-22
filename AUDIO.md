@@ -213,6 +213,13 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Luta de rua (vampiro na praça) | `amb_crickets`, `amb_wind`, `amb_rain` sem `amb_crowd` | rua de noite, sem plateia |
 | Cripta do Ritual de Sangue | `amb_fire` 0,2 e `amb_wind` 0,06, sem plateia nem chuva | o crepitar baixo das oito velas e uma corrente de ar; lugar coberto |
 | Templo da Vigília | `amb_birds`, `amb_wind`, `amb_rain` da hora, sem plateia | a céu aberto, de dia |
+| Arremesso (pilo, facas, funda, rede) | `swing_light` (1.25 facas, 1.4 funda) / `swing_heavy` (0.9 rede) ao lançar; o acerto usa os sons de golpe | o braço cortando o ar; a rede é mais pesada |
+| Na Brecha (manoplas) | `hit_blunt` (1.15) + pausa de 50 ms | soco de metal entrando no meio do gesto |
+| Aparar (braçadeiras) | `block` (1.3) + `hit_blade` (1.5, baixo) | a lâmina escorrega no metal |
+| Bater e Sair / Impulso | `dodge` (1.2) / `whiff` (0.8) | passo rápido / arrancada |
+| Ancorado / Falange | `guard` (0.7 / 0.85) | pé firme, escudo erguido |
+| Chão Firme (botas cravadas) | `step_dirt` (0.7) | os cravos mordendo a areia |
+| Eco / Maré / Juramento (anéis) | `cast` (1.5) / `heal` (1.3) / `barrier` (1.2) | magia sem custo, mana voltando, promessa cumprida |
 | Pacto, Castigo, Mártir, Anjo (linhagens) | `bleed`+`buff`, `barrier` grave, `drum_deep`+`heal`, `cast`+`heal` agudos | ver §4.14 da especificação |
 
 **Músicas:** não há arquivos de música; as trilhas são procedurais (`src/core/music.js`). A Floresta tem duas novas, `forest_day`

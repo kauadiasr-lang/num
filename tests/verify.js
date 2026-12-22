@@ -53,7 +53,7 @@ section('dados', () => {
   ok('técnica e feitiço não se repetem', D.skillBooks.every(id => !D.spellBooks.includes(id)));
   ok('5 feitiços, todos marcados spell', D.spellBooks.length === 5 && D.spellBooks.every(id => D.skills[id].spell));
   // estados que prendem os pés: Enraizado e Gravidade (o motor lê pin, não o id)
-  ok('pin: root e grav', D.statuses.root.pin && D.statuses.grav.pin && Object.keys(D.statuses).filter(id => D.statuses[id].pin).length === 2);
+  ok('pin: root, grav e net', D.statuses.root.pin && D.statuses.grav.pin && D.statuses.net.pin && Object.keys(D.statuses).filter(id => D.statuses[id].pin).length === 3);
   // redes: cada nó pede nós que existem e ensina habilidades que existem
   for (const L of Object.values(D.lineages)) for (const n of L.nodes) {
     for (const r of n.req || []) ok(`linhagem ${L.id} ${n.id}: requisito ${r}`, L.nodes.some(m => m.id === r));
@@ -62,7 +62,7 @@ section('dados', () => {
   }
   for (const n of Object.values(D.styleNodes)) { if (n.skill) ok(`estilo ${n.id}: habilidade ${n.skill}`, !!D.skills[n.skill]); for (const r of n.req || []) ok(`estilo ${n.id}: requisito ${r}`, !!D.styleNodes[r]); }
   // rivais com equipamento que existe
-  for (const id of D.rivalOrder) { const r = D.rivals[id]; for (const k of ['weapon', 'body', 'head', 'offhand']) if (r[k]) ok(`rival ${id}: ${k} ${r[k]}`, !!G.item(r[k])); for (const s of r.skills || []) ok(`rival ${id}: habilidade ${s}`, !!D.skills[s]); }
+  for (const id of D.rivalOrder) { const r = D.rivals[id]; for (const k of ['weapon', 'body', 'head', 'offhand', 'hands', 'legs', 'feet', 'ranged', 'ring']) if (r[k]) ok(`rival ${id}: ${k} ${r[k]}`, !!G.item(r[k])); for (const s of r.skills || []) ok(`rival ${id}: habilidade ${s}`, !!D.skills[s]); }
   for (const id of D.enchantOrder) ok(`encantamento ${id}: ícone`, iconNames.has(D.enchants[id].icon), D.enchants[id].icon);
 });
 
@@ -214,6 +214,113 @@ section('encantamentos', () => {
     const f = G.fighterFromHero(h); ok('o lutador leva o encantamento', f.enchant === first, f.enchant);
     const sv = G.sanitize(JSON.parse(JSON.stringify(st))); ok('save guarda o encantamento', G.enchantOf(sv.hero, w) === first);
   }
+});
+
+section('equipamento', () => {
+  // dados: 4 luvas, 3 pernas, 3 botas e 4 arremessos (5 níveis cada) e 5 anéis; toda peça de verbo tem regra com texto e ícone que existe
+  const all = Object.values(D.items), by = sl => all.filter(i => i.slot === sl);
+  ok('luvas 4×5', by('hands').length === 20, by('hands').length); ok('pernas 3×5', by('legs').length === 15); ok('botas 3×5', by('feet').length === 15);
+  ok('arremesso 4×5', by('ranged').length === 20); ok('anéis 5', by('ring').length === 5);
+  for (const i of all.filter(i => ['hands', 'legs', 'feet', 'ring'].includes(i.slot))) {
+    const r = G.ITEM_RULES[i.rule], txt = r ? (typeof r.desc === 'function' ? r.desc(i.tier) : r.desc) : '';
+    ok(`${i.id}: regra ${i.rule} com texto`, !!r && txt.length > 10); ok(`${i.id}: ícone ${i.icon}`, iconNames.has(i.icon));
+  }
+  for (const i of by('ranged')) ok(`${i.id}: ícone ${i.icon}`, iconNames.has(i.icon));
+  // o item leva a regra até o lutador: cada chave de mods(t) chega somada em d.m (a regra tem força pelo nível da peça)
+  const base = bots.heroAt('danca', 10, 901).hero, F = eq => { const h = JSON.parse(JSON.stringify(base)); Object.assign(h.equipment, eq); return G.fighterFromHero(h); }, f0 = F({});
+  for (const i of all.filter(i => ['hands', 'legs', 'feet', 'ring'].includes(i.slot) && (i.tier === 2 || i.slot === 'ring'))) {
+    const def = G.ITEM_RULES[i.rule], mm = typeof def.mods === 'function' ? def.mods(i.tier) : def.mods, f = F({ [i.slot]: i.id });
+    ok(`${i.id}: mods chegam ao lutador`, Object.keys(mm).every(k => Math.abs(f.d.m[k] - (f0.d.m[k] + mm[k])) < 1e-9), Object.keys(mm).map(k => [k, f0.d.m[k], f.d.m[k], mm[k]]));
+  }
+  // metal segura um pouco e pesa nas pernas e pés (−1 de esquiva cada); couro não muda armadura nem esquiva
+  const fm = F({ hands: 'lu_manoplas_2', legs: 'gr_grevas_2', feet: 'bo_cravadas_2' }), fl = F({ hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_areia_2' });
+  ok('metal soma armadura', fm.d.def > f0.d.def, [f0.d.def, fm.d.def]); ok('metal nas pernas e pés: −2 de esquiva', Math.abs((f0.d.dodge - fm.d.dodge) - 2) < 1e-9, [f0.d.dodge, fm.d.dodge]);
+  ok('couro: mesma armadura e esquiva', fl.d.def === f0.d.def && fl.d.dodge === f0.d.dodge);
+  ok('Passo Largo: avançar anda 1 a mais', F({ feet: 'bo_sandalias_2' }).d.moveAdv === f0.d.moveAdv + 1);
+
+  // arremesso: botão próprio, conta por luta, volta cheio na luta seguinte; as luvas de arremessador somam arremessos e alcance
+  const foeOf = id => G.fighterFromFoe(D.rivals[id]);
+  const fight = (eq, foeId = 'thorin', seed = 5) => { const B = C.create({ hero: F(eq), foe: foeOf(foeId), seed, foeDef: D.rivals[foeId] }); B.out = []; C.begin(B); C.advance(B); return B; };
+  const now = (B, a, pos) => { if (pos) { B.p.pos = pos[0]; B.e.pos = pos[1]; } B.p.mp = 999; B.p.cd = {}; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; return C.act(B, a); };
+  const T = { type: 'throw', id: 'throw' };
+  const th = F({ ranged: 'ar_dardos_2', hands: 'lu_tiro_2' });
+  ok('dardos 2 + luvas de arremessador (+2 no nível 2) e +1 de alcance', th.d.thr.uses === 4 && th.d.thr.range[1] === 6, th.d.thr);
+  let B = fight({ ranged: 'ar_dardos_2', hands: 'lu_tiro_2' });
+  ok('a luta começa com os arremessos cheios', B.p.throws === 4);
+  ok('opção de arremesso existe', C.options(B, B.p).some(o => o.type === 'throw'));
+  B.p.pos = 4; B.e.pos = 5; ok('dardo colado: fora de alcance (mínimo 2)', !C.throwLegal(B, B.p).ok);
+  now(B, T, [3, 6]); ok('arremessar gasta um', B.p.throws === 3);
+  B.p.throws = 0; B.p.pos = 3; B.e.pos = 6; ok('sem arremessos: ilegal', !C.throwLegal(B, B.p).ok);
+  ok('sem peça de arremesso: sem opção', !C.options(fight({}), fight({}).p).some(o => o.type === 'throw'));
+  ok('na luta seguinte voltam cheios', fight({ ranged: 'ar_dardos_2', hands: 'lu_tiro_2' }).p.throws === 4);
+  // o arremesso não leva a regra da espada (Thorin com espada e escudo: a regra/encantamento da arma não dispara no pilo)
+  const evs = []; for (let s = 1; s <= 12; s++) { const b = fight({ weapon: 'w_sword_2', ranged: 'ar_dardos_2' }, 'thorin', s); evs.push(...now(b, T, [3, 6])); }
+  ok('pilo não usa regra de arma', !evs.some(e => e.t === 'ench' && e.id === (D.items.w_sword_2.rule || 'x')));
+  // rede: quase sem dano, mas prende os pés (Enredado: não anda) — e as botas cravadas encurtam o que prende
+  let net = 0, held = 0, short = 0;
+  for (let s = 1; s <= 30; s++) {
+    const b = fight({ ranged: 'ar_rede_2' }, 'thorin', s); now(b, T, [4, 6]);
+    if (b.e.status.net) { net++; const op = C.options(b, b.e); if (!op.find(o => o.type === 'advance').ok && !op.find(o => o.type === 'retreat').ok && op.find(o => o.type === 'advance').why === 'Enredado') held++; }
+    const b2 = fight({ ranged: 'ar_rede_2' }, 'dagna', s); now(b2, T, [4, 6]); if (b2.e.status.net && b2.e.status.net.turns === 1) short++;
+  }
+  ok('rede prende quase sempre (acerto, não chance de estado)', net >= 24, net); ok('enredado não avança nem recua', held === net, [held, net]);
+  ok('Chão Firme (Dagna, botas cravadas): a rede dura 1 turno a menos', short >= 20, short);
+
+  // cada regra numa troca real (mesma semente, com e sem a peça)
+  const dmgOn = (eq, set) => { const b = fight(eq, 'thorin', 7); set && set(b); const hp = b.e.hp; const ev = now(b, { type: 'strike', id: 'strike' }, [4, 5]); return { d: hp - b.e.hp, ev, b }; };
+  // Na Brecha: o rival carregando um golpe pesado leva o golpe comum sem esquivar e com mais dano (mesma semente, com e sem)
+  const charge = b => { b.e.charging = { skill: 'h_cleave' }; b.e.d.dodge = 95; };
+  const br0 = dmgOn({}, b => { b.e.charging = { skill: 'h_cleave' }; }), br1 = dmgOn({ hands: 'lu_manoplas_4' }, b => { b.e.charging = { skill: 'h_cleave' }; });
+  ok('Na Brecha: mais dano em quem está carregando', br1.d > br0.d * 1.3 && br1.ev.some(e => e.t === 'ench' && e.id === 'brecha'), [br0.d, br1.d]);
+  let sureHits = 0, plainHits = 0;
+  for (let s = 1; s <= 30; s++) {
+    const w = fight({ hands: 'lu_manoplas_2' }, 'thorin', s); charge(w); const h0 = w.e.hp; now(w, { type: 'strike', id: 'strike' }, [4, 5]); if (w.e.hp < h0) sureHits++;
+    const n = fight({}, 'thorin', s); charge(n); const h1 = n.e.hp; now(n, { type: 'strike', id: 'strike' }, [4, 5]); if (n.e.hp < h1) plainHits++;
+  }
+  ok('Na Brecha: o golpe não erra (mesmo contra esquiva alta)', sureHits === 30 && plainHits < 30, [sureHits, plainHits]);
+  const nb = dmgOn({ hands: 'lu_manoplas_4' }, null);
+  ok('Na Brecha só vale contra quem está carregando ou Exposto', !nb.ev.some(e => e.t === 'ench' && e.id === 'brecha'));
+  const ex = dmgOn({ hands: 'lu_manoplas_4' }, b => { b.e.status.exposed = { turns: 2 }; });
+  ok('Na Brecha castiga quem ficou Exposto depois do pesado', ex.ev.some(e => e.t === 'ench' && e.id === 'brecha'));
+  const pa = dmgOn({}, b => { b.e.guard = true; b.e.d.m.parry = 1; });
+  ok('Aparar: o golpe guardado escorrega e quem atacou fica Exposto', pa.d === 0 && pa.b.p.status.exposed && pa.ev.some(e => e.t === 'ench' && e.id === 'aparo'), [pa.d, Object.keys(pa.b.p.status)]);
+  const hop = dmgOn({}, b => { b.p.d.m.hop = 1; });
+  ok('Bater e Sair: depois do golpe, recua 1 casa sozinho', hop.b.p.pos === 3 && hop.ev.some(e => e.t === 'ench' && e.id === 'hop'), hop.b.p.pos);
+  const hd = dmgOn({ weapon: 'w_dagger_2' }, b => { b.p.d.m.hop = 1; });
+  ok('Bater e Sair não tira a adaga do próprio alcance', hd.b.p.pos === 4 && !hd.ev.some(e => e.t === 'ench' && e.id === 'hop'), hd.b.p.pos);
+  const fa = fight({ legs: 'gr_grevas_2' }); const fev = now(fa, { type: 'hold', id: 'hold' }, [3, 6]);
+  ok('Falange: segurar posição também guarda', fa.p.guard && fev.some(e => e.t === 'ench' && e.id === 'falange'));
+  const pr = fight({ hands: 'lu_esgrima_2' }); now(pr, { type: 'hold', id: 'hold' }, [3, 6]); ok('Golpe Preparado: segurar arma o próximo golpe', pr.p.flags.primed === true);
+  const im = fight({ legs: 'gr_calcas_4' }); now(im, { type: 'advance', id: 'advance' }, [3, 6]); const imv = now(im, { type: 'strike', id: 'strike' }, [4, 5]);
+  ok('Impulso: avançar e golpear soma dano', imv.some(e => e.t === 'ench' && e.id === 'impulso'));
+  // anéis: Eco (1º feitiço grátis), Maré (segurar dá o triplo de mana), Sangue (paga com vida o que falta), Estrela (+2 de alcance), Juramento
+  const spell = (eq, o = {}) => { const b = fight(eq); b.p.skills = b.p.skills.concat('fireball'); b.p.mp = o.mp === undefined ? 50 : o.mp; b.p.cd = {}; b.p.pos = 3; b.e.pos = 6; b.turnOf = 'p'; b.turnStarted = true; b.waiting = true; return b; };
+  let b1 = spell({ ring: 'an_eco' }); C.act(b1, { type: 'skill', id: 'fireball' }); ok('Eco: o primeiro feitiço não gasta mana', b1.p.mp === 50, b1.p.mp);
+  b1.p.cd = {}; b1.turnOf = 'p'; b1.turnStarted = true; b1.waiting = true; const mp1 = b1.p.mp; C.act(b1, { type: 'skill', id: 'fireball' }); ok('Eco: o segundo gasta', b1.p.mp < mp1, [mp1, b1.p.mp]);
+  const mh = eq => { const b = spell(eq, { mp: 0 }); C.act(b, { type: 'hold', id: 'hold' }); return b.p.mp; };
+  ok('Maré: segurar dá o triplo de mana', Math.abs(mh({ ring: 'an_mare' }) - 3 * mh({})) < 1e-6, [mh({}), mh({ ring: 'an_mare' })]);
+  const bs = spell({ ring: 'an_sangue' }, { mp: 0 }), bn = spell({}, { mp: 0 });
+  ok('Sem o Anel de Sangue, sem mana não lança', !C.skillLegal(bn, bn.p, 'fireball').ok);
+  const hp0 = bs.p.hp; ok('Com ele, lança', C.skillLegal(bs, bs.p, 'fireball').ok); C.act(bs, { type: 'skill', id: 'fireball' }); ok('e paga em vida (2 por ponto de mana)', hp0 - bs.p.hp === 2 * D.skills.fireball.cost.mp, hp0 - bs.p.hp);
+  ok('Estrela Distante: +2 no alcance do feitiço', C.skillRange(F({ ring: 'an_estrela' }), D.skills.fireball)[1] === C.skillRange(f0, D.skills.fireball)[1] + 2);
+  ok('Estrela não muda golpe de arma', C.skillRange(F({ ring: 'an_estrela' }), D.skills.power_strike).join() === C.skillRange(f0, D.skills.power_strike).join());
+  const jb = spell({ ring: 'an_juramento' }); C.act(jb, { type: 'skill', id: 'fireball' }); ok('Juramento: feitiço deixa o golpe jurado', jb.p.flags.oath === 1);
+  const jv = now(jb, { type: 'strike', id: 'strike' }, [4, 5]); ok('o golpe cumpre o juramento', jb.p.flags.oath === 0 && jv.some(e => e.t === 'ench' && e.id === 'juramento' && e.n === 0));
+
+  // save: espaços novos existem em save antigo (null), id estranho e id de outro espaço saem, o resto fica
+  const st = G.newHero({ name: 'S', origin: 'humano', styleId: 'danca' }), old = JSON.parse(JSON.stringify(st));
+  for (const k of ['hands', 'legs', 'feet', 'ranged', 'ring']) delete old.hero.equipment[k];
+  const sv = G.sanitize(old); ok('save antigo: os 5 espaços novos aparecem vazios', ['hands', 'legs', 'feet', 'ranged', 'ring'].every(k => sv.hero.equipment[k] === null));
+  const odd = JSON.parse(JSON.stringify(st)); Object.assign(odd.hero.equipment, { hands: 'nao_existe', legs: 'w_sword_1', feet: 'bo_areia_2', ranged: 'ar_rede_1', ring: 'lu_tiro_1' });
+  const so = G.sanitize(odd).hero.equipment; ok('save editado: só o que é do espaço fica', so.hands === null && so.legs === null && so.feet === 'bo_areia_2' && so.ranged === 'ar_rede_1' && so.ring === null, so);
+  // lojas: armaria vende luvas, pernas e botas; ferraria, arremesso; mercado arcano, um anel; o mesmo dia dá o mesmo estoque
+  const ls = G.newHero({ name: 'L', origin: 'humano', styleId: 'danca' }); ls.hero.level = 10; ls.world.day = 4;
+  const slots = k => G.shopStock(ls, k).map(x => D.items[x.id] && D.items[x.id].slot);
+  ok('armaria: luvas, pernas e botas', ['hands', 'legs', 'feet'].every(sl => slots('armorer').includes(sl)), slots('armorer'));
+  ok('ferraria: arremesso', slots('smith').includes('ranged')); ok('mercado arcano: anel', slots('arcane').includes('ring'), slots('arcane'));
+  ok('estoque do dia é fixo', JSON.stringify(G.shopStock(ls, 'armorer')) === JSON.stringify(G.shopStock(ls, 'armorer')));
+  // rivais: Vex joga rede, Cassius lança dois pilos
+  ok('Vex: rede', foeOf('vex').d.thr && foeOf('vex').d.thr.kind === 'rede'); ok('Cassius: 2 pilos', foeOf('cassius').d.thr && foeOf('cassius').d.thr.uses === 2);
 });
 
 section('save', () => {

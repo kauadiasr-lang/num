@@ -53,6 +53,16 @@
         // ataque comum com habilidade: custa recurso, então vale um pouco mais que o golpe simples
         const m = sk.mult * (sk.hits || 1); push(op, (48 + 14 * m) * aggr * atkMul);
       }
+      else if (op.type === 'throw') {
+        // arremesso: a rede prende quem foge (ou quem vem chegando, se eu luto de longe); dardo, faca e funda são o golpe de quem
+        // ainda não alcança com a arma. Colado, com a arma alcançando, quase nunca vale gastar um arremesso.
+        const T = f.d.thr, melee = f.d.range[1] <= 2, pinned = Object.keys(o.status).some(id => D.statuses[id] && D.statuses[id].pin);
+        let s = 0;
+        if (T.kind === 'rede') { if (!pinned && (melee ? d >= 2 : d <= 2)) s = 72; }
+        else if (!C.strikeLegal(B, f).ok) s = 66 * aggr;
+        else s = 24 * aggr;
+        push(op, s * atkMul);
+      }
       else if (op.type === 'guard') push(op, 16 * W.guard + (hpr < 0.35 ? 22 * W.guard : 0) - (f.flags.lastGuard ? 22 : 0) + (o.charging ? 0 : 0));
       else if (op.type === 'advance') {
         const need = !C.strikeLegal(B, f).ok && d > ideal[1];

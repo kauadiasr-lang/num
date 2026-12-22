@@ -19,6 +19,7 @@
     guard:   { name: 'Guarda',      icon: 'guard',   kind: 'good', stack: 1, desc: 'Reduz o dano do próximo golpe e anula críticos.' },
     rested:  { name: 'Descansado',  icon: 'bed',     kind: 'good', stack: 1, desc: '+10% de experiência nas próximas lutas.' },
     anchor:  { name: 'Ancorado', icon: 'hourglass', kind: 'good', stack: 1, desc: 'No começo do seu 2º turno, a vida volta ao ponto em que estava ao conjurar (até 35% da vida máxima).' },
+    net:     { name: 'Enredado', icon: 'net', kind: 'bad', stack: 1, pin: true, desc: 'Preso na rede: não avança, não recua e não dá investidas no próximo turno. Ainda golpeia, guarda e usa habilidades.' },
     grav:    { name: 'Gravidade', icon: 'vortex', kind: 'bad', stack: 1, pin: true, desc: 'Preso pelo Poço de Gravidade: não avança, não recua e não dá investidas neste turno.' },
     mirror:  { name: 'Imagens', icon: 'mirror', kind: 'good', stack: 2, desc: 'Cada golpe que acertaria pode acertar uma imagem (2 em 3 com duas, 1 em 2 com uma), que recebe tudo e se desfaz.' },
   };

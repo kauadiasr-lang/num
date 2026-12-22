@@ -27,16 +27,26 @@
     if (it.slot === 'head') return `Armadura ${it.armor}`;
     if (it.slot === 'offhand') return it.kind === 'shield' ? `Armadura ${it.armor} · guarda +${Math.round(it.guardBonus * 100)}%` : `Inteligência +${it.attrs.int} · mana +${it.mp}`;
     if (it.slot === 'charm') return it.blurb || '';
+    if (it.slot === 'hands' || it.slot === 'legs' || it.slot === 'feet') {   // peça de verbo: metal segura um pouco (e pesa nas pernas/pés); couro não segura nada
+      const bits = [it.look === 'metal' ? 'Metal' : 'Couro']; if (it.armor) bits.push(`armadura ${it.armor}`); if (it.dodge) bits.push(`esquiva ${it.dodge}`); return bits.join(' · ');
+    }
+    if (it.slot === 'ranged') {
+      const fx = { dardos: `atravessa ${Math.round(it.pierce * 100)}% da armadura`, facas: `sangramento ${it.status[0] ? it.status[0].ch : 0}%`, funda: `atordoa ${it.status[0] ? it.status[0].ch : 0}%`, rede: 'prende os pés (sempre)' }[it.kind];
+      return `Arremesso · dano ${it.dmg} · alcance ${it.range[0]}–${it.range[1]} · ${it.uses} por luta${fx ? ' · ' + fx : ''}`;
+    }
+    if (it.slot === 'ring') return 'Anel · muda o jeito de pagar ou usar feitiços';
     if (it.slot === 'book') return D.skills[it.skill] && D.skills[it.skill].spell ? 'Ensina um feitiço: ' + D.skills[it.skill].desc : 'Ensina uma habilidade nova';
     if (it.slot === 'consumable') return it.desc;
     return '';
   };
   /** Valor de comparação para o delta na loja ("+4" frente ao que está equipado). */
   const power = it => !it ? 0 : it.slot === 'weapon' ? it.dmg : (it.armor || 0) + (it.attrs ? it.attrs.int * 2 : 0);
+  // peças de verbo e joias não têm "+N" na loja: são escolhas, não degraus (o texto da regra diz o que cada uma faz)
+  const NO_DELTA = { charm: 1, book: 1, ring: 1, hands: 1, legs: 1, feet: 1, ranged: 1 };
   P.itemRow = function (id, o = {}) {
     const it = D.item(id); if (!it) return el('div');
     const rar = it.rarity || 'common', stats = o.stats !== false ? P.statsOf(it) : '', rule = P.ruleOf(it);
-    const cur = o.compare ? Run.state.hero.equipment[it.slot] : null, delta = o.compare && it.slot !== 'charm' && it.slot !== 'book' ? power(it) - power(D.item(cur)) : null;
+    const cur = o.compare ? Run.state.hero.equipment[it.slot] : null, delta = o.compare && !NO_DELTA[it.slot] ? power(it) - power(D.item(cur)) : null;
     const badge = el('span', { class: `rar-badge rar--${rar}` }, el('span', { html: I().svg((D.rarityIcon && D.rarityIcon[rar]) || 'minus', 12) }), (D.rarityNames && D.rarityNames[rar]) || rar);
     const en = it.slot === 'weapon' && Game.enchantOf(Run.state.hero, id) ? D.enchants[Game.enchantOf(Run.state.hero, id)] : null;
     const main = el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name, ' ', badge), el('div', { class: 'item__meta' }, stats),

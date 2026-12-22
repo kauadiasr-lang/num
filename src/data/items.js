@@ -77,6 +77,67 @@
     add({ id: `s_${t}`, slot: 'offhand', kind: 'shield', tier: t, name: SHIELD[t], icon: 'shield', armor: Math.round(ARMOR_BASE[t] * 0.55), guardBonus: 0.1 + t * 0.02, rule: t === 0 ? 'escudeiro' : pickRule(RULE_POOL.offhand, 's_' + t, t, 's'), pm: 0.8 });
     add({ id: `f_${t}`, slot: 'offhand', kind: 'focus', tier: t, name: FOCUS[t], icon: 'sparkle', attrs: { int: 2 + t * 2 }, mp: 10 + t * 10, rule: t === 0 ? null : 'foco', pm: 0.8 });
   }
+  // ----- luvas, calças, botas: os espaços novos do corpo -----
+  // Estudo do jogo antigo (legacy/js/items.js, player.js): lá, luvas, calças, botas e anel davam +1 ou +2 num atributo e um
+  // pouco de defesa. Eram dez peças de "+x": a defesa inchava (precisou de remendos no nível) e cada espaço virava obrigação de
+  // trocar pelo próximo nível, sem escolha nenhuma.
+  // Aqui cada espaço é uma FAMÍLIA DE VERBOS. As peças de um mesmo espaço são escolhas (cada uma muda uma coisa diferente na luta),
+  // e o nível só deixa a regra mais forte. As de metal seguram um pouco de dano e tiram um pouco de esquiva; as de couro não seguram nada.
+  // A peça aparece no corpo: manopla, caneleira e bota são pintadas no lutador (src/render/body.js).
+  const PIECES = {
+    hands: { // a PEGADA: como o golpe sai da mão
+      manoplas:    { icon: 'glove', look: 'metal',   rule: 'na_brecha',       names: ['Manoplas de Bronze', 'Manoplas de Ferro', 'Manoplas de Aço', 'Manoplas de Mithril', 'Punhos do Aríete'] },
+      bracadeiras: { icon: 'glove', look: 'metal',   rule: 'aparar',          names: ['Braçadeiras de Bronze', 'Braçadeiras de Ferro', 'Braçadeiras de Aço', 'Braçadeiras de Mithril', 'Braçadeiras do Duelista Eterno'] },
+      tiro:        { icon: 'glove', look: 'leather', rule: 'arremessador',    names: ['Luvas de Caça', 'Luvas de Arremessador', 'Luvas Cravejadas', 'Luvas de Pele de Wyvern', 'Luvas do Olho Certeiro'] },
+      esgrima:     { icon: 'glove', look: 'leather', rule: 'golpe_preparado', names: ['Luvas de Esgrima', 'Luvas de Couro Fino', 'Luvas de Camurça Negra', 'Luvas de Seda Élfica', 'Luvas do Golpe Paciente'] },
+    },
+    legs: {  // a BASE: ficar de pé
+      grevas: { icon: 'greaves', look: 'metal',   rule: 'falange',  names: ['Grevas de Bronze', 'Grevas de Ferro', 'Grevas de Aço', 'Grevas de Mithril', 'Grevas da Falange Imortal'] },
+      saiote: { icon: 'greaves', look: 'metal',   art: 'skirt', rule: 'ancorado', names: ['Saiote de Tiras', 'Saiote Ferrado', 'Saiote de Placas', 'Saiote de Mithril', 'Saiote do Centurião'] },
+      calcas: { icon: 'greaves', look: 'leather', rule: 'impulso',  names: ['Calças de Corredor', 'Calças de Couro Leve', 'Calças de Escamas', 'Calças Élficas', 'Calças do Vento Sul'] },
+    },
+    feet: {  // os PASSOS: andar na pista
+      sandalias: { icon: 'boot', look: 'leather', art: 'sandal', rule: 'passo_largo',  names: ['Sandálias de Corrida', 'Sandálias Ferradas', 'Sandálias de Bronze Alado', 'Sandálias Élficas', 'Sandálias de Hermes'] },
+      areia:     { icon: 'boot', look: 'leather', rule: 'bater_e_sair', names: ['Botas de Areia', 'Botas de Couro Duro', 'Botas de Duelista', 'Botas de Sombra', 'Botas do Vento'] },
+      cravadas:  { icon: 'boot', look: 'metal',   rule: 'chao_firme',   names: ['Botas Cravadas', 'Botas de Ferro', 'Botas de Aço', 'Botas de Mithril', 'Botas da Montanha'] },
+    },
+  };
+  const PIECE_ID = { hands: 'lu', legs: 'gr', feet: 'bo' };
+  for (const slot in PIECES) for (const kind in PIECES[slot]) for (let t = 0; t < 5; t++) {
+    const K = PIECES[slot][kind], metal = K.look === 'metal';
+    // look = do que é feita (metal segura dano); art = como é desenhada (saiote de tiras na coxa, sandália de tiras na canela)
+    add({ id: `${PIECE_ID[slot]}_${kind}_${t}`, slot, kind, tier: t, name: K.names[t], icon: K.icon, look: K.look, art: K.art || K.look, rule: K.rule,
+      armor: metal ? Math.max(1, Math.round(ARMOR_BASE[t] * 0.12)) : 0, dodge: metal && slot !== 'hands' ? -1 : 0, pm: 0.45 });
+  }
+
+  // ----- arremesso: a arma de longe que NÃO toma o lugar da arma -----
+  // No jogo antigo o arco ia num espaço próprio e trocar de arma gastava o turno; a munição acabava e era preciso uma habilidade para
+  // recarregar. Na prática quase ninguém trocava. Aqui o arremesso tem botão próprio na luta: a arma da mão continua a mesma, e cada
+  // peça traz um número de arremessos por luta, que voltam cheios na luta seguinte (nada de comprar munição).
+  // Cada tipo faz uma coisa: o dardo atravessa armadura, a faca abre sangramento, a funda atordoa de longe, a rede prende os pés.
+  const THROWN = {
+    dardos: { icon: 'javelin', range: [2, 5], dmg: 0.7,  uses: () => 2, pierce: 0.3,       /* dois, como o pilo do legionário */ names: ['Dardos de Caça', 'Pilo de Ferro', 'Pilo de Aço', 'Pilo de Mithril', 'Pilo do Centurião'] },
+    facas:  { icon: 'dagger',  range: [1, 4], dmg: 0.6,  uses: t => (t >= 3 ? 4 : 3), status: t => [{ id: 'bleed', ch: 60, turns: 3, power: 0.06 + 0.01 * t }], names: ['Facas de Arremesso', 'Facas Ferradas', 'Facas de Aço', 'Facas de Mithril', 'Presas do Corvo'] },
+    funda:  { icon: 'sling',   range: [3, 7], dmg: 0.55, uses: () => 3, status: t => [{ id: 'stun', ch: 15 + 5 * t, turns: 1 }], names: ['Funda de Pastor', 'Funda de Couro', 'Funda de Chumbo', 'Funda Élfica', 'Funda do Gigante Caído'] },
+    rede:   { icon: 'net',     range: [1, 3], dmg: 0.2,  uses: t => (t >= 3 ? 2 : 1), acc: 12, status: () => [{ id: 'net', ch: 100, turns: 2 }], names: ['Rede de Pesca', 'Rede de Retiário', 'Rede Lastrada', 'Rede de Mithril', 'Rede de Netuno'] },
+  };
+  for (const kind in THROWN) for (let t = 0; t < 5; t++) {
+    const K = THROWN[kind];
+    add({ id: `ar_${kind}_${t}`, slot: 'ranged', kind, tier: t, name: K.names[t], icon: K.icon, dmg: Math.max(1, Math.round(WEAPON_DMG[t] * K.dmg)), range: K.range.slice(),
+      uses: K.uses(t), pierce: K.pierce || 0, acc: K.acc || 0, status: K.status ? K.status(t) : [], rule: null, pm: 0.6 });
+  }
+
+  // ----- anéis: a MAGIA (únicos, como os amuletos; vendidos no Mercado Arcano) -----
+  // O antigo tinha "Anel da Precisão: +2 de precisão". Aqui cada anel muda o jeito de pagar ou de usar um feitiço.
+  const rings = [
+    { id: 'an_eco', name: 'Anel do Eco', tier: 1, rule: 'eco' },
+    { id: 'an_mare', name: 'Anel da Maré', tier: 1, rule: 'mare' },
+    { id: 'an_sangue', name: 'Anel de Sangue', tier: 2, rule: 'anel_sangue' },
+    { id: 'an_estrela', name: 'Anel da Estrela Distante', tier: 3, rule: 'estrela' },
+    { id: 'an_juramento', name: 'Anel do Juramento', tier: 4, rule: 'juramento' },
+  ];
+  for (const r of rings) add({ id: r.id, slot: 'ring', tier: r.tier, name: r.name, icon: 'ring', rule: r.rule, pm: 1.2, rarity: r.tier >= 4 ? 'legend' : r.tier === 3 ? 'epic' : 'rare' });
+
   // ----- amuletos (únicos, vêm de campeões e contratos; nenhum é só número) -----
   const charms = [
     { id: 'c_moeda', name: 'Moeda do Barqueiro', tier: 1, rule: 'moeda', desc: '+25% de ouro por vitória.' },

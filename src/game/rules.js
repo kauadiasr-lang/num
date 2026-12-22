@@ -44,9 +44,11 @@
   Game.derive = function (f) {
     const pass = Game.passives(f), eq = f.equip || {};
     const W = Game.item(eq.weapon) || BARE, off = Game.item(eq.offhand), body = Game.item(eq.body), head = Game.item(eq.head), charm = Game.item(eq.charm);
+    // os cinco espaços que vieram depois (luvas, calças, botas, arremesso, anel): saves e rivais antigos chegam sem eles
+    const hands = Game.item(eq.hands), legs = Game.item(eq.legs), feet = Game.item(eq.feet), thrown = Game.item(eq.ranged), ring = Game.item(eq.ring);
     const at = {}; for (const k of D.attrs) at[k] = (f.attrs[k] || 0) + (pass.attrs[k] || 0) + ((off && off.attrs && off.attrs[k]) || 0);
     const rules = [];
-    for (const it of [W, off, body, head, charm]) if (it && it.rule && Game.ITEM_RULES[it.rule]) rules.push({ id: it.rule, rt: it.tier || 0, item: it.id });
+    for (const it of [W, off, body, head, charm, hands, legs, feet, ring]) if (it && it.rule && Game.ITEM_RULES[it.rule]) rules.push({ id: it.rule, rt: it.tier || 0, item: it.id });
     // encantamento da arma (src/game/enchant.js): mais uma regra, com o nível da arma
     if (f.enchant && Game.ITEM_RULES['en_' + f.enchant]) rules.push({ id: 'en_' + f.enchant, rt: W.tier || 0, item: W.id, ench: true });
     // criatura (vampiro...) e, mais tarde, linhagem: a regra própria entra como as de item
@@ -54,19 +56,30 @@
     if (f.lineage && Game.ITEM_RULES['ln_' + f.lineage]) rules.push({ id: 'ln_' + f.lineage, rt: 0 });         // src/game/lineage.js
     if (f.blessed && Game.ITEM_RULES.bencao) rules.push({ id: 'bencao', rt: 0 });                                // Bênção da Floresta (src/game/forest.js)
     const origin = D.origins[f.origin] || {};
-    const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0 };
-    for (const r of rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.mods) for (const k in def.mods) m[k] = (m[k] || 0) + def.mods[k]; }
+    const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0,
+      // das peças novas (src/game/itemrules.js): quebra de guarda, aparo, arremessos, crítico preparado, guarda ao segurar, impulso,
+      // pé ancorado, pulo para trás, chão firme e as regras de feitiço dos anéis
+      breach: 0, parry: 0, throwsBonus: 0, throwRange: 0, primeCrit: 0, holdGuard: 0, charge: 0, noPull: 0, heavyTakenMul: 0, hop: 0, slowImmune: 0, pinShort: 0,
+      firstSpellFree: 0, holdMana: 0, bloodMana: 0, spellRange: 0, oath: 0 };
+    for (const r of rules) {
+      const def = Game.ITEM_RULES[r.id]; if (!def || !def.mods) continue;
+      const mm = typeof def.mods === 'function' ? def.mods(r.rt) : def.mods;          // a regra pode crescer com o nível da peça
+      for (const k in mm) m[k] = (m[k] || 0) + mm[k];
+    }
     if (origin.passive && origin.passive.id === 'adaptavel') m.xpMul += 0.10;
     if (origin.passive && origin.passive.id === 'pes_de_folha') m.moveRet += 1;
-    const armor = ((body && body.armor) || 0) + ((head && head.armor) || 0) + ((off && off.armor) || 0);
+    const armor = ((body && body.armor) || 0) + ((head && head.armor) || 0) + ((off && off.armor) || 0) + ((hands && hands.armor) || 0) + ((legs && legs.armor) || 0) + ((feet && feet.armor) || 0);
     const range = W.range.slice(); range[1] += m.rangeMax + (range[1] >= 4 ? m.rangeMaxLong : 0);
     const stat = W.stat || 'for';
     const d = {
-      at, W, off, body, head, charm, rules, m, armor, range, stat,
+      at, W, off, body, head, charm, hands, legs, feet, ring, rules, m, armor, range, stat,
+      // arremesso: o dano é o da peça + Precisão (a mão que mira), não o da arma; alcance e quantidade crescem com as luvas certas
+      thr: thrown ? { id: thrown.id, kind: thrown.kind, name: thrown.name, range: [thrown.range[0], thrown.range[1] + m.throwRange], uses: thrown.uses + m.throwsBonus,
+        atk: (thrown.dmg + (at.pre || 0) * 1.3) * DMG_SCALE, pierce: thrown.pierce || 0, acc: thrown.acc || 0, status: thrown.status || [] } : null,
       hpMax: Math.round(50 + 14 * f.level + at.def * 5 + at.for * 1.5 + (f.hpBonus || 0)),
       mpMax: Math.round(20 + at.int * 3 + f.level * 2 + ((off && off.mp) || 0)),
       mpRegen: 2 + at.int * 0.12,
-      dodge: at.agi * 1.1 + ((body && body.dodge) || 0) + m.dodge,
+      dodge: at.agi * 1.1 + ((body && body.dodge) || 0) + ((legs && legs.dodge) || 0) + ((feet && feet.dodge) || 0) + m.dodge,
       def: at.def * 3 + armor,
       acc: 88 + at.pre * 1.2 + (W.acc || 0) + m.acc,
       crit: 5 + at.sor * 0.7 + at.pre * 0.3 + (W.crit || 0) + m.crit,
@@ -96,7 +109,7 @@
   /** def pode ser um rival de AoB.Data.rivals ou um oponente gerado (mesmo formato). */
   Game.fighterFromFoe = function (def) {
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin);
-    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head }, style: def.style || null,
+    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [] });
     f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; return Game.finalize(f);
   };

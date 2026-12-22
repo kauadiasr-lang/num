@@ -35,7 +35,7 @@
       v: AoB.SAVE_VERSION, seed, rngState: seed, createdAt: Date.now(), savedAt: Date.now(), playSeconds: 0,
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
-        inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null }, bag: [], rested: 0,
+        inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null }, bag: [], rested: 0,
         enchants: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
@@ -72,6 +72,8 @@
     const eq = h.equipment || {}; const equipment = {
       weapon: eq.weapon === null ? null : cleanId(eq.weapon, slotOk('weapon'), O.weapon), offhand: eq.offhand === null ? null : cleanId(eq.offhand, slotOk('offhand'), null),
       body: eq.body === null ? null : cleanId(eq.body, slotOk('body'), O.body), head: eq.head === null ? null : cleanId(eq.head, slotOk('head'), null), charm: eq.charm === null ? null : cleanId(eq.charm, slotOk('charm'), null) };
+    // os cinco espaços novos (luvas, calças, botas, arremesso, anel): saves de antes chegam sem eles e começam vazios
+    for (const k of ['hands', 'legs', 'feet', 'ranged', 'ring']) equipment[k] = cleanId(eq[k], slotOk(k), null);
     const styleId = h.styleId === null ? null : cleanId(h.styleId, valid.style, O.suggest);
     const nodes = Array.isArray(h.styleNodes) ? h.styleNodes.filter((n, i, a) => typeof n === 'string' && D.styleNodes[n] && a.indexOf(n) === i) : [];
     const skills = Array.isArray(h.skills) ? h.skills.filter((n, i, a) => typeof n === 'string' && valid.skill(n) && !D.skills[n].enemyOnly && a.indexOf(n) === i) : [O.skill, 'power_strike'];
@@ -199,6 +201,14 @@
     if (shop === 'smith' || shop === 'armorer') {
       const rare = poolOf(it => (shop === 'smith' ? it.slot === 'weapon' : it.slot === 'body') && it.tier === Math.min(4, lg + 1) && !stock.some(s => s.id === it.id)); if (rare.length) { const id = r.pick(rare); stock.push({ id, price: Math.round(all[id].price * 1.25), featured: true }); }
     }
+    // Peças dos espaços novos: sorteio com um gerador à parte, DEPOIS de tudo, para o estoque de sempre do dia não mudar
+    // (os saves em andamento veem as mesmas armas e armaduras; só ganham as prateleiras novas).
+    const r2 = AoB.dailyRng(state.seed, w.day, 'shop2:' + shop + ':' + w.city), more = [];
+    const take2 = (pool, n, tierFn) => { const left = pool.slice(); for (let i = 0; i < n && left.length; i++) { const id = r2.weighted(left, x => tierFn(all[x])); left.splice(left.indexOf(id), 1); more.push(id); } };
+    if (shop === 'smith') take2(poolOf(it => it.slot === 'ranged' && it.tier <= maxT), 2, tierW);
+    else if (shop === 'armorer') for (const sl of ['hands', 'legs', 'feet']) take2(poolOf(it => it.slot === sl && it.tier <= maxT), 2, tierW);
+    else if (shop === 'arcane') take2(poolOf(it => it.slot === 'ring' && it.tier <= maxT + 1), 1, () => 1);
+    for (const id of more) stock.push({ id, price: Game.shopPrice(state, all[id]) });
     return stock.sort((a, b) => all[a.id].tier - all[b.id].tier || all[a.id].price - all[b.id].price);
   };
   Game.supplyStock = (state) => ['pot_hp_s', 'pot_hp_m', 'pot_hp_l', 'pot_mp_s', 'antidote', 'smoke', 'scroll_barrier', 'bomb'].map(id => ({ id, price: D.consumables[id].price }));

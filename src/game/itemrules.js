@@ -37,6 +37,26 @@
     sorte_de_dado: { name: 'Dado Marcado', desc: t => `Críticos causam +25% de dano.`, mods: { critDmg: 0.25 } },
     vinganca:   { name: 'Vingança', desc: t => `Depois de sofrer um golpe telegrafado, seu próximo golpe causa +40% de dano.`, onHurt(c) { if (c.heavy) c.f.flags.vengeance = true; }, modDamage(c) { if (c.f.flags.vengeance) { c.f.flags.vengeance = false; return 1.4; } return 1; } },
     imperial:   { name: 'Imperial', desc: t => `+15% de ouro e de experiência por vitória.`, mods: { goldMul: 0.15, xpMul: 0.15 } },
+
+    // ----- luvas: a pegada (mods pode ser uma função do nível: a regra cresce com a peça) -----
+    na_brecha:       { name: 'Na Brecha', desc: t => `Golpe comum em quem está carregando um golpe pesado ou Exposto: não erra e causa +${25 + 5 * t}% de dano.`, mods: t => ({ breach: 0.25 + 0.05 * t }) },
+    aparar:          { name: 'Aparar', desc: t => `Guardando, ${20 + 3 * t}% de aparar um golpe de perto: dano zero, e o atacante fica Exposto.`, mods: t => ({ parry: 0.2 + 0.03 * t }) },
+    arremessador:    { name: 'Arremessador', desc: t => `+${1 + Math.floor(t / 2)} arremesso(s) por luta e +1 casa de alcance no arremesso.`, mods: t => ({ throwsBonus: 1 + Math.floor(t / 2), throwRange: 1 }) },
+    golpe_preparado: { name: 'Golpe Preparado', desc: t => `Depois de Segurar, o próximo golpe tem +${25 + 5 * t}% de chance de crítico.`, mods: t => ({ primeCrit: 25 + 5 * t }) },
+    // ----- calças e grevas: a base -----
+    falange:  { name: 'Falange', desc: t => `Segurar também levanta a guarda, com ${50 + 5 * t}% da força.`, mods: t => ({ holdGuard: 0.5 + 0.05 * t }) },
+    ancorado: { name: 'Ancorado', desc: t => `Não pode ser puxado; golpes pesados (os avisados) causam ${12 + 3 * t}% menos dano.`, mods: t => ({ noPull: 1, heavyTakenMul: -(0.12 + 0.03 * t) }) },
+    impulso:  { name: 'Impulso', desc: t => `Depois de Avançar, o próximo golpe causa +${15 + 3 * t}% de dano.`, mods: t => ({ charge: 0.15 + 0.03 * t }) },
+    // ----- botas: os passos -----
+    passo_largo:  { name: 'Passo Largo', desc: t => `Avançar anda 1 casa a mais${t >= 3 ? '; recuar também' : ''}.`, mods: t => ({ moveAdv: 1, moveRet: t >= 3 ? 1 : 0 }) },
+    bater_e_sair: { name: 'Bater e Sair', desc: t => `${30 + 10 * t}% de recuar 1 casa de graça depois de um golpe que acerta, se a arma ainda alcança dali (não serve para adaga nem punhos, de alcance 1).`, mods: t => ({ hop: 0.3 + 0.1 * t }) },
+    chao_firme:   { name: 'Chão Firme', desc: t => `Imune a Lento; o que prende os pés dura 1 turno a menos.`, mods: { slowImmune: 1, pinShort: 1 } },
+    // ----- anéis: a magia (feitiço = os do Mercado Arcano e as magias de Inteligência) -----
+    eco:         { name: 'Eco', desc: t => `O primeiro feitiço de cada luta não custa mana.`, mods: { firstSpellFree: 1 } },
+    mare:        { name: 'Maré', desc: t => `Segurar recupera o triplo de mana.`, mods: { holdMana: 2 } },
+    anel_sangue: { name: 'Pacto do Anel', desc: t => `Sem mana bastante, o feitiço sai assim mesmo: cada ponto que falta custa 2 de vida.`, mods: { bloodMana: 2 } },
+    estrela:     { name: 'Estrela Distante', desc: t => `Feitiços de ataque alcançam 2 casas a mais.`, mods: { spellRange: 2 } },
+    juramento:   { name: 'Juramento', desc: t => `Cada feitiço lançado deixa o próximo golpe da arma +20% de dano (acumula até 3).`, mods: { oath: 0.2 } },
   };
 
   Game.ITEM_RULES = R;

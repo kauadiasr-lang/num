@@ -10,24 +10,36 @@
   'use strict';
   const AoB = g.AoB, D = AoB.Data, Game = AoB.Game, el = AoB.el, P = AoB.Panels, Run = AoB.Run, R = AoB.Render, I = () => AoB.Icons, doc = g.document;
   const BAG_MAX = 60;
-  // lado e linha de cada espaço no boneco (o herói olha para a direita: a arma fica na mão da frente, do lado direito)
+  // lado e linha de cada espaço no boneco (o herói olha para a direita: a arma fica na mão da frente, do lado direito).
+  // Dez espaços, cinco de cada lado, cada um na altura da parte do corpo: à esquerda o que se VESTE (cabeça → pés),
+  // à direita o que se SEGURA e as joias (pescoço, mão da arma, mão de trás, dedo, cinto do arremesso).
   const SLOTS = [
     { id: 'head', name: 'Elmo', icon: 'helm', col: 1, row: 1 },
     { id: 'body', name: 'Armadura', icon: 'armor', col: 1, row: 2 },
-    { id: 'offhand', name: 'Mão secundária', icon: 'shield', col: 1, row: 3 },
+    { id: 'hands', name: 'Luvas', icon: 'glove', col: 1, row: 3 },
+    { id: 'legs', name: 'Pernas', icon: 'greaves', col: 1, row: 4 },
+    { id: 'feet', name: 'Botas', icon: 'boot', col: 1, row: 5 },
     { id: 'charm', name: 'Amuleto', icon: 'charm', col: 3, row: 1 },
     { id: 'weapon', name: 'Arma', icon: 'sword', col: 3, row: 2 },
+    { id: 'offhand', name: 'Outra mão', icon: 'shield', col: 3, row: 3 },
+    { id: 'ring', name: 'Anel', icon: 'ring', col: 3, row: 4 },
+    { id: 'ranged', name: 'Arremesso', icon: 'javelin', col: 3, row: 5 },
   ];
-  const SLOT_ORDER = { weapon: 0, offhand: 1, body: 2, head: 3, charm: 4, consumable: 5 };
+  const SLOT_ORDER = { weapon: 0, ranged: 1, offhand: 2, body: 3, head: 4, hands: 5, legs: 6, feet: 7, charm: 8, ring: 9, consumable: 10 };
   const FILTERS = [
     { id: 'all', name: 'Tudo', icon: 'bag', ok: () => true },
-    { id: 'weapon', name: 'Armas', icon: 'sword', ok: it => it.slot === 'weapon' },
-    { id: 'def', name: 'Defesa', icon: 'armor', ok: it => it.slot === 'body' || it.slot === 'head' || it.slot === 'offhand' },
-    { id: 'charm', name: 'Amuletos', icon: 'charm', ok: it => it.slot === 'charm' },
+    { id: 'weapon', name: 'Armas', icon: 'sword', ok: it => it.slot === 'weapon' || it.slot === 'ranged' },
+    { id: 'def', name: 'Defesa', icon: 'armor', ok: it => ['body', 'head', 'offhand', 'hands', 'legs', 'feet'].includes(it.slot) },
+    { id: 'charm', name: 'Joias', icon: 'charm', ok: it => it.slot === 'charm' || it.slot === 'ring' },
     { id: 'cons', name: 'Itens', icon: 'potion', ok: it => it.slot === 'consumable' },
   ];
   const STAT = [['atk', 'Ataque', ''], ['def', 'Defesa', ''], ['dodge', 'Esquiva', '%'], ['hpMax', 'Vida', ''], ['mpMax', 'Mana', ''], ['acc', 'Precisão', '%'], ['crit', 'Crítico', '%']];
-  const power = it => !it ? 0 : it.slot === 'weapon' ? it.dmg : (it.armor || 0) + (it.attrs ? it.attrs.int * 2 : 0);
+  const power = it => !it ? 0 : it.slot === 'weapon' ? it.dmg : it.slot === 'ranged' ? it.dmg * it.uses : (it.armor || 0) + (it.attrs ? it.attrs.int * 2 : 0);
+  // seta verde de "melhor": nas peças de verbo (luvas, pernas, botas, arremesso) só compara a mesma peça de nível maior ou um espaço vazio;
+  // uma manopla não é "melhor" que uma luva de esgrima, elas fazem coisas diferentes. Joias nunca têm seta.
+  const VERB = { hands: 1, legs: 1, feet: 1, ranged: 1 };
+  const better = (it, cur) => it.slot === 'consumable' || it.slot === 'charm' || it.slot === 'ring' ? false
+    : VERB[it.slot] ? (!cur || (cur.kind === it.kind && it.tier > cur.tier)) : power(it) > power(cur);
   const derived = hero => Game.fighterFromHero(hero).d;
   const svg = (n, s) => el('span', { class: 'ico', html: I().svg(n, s) });
 
@@ -48,11 +60,8 @@
       b.addEventListener('pointerdown', e => startPress(e, { from: 'slot', slot: s.id }, b));
       slotEls[s.id] = b; doll.append(b);
     }
-    // sexto lugar: os itens de combate (mostra quantos há; tocar filtra a bolsa por eles)
-    const consBtn = el('button', { class: 'inv-slot inv-slot--cons', type: 'button', style: { gridColumn: '3', gridRow: '3' }, 'data-tip': 'Itens de combate: usados na luta pelo botão Itens' },
-      el('span', { class: 'inv-slot__box' }), el('span', { class: 'inv-slot__t' }, 'Itens'));
-    consBtn.addEventListener('click', () => { setFilter(filter === 'cons' ? 'all' : 'cons'); AoB.Audio.play('ui_tab'); });
-    doll.append(consBtn, fx);
+    // os itens de combate saíram do boneco (agora os dez lugares são peças): a contagem fica no filtro "Itens" da bolsa
+    doll.append(fx);
     const sum = el('div', { class: 'inv__sum' });
 
     // ---------- bolsa ----------
@@ -98,8 +107,7 @@
         b.dataset.tip = it ? `${s.name}: ${it.name}` : `${s.name} — ${s.id === 'weapon' ? 'punhos' : 'vazio'}`;
       }
       const nCons = Object.keys(hero.inventory).reduce((a, k) => a + (D.consumables[k] ? hero.inventory[k] : 0), 0);
-      consBtn.firstChild.innerHTML = I().svg('potion', 24) + (nCons ? `<b class="inv-cell__n">${nCons}</b>` : '');
-      consBtn.classList.toggle('is-on', filter === 'cons');
+      const cc = chipEls.cons; let nb = cc.querySelector('.inv__chipn'); if (!nb) { nb = el('b', { class: 'inv__chipn' }); cc.append(nb); } nb.textContent = nCons ? String(nCons) : '';
       const d = derived(hero);
       sum.innerHTML = '';
       for (const [k, name, unit] of STAT.slice(0, 4)) sum.append(el('div', { class: 'inv__stat', 'data-k': k }, el('small', null, name), el('b', null, Math.round(d[k]) + unit)));
@@ -108,7 +116,7 @@
       const list = entries(), sk = selKey(sel), cells = [];
       for (const e of list) {
         const it = e.it, rar = it.rarity || 'common', cur = it.slot !== 'consumable' ? D.item(hero.equipment[it.slot]) : null;
-        const up = it.slot !== 'consumable' && it.slot !== 'charm' && power(it) > power(cur);
+        const up = better(it, cur);
         const c = el('button', { class: `inv-cell rar rar--${rar}${e.k === sk ? ' is-sel' : ''}`, type: 'button', role: 'gridcell', 'data-k': e.k, 'aria-label': it.name + (e.n ? ` ×${e.n}` : ''), 'data-tip': it.name },
           el('span', { class: 'inv-cell__ico', html: I().svg(it.icon || 'bag', 26) }));
         if (up) c.append(el('span', { class: 'inv-cell__up', 'aria-hidden': 'true', html: I().svg('chevron', 12) }));

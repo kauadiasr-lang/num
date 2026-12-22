@@ -125,18 +125,35 @@
   Guide.page({ id: 'equipamento', label: 'Equipamento', icon: 'armor', order: 50, build() {
     const d = D(), rules = Game().ITEM_RULES || {};
     const slot = (icon, name, text) => ({ icon, name, text });
+    // peças de verbo: um exemplo de cada tipo (o do meio, nível 2), com a regra no nível 2
+    const items = Object.values(d.items), kindOf = (sl) => { const seen = {}; return items.filter(i => i.slot === sl && i.tier === 2 && !seen[i.kind] && (seen[i.kind] = 1)); };
+    const ruleTxt = (id, t) => { const r = rules[id]; return r ? `${r.name}: ${typeof r.desc === 'function' ? r.desc(t) : r.desc}` : ''; };
+    const KIND = { manoplas: 'Manoplas', bracadeiras: 'Braçadeiras', tiro: 'Luvas de arremessador', esgrima: 'Luvas de esgrima', grevas: 'Grevas', saiote: 'Saiote',
+      calcas: 'Calças', sandalias: 'Sandálias', areia: 'Botas de areia', cravadas: 'Botas cravadas', dardos: 'Dardos (pilo)', facas: 'Facas', funda: 'Funda', rede: 'Rede' };
+    const verbRules = new Set(items.filter(i => ['hands', 'legs', 'feet', 'ring'].includes(i.slot)).map(i => i.rule));
     return [
-      { title: 'Espaços do corpo', intro: 'Arraste da bolsa para o boneco, ou dê dois cliques, para vestir. A seta verde na bolsa marca a peça melhor que a vestida.', entries: [
+      { title: 'Espaços do corpo', intro: 'Dez espaços: à esquerda do boneco o que se veste (cabeça aos pés), à direita o que se segura e as joias. Arraste da bolsa para o boneco, ou dê dois cliques, para vestir. A seta verde na bolsa marca a peça melhor que a vestida (nas luvas, pernas, botas e arremesso, só a mesma peça de nível maior).', entries: [
         slot('sword', 'Arma', 'Define o dano, o alcance e o atributo que soma no golpe. Sem arma, você luta de punhos.'),
-        slot('shield', 'Mão secundária', 'Escudo (armadura e guarda melhor) ou foco arcano (Inteligência e mana).'),
+        slot('shield', 'Outra mão', 'Escudo (armadura e guarda melhor) ou foco arcano (Inteligência e mana).'),
         slot('armor', 'Armadura', 'Leve, média ou pesada: mais armadura custa esquiva.'),
         slot('helm', 'Elmo', 'Armadura extra.'),
-        slot('charm', 'Amuleto', 'Não dá números: muda uma regra (ouro, experiência, sorte, vingança...).')] },
+        slot('glove', 'Luvas', 'A pegada: como o golpe sai da mão.'),
+        slot('greaves', 'Pernas', 'A base: ficar de pé quando o golpe chega.'),
+        slot('boot', 'Botas', 'Os passos: como você anda na pista.'),
+        slot('charm', 'Amuleto', 'Não dá números: muda uma regra (ouro, experiência, sorte, vingança...).'),
+        slot('ring', 'Anel', 'Muda o jeito de pagar ou de usar os feitiços.'),
+        slot('javelin', 'Arremesso', 'Botão próprio na luta. Não troca a arma da mão, e os arremessos voltam cheios a cada luta.')] },
+      { title: 'Luvas, pernas e botas', intro: 'Cada espaço é uma família de escolhas: as peças fazem coisas diferentes, e o nível só deixa a regra mais forte. Metal segura um pouco de dano (nas pernas e nos pés tira 1% de esquiva); couro não segura nada. Vendidas na Armaria. A peça aparece no corpo do lutador.',
+        entries: ['hands', 'legs', 'feet'].flatMap(kindOf).map(i => ({ icon: i.icon, name: KIND[i.kind] || i.name, tags: [['armor', i.look === 'metal' ? 'metal' : 'couro']], text: ruleTxt(i.rule, 2) })) },
+      { title: 'Arremesso', intro: 'Botão Arremessar na luta (tecla R; no controle, o gatilho direito). A arma da mão continua a mesma; cada peça traz um número de arremessos por luta. Vendido na Ferraria.',
+        entries: kindOf('ranged').map(i => ({ icon: i.icon, name: KIND[i.kind] || i.name, tags: [['pin', range(i.range)], ['bolt', i.uses + ' por luta']], text: { dardos: 'Atravessa parte da armadura. Dois por luta: o pilo do legionário.', facas: 'Curtas e rápidas; podem abrir sangramento.', funda: 'A mais longa: pode atordoar quem ainda está longe.', rede: 'Quase não fere, mas sempre prende os pés do rival no turno dele.' }[i.kind] || '' })) },
+      { title: 'Anéis', intro: 'Um anel não dá números: muda como os feitiços são pagos ou usados. Vendidos no Mercado Arcano.',
+        entries: items.filter(i => i.slot === 'ring').map(i => ({ icon: 'ring', name: i.name, text: ruleTxt(i.rule, i.tier) })) },
       { title: 'Raridade e tier', intro: `Os tiers vão de ${d.tierNames.join(', ')}. A raridade tem cor E forma no ícone; peças raras trazem uma regra própria.`,
         entries: d.rarities.map(r => ({ icon: d.rarityIcon[r], name: d.rarityNames[r], cls: 'rar rar--' + r, text: { common: 'Só números.', uncommon: 'Números melhores.', rare: 'Traz uma regra própria.', epic: 'Regra forte e números altos.', legend: 'Única. Deixada pelos campeões.' }[r] || '' })) },
       { title: 'Armas', entries: Object.keys(d.weaponClasses).map(k => { const c = d.weaponClasses[k]; return { icon: c.icon, name: c.name, tags: [['pin', range(c.range)], ['crown', d.attrNames[c.stat]]].concat(c.acc ? [['eye', (c.acc > 0 ? '+' : '') + c.acc + '% precisão']] : [], c.crit ? [['star', '+' + c.crit + '% crítico']] : []), text: c.desc }; }) },
       { title: 'Regras de itens', intro: 'Peças raras, épicas e lendárias mudam como a luta funciona, não só os números.',
-        entries: Object.keys(rules).filter(k => !rules[k].ench).map(k => { const r = rules[k]; return { icon: 'sparkle', name: r.name, text: typeof r.desc === 'function' ? r.desc(1) : (r.desc || '') }; }).filter(e => e.text) },
+        entries: Object.keys(rules).filter(k => !rules[k].ench && !verbRules.has(k)).map(k => { const r = rules[k]; return { icon: 'sparkle', name: r.name, text: typeof r.desc === 'function' ? r.desc(1) : (r.desc || '') }; }).filter(e => e.text) },
       { title: 'Itens de combate', entries: Object.values(d.consumables).map(c => ({ icon: c.icon, name: c.name, tags: [['coin', c.price + ' de ouro']], text: c.desc })) },
     ];
   } });

@@ -4,13 +4,15 @@
   'use strict';
   const AoB = g.AoB, D = AoB.Data;
   const R = D.rivals = {}; D.rivalOrder = [];
+  // Peças dos espaços novos (luvas, calças, botas, arremesso) só em quem combina com elas: a Dagna Pés-de-Pedra não sai do chão,
+  // o Vex armadilheiro joga rede, o Cassius legionário lança o pilo. O jogador vê a peça na luta antes de poder comprá-la.
   const rv = (id, o) => { R[id] = Object.assign({ id, hpMul: 1, dmgMul: 1, skills: [], phases: [], drop: null }, o); D.rivalOrder.push(id); };
 
   // ===== BRONZE: ensina distância, guarda e ler o aviso =====
   rv('marcus', { name: 'Marcus, o Recruta', title: 'Aprendiz da Guarda', league: 0, level: 1, origin: 'humano', weapon: 'w_sword_0', offhand: 's_0', body: 'b_medium_0', head: null,
     profile: { for: 3, def: 3, agi: 1, pre: 2, int: 0, sor: 0 }, skills: ['h_cleave'], ai: 'cauteloso', hpMul: 0.95, dmgMul: 0.95, taughtBy: 'Ensina: um golpe pesado avisa antes de cair — guarde na hora certa.',
     look: { skin: '#c99a73', hair: '#4a3a2a', tint: '#8a4a2a', plume: '#9b2d2a', scale: 1.0 }, intro: 'O recruta engole em seco e levanta o escudo.', defeat: 'Eu... eu quase acertei aquele último!', reward: { gold: 40, xp: 1.0 } });
-  rv('dagna', { name: 'Dagna Pés-de-Pedra', title: 'Martelo da Mina', league: 0, level: 3, origin: 'anao', weapon: 'w_hammer_0', offhand: null, body: 'b_heavy_0', head: 'h_0',
+  rv('dagna', { feet: 'bo_cravadas_0',  name: 'Dagna Pés-de-Pedra', title: 'Martelo da Mina', league: 0, level: 3, origin: 'anao', weapon: 'w_hammer_0', offhand: null, body: 'b_heavy_0', head: 'h_0',
     profile: { for: 4, def: 3, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush'], ai: 'bruto', hpMul: 0.91, dmgMul: 0.91, taughtBy: 'Ensina: ela é lenta — recuar da pancada carregada deixa ela exposta.',
     look: { skin: '#d0a07a', hair: '#8a3a1a', tint: '#6a6a7a', plume: '#e0933a', scale: 0.92 }, intro: 'Dagna bate o martelo no chão: a areia treme.', defeat: 'Ha! Que cabeça dura. Gostei.', reward: { gold: 60, xp: 1.0 } });
   rv('kael', { name: 'Kael, o Arqueiro de Aluguel', title: 'Mercenário', league: 0, level: 4, origin: 'elfo', weapon: 'w_bow_0', offhand: null, body: 'b_light_0', head: null,
@@ -23,13 +25,13 @@
     intro: 'O Touro de Gorkhal entra bufando. A multidão ruge.', defeat: 'Você... tem sangue de campeão.', reward: { gold: 160, xp: 1.6 }, drop: { item: 'c_moeda', chance: 1 } });
 
   // ===== FERRO: armadilhas, esquivas e escudos que respondem =====
-  rv('lyra', { name: 'Lyra Lâmina-Dupla', title: 'A Sombra Rápida', league: 1, level: 7, origin: 'elfo', weapon: 'w_dagger_1', offhand: null, body: 'b_light_1', head: null,
+  rv('lyra', { feet: 'bo_areia_1',  name: 'Lyra Lâmina-Dupla', title: 'A Sombra Rápida', league: 1, level: 7, origin: 'elfo', weapon: 'w_dagger_1', offhand: null, body: 'b_light_1', head: null,
     profile: { agi: 5, pre: 3, for: 1, def: 1, int: 0, sor: 2 }, skills: ['h_knives', 'shadow_step'], ai: 'duelista', hpMul: 0.8, dmgMul: 0.89, taughtBy: 'Ensina: ela esquiva muito — Finta e ataques que ignoram a guarda dela rendem.',
     look: { skin: '#e8d0b0', hair: '#c8d8a0', tint: '#2a4a3a', plume: '#6dbb8a', scale: 0.96 }, intro: 'Lyra gira duas lâminas como quem apresenta um truque.', defeat: 'Tão rápido... e ainda assim me achou.', reward: { gold: 120, xp: 1.0 } });
   rv('thorin', { name: 'Thorin Escudo-de-Ferro', title: 'O Muro de Kharzum', league: 1, level: 8, origin: 'anao', weapon: 'w_sword_1', offhand: 's_1', body: 'b_heavy_1', head: 'h_1',
     profile: { def: 5, for: 3, agi: 0, pre: 2, int: 0, sor: 1 }, skills: ['bash', 'h_cleave'], ai: 'cauteloso', hpMul: 1.47, dmgMul: 1.15, taughtBy: 'Ensina: ele guarda quase sempre — fintas e magia passam pelo escudo.',
     look: { skin: '#d9ae88', hair: '#5a3a1a', tint: '#7a7a8a', plume: '#b8873a', scale: 0.95 }, intro: 'Thorin cruza o escudo à frente e espera. Ele tem a vida inteira.', defeat: 'O muro cai... uma vez. Uma só.', reward: { gold: 140, xp: 1.0 } });
-  rv('vex', { name: 'Vex, o Armadilheiro', title: 'Caçador de Presas', league: 1, level: 10, origin: 'humano', weapon: 'w_spear_1', offhand: null, body: 'b_light_1', head: 'h_1',
+  rv('vex', { ranged: 'ar_rede_1',  name: 'Vex, o Armadilheiro', title: 'Caçador de Presas', league: 1, level: 10, origin: 'humano', weapon: 'w_spear_1', offhand: null, body: 'b_light_1', head: 'h_1',
     profile: { pre: 4, agi: 3, for: 2, def: 1, int: 1, sor: 2 }, skills: ['set_trap', 'h_pierce'], ai: 'tatico', hpMul: 2.11, dmgMul: 2.11, taughtBy: 'Ensina: olhe a pista — armadilhas esperam nas casas entre vocês.',
     look: { skin: '#b98660', hair: '#2a2a2a', tint: '#5a4a2a', plume: '#e0933a', scale: 1.0 }, intro: 'Vex ajusta uma corda no chão sem tirar os olhos de você.', defeat: 'Quem pisa nas minhas armadilhas costuma não perguntar.', reward: { gold: 160, xp: 1.0 }, drop: { item: 'book_set_trap', chance: 0.5 } });
   rv('selene', { name: 'Selene, Sombra de Ferro', title: 'Campeã de Ferro', league: 1, level: 12, origin: 'humano', weapon: 'w_dagger_2', offhand: null, body: 'b_light_2', head: null, champion: true,
@@ -39,7 +41,7 @@
     intro: 'A luz das tochas hesita. Selene já está atrás de você.', defeat: 'Eu... não senti você chegar.', reward: { gold: 320, xp: 1.6 }, drop: { item: 'c_pedra', chance: 1 } });
 
   // ===== AÇO: magia, lanças longas e punhos que quebram =====
-  rv('orgrim', { name: 'Orgrim Quebra-Ossos', title: 'Martelo de Gorkhal', league: 2, level: 13, origin: 'orc', weapon: 'w_hammer_2', offhand: null, body: 'b_heavy_2', head: 'h_2',
+  rv('orgrim', { hands: 'lu_manoplas_2',  name: 'Orgrim Quebra-Ossos', title: 'Martelo de Gorkhal', league: 2, level: 13, origin: 'orc', weapon: 'w_hammer_2', offhand: null, body: 'b_heavy_2', head: 'h_2',
     profile: { for: 6, def: 3, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush', 'h_cleave'], ai: 'bruto', hpMul: 1.27, dmgMul: 1.21, taughtBy: 'Ensina: atordoar é a melhor defesa contra golpes lentos e enormes.',
     look: { skin: '#5f7f42', hair: '#2a1a1a', tint: '#4a3a3a', plume: '#d6483f', scale: 1.15 }, intro: 'Orgrim arrasta o martelo pela areia, rasgando um sulco.', defeat: 'Os ossos... são seus. Os meus doem mais.', reward: { gold: 380, xp: 1.0 } });
   rv('isolde', { name: 'Isolde Fio-de-Prata', title: 'Lança do Santuário', league: 2, level: 14, origin: 'elfo', weapon: 'w_spear_2', offhand: null, body: 'b_light_2', head: 'h_2',
@@ -61,7 +63,7 @@
   rv('baldur', { name: 'Baldur Martelo-Rúnico', title: 'A Montanha que Anda', league: 3, level: 20, origin: 'anao', weapon: 'w_hammer_3', offhand: 's_3', body: 'b_heavy_3', head: 'h_3', style: 'muralha',
     profile: { def: 6, for: 4, agi: 0, pre: 2, int: 0, sor: 1 }, skills: ['h_crush', 'bash', 'retained_fury'], ai: 'cauteloso', hpMul: 1.47, dmgMul: 1.23, taughtBy: 'Ensina: bloquear só adia — a Fúria Retida devolve o que você deu. Varie as ações.',
     look: { skin: '#c99a73', hair: '#8a5a2a', tint: '#7a8a9a', plume: '#e0933a', scale: 0.96 }, intro: 'Baldur levanta o escudo rúnico. As runas acendem uma a uma.', defeat: 'A montanha... também cai quando ninguém espera.', reward: { gold: 1100, xp: 1.0 } });
-  rv('zara', { name: 'Zara, a Duelista', title: 'Dama das Lâminas', league: 3, level: 22, origin: 'humano', weapon: 'w_sword_3', offhand: null, body: 'b_light_3', head: null, style: 'danca',
+  rv('zara', { hands: 'lu_bracadeiras_3', feet: 'bo_areia_3',  name: 'Zara, a Duelista', title: 'Dama das Lâminas', league: 3, level: 22, origin: 'humano', weapon: 'w_sword_3', offhand: null, body: 'b_light_3', head: null, style: 'danca',
     profile: { agi: 6, pre: 4, for: 2, def: 1, int: 0, sor: 2 }, skills: ['cross_slash', 'void_rush', 'veil_dance'], ai: 'duelista', hpMul: 1.75, dmgMul: 1.75, taughtBy: 'Ensina: quanto mais ela esquiva, mais perigosa — acerte golpes que não erram.',
     look: { skin: '#d2a47c', hair: '#a8302a', tint: '#2a3a6a', plume: '#d6483f', scale: 1.0 }, intro: 'Zara saúda com a lâmina e já se move.', defeat: 'Tão rápido... e eu achei que dançava.', reward: { gold: 1200, xp: 1.0 } });
   rv('mithras', { name: 'Lorde Mithras', title: 'Campeão de Mithril', league: 3, level: 24, origin: 'elfo', weapon: 'w_staff_3', offhand: 'f_3', body: 'b_light_3', head: 'h_3', champion: true,
@@ -71,16 +73,16 @@
     intro: 'Mithras ergue o cajado e o ar se curva.', defeat: 'O espelho quebrou. Que raro.', reward: { gold: 2400, xp: 1.6 }, drop: { item: 'c_cadeia', chance: 1 } });
 
   // ===== LENDÁRIA: o Imperador observa =====
-  rv('cassius', { name: 'Cassius, o Invicto', title: 'Trinta Vitórias', league: 4, level: 25, origin: 'humano', weapon: 'w_sword_4', offhand: 's_4', body: 'b_medium_4', head: 'h_4',
+  rv('cassius', { legs: 'gr_grevas_4', ranged: 'ar_dardos_4',  name: 'Cassius, o Invicto', title: 'Trinta Vitórias', league: 4, level: 25, origin: 'humano', weapon: 'w_sword_4', offhand: 's_4', body: 'b_medium_4', head: 'h_4',
     profile: { for: 4, def: 4, agi: 3, pre: 3, int: 1, sor: 2 }, skills: ['power_strike', 'feint', 'bash', 'h_cleave'], ai: 'tatico', hpMul: 1.28, dmgMul: 1.22, taughtBy: 'Ensina: um lutador completo — varie guarda, fuga e golpe.',
     look: { skin: '#c99a73', hair: '#2a2a2a', tint: '#aa8a3a', plume: '#e6bf5a', scale: 1.05 }, intro: 'Cassius ainda não perdeu. Quer manter assim.', defeat: 'Trinta e uma... não é um bom número.', reward: { gold: 2600, xp: 1.0 } });
-  rv('morgana', { name: 'Morgana, a Carniceira', title: 'Mil Cortes', league: 4, level: 26, origin: 'humano', weapon: 'w_dagger_4', offhand: null, body: 'b_light_4', head: null,
+  rv('morgana', { ranged: 'ar_facas_4',  name: 'Morgana, a Carniceira', title: 'Mil Cortes', league: 4, level: 26, origin: 'humano', weapon: 'w_dagger_4', offhand: null, body: 'b_light_4', head: null,
     profile: { agi: 6, pre: 4, for: 2, def: 1, int: 0, sor: 3 }, skills: ['deep_cut', 'h_knives', 'shadow_step'], ai: 'duelista', hpMul: 0.67, dmgMul: 0.67, taughtBy: 'Ensina: sangramento acumula — Antídoto e Guardar valem mais que bater de volta.',
     look: { skin: '#d9ae88', hair: '#1a1a1a', tint: '#6a1a2a', plume: '#d6483f', scale: 1.0 }, intro: 'Morgana lambe a lâmina como quem prova um vinho.', defeat: 'Que... elegante.', reward: { gold: 2800, xp: 1.0 } });
-  rv('titan', { name: 'Titã Pé-de-Trovão', title: 'O Colosso de Gorkhal', league: 4, level: 28, origin: 'orc', weapon: 'w_hammer_4', offhand: null, body: 'b_heavy_4', head: 'h_4',
+  rv('titan', { legs: 'gr_saiote_4',  name: 'Titã Pé-de-Trovão', title: 'O Colosso de Gorkhal', league: 4, level: 28, origin: 'orc', weapon: 'w_hammer_4', offhand: null, body: 'b_heavy_4', head: 'h_4',
     profile: { for: 7, def: 4, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush', 'h_cleave', 'h_bull'], ai: 'bruto', hpMul: 2.48, dmgMul: 1.91, taughtBy: 'Ensina: vida enorme, golpes lentos. Paciência: recue, guarde, volte.',
     look: { skin: '#5f7f42', hair: '#1a1a1a', tint: '#5a4a3a', plume: '#e0b45c', scale: 1.28 }, intro: 'O chão responde a cada passo do Titã.', defeat: 'Trovões... também se calam.', reward: { gold: 3000, xp: 1.0 } });
-  rv('valerius', { name: 'Imperator Valerius', title: 'Senhor da Arena', league: 4, level: 30, origin: 'humano', weapon: 'w_sword_4', offhand: 's_4', body: 'b_medium_4', head: 'h_4', champion: true, final: true, style: 'muralha',
+  rv('valerius', { legs: 'gr_grevas_4',  name: 'Imperator Valerius', title: 'Senhor da Arena', league: 4, level: 30, origin: 'humano', weapon: 'w_sword_4', offhand: 's_4', body: 'b_medium_4', head: 'h_4', champion: true, final: true, style: 'muralha',
     profile: { for: 5, def: 5, agi: 3, pre: 4, int: 2, sor: 3 }, skills: ['power_strike', 'feint', 'bash', 'h_judgement', 'h_cleave', 'retained_fury'], ai: 'tatico', hpMul: 1.46, dmgMul: 1.34,
     phases: [
       { at: 0.66, banner: 'A ARENA OBEDECE', sub: 'Armadilhas brotam da areia entre vocês', apply: { traps: 3, aggr: 0.2 } },

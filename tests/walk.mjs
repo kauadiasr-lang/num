@@ -74,6 +74,7 @@ const newRun = (p, o) => p.evaluate(o => {
   h.level = o.level || 10; h.attrs = G.statsFromProfile(o.prof || { for: 3, agi: 4, int: 2, def: 3, pre: 3, sor: 1 }, h.level, h.origin); h.equipment.weapon = 'w_sword_2';
   st.world.time = o.time == null ? 14 : o.time; if (o.weather) st.world.weather = o.weather; for (const m in o.mats || {}) G.addMat(h, m, o.mats[m]);
   if (o.spells) { h.skills = Array.from(new Set(h.skills.concat(o.spells))); h.loadout = o.spells.slice(0, 6); }
+  Object.assign(h.equipment, o.equip || {}); h.bag.push(...(o.bag || []));
   AoB.Save.write(1, st); window.__st = st; return true;
 }, o);
 const go = (p, scene, foeExpr) => p.evaluate(([scene, foeExpr]) => {
@@ -160,6 +161,30 @@ const STEPS = [
     await newRun(p, { level: 12, time: 23 });
     await go(p, 'combat', 'G.forestFoes(window.__st)[0]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await t.shot('floresta_luta');
     t.check('luta da floresta termina', await fightToEnd(p));
+  }],
+  ['pecas', async (p, t) => {
+    // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
+    await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2'] });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    await p.evaluate(() => AoB.Panels.sheet('gear')); await p.waitForTimeout(500); await t.layout('inventário 10 espaços'); await t.shot('inventario');
+    t.check('10 espaços no boneco', await p.locator('.inv-slot[data-slot]').count() === 10);
+    const k = await p.evaluate(() => 'b' + AoB.Run.state.hero.bag.indexOf('lu_manoplas_2'));
+    await p.locator(`.inv-cell[data-k="${k}"]`).dblclick(); await p.waitForTimeout(400);
+    t.check('dois cliques vestem as manoplas', await p.evaluate(() => AoB.Run.state.hero.equipment.hands) === 'lu_manoplas_2');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    await go(p, 'combat', "G.quickDuels(window.__st)[1]"); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p);
+    await p.waitForFunction(() => __aob.combat && __aob.combat.phase === 'input', null, { timeout: 15000 }); await p.waitForTimeout(200);   // a barra nasce na vez do jogador
+    t.check('botão Arremessar na barra', await p.locator('.act:has-text("Arremessar")').count() === 1, await p.locator('.act').count());
+    for (let i = 0; i < 8; i++) {      // chega na distância da rede (1–3) e arremessa pela tecla/botão
+      const s = await p.evaluate(() => { const c = __aob.combat, B = c.B; return { phase: c.phase, ok: __aob.Game.Combat.throwLegal(B, B.p).ok, d: __aob.Game.Combat.dist(B) }; });
+      if (s.phase !== 'input') { await p.waitForTimeout(80); i--; continue; }
+      if (s.ok) break; await p.keyboard.press(s.d > 3 ? 'KeyD' : 'KeyA'); await p.waitForTimeout(150);
+    }
+    const before = await p.evaluate(() => __aob.combat.B.p.throws);
+    await p.locator('.act:has-text("Arremessar")').click(); await p.waitForTimeout(420); await t.shot('arremesso');
+    await p.waitForFunction(() => __aob.combat.phase === 'input' || __aob.combat.B.over, null, { timeout: 15000 });
+    t.check('arremessar gasta um', await p.evaluate(() => __aob.combat.B.p.throws) === before - 1);
+    t.check('luta com peças termina', await fightToEnd(p));
   }],
   ['rito', async (p, t) => {
     await newRun(p, { level: 10, time: 22, mats: { ess_vamp: 9 } });

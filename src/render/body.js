@@ -75,11 +75,12 @@
   /** Atlas já pintado. lvl 0 = tamanho cheio; 1 e 2 = metade e um quarto (filtrados uma vez, para o desenho em tela pequena não cintilar).
    *  gear = {kind, tb}: a roupa/armadura é "assada" no atlas, peça por peça, DENTRO da silhueta de cada peça do desenho — por isso ela encaixa em qualquer pose
    *  e não custa nenhum desenho extra por quadro. */
+  const gk = p => (p ? p.look + p.t : '-');               // luva/calça/bota na chave do atlas: cada combinação é um atlas pintado
   Body.atlas = function (sx, skin, cloth, lvl, gear) {
-    const key = sx + skin + cloth + (gear ? gear.kind + gear.tb : ''); let e = cache.get(key);
+    const key = sx + skin + cloth + (gear ? gear.kind + gear.tb + gk(gear.hands) + gk(gear.legs) + gk(gear.feet) : ''); let e = cache.get(key);
     if (!e) {
       const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = AoB.canvas(w, h), t = cv.getContext('2d');
-      for (const k of [tinted(S, skin, S.skin, w, h), tinted(S, cloth, S.cloth, w, h), gear ? bake(S, sx, gear.kind, gear.tb, cloth) : null]) if (k) { t.drawImage(k, 0, 0); free(k); }
+      for (const k of [tinted(S, skin, S.skin, w, h), tinted(S, cloth, S.cloth, w, h), gear ? bake(S, sx, gear, cloth) : null]) if (k) { t.drawImage(k, 0, 0); free(k); }
       t.drawImage(S.ink, 0, 0);
       const tp = S.meta.parts.torso; e = [cv]; e.px = tp.x + tp.w / 2; e.py = tp.y + tp.h / 2; cache.set(key, e);
       if (cache.size > 20) { const old = cache.keys().next().value; cache.get(old).forEach(free); cache.delete(old); }   // no máximo ~20 atlas pintados (≈2,6 MB cada, com as versões menores)
@@ -94,7 +95,7 @@
   /** Pinta o corpo de um lutador antes do primeiro desenho (evita um engasgo no primeiro quadro da cena). */
   Body.warm = function (pup) {
     const lk = pup.look || {}, sx = lk.sex === 'f' ? 'f' : 'm';
-    const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, { kind: eq.body || 'light', tb: clamp(eq.bodyTier | 0, 0, 4) });
+    const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, Body.gearOf(eq));
   };
 
   // ---------- pose → esqueleto ----------
@@ -241,6 +242,33 @@
   // Cada peça no traço do rascunho: cor chapada, UMA sombra dura no lado de trás (a luz vem do alto e da frente, como no cabelo),
   // no máximo um brilho sólido, bordas e lâminas em tinta preta. Sem degradê, rebites, costuras ou listras.
   const BELT = '#5a3d24', BRASS = '#c9a24a';
+  const GLOVE = '#7a5533', GLOVE_D = '#4a3322', BOOT = '#523720';     // couros das peças novas: luva e bota
+  // a calça é da cor do herói, bem mais escura: um marrom fixo sumia na pele escura; a cor do herói nunca é parecida com pele
+  // rolo de rede das costas (arremesso), pintado uma vez: 100×80 com a origem do desenho no ponto (50, 40)
+  let _netRoll = null;
+  function netRoll() {
+    if (_netRoll) return _netRoll;
+    const k = AoB.canvas(100, 80), c = k.getContext('2d'); c.translate(50, 40);
+    const body = smooth([[-34, -22], [30, -28], [40, 16], [-30, 26]]);
+    fs(c, body, '#bfa77a', 4); c.save(); c.clip(body); c.strokeStyle = 'rgba(70,52,30,.8)'; c.lineWidth = 2.4;
+    for (let i = -60; i <= 60; i += 13) { c.beginPath(); c.moveTo(i, -40); c.lineTo(i + 40, 40); c.stroke(); c.beginPath(); c.moveTo(i + 40, -40); c.lineTo(i, 40); c.stroke(); }
+    c.restore(); fs(c, poly([[-6, -30], [4, -30], [4, 30], [-6, 30]]), '#5a3d24', 3);   // a tira que amarra o rolo
+    return (_netRoll = k);
+  }
+  const trouser = (g, dk) => dk(shade(g.tint, -0.38));
+  /** Pteruges: tiras penduradas (saiote) — faixas separadas por traços ao longo da coxa, com a barra de cada tira marcada. */
+  function pteruges(q, a, b, t0, t1, col) {
+    seg(q, a, b, t0, t1, col); side(q, a, b, t0, t1, 12, shade(col, -0.32)); shine(q, a, b, t0 + 0.05, t1 - 0.08, -30, shade(col, 0.4));
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+    q.strokeStyle = INK; q.lineWidth = 2.8; q.lineCap = 'butt';
+    for (const o of [-48, -24, 0, 24, 48]) { const p0 = mix(a, b, t0), p1 = mix(a, b, t1); q.beginPath(); q.moveTo(p0[0] + nx * o, p0[1] + ny * o); q.lineTo(p1[0] + nx * o, p1[1] + ny * o); q.stroke(); }
+    cut(q, a, b, t1, INK, 3.8); cut(q, a, b, t1 - 0.06, shade(col, 0.3), 2);
+  }
+  /** Fáscias: faixas que enrolam a perna, em diagonais finas (o relevo da calça de gladiador). */
+  function fasciae(q, a, b, t0, t1, col) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; q.strokeStyle = col; q.lineWidth = 2.4; q.lineCap = 'round';
+    for (let t = t0; t <= t1; t += 0.12) { const p = [a[0] + dx * t, a[1] + dy * t]; q.beginPath(); q.moveTo(p[0] - nx * 60, p[1] - ny * 60 - 10); q.lineTo(p[0] + nx * 60, p[1] + ny * 60 + 10); q.stroke(); }
+  }
   /** Lado de trás de um trecho do osso a→b (a normal à esquerda do osso aponta para as costas nos braços e pernas em repouso e para baixo
    *  no antebraço deitado): de "off" para fora; a silhueta recorta o excesso. */
   function side(q, a, b, t0, t1, off, fill) {
@@ -292,25 +320,50 @@
       if (!far && g.kind !== 'light') plateSeg(q, sh, el, -0.5, 1.02, g.mt, 30, [0.3, 0.56, 0.82], [1.02]);          // manica no braço da arma (o de perto): lâminas do ombro ao cotovelo
     };
     GEAR['arm' + s + '_lo'] = (q, g) => {
-      const el = g.J['el' + s], ha = g.J['ha' + s];
-      if (!far && g.kind !== 'light') plateSeg(q, el, ha, -0.2, 0.74, g.mt, 28, [0.16, 0.45], [0.74]);              // manica: continua até o pulso
-      else wrap(q, el, ha, 0.5, 0.72, dk(g.tint));                                                                    // faixa de pano no pulso
+      const el = g.J['el' + s], ha = g.J['ha' + s], H = g.hands;
+      if (!far && g.kind !== 'light') plateSeg(q, el, ha, -0.2, H ? 0.5 : 0.74, g.mt, 28, [0.16, 0.45], [H ? 0.5 : 0.74]);   // manica: continua até o pulso
+      else if (!H) wrap(q, el, ha, 0.5, 0.72, dk(g.tint));                                                             // faixa de pano no pulso
+      if (H) {     // luvas nas DUAS mãos (o lado de longe mais escuro): metal = braçadeira em lâminas + mão de couro escuro; couro = luva até o meio do antebraço
+        if (H.look === 'metal') { const col = dk(METAL[H.t]); seg(q, el, ha, 0.86, 1.7, dk(GLOVE_D)); plateSeg(q, el, ha, 0.46, 0.88, col, 28, [0.67], [0.46, 0.88]); }
+        else { const col = dk(GLOVE); seg(q, el, ha, 0.5, 1.7, col); side(q, el, ha, 0.5, 1.7, 8, shade(col, -0.3)); cut(q, el, ha, 0.5, INK, 3.6); cut(q, el, ha, 0.62, shade(col, -0.45), 2.4); }
+      }
     };
     GEAR['leg' + s + '_up'] = (q, g) => {                      // tanga: o pano cobre o quadril e o alto da coxa, com barra reta (nada de corte cavado)
       const hp = g.J['hip' + s], kn = g.J['kn' + s], t1 = WAIST[g.sx].hem;
-      const cl = dk(shade(g.tint, -0.2)); seg(q, hp, kn, -0.8, t1, cl); side(q, hp, kn, -0.8, t1, 14, shade(cl, -0.26)); cut(q, hp, kn, t1, INK, 3.8);
+      const cl = dk(shade(g.tint, -0.2));
+      if (g.legs && g.legs.look === 'leather') { const lc = trouser(g, dk); seg(q, hp, kn, t1, 1.2, lc); side(q, hp, kn, t1, 1.2, 12, shade(lc, -0.3)); fasciae(q, hp, kn, t1 + 0.08, 1.05, shade(lc, -0.42)); }   // calças: do quadril ao joelho
+      seg(q, hp, kn, -0.8, t1, cl); side(q, hp, kn, -0.8, t1, 14, shade(cl, -0.26)); cut(q, hp, kn, t1, INK, 3.8);
+      if (g.legs && g.legs.look === 'skirt') pteruges(q, hp, kn, t1 - 0.06, 0.62, dk(METAL[g.legs.t]));   // saiote: tiras de metal sobre a coxa
     };
     GEAR['leg' + s + '_lo'] = (q, g) => {
-      const kn = g.J['kn' + s], an = g.J['an' + s];
-      if (g.kind === 'heavy' || (g.kind === 'medium' && !far)) plateSeg(q, kn, an, -0.1, 0.8, dk(g.mt), 30);       // ocrea: cobre o joelho e a canela (no médio, só a perna de perto)
-      const a = mix(kn, an, 0.9), b = mix(kn, an, 1.03), st = far ? '#3b2a1a' : '#6a4a2e'; q.lineCap = 'round';   // sandália: uma tira no tornozelo e um X no peito do pé
-      for (const [lw, col] of [[7, INK], [3.6, st]]) { q.strokeStyle = col; q.lineWidth = lw; q.beginPath(); q.moveTo(a[0] - 24, a[1] - 6); q.lineTo(a[0] + 24, a[1] - 6); q.moveTo(a[0] - 16, a[1] - 4); q.lineTo(b[0] + 18, b[1] + 6); q.moveTo(a[0] + 18, a[1] - 4); q.lineTo(b[0] - 14, b[1] + 6); q.stroke(); }
+      const kn = g.J['kn' + s], an = g.J['an' + s], Lg = g.legs, F = g.feet;
+      // a peça das pernas manda na canela: grevas de metal nas duas, ou a calça de couro até o tornozelo; sem ela, a ocrea da armadura (como antes)
+      if (Lg && Lg.look === 'metal') plateSeg(q, kn, an, -0.1, 0.8, dk(METAL[Lg.t]), 30, [0.36], [-0.1, 0.8]);
+      else if (Lg && Lg.look === 'leather') { const lc = trouser(g, dk); seg(q, kn, an, -0.3, 0.86, lc); side(q, kn, an, -0.3, 0.86, 10, shade(lc, -0.3)); fasciae(q, kn, an, 0.05, 0.8, shade(lc, -0.42)); cut(q, kn, an, 0.86, INK, 3.2); }
+      else if (g.kind === 'heavy' || (g.kind === 'medium' && !far)) plateSeg(q, kn, an, -0.1, 0.8, dk(g.mt), 30);       // ocrea: cobre o joelho e a canela (no médio, só a perna de perto)
+      if (F && F.look === 'sandal') {      // sandália de gladiador: tiras cruzadas do tornozelo até o meio da canela (a pele aparece entre elas)
+        const col = dk(shade(BOOT, 0.18)); q.lineCap = 'round';
+        for (const [lw, c2] of [[8.4, INK], [4.6, col]]) { q.strokeStyle = c2; q.lineWidth = lw; q.beginPath();
+          for (let t = 0.52; t < 0.9; t += 0.11) { const a0 = mix(kn, an, t), a1 = mix(kn, an, t + 0.11); q.moveTo(a0[0] - 22, a0[1]); q.lineTo(a1[0] + 22, a1[1]); q.moveTo(a0[0] + 22, a0[1]); q.lineTo(a1[0] - 22, a1[1]); }
+          q.stroke(); }
+      }
+      // Bota = cáliga (a bota-sandália do legionário): cano do meio da canela até o tornozelo e tiras grossas sobre o pé.
+      // Pintar o pé inteiro deixava os dedos do desenho aparecendo por cima: lia como pé pintado, não como calçado.
+      if (F && F.look !== 'sandal') {
+        const col = F.look === 'metal' ? dk(METAL[F.t]) : dk(BOOT);
+        seg(q, kn, an, 0.68, 0.97, col); side(q, kn, an, 0.68, 0.97, 9, shade(col, -0.32)); cut(q, kn, an, 0.68, INK, 3.8); cut(q, kn, an, 0.97, INK, 3.4);
+        if (F.look === 'metal') { shine(q, kn, an, 0.72, 0.92, -12, shade(col, 0.45)); cut(q, kn, an, 0.82, INK, 2.6); } else cut(q, kn, an, 0.8, shade(col, -0.45), 2.4);
+      }
+      const a = mix(kn, an, 0.9), b = mix(kn, an, 1.03), st = F ? dk(F.look === 'metal' ? '#4a3322' : shade(BOOT, 0.12)) : far ? '#3b2a1a' : '#6a4a2e', sw = F ? 6.4 : 3.6; q.lineCap = 'round';   // sandália (ou as tiras da cáliga): uma no tornozelo e um X no peito do pé
+      for (const [lw, col] of [[sw + 3.4, INK], [sw, st]]) { q.strokeStyle = col; q.lineWidth = lw; q.beginPath(); q.moveTo(a[0] - 24, a[1] - 6); q.lineTo(a[0] + 24, a[1] - 6); q.moveTo(a[0] - 16, a[1] - 4); q.lineTo(b[0] + 18, b[1] + 6); q.moveTo(a[0] + 18, a[1] - 4); q.lineTo(b[0] - 14, b[1] + 6); if (F) { q.moveTo(b[0] - 26, b[1] + 2); q.lineTo(b[0] + 30, b[1] + 4); } q.stroke(); }
     };
   }
   /** Pinta a camada de roupa de todo o atlas (uma vez por visual de herói): cada peça recebe só o que cabe nela, multiplicado pelo sombreado da pele e recortado pela silhueta. */
-  function bake(S, sx, kind, tb, tint) {
-    const [w, h] = S.meta.atlas, mk = () => AoB.canvas(w, h);
-    const L = mk(), q = L.getContext('2d'), g = { J: S.meta.joints, sx, kind, tb, mt: METAL[tb], mtd: METAL_D[tb], tint };
+  /** O que é assado no atlas: armadura (tipo e nível) e as peças de luva, calça e bota. */
+  Body.gearOf = eq => ({ kind: eq.body || 'light', tb: clamp(eq.bodyTier | 0, 0, 4), hands: eq.hands || null, legs: eq.legs || null, feet: eq.feet || null });
+  function bake(S, sx, gear, tint) {
+    const [w, h] = S.meta.atlas, mk = () => AoB.canvas(w, h), { kind, tb } = gear;
+    const L = mk(), q = L.getContext('2d'), g = { J: S.meta.joints, sx, kind, tb, mt: METAL[tb], mtd: METAL_D[tb], tint, hands: gear.hands, legs: gear.legs, feet: gear.feet };
     for (const name in S.meta.parts) {
       const fn = GEAR[name]; if (!fn) continue; const p = S.meta.parts[name];
       q.save(); q.beginPath(); q.rect(p.x, p.y, p.w, p.h); q.clip(); q.translate(p.x - p.ox, p.y - p.oy); q.lineJoin = 'round'; fn(q, g); q.restore();
@@ -330,7 +383,7 @@
       const skin = lk.skin || R.SKIN0[o] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c';
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
-      const atlas = Body.atlas(sx, skin, tint, lvl, { kind: eq.body || 'light', tb }), rig = Body.solve(this, P, sx), T = rig.T, wx = WX[o] || 1;
+      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq)), rig = Body.solve(this, P, sx), T = rig.T, wx = WX[o] || 1;
       const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body, atlas, lvl };
       // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
       // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
@@ -646,9 +699,40 @@
           for (const dx of [-8, 0, 8]) { c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.moveTo(dx, -10); c.lineTo(dx * 1.5, -44); c.stroke(); c.strokeStyle = '#efe6cf'; c.lineWidth = 3; c.stroke(); c.fillStyle = plume; c.beginPath(); c.moveTo(dx * 1.5 - 7, -34); c.lineTo(dx * 1.5, -54); c.lineTo(dx * 1.5 + 7, -34); c.fill(); }
           c.restore();
         }
+        if (this.equip.thr) this._thrArt(c, J);
         if (this.style === 'danca') { const pts = [[nk[0] - 6, nk[1] + 12], [nk[0] - 34, nk[1] + 28 + sw], [nk[0] - 58, nk[1] + 52 - sw * 0.6], [nk[0] - 76, nk[1] + 84 + sw * 1.4]]; for (const [lw, col] of [[34, INK], [24, '#7fc6ff']]) for (let i = 0; i < 3; i++) { c.strokeStyle = col; c.lineWidth = lw * (1 - i * 0.22); c.lineCap = 'round'; c.beginPath(); c.moveTo(pts[i][0], pts[i][1]); c.lineTo(pts[i + 1][0], pts[i + 1][1]); c.stroke(); } }
         if (this.champion) { const n = [nk[0] - 18, nk[1] + 14]; fs(c, smooth([[n[0], n[1]], [n[0] - 40 - sw, n[1] + 70], [n[0] - 36 - sw, n[1] + 190], [n[0] + 10, n[1] + 176], [n[0] + 12, n[1] + 70]]), '#8a1f28', 4); }
       });
+    },
+
+    /** Arma de arremesso nas costas (atrás do tronco, no quadro dele): o oponente vê o que vem antes de vir.
+     *  Dardos = dois pilos cruzando as costas; facas = bainha com três cabos no cinto; funda = tira e bolsa penduradas; rede = rolo de corda.
+     *  Só quando ainda há arremesso: na luta, quem gastou tudo fica com as costas vazias (this.thrLeft, posto pela cena). */
+    _thrArt(c, J) {
+      if (this.thrLeft === 0) return;
+      const k = this.equip.thr, mt = METAL[clamp(this.equip.thrTier | 0, 0, 4)], pv = J.pelvis, sb = J.shB;
+      c.save();
+      if (k === 'dardos') {
+        c.translate(sb[0] + 2, sb[1] + 70); c.rotate(-0.42);
+        for (const dx of [-7, 7]) {
+          c.strokeStyle = INK; c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(dx, 40); c.lineTo(dx, -170); c.stroke();
+          c.strokeStyle = '#a77b4c'; c.lineWidth = 5; c.stroke();
+          fs(c, poly([[dx - 6, -168], [dx, -205], [dx + 6, -168]]), mt, 3);                 // ponta de ferro do pilo
+        }
+      } else if (k === 'facas') {
+        c.translate(pv[0] - 64, pv[1] - 52); c.rotate(-0.25);
+        fs(c, poly([[-26, -8], [26, -8], [22, 34], [-22, 34]]), '#5a3d24', 4);
+        for (const dx of [-14, 0, 14]) { fs(c, poly([[dx - 4, -8], [dx + 4, -8], [dx + 4, -34], [dx - 4, -34]]), '#2f2219', 3); fs(c, poly([[dx - 6, -36], [dx + 6, -36], [dx + 6, -42], [dx - 6, -42]]), mt, 2.4); }
+      } else if (k === 'funda') {
+        c.translate(pv[0] - 58, pv[1] - 48);
+        c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-14, 50, 4, 88); c.stroke();
+        c.strokeStyle = '#8a6440'; c.lineWidth = 3.4; c.stroke();
+        fs(c, smooth([[-10, 80], [16, 78], [20, 100], [-8, 104]]), '#6a4a2e', 3.4);           // a bolsa das pedras
+      } else if (k === 'rede') {
+        // o rolo de rede são ~20 traços; pintado uma vez numa imagem e carimbado (medido: +37 beginPath por quadro ao vivo)
+        c.translate(sb[0] - 6, sb[1] + 84); c.rotate(-0.2); c.drawImage(netRoll(), -50, -40);
+      }
+      c.restore();
     },
 
     // ---------- membros ----------
