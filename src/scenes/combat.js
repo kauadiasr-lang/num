@@ -43,7 +43,7 @@
       arena = new R.Arena({ theme: league.theme, crowd: league.crowd, city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
-      const mk = (f, side, isHero) => new R.Puppet({ look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
+      const mk = (f, side, isHero) => new R.Puppet({ look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
@@ -363,6 +363,45 @@
         else { fx.ring(c.x, c.y, { r0: 10, r1: 100, color: '#f2c94c', life: 0.35, width: 4 }); say(ev.side, 'Juramento cumprido', '#f2c94c'); AoB.Audio.play('barrier', { vol: 0.5, rate: 1.2 }); }
       },
     });
+    // runas (src/game/runes.js): cada uma com cor, forma e som próprios. Anãs em âmbar e cinza-ferro, élficas em verde-folha.
+    const RU_STATUS_COL = { bleed: '#e8594e', burn: '#ff9a3a', poison: '#8be070' };
+    Object.assign(LIN_FX, {
+      ru_cerco(ev) {         // a guarda cansa o braço de quem bateu: anel cinza no atacante e o número de Cansaço
+        const c = chestOf(ev.dst); fx.ring(c.x, c.y, { r0: 70, r1: 24, color: '#b9c2cf', life: 0.3, width: 4 }); fx.dust(c.x, c.y + 10, 5, 'rgba(185,194,207,.5)');
+        say(ev.dst, `Cansaço ${ev.n}`, '#b9c2cf'); AoB.Audio.play('debuff', { vol: 0.5, rate: 0.8 });
+      },
+      ru_crisol(ev) {        // o mal volta por onde veio: um risco na cor do estado, do dono da runa até quem causou
+        const a = chestOf(ev.side), b2 = chestOf(ev.dst), col = RU_STATUS_COL[ev.what] || '#ff9a3c';
+        fx.ring(a.x, a.y, { r0: 20, r1: 70, color: '#ff9a3c', life: 0.3, width: 3 }); fx.slash(a.x, a.y - 10, b2.x, b2.y - 10, { color: col, life: 0.3, width: 5, bend: 0.25 });
+        fx.spark(b2.x, b2.y, { n: 12, color: col, spread: 6.28, speed: 220 }); say(ev.side, 'Crisol: devolvido', '#ffb35c');
+        AoB.Audio.play('fire_hit', { vol: 0.5, rate: 1.3 }); AoB.Audio.play('debuff', { vol: 0.4, rate: 1.1, delay: 0.08 }); wait = Math.max(wait, 0.3);
+      },
+      ru_mente(ev) {         // a mana apara: anel azul no peito e a mana gasta no lugar da vida
+        const c = chestOf(ev.side); fx.ring(c.x, c.y, { r0: 30, r1: 74, color: '#7fb8ff', life: 0.28, width: 4 });
+        fx.text(headOf(ev.side).x + 30, headOf(ev.side).y + 6, `−${ev.n} mana`, { color: '#7fb8ff', size: 18 }); AoB.Audio.play('barrier', { vol: 0.45, rate: 1.4 });
+      },
+      ru_fardo(ev) {         // o golpe pesado fica para depois: anel âmbar que se fecha e o tamanho da dívida
+        const c = chestOf(ev.side); fx.ring(c.x, c.y, { r0: 80, r1: 16, color: '#d9b38c', life: 0.4, width: 4 });
+        say(ev.side, `Fardo ${ev.n}`, '#d9b38c', 52); AoB.Audio.play('drum_deep', { vol: 0.45, rate: 1.2 });
+      },
+      fardo_guarda(ev) { const c = chestOf(ev.side); fx.ring(c.x + puppetOf(ev.side).facing * 24, c.y, { r1: 46, color: '#d9b38c', life: 0.26 }); say(ev.side, 'Fardo pela metade', '#d9b38c', 52); AoB.Audio.play('guard', { vol: 0.6, rate: 0.9 }); },
+      ru_canto(ev) {         // a arma canta (primeiro golpe) e o canto corta de novo no turno seguinte, de qualquer distância
+        if (ev.arm) { const p = puppetOf(ev.side), c = chestOf(ev.side); fx.glow(c.x + p.facing * 40, c.y - 10, { r: 50, life: 0.4, color: '127,224,160' }); say(ev.side, 'A arma canta', '#7fe0a0'); AoB.Audio.play('whiff', { vol: 0.4, rate: 1.6 }); return; }
+        const c = chestOf(ev.dst); fx.slash(c.x - 50, c.y - 40, c.x + 50, c.y + 30, { color: '#bff5d6', life: 0.28, width: 5, bend: 0.2 }); fx.slash(c.x + 40, c.y - 46, c.x - 36, c.y + 20, { color: '#7fe0a0', life: 0.24, width: 3 });
+        say(ev.side, 'Canto!', '#7fe0a0'); AoB.Audio.play('hit_blade', { vol: 0.55, rate: 1.45 }); AoB.Audio.play('whiff', { vol: 0.35, rate: 1.7 }); wait = Math.max(wait, 0.25);
+      },
+      ru_olho(ev) {          // distância exata: a mira se fecha na cabeça do alvo antes do impacto
+        const h = headOf(ev.dst); fx.ring(h.x, h.y + 10, { r0: 56, r1: 8, color: '#7fe0a0', life: 0.3, width: 3 }); say(ev.side, 'Olho fino', '#7fe0a0'); AoB.Audio.play('arrow_whizz', { vol: 0.5, rate: 1.35 });
+      },
+      ru_orvalho(ev) {       // intocado: gotas caem sobre o dono e a vida volta (o número verde vem do evento de cura)
+        const c = chestOf(ev.side); fx.spark(c.x, c.y - 80, { n: 10, color: '#bff5d6', dir: 1.57, spread: 0.9, speed: 70, gravity: 260 }); fx.glow(c.x, c.y, { r: 70, life: 0.35, color: '127,224,160' });
+        say(ev.side, 'Orvalho', '#7fe0a0', 50); AoB.Audio.play('heal', { vol: 0.35, rate: 1.45 });
+      },
+      ru_espinheiro(ev) {    // quem avançou pisou em espinhos: galhos verdes rasgam do chão sob os pés dele
+        const p = puppetOf(ev.dst), x = p.anchor('feet', 1).x; for (const dx of [-26, 0, 26]) fx.slash(x + dx, L.gy + 6, x + dx * 0.5, L.gy - 56, { color: '#5f8a3a', life: 0.3, width: 6, bend: 0.3 });
+        fx.dust(x, L.gy, 7, 'rgba(95,138,58,.5)'); say(ev.dst, 'Espinhos', '#9be07a', 52); AoB.Audio.play('trap_trigger', { vol: 0.55, rate: 1.25 }); wait = Math.max(wait, 0.25);
+      },
+    });
     function enchEvent(ev) {
       if (ev.id === 'nevoa') {        // vampiro vira névoa: fumaça cinza-arroxeada subindo do corpo e o som de esquiva, mais grave
         const c0 = chestOf(ev.side); for (let i = 0; i < 3; i++) fx.dust(c0.x + (i - 1) * 22, c0.y + 30 - i * 26, 10, 'rgba(170,150,190,.55)');
@@ -389,6 +428,13 @@
       dd.hp = ev.hp; syncSide(ev.dst);
       if (ev.kind === 'poison' || ev.kind === 'shock') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'poison' ? '#8be070' : '#ffe46a', size: ev.dot ? 20 : 26 }); AoB.Audio.play(ev.kind === 'poison' ? 'debuff' : 'crit_accent', { vol: 0.6, rate: ev.kind === 'shock' ? 1.4 : 0.8 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.kind === 'seed' || ev.kind === 'roots') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: '#9be07a', size: ev.kind === 'seed' ? 28 : 20 }); d.setState('hurt'); wait = 0.18; return; }
+      // dano das runas: Fardo (a parcela adiada), Canto (o eco do golpe) e Espinheiro — números próprios, sem o peso de um golpe
+      if (ev.kind === 'fardo' || ev.kind === 'canto' || ev.kind === 'thorn') {
+        const col = { fardo: '#d9b38c', canto: '#bff5d6', thorn: '#9be07a' }[ev.kind];
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: col, size: ev.kind === 'canto' ? 24 : 20 });
+        if (ev.kind === 'fardo') AoB.Audio.play('hit_blunt', { vol: 0.45, rate: 0.75 });
+        d.setState('hurt'); wait = Math.max(wait, 0.22); return;
+      }
       if (ev.kind === 'bleed' || ev.kind === 'burn') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'burn' ? '#ff9a3a' : '#e8594e', size: 20 }); AoB.Audio.play(ev.kind, { vol: 0.6 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.guarded) {
         AoB.Audio.play('block', { vol: 1 }); AoB.Audio.play('guard', { vol: 0.5 }); fx.spark(c.x + d.facing * 24, c.y, { n: 12, color: '#bfd8f4', dir: d.facing > 0 ? 0 : Math.PI, speed: 300 }); fx.ring(c.x + d.facing * 24, c.y, { r1: 46, color: '#9fc2e8', life: 0.26 });

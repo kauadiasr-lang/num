@@ -220,6 +220,14 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Ancorado / Falange | `guard` (0.7 / 0.85) | pé firme, escudo erguido |
 | Chão Firme (botas cravadas) | `step_dirt` (0.7) | os cravos mordendo a areia |
 | Eco / Maré / Juramento (anéis) | `cast` (1.5) / `heal` (1.3) / `barrier` (1.2) | magia sem custo, mana voltando, promessa cumprida |
+| Forja: batida no metal | `forge` (0.78 errou / 1.0 ponto / 1.12 miolo) + `clash` (1.35, só no miolo) ou `hit_blunt` (0.7, ao errar); `fire` baixo ao abrir | martelo na bigorna; o tom diz a nota antes do ícone |
+| Forja / Ateliê: grau da runa | `reveal_uncommon` / `reveal_rare` / `reveal_legend` (grau I / II / III) | a mesma escada de raridade das recompensas |
+| Ateliê: a runa brota | `step_grass` + `heal` (1.25) + `reveal_uncommon` | folhas se abrindo e vida |
+| Runa cresceu (cartão de vitória) | `reveal_rare` | promoção, como um item raro |
+| Cerco / Crisol | `debuff` (0.8) / `fire_hit` (1.3) + `debuff` (1.1) | o braço pesa / o mal volta queimando |
+| Mente de Pedra / Fardo / Fardo pela metade | `barrier` (1.4) / `drum_deep` (1.2) / `guard` (0.9) | a mana apara / a dívida fica / a guarda alivia |
+| Canto (a arma canta / o canto corta) | `whiff` (1.6) / `hit_blade` (1.45) + `whiff` (1.7) | zumbido agudo e o corte de novo |
+| Olho Fino / Orvalho / Espinheiro | `arrow_whizz` (1.35) / `heal` (1.45, baixo) / `trap_trigger` (1.25) | mira / gotas / galhos saindo do chão |
 | Pacto, Castigo, Mártir, Anjo (linhagens) | `bleed`+`buff`, `barrier` grave, `drum_deep`+`heal`, `cast`+`heal` agudos | ver §4.14 da especificação |
 
 **Músicas:** não há arquivos de música; as trilhas são procedurais (`src/core/music.js`). A Floresta tem duas novas, `forest_day`

@@ -689,6 +689,12 @@
       cel(c, p, BELT, { shadow: low((ty + by) / 2 + 1) });
       const pl = kind === 'light' || !kind ? BRASS : mt, h = by - ty + 6;
       const r = new Path2D(); r.roundRect(cx - 15, ty - 3, 30, h, 6); cel(c, r, pl, { shadow: low(ty - 3 + h * 0.58), lines: [[[cx - 8, ty - 3 + h / 2], [cx, ty - 3 + h / 2 + 0.5], [cx + 8, ty - 3 + h / 2]]], lw: 2.6 });
+      // runa anã gravada: o sinal da forja acende na placa do cinto, pulsando como brasa (um traço por quadro)
+      if (this.equip.runes && this.equip.runes.anao) {
+        const pul = 0.6 + Math.sin(this.t * 2.4) * 0.3, my = ty - 3 + h / 2;
+        c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = 'rgba(255,160,70,' + pul.toFixed(3) + ')'; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(cx - 6, my + 8); c.lineTo(cx - 6, my - 8); c.lineTo(cx + 5, my - 2); c.lineTo(cx - 6, my + 2); c.lineTo(cx + 6, my + 8); c.stroke(); c.restore();
+      }
     },
     _backArt(c, ctx) {                                          // aljava, cachecol e capa ficam atrás do tronco
       const { S, T, J, plume, tint } = ctx, P = this.pose, nk = J.neck, sw = Math.sin(this.t * 4.2 + this.x * 0.02) * 6;

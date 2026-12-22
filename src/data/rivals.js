@@ -28,7 +28,7 @@
   rv('lyra', { feet: 'bo_areia_1',  name: 'Lyra Lâmina-Dupla', title: 'A Sombra Rápida', league: 1, level: 7, origin: 'elfo', weapon: 'w_dagger_1', offhand: null, body: 'b_light_1', head: null,
     profile: { agi: 5, pre: 3, for: 1, def: 1, int: 0, sor: 2 }, skills: ['h_knives', 'shadow_step'], ai: 'duelista', hpMul: 0.8, dmgMul: 0.89, taughtBy: 'Ensina: ela esquiva muito — Finta e ataques que ignoram a guarda dela rendem.',
     look: { skin: '#e8d0b0', hair: '#c8d8a0', tint: '#2a4a3a', plume: '#6dbb8a', scale: 0.96 }, intro: 'Lyra gira duas lâminas como quem apresenta um truque.', defeat: 'Tão rápido... e ainda assim me achou.', reward: { gold: 120, xp: 1.0 } });
-  rv('thorin', { name: 'Thorin Escudo-de-Ferro', title: 'O Muro de Kharzum', league: 1, level: 8, origin: 'anao', weapon: 'w_sword_1', offhand: 's_1', body: 'b_heavy_1', head: 'h_1',
+  rv('thorin', { runes: [{ id: 'cerco', g: 0 }], name: 'Thorin Escudo-de-Ferro', title: 'O Muro de Kharzum', league: 1, level: 8, origin: 'anao', weapon: 'w_sword_1', offhand: 's_1', body: 'b_heavy_1', head: 'h_1',
     profile: { def: 5, for: 3, agi: 0, pre: 2, int: 0, sor: 1 }, skills: ['bash', 'h_cleave'], ai: 'cauteloso', hpMul: 1.47, dmgMul: 1.15, taughtBy: 'Ensina: ele guarda quase sempre — fintas e magia passam pelo escudo.',
     look: { skin: '#d9ae88', hair: '#5a3a1a', tint: '#7a7a8a', plume: '#b8873a', scale: 0.95 }, intro: 'Thorin cruza o escudo à frente e espera. Ele tem a vida inteira.', defeat: 'O muro cai... uma vez. Uma só.', reward: { gold: 140, xp: 1.0 } });
   rv('vex', { ranged: 'ar_rede_1',  name: 'Vex, o Armadilheiro', title: 'Caçador de Presas', league: 1, level: 10, origin: 'humano', weapon: 'w_spear_1', offhand: null, body: 'b_light_1', head: 'h_1',
@@ -44,7 +44,7 @@
   rv('orgrim', { hands: 'lu_manoplas_2',  name: 'Orgrim Quebra-Ossos', title: 'Martelo de Gorkhal', league: 2, level: 13, origin: 'orc', weapon: 'w_hammer_2', offhand: null, body: 'b_heavy_2', head: 'h_2',
     profile: { for: 6, def: 3, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush', 'h_cleave'], ai: 'bruto', hpMul: 1.27, dmgMul: 1.21, taughtBy: 'Ensina: atordoar é a melhor defesa contra golpes lentos e enormes.',
     look: { skin: '#5f7f42', hair: '#2a1a1a', tint: '#4a3a3a', plume: '#d6483f', scale: 1.15 }, intro: 'Orgrim arrasta o martelo pela areia, rasgando um sulco.', defeat: 'Os ossos... são seus. Os meus doem mais.', reward: { gold: 380, xp: 1.0 } });
-  rv('isolde', { name: 'Isolde Fio-de-Prata', title: 'Lança do Santuário', league: 2, level: 14, origin: 'elfo', weapon: 'w_spear_2', offhand: null, body: 'b_light_2', head: 'h_2',
+  rv('isolde', { runes: [{ id: 'espinheiro', g: 1 }], name: 'Isolde Fio-de-Prata', title: 'Lança do Santuário', league: 2, level: 14, origin: 'elfo', weapon: 'w_spear_2', offhand: null, body: 'b_light_2', head: 'h_2',
     profile: { pre: 5, agi: 3, for: 3, def: 1, int: 0, sor: 2 }, skills: ['h_pierce', 'shoulder_charge'], ai: 'cacador', hpMul: 2.26, dmgMul: 2.26, taughtBy: 'Ensina: a lança não acerta colado — passe do alcance dela, não fique no meio.',
     look: { skin: '#eadcc4', hair: '#b8c8e0', tint: '#5a6a8a', plume: '#8db4ec', scale: 1.05 }, intro: 'Isolde fixa a lança na altura exata do seu peito.', defeat: 'Tão perto... ninguém chega tão perto.', reward: { gold: 420, xp: 1.0 } });
   rv('nyx', { name: 'Nyx, a Feiticeira', title: 'Fogo e Véu', league: 2, level: 16, origin: 'humano', weapon: 'w_staff_2', offhand: 'f_2', body: 'b_light_2', head: null,
@@ -57,16 +57,16 @@
     intro: 'Ragnar bate os punhos e o fosso inteiro bate palmas junto.', defeat: 'Punhos... não mentem. Os seus falaram mais alto.', reward: { gold: 900, xp: 1.6 }, drop: { item: 'c_dado', chance: 1 } });
 
   // ===== MITHRIL: a luta é um idioma =====
-  rv('eldrin', { name: 'Eldrin Folha-Cortante', title: 'O Paciente', league: 3, level: 19, origin: 'elfo', weapon: 'w_bow_3', offhand: null, body: 'b_light_3', head: 'h_3', style: 'predador',
+  rv('eldrin', { runes: [{ id: 'canto', g: 0 }], name: 'Eldrin Folha-Cortante', title: 'O Paciente', league: 3, level: 19, origin: 'elfo', weapon: 'w_bow_3', offhand: null, body: 'b_light_3', head: 'h_3', style: 'predador',
     profile: { pre: 6, agi: 4, for: 2, def: 1, int: 0, sor: 2 }, skills: ['patience_shot', 'h_volley'], ai: 'cacador', hpMul: 2.12, dmgMul: 2.12, taughtBy: 'Ensina: ele acumula Tensão parado — não o deixe respirar, avance sempre.',
     look: { skin: '#eadcc4', hair: '#9ab88a', tint: '#2a5a4a', plume: '#6dbb8a', scale: 1.06 }, intro: 'Eldrin não se move. Isso é pior que se mover.', defeat: 'Paciência... é uma arma que também cansa.', reward: { gold: 1000, xp: 1.0 } });
-  rv('baldur', { name: 'Baldur Martelo-Rúnico', title: 'A Montanha que Anda', league: 3, level: 20, origin: 'anao', weapon: 'w_hammer_3', offhand: 's_3', body: 'b_heavy_3', head: 'h_3', style: 'muralha',
+  rv('baldur', { runes: [{ id: 'fardo', g: 1 }], name: 'Baldur Martelo-Rúnico', title: 'A Montanha que Anda', league: 3, level: 20, origin: 'anao', weapon: 'w_hammer_3', offhand: 's_3', body: 'b_heavy_3', head: 'h_3', style: 'muralha',
     profile: { def: 6, for: 4, agi: 0, pre: 2, int: 0, sor: 1 }, skills: ['h_crush', 'bash', 'retained_fury'], ai: 'cauteloso', hpMul: 1.47, dmgMul: 1.23, taughtBy: 'Ensina: bloquear só adia — a Fúria Retida devolve o que você deu. Varie as ações.',
     look: { skin: '#c99a73', hair: '#8a5a2a', tint: '#7a8a9a', plume: '#e0933a', scale: 0.96 }, intro: 'Baldur levanta o escudo rúnico. As runas acendem uma a uma.', defeat: 'A montanha... também cai quando ninguém espera.', reward: { gold: 1100, xp: 1.0 } });
   rv('zara', { hands: 'lu_bracadeiras_3', feet: 'bo_areia_3',  name: 'Zara, a Duelista', title: 'Dama das Lâminas', league: 3, level: 22, origin: 'humano', weapon: 'w_sword_3', offhand: null, body: 'b_light_3', head: null, style: 'danca',
     profile: { agi: 6, pre: 4, for: 2, def: 1, int: 0, sor: 2 }, skills: ['cross_slash', 'void_rush', 'veil_dance'], ai: 'duelista', hpMul: 1.75, dmgMul: 1.75, taughtBy: 'Ensina: quanto mais ela esquiva, mais perigosa — acerte golpes que não erram.',
     look: { skin: '#d2a47c', hair: '#a8302a', tint: '#2a3a6a', plume: '#d6483f', scale: 1.0 }, intro: 'Zara saúda com a lâmina e já se move.', defeat: 'Tão rápido... e eu achei que dançava.', reward: { gold: 1200, xp: 1.0 } });
-  rv('mithras', { name: 'Lorde Mithras', title: 'Campeão de Mithril', league: 3, level: 24, origin: 'elfo', weapon: 'w_staff_3', offhand: 'f_3', body: 'b_light_3', head: 'h_3', champion: true,
+  rv('mithras', { runes: [{ id: 'mente', g: 0 }], name: 'Lorde Mithras', title: 'Campeão de Mithril', league: 3, level: 24, origin: 'elfo', weapon: 'w_staff_3', offhand: 'f_3', body: 'b_light_3', head: 'h_3', champion: true,
     profile: { int: 7, pre: 3, agi: 3, def: 2, for: 0, sor: 3 }, skills: ['h_inferno', 'arcane_shield', 'frost_lance'], ai: 'mago', hpMul: 1.27, dmgMul: 1.33,
     phases: [{ at: 0.5, banner: 'ESPELHO', sub: 'Mithras prepara DOIS golpes seguidos: nunca baixe a guarda no primeiro', apply: { doubleTelegraph: true, barrier: 0.15 } }],
     taughtBy: 'Campeão: na metade da vida, encadeia duas magias telegrafadas.', look: { skin: '#e8dcc4', hair: '#d8e0f0', tint: '#3a3a7a', plume: '#8db4ec', scale: 1.05 },

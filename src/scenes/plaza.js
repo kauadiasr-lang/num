@@ -69,7 +69,7 @@
       });
       all = npcs.map(n => n.pup).concat(walkers.map(n => n.pup), [hero]);
     }
-    function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants); }
+    function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants, state.hero.runes); }
 
     // ---------- vampiros (só à noite) ----------
     // Os dois da noite ficam parados nos vãos entre as construções (nunca na frente de uma porta), do anoitecer ao amanhecer.

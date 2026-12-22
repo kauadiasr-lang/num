@@ -180,6 +180,7 @@ function summarize(results) {
 }
 // ---------- retrato do herói num nível, com equipamento do nível certo (mede paridade sem depender da economia) ----------
 // pieces: veste também luvas, pernas, botas e arremesso do nível (a paridade usa: um jogador no nível do rival já passou pela armaria)
+const HERO_RUNES = (() => { const i = process.argv.indexOf('--hero-runes'); return i > 0 ? (process.argv[i + 1] || 'cerco,canto').split(',') : null; })();
 function heroAt(style, level, seed = 1, tier, pieces = false) {
   const state = Game.newHero({ name: 'Bot', origin: ORIGIN_OF[style], alloc: BUILD[style].alloc, styleId: style, seed }), hero = state.hero, B = BUILD[style];
   tier = tier === undefined ? Math.min(4, Math.floor((level - 1) / 6)) : tier;
@@ -190,19 +191,25 @@ function heroAt(style, level, seed = 1, tier, pieces = false) {
   if (pieces) for (const sl in PIECES[style]) hero.equipment[sl] = `${{ hands: 'lu', legs: 'gr', feet: 'bo', ranged: 'ar' }[sl]}_${PIECES[style][sl]}_${tier}`;
   hero.inventory = { pot_hp_s: 2, pot_hp_m: tier >= 1 ? 2 : 0, pot_hp_l: tier >= 2 ? 2 : 0 };
   hero.loadout = Game.loadoutOf(hero); for (const id of ['power_strike']) if (!hero.loadout.includes(id) && hero.loadout.length < 6) hero.loadout.push(id);
+  // --hero-runes: uma runa anã na armadura e uma élfica na arma, grau II (o que um jogador tem no meio do jogo)
+  if (HERO_RUNES) { hero.runes[hero.equipment.body] = { id: HERO_RUNES[0], g: 1, w: 0 }; if (hero.equipment.weapon) hero.runes[hero.equipment.weapon] = { id: HERO_RUNES[1], g: 1, w: 3 }; }
   return state;
 }
 module.exports = { heroAt, BUILD, BOTS, fight, campaign, summarize, manage, ORIGIN_OF, PIECES };
+// --no-rival-runes: tira as runas dos rivais da escada, para medir quanto elas mudam essas lutas (antes x depois)
+if (require.main === module && process.argv.includes('--no-rival-runes')) for (const id in D.rivals) delete D.rivals[id].runes;
 
 if (require.main === module && process.argv.includes('--parity')) {
   const runs = +(process.argv[process.argv.indexOf('--runs') + 1] || 40);
   const pieces = !process.argv.includes('--no-pieces');      // --no-pieces: mede o herói sem as peças novas
   const rate = (style, bot, mk) => { let w = 0, rounds = 0; for (let i = 0; i < runs; i++) { const st = heroAt(style, mk.level, 500 + i, undefined, pieces), foe = mk.foe(st, i), B = fight(st, foe, bot, false); if (B.result === 'win') w++; rounds += B.round; } return { w: w / runs, rounds: rounds / runs }; };
+  if (!process.argv.includes('--only-rivals')) {      // --only-rivals: pula a tabela de paridade (mais rápido ao ajustar rivais)
   console.log('== PARIDADE: herói do nível L (equipamento do nível) contra duelo NORMAL de mesmo nível ==');
   console.log('bot'.padEnd(9) + 'estilo'.padEnd(10) + [1, 4, 8, 14, 20, 28].map(l => ('L' + l).padEnd(12)).join(''));
   for (const bot of Object.keys(BOTS)) for (const style of Object.keys(BUILD)) {
     const cells = [1, 4, 8, 14, 20, 28].map(L => { const r = rate(style, bot, { level: L, foe: (st, i) => { st.world.day = 1 + i; const d = Game.quickDuels(st)[1]; return d; } }); return `${(r.w * 100).toFixed(0)}% t${r.rounds.toFixed(0)}`.padEnd(12); });
     console.log(bot.padEnd(9) + style.padEnd(10) + cells.join(''));
+  }
   }
   console.log('\n== RIVAIS: herói do nível do rival, bot habilidoso / médio / descuidado (taxa de vitória) ==');
   const hdr = 'rival'.padEnd(26) + 'nív '.padEnd(5); console.log(hdr + ['skilled', 'average', 'careless'].map(b => b.padEnd(10)).join(''));

@@ -98,11 +98,18 @@
     function selKey(s) { return !s ? '' : s.from === 'bag' ? 'b' + s.idx : s.from === 'cons' ? 'c' + s.id : 's' + s.slot; }
     function selItem(s) { return !s ? null : s.from === 'bag' ? D.item(hero.bag[s.idx]) : s.from === 'cons' ? D.consumables[s.id] : D.item(hero.equipment[s.slot]); }
 
+    // runa gravada: um pontinho com o ícone da runa na cor da cultura (o nome e o grau ficam na ficha da peça)
+    function runeDot(host, id) {
+      const r = id && Game.runeOf && Game.runeOf(hero, id); if (!r) return;
+      const R = D.runes[r.id], C = D.runeCultures[R.culture];
+      host.append(el('span', { class: 'inv-rune', style: { color: C.color }, 'aria-hidden': 'true', html: I().svg(R.icon, 11) }));
+    }
     function renderSlots() {
       for (const s of SLOTS) {
         const id = hero.equipment[s.id], it = id ? D.item(id) : null, b = slotEls[s.id], box = b.firstChild, rar = it ? it.rarity || 'common' : '';
         b.className = 'inv-slot' + (it ? ` is-full rar rar--${rar}` : '') + (sel && sel.from === 'slot' && sel.slot === s.id ? ' is-sel' : '');
         box.innerHTML = I().svg(it ? it.icon : s.icon, it ? 28 : 24);
+        runeDot(box, id);
         b.setAttribute('aria-label', `${s.name}: ${it ? it.name : s.id === 'weapon' ? 'punhos (sem arma)' : 'vazio'}`);
         b.dataset.tip = it ? `${s.name}: ${it.name}` : `${s.name} — ${s.id === 'weapon' ? 'punhos' : 'vazio'}`;
       }
@@ -121,6 +128,7 @@
           el('span', { class: 'inv-cell__ico', html: I().svg(it.icon || 'bag', 26) }));
         if (up) c.append(el('span', { class: 'inv-cell__up', 'aria-hidden': 'true', html: I().svg('chevron', 12) }));
         if (e.n) c.append(el('b', { class: 'inv-cell__n' }, String(e.n)));
+        if (!e.n) runeDot(c, it.id);
         cells.push(c);
       }
       // quadrados vazios até completar a bolsa (só em "Tudo": num filtro, eles não dizem nada)
@@ -177,7 +185,7 @@
       AoB.Audio.play('equip', { rate: 0.85 }); AoB.Audio.play('pickup', { vol: 0.4, delay: 0.05 }); sel = { from: 'bag', idx: hero.bag.length - 1 }; changed(before, slot);
     }
     function changed(before, slot) {
-      pup.equip = Object.assign(pup.equip, R.equipLook(hero.equipment, hero.enchants));
+      pup.equip = Object.assign(pup.equip, R.equipLook(hero.equipment, hero.enchants, hero.runes));
       if (slot === 'weapon' && hero.equipment.weapon) pup.attack(pup.kindFor(), {}); else { pup.setState('victory'); idleAt = pup.t + 0.9; }
       const b = slotEls[slot]; b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
       renderAll(); floatDeltas(before, derived(hero));
@@ -250,7 +258,7 @@
     }
 
     // ---------- desenho do boneco (laço próprio enquanto o inventário estiver na tela) ----------
-    const pup = new R.Puppet({ look: hero.look, origin: hero.origin, style: hero.styleId, equip: R.equipLook(hero.equipment, hero.enchants), facing: 1 });
+    const pup = new R.Puppet({ look: hero.look, origin: hero.origin, style: hero.styleId, equip: R.equipLook(hero.equipment, hero.enchants, hero.runes), facing: 1 });
     let idleAt = 0, last = performance.now(), raf = 0;
     const ctx = cv.getContext('2d');
     function frame(now) {

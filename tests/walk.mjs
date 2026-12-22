@@ -186,6 +186,40 @@ const STEPS = [
     t.check('arremessar gasta um', await p.evaluate(() => __aob.combat.B.p.throws) === before - 1);
     t.check('luta com peças termina', await fightToEnd(p));
   }],
+  ['runas', async (p, t) => {
+    // Forja de Kharzum: aba só lá, minijogo de 3 batidas (mira por ?qa=1, bate pelo botão e pela tecla), runa gravada e paga
+    await newRun(p, { level: 12, mats: { ferro_estrela: 4, seiva: 4 } });
+    await p.evaluate(() => { const st = window.__st; st.world.city = 'kharzum'; st.hero.gold = 3000; AoB.Save.write(1, st); });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    await p.evaluate(() => AoB.Panels.shop('smith')); await p.waitForTimeout(400);
+    await p.click('.panel .tab:has-text("Forja rúnica")'); await p.waitForTimeout(400); await t.layout('forja rúnica'); await t.shot('forja');
+    await p.click('.ench-card[data-rune="cerco"] .btn'); await p.waitForTimeout(400); await t.layout('minijogo do martelo'); await t.shot('forja_martelo');
+    for (let k = 0; k < 3; k++) {     // miolo, borda do ponto, miolo pela tecla (o botão está com o foco)
+      if (k === 2) { await p.evaluate(() => { const q = AoB.Forge._qa; q.aim(q.zone()); }); await p.keyboard.press('Space'); }
+      else await p.evaluate(k => { const q = AoB.Forge._qa; q.aim(q.zone() + (k === 1 ? AoB.Forge.ZONE[k] * 0.4 : 0)); document.querySelector('.forge__strike').click(); }, k);
+      await p.waitForTimeout(150);
+    }
+    t.check('batidas 2·1·2', JSON.stringify(await p.evaluate(() => AoB.Forge._qa.hits)) === '[2,1,2]', await p.evaluate(() => AoB.Forge._qa.hits));
+    await p.waitForTimeout(400); await t.layout('resultado da forja'); await t.shot('forja_grau');
+    await p.click('.forge .btn:has-text("Pronto")'); await p.waitForTimeout(300);
+    const h1 = await p.evaluate(() => { const h = AoB.Run.state.hero; return { r: h.runes[h.equipment.body], gold: h.gold, fe: h.mats.ferro_estrela }; });
+    t.check('Cerco grau III na armadura', h1.r && h1.r.id === 'cerco' && h1.r.g === 2, JSON.stringify(h1)); t.check('forja cobrou ouro e ferro', h1.gold < 3000 && h1.fe < 4, JSON.stringify(h1));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    // Ateliê de Sylvaneth: sem sorteio, grau I na arma
+    await p.evaluate(() => { const st = AoB.Run.state; st.world.city = 'sylvaneth'; });
+    await p.evaluate(() => AoB.Panels.shop('arcane')); await p.waitForTimeout(400);
+    await p.click('.panel .tab:has-text("Ateliê")'); await p.waitForTimeout(400); await t.layout('ateliê'); await t.shot('atelie');
+    await p.click('.ench-card[data-rune="canto"] .btn'); await p.waitForTimeout(900); await t.layout('broto do ateliê');
+    await p.click('.forge .btn:has-text("Pronto")'); await p.waitForTimeout(300);
+    t.check('Canto grau I na arma', await p.evaluate(() => { const h = AoB.Run.state.hero, r = h.runes[h.equipment.weapon]; return !!r && r.id === 'canto' && r.g === 0; }));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    await p.evaluate(() => AoB.Panels.sheet('gear')); await p.waitForTimeout(500);
+    t.check('pontinhos de runa no boneco', await p.locator('.inv-slot .inv-rune').count() === 2);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    // luta contra um rival com runas: os efeitos novos passam pela cena sem erro
+    await go(p, 'combat', "Object.assign(G.quickDuels(window.__st)[1], { runes: [{ id: 'espinheiro', g: 2 }, { id: 'orvalho', g: 2 }, { id: 'mente', g: 1 }] })"); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p);
+    t.check('luta com runas termina', await fightToEnd(p));
+  }],
   ['rito', async (p, t) => {
     await newRun(p, { level: 10, time: 22, mats: { ess_vamp: 9 } });
     await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);

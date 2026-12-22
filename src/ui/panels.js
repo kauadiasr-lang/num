@@ -51,7 +51,8 @@
     const en = it.slot === 'weapon' && Game.enchantOf(Run.state.hero, id) ? D.enchants[Game.enchantOf(Run.state.hero, id)] : null;
     const main = el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name, ' ', badge), el('div', { class: 'item__meta' }, stats),
       rule ? el('div', { class: 'item__meta', style: { color: 'var(--bronze-4)' } }, `${rule.name}: ${rule.text}`) : null,
-      en ? el('div', { class: 'item__meta ench-line', style: { color: en.color } }, el('span', { html: I().svg(en.icon, 13) }), ` ${en.name}: ${en.verb.toLowerCase()}`) : null);
+      en ? el('div', { class: 'item__meta ench-line', style: { color: en.color } }, el('span', { html: I().svg(en.icon, 13) }), ` ${en.name}: ${en.verb.toLowerCase()}`) : null,
+      P.runeLine ? P.runeLine(id) : null);
     const ico = el('span', { class: 'item__ico', html: I().svg(it.icon || 'bag', 24) });
     const row = el('div', { class: `item rar rar--${rar}${rar === 'legend' ? ' item--legend' : ''}` }, ico, main);
     if (delta !== null && delta !== 0) row.append(el('span', { class: delta > 0 ? 'delta-up' : 'delta-down', 'data-tip': delta > 0 ? 'Melhor que o equipado' : 'Pior que o equipado' }, el('span', { html: I().svg(delta > 0 ? 'chevron' : 'minus', 14) }), (delta > 0 ? '+' : '') + delta));
@@ -117,6 +118,9 @@
       const list = [{ id: 'buy', label: 'Comprar', icon: 'coin', render: stockBox }, { id: 'sell', label: 'Bolsa e venda', icon: 'bag', render: () => sellList(draw) }];
       if (kind === 'arcane') list.splice(1, 0, { id: 'ench', label: 'Encantar', icon: 'sparkle', render: () => enchantBox(draw) });
       if (kind === 'arcane' && P.lineageBox) list.splice(2, 0, { id: 'lin', label: 'Linhagens', icon: 'bat', render: () => P.lineageBox(draw, 'arcane') });
+      // runas (src/ui/runes.js): cada cidade tem o seu ofício — é um motivo de viajar, não um menu a mais em todo lugar
+      if (P.runeBox && kind === 'smith' && state.world.city === D.runeCultures.anao.city) list.splice(1, 0, { id: 'forja', label: 'Forja rúnica', icon: 'anvil', render: () => P.runeBox(draw, 'anao') });
+      if (P.runeBox && kind === 'arcane' && state.world.city === D.runeCultures.elfo.city) list.splice(1, 0, { id: 'atelie', label: 'Ateliê', icon: 'leaf', render: () => P.runeBox(draw, 'elfo') });
       const tabs = UI.tabs(list, { initial: tabs_cur() });
       h.body.innerHTML = ''; h.body.append(gold, tabs); h._tabs = tabs;
     };
@@ -131,6 +135,7 @@
     const state = Run.state, hero = state.hero, box = el('div', { class: 'stack' });
     const weapons = [...new Set([hero.equipment.weapon, ...hero.bag].filter(id => id && id !== 'bare' && D.item(id) && D.item(id).slot === 'weapon'))];
     box.append(el('p', { class: 'prose muted' }, 'Um encantamento muda o que a arma FAZ ao acertar, não só o dano. Fica preso à arma: trocar de arma e voltar mantém. Encantar de novo troca o antigo.'));
+    if (D.runeCultures) box.append(el('p', { class: 'item__meta' }, el('span', { html: I().svg('anvil', 13) }), ` Runas são outro ofício: a ${D.runeCultures.anao.place} grava as anãs nas armaduras, o ${D.runeCultures.elfo.place} cultiva as élficas em arma, arremesso, anel e amuleto.`));
     if (!weapons.length) { box.append(el('p', { class: 'prose' }, 'Você não tem armas para encantar. Mãos nuas não seguram runas.')); return box; }
     if (!weapons.includes(enchSel)) enchSel = weapons[0];
     const pick = el('div', { class: 'ench-weapons' });
@@ -251,7 +256,9 @@
         hero.gold -= cost; AoB.Audio.play('coin'); h.close();
         await AoB.Engine.fade(1.1, () => { state.world.city = id; if (!state.world.visited.includes(id)) state.world.visited.push(id); Game.advanceTime(state, 6); Game.refreshWorld(state); });
         Run.save(); AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true }, { instant: true }); } });
-      box.append(el('div', { class: `card row${here ? ' is-selected' : ''}`, style: { borderLeft: `6px solid ${pal.accent}` } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, c.name, ' ', UI.chip(D.origins[c.origin].icon, D.origins[c.origin].name)), el('div', { class: 'item__meta' }, c.blurb), el('div', { class: 'item__meta' }, `Especialidade: ${c.specialty.map(s => (D.weaponClasses && D.weaponClasses[s] && D.weaponClasses[s].name) || (s === 'shield' ? 'Escudos' : s)).join(', ')}${seen ? '' : ' · nunca visitada'}`)), btn));
+      box.append(el('div', { class: `card row${here ? ' is-selected' : ''}`, style: { borderLeft: `6px solid ${pal.accent}` } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, c.name, ' ', UI.chip(D.origins[c.origin].icon, D.origins[c.origin].name)), el('div', { class: 'item__meta' }, c.blurb), el('div', { class: 'item__meta' }, `Especialidade: ${c.specialty.map(s => (D.weaponClasses && D.weaponClasses[s] && D.weaponClasses[s].name) || (s === 'shield' ? 'Escudos' : s)).join(', ')}${seen ? '' : ' · nunca visitada'}`),
+        // o ofício rúnico da cidade (Forja de Kharzum, Ateliê de Sylvaneth): o motivo de ir até lá
+        ...Object.values(D.runeCultures || {}).filter(C => C.city === id).map(C => el('div', { class: 'item__meta', style: { color: C.color } }, el('span', { html: I().svg(C.icon, 13) }), ` ${C.place}: ${C.name.toLowerCase()}`))), btn));
     }
     return h;
   };

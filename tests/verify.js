@@ -323,6 +323,142 @@ section('equipamento', () => {
   ok('Vex: rede', foeOf('vex').d.thr && foeOf('vex').d.thr.kind === 'rede'); ok('Cassius: 2 pilos', foeOf('cassius').d.thr && foeOf('cassius').d.thr.uses === 2);
 });
 
+section('runas', () => {
+  // dados: cada runa tem nome, ícone, verbo, texto para os 3 graus e a regra de combate com o mesmo id
+  for (const id of D.runeOrder) {
+    const R = D.runes[id];
+    ok(`runa ${id}: regra ru_${id}`, !!G.ITEM_RULES['ru_' + id]); ok(`runa ${id}: ícone ${R.icon}`, iconNames.has(R.icon));
+    ok(`runa ${id}: texto nos 3 graus`, [0, 1, 2].every(g => R.desc(g).length > 30) && R.desc(0) !== R.desc(2), R.desc(0));
+    ok(`runa ${id}: números nos 3 graus`, D.runeNums[id].length === 3 && D.runeNums[id][0] < D.runeNums[id][2]);
+  }
+  ok('quatro anãs e quatro élficas', D.runeOrder.filter(id => D.runes[id].culture === 'anao').length === 4 && D.runeOrder.filter(id => D.runes[id].culture === 'elfo').length === 4);
+  for (const k of ['tired', 'burden']) ok(`estado ${k}: ícone`, iconNames.has(D.statuses[k].icon));
+
+  // lutas: o rival leva a runa (def.runes), o herói bate; a mesma semente com e sem a runa
+  const base = bots.heroAt('danca', 10, 901).hero;
+  const H = (eq = {}, runes = {}) => { const h = JSON.parse(JSON.stringify(base)); Object.assign(h.equipment, eq); h.runes = runes; return h; };
+  const foe = (id, runes) => Object.assign({}, D.rivals[id], { runes: runes || [] });
+  const fight = (h, fd, seed = 5) => { const B = C.create({ hero: G.fighterFromHero(h), foe: G.fighterFromFoe(fd), seed, foeDef: fd }); B.out = []; C.begin(B); C.advance(B); return B; };
+  const now = (B, a, pos) => { if (pos) { B.p.pos = pos[0]; B.e.pos = pos[1]; } B.p.mp = 999; B.p.cd = {}; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; return C.act(B, a); };
+  const S = { type: 'strike', id: 'strike' }, ench = (ev, id) => ev.filter(e => e.t === 'ench' && e.id === 'ru_' + id);
+
+  // Cerco: golpe que bate na guarda cansa quem bateu (até 3) e o cansado tira menos
+  let b = fight(H(), foe('thorin', [{ id: 'cerco', g: 2 }])); b.e.guard = true;
+  let ev = now(b, S, [4, 5]);
+  ok('Cerco: bater na guarda dá Cansaço', b.p.status.tired && b.p.status.tired.stacks === 1 && ench(ev, 'cerco').length === 1, b.p.status.tired);
+  for (let i = 0; i < 4; i++) { b.e.guard = true; if (!b.over) now(b, S, [4, 5]); }
+  ok('Cerco: até 3 de Cansaço', b.p.status.tired && b.p.status.tired.stacks === 3);
+  const tiredHit = (st) => { const x = fight(H(), foe('thorin')); if (st) x.p.status.tired = { turns: 99, stacks: 3, power: 0.1 }; const h0 = x.e.hp; now(x, S, [4, 5]); return h0 - x.e.hp; };
+  ok('Cerco: cansado (3 × 10%) bate ~30% menos', tiredHit(true) < tiredHit(false) * 0.8, [tiredHit(false), tiredHit(true)]);
+  b = fight(H(), foe('thorin')); b.e.guard = true; now(b, S, [4, 5]); ok('sem a runa, guarda não cansa', !b.p.status.tired);
+
+  // Crisol: o sangramento volta para quem causou (g → 1/2/3 vezes por luta); estado sem origem pega normal
+  b = fight(H(), foe('thorin', [{ id: 'crisol', g: 1 }]));
+  b.out = []; b.addStatus(b.e, 'bleed', 3, { power: 0.05, src: b.p }); b.addStatus(b.e, 'burn', 3, { power: 0.05, src: b.p }); b.addStatus(b.e, 'poison', 3, { power: 0.03, src: b.p });
+  ok('Crisol II: duas voltam, a terceira pega', b.p.status.bleed && b.p.status.burn && !b.e.status.bleed && !b.e.status.burn && b.e.status.poison && b.e.flags.crisol === 2, [Object.keys(b.p.status), Object.keys(b.e.status)]);
+  b = fight(H(), foe('thorin', [{ id: 'crisol', g: 2 }])); b.addStatus(b.e, 'bleed', 3, { power: 0.05 });
+  ok('Crisol: sem quem causou, pega normal', b.e.status.bleed && !b.p.status.bleed);
+  b = fight(H(), foe('thorin', [{ id: 'crisol', g: 2 }])); b.addStatus(b.e, 'slow', 2, { src: b.p });
+  ok('Crisol: só sangramento, queimadura e veneno', b.e.status.slow && !b.p.status.slow);
+
+  // Mente de Pedra: com mais de meia mana, parte do golpe sai da mana (e nunca abaixo da metade)
+  const mind = (runes) => { const x = fight(H(), foe('nyx', runes)); x.e.mp = x.e.d.mpMax; const h0 = x.e.hp, m0 = x.e.mp; const e2 = now(x, S, [4, 5]); return { hp: h0 - x.e.hp, mp: m0 - x.e.mp, ev: e2, x }; };
+  const m0 = mind(), m2 = mind([{ id: 'mente', g: 2 }]);
+  ok('Mente de Pedra: menos vida, mais mana gasta', m2.hp < m0.hp && m2.mp > 0 && ench(m2.ev, 'mente').length === 1, [m0.hp, m2.hp, m2.mp]);
+  b = fight(H(), foe('nyx', [{ id: 'mente', g: 2 }])); b.e.mp = b.e.d.mpMax * 0.5; const h5 = b.e.hp; now(b, S, [4, 5]);
+  ok('Mente de Pedra: com meia mana ou menos, nada muda', b.e.mp === b.e.d.mpMax * 0.5 && b.e.hp < h5);
+
+  // Fardo: crítico ou pesado vira parcela; paga nos 2 turnos seguintes; guardar quando a parcela chega apaga metade
+  const crit = x => { x.p.d.crit = 1000; };
+  const fd0 = fight(H(), foe('thorin')); crit(fd0); const a0 = fd0.e.hp; now(fd0, S, [4, 5]);
+  const fd = fight(H(), foe('thorin', [{ id: 'fardo', g: 2 }])); crit(fd); const a1 = fd.e.hp; ev = now(fd, S, [4, 5]);
+  const owed = fd.e.status.burden && fd.e.status.burden.amount;
+  ok('Fardo: o crítico entra pela metade agora', (a1 - fd.e.hp) < (a0 - fd0.e.hp) * 0.6 && owed > 0 && ench(ev, 'fardo').length === 1, [a0 - fd0.e.hp, a1 - fd.e.hp, owed]);
+  ok('Fardo: o que entra + o que fica = o golpe inteiro', Math.abs((a1 - fd.e.hp) + owed - (a0 - fd0.e.hp)) <= 1, [a1 - fd.e.hp, owed, a0 - fd0.e.hp]);
+  const plain = fight(H(), foe('thorin', [{ id: 'fardo', g: 2 }])); plain.p.d.crit = -1000; now(plain, S, [4, 5]); ok('Fardo: golpe comum (sem crítico) entra inteiro', !plain.e.status.burden);
+  // a parcela: rival guardando quando ela chega paga metade (guarda forçada; o resto do turno do rival não importa aqui)
+  const pay = (guard) => { const x = fight(H(), foe('thorin', [{ id: 'fardo', g: 2 }])); crit(x); now(x, S, [4, 5]); const left = x.e.status.burden.amount; x.e.guard = guard; x.out = []; x.turnOf = 'e'; x.turnStarted = false;      // sem a ação extra do herói (Agilidade)
+    const evs = C.advance(x); const tick = evs.find(e => e.t === 'hit' && e.kind === 'fardo'); return { left, tick: tick ? tick.real : 0, evs }; };
+  const pg = pay(true), pn = pay(false);
+  ok('Fardo: a primeira parcela é metade do que ficou', Math.abs(pn.tick - Math.ceil(pn.left / 2)) <= 1, [pn.left, pn.tick]);
+  ok('Fardo: guardando, a parcela cai pela metade', pg.tick > 0 && pg.tick <= Math.ceil(pn.tick / 2) + 1 && pg.evs.some(e => e.t === 'ench' && e.id === 'fardo_guarda'), [pg.tick, pn.tick]);
+
+  // Canto (herói): o golpe comum que acerta volta a cortar no começo do próximo turno do herói, de qualquer distância
+  const cantoH = H({}, {}); cantoH.runes[cantoH.equipment.weapon] = { id: 'canto', g: 0, w: 9 };      // 9 vitórias: grau III
+  b = fight(cantoH, foe('thorin')); b.p.d.crit = -1000; let hp0 = b.e.hp; now(b, S, [4, 5]); const hitDmg = hp0 - b.e.hp; ok('Canto: o golpe arma o canto', b.p.flags.canto > 0);
+  b.e.pos = 9; b.p.pos = 0; const owedC = b.p.flags.canto; b.out = []; b.turnOf = 'e'; b.turnStarted = false; const ce = C.advance(b);
+  const cHit = ce.find(e => e.t === 'hit' && e.kind === 'canto' && e.dst === 'e');
+  ok('Canto: corta de novo no turno seguinte, de longe', cHit && Math.abs(owedC - Math.round(hitDmg * 0.45)) <= 1, [hitDmg, owedC, cHit && cHit.dmg]);
+
+  // Olho Fino: arremesso da distância máxima é crítico garantido; mais perto, não
+  const olhoH = H({ ranged: 'ar_dardos_2' }, {}); olhoH.runes.ar_dardos_2 = { id: 'olho', g: 0, w: 0 };
+  let crits = 0, near = 0;
+  for (let s = 1; s <= 12; s++) {
+    const x = fight(olhoH, foe('thorin'), s); x.e.d.dodge = -200; const mx = x.p.d.thr.range[1];
+    const e1 = now(x, { type: 'throw', id: 'throw' }, [0, mx]); if (e1.some(e => e.t === 'hit' && e.src === 'p' && e.crit)) crits++;
+    const y = fight(olhoH, foe('thorin'), s); y.e.d.dodge = -200; y.p.d.crit = -1000; const e2 = now(y, { type: 'throw', id: 'throw' }, [0, mx - 1]); if (ench(e2, 'olho').length) near++;
+  }
+  ok('Olho Fino: da distância máxima, sempre crítico', crits === 12, crits); ok('Olho Fino I: a 1 casa da máxima, não vale', near === 0, near);
+
+  // Orvalho: sem perder vida desde o último turno, cura; tocado, não
+  b = fight(H(), foe('thorin', [{ id: 'orvalho', g: 2 }])); b.e.hp = Math.round(b.e.d.hpMax * 0.5); b.e.flags.touched = false; b.out = [];
+  G.ITEM_RULES.ru_orvalho.onTurn({ B: b, f: b.e, t: b.p, rt: 2 }); const heal1 = b.out.find(e => e.t === 'heal');
+  b.e.flags.touched = true; b.out = []; G.ITEM_RULES.ru_orvalho.onTurn({ B: b, f: b.e, t: b.p, rt: 2 });
+  ok('Orvalho: intocado cura 5%', heal1 && heal1.amount === Math.round(b.e.d.hpMax * 0.05), heal1); ok('Orvalho: tocado, não cura', !b.out.some(e => e.t === 'heal'));
+  b = fight(H(), foe('thorin', [{ id: 'orvalho', g: 2 }])); b.e.flags.touched = false; now(b, S, [4, 5]); ok('levar golpe marca "tocado"', b.e.flags.touched === true || b.e.hp === b.e.d.hpMax);
+
+  // Espinheiro: quem avança perde vida e fica Lento (se já estava Lento, só os espinhos)
+  b = fight(H(), foe('thorin', [{ id: 'espinheiro', g: 1 }])); hp0 = b.p.hp; ev = now(b, { type: 'advance' }, [1, 8]);
+  ok('Espinheiro: avançar custa 4% da vida e deixa Lento', hp0 - b.p.hp === Math.round(b.p.d.hpMax * 0.04) && b.p.status.slow && ench(ev, 'espinheiro').length === 1, [hp0 - b.p.hp, b.p.status.slow]);
+  b = fight(H(), foe('thorin')); hp0 = b.p.hp; now(b, { type: 'advance' }, [1, 8]); ok('sem a runa, avançar é de graça', b.p.hp === hp0 && !b.p.status.slow);
+
+  // ---------- ofícios ----------
+  const st = G.newHero({ name: 'R', origin: 'anao', styleId: 'muralha', seed: 77 }), hero = st.hero;
+  hero.gold = 99999; G.addMat(hero, 'ferro_estrela', 20); G.addMat(hero, 'seiva', 20);
+  const body = hero.equipment.body, wpn = hero.equipment.weapon;
+  st.world.city = 'porto'; ok('forja só em Kharzum', !G.canRune(st, body, 'cerco').ok && /Kharzum/.test(G.canRune(st, body, 'cerco').why), G.canRune(st, body, 'cerco').why);
+  st.world.city = 'kharzum';
+  ok('runa anã não vai na arma', !G.canRune(st, wpn, 'cerco').ok); ok('runa anã vai na armadura', G.canRune(st, body, 'cerco').ok);
+  ok('élfica não é feita em Kharzum', !G.canRune(st, wpn, 'canto').ok);
+  ok('nota do martelo: 2+2+1 = III, 1+1+1 = II, 1+0+1 = I', G.forgeGrade([2, 2, 1]) === 2 && G.forgeGrade([1, 1, 1]) === 1 && G.forgeGrade([1, 0, 1]) === 0);
+  const gold0 = hero.gold, fe0 = hero.mats.ferro_estrela; let r = G.engraveRune(st, body, 'cerco', [1, 1, 1]);
+  ok('forjar: grau II, paga ouro e Ferro-Estrela', r && r.g === 1 && hero.runes[body].g === 1 && hero.gold === gold0 - G.runePrice(D.item(body)) && hero.mats.ferro_estrela === fe0 - G.runeMat(D.item(body)), [r, hero.gold, hero.mats.ferro_estrela]);
+  r = G.engraveRune(st, body, 'cerco', [0, 0, 0]); ok('forjar de novo mal não baixa o grau', r && r.g === 1 && !r.up && hero.runes[body].g === 1, r);
+  r = G.engraveRune(st, body, 'cerco', [2, 2, 2]); ok('forjar de novo bem sobe para III', r && r.g === 2 && r.up);
+  ok('no grau III não forja mais a mesma', !G.canRune(st, body, 'cerco').ok);
+  ok('a runa chega ao lutador', G.fighterFromHero(hero).d.rules.some(x => x.id === 'ru_cerco' && x.rt === 2));
+  // a mesma runa em duas peças vale uma vez, com o maior grau
+  hero.equipment.head = 'h_1'; G.engraveRune(st, 'h_1', 'cerco', [1, 0, 0]);
+  ok('mesma runa em duas peças: uma regra só, grau maior', G.fighterFromHero(hero).d.rules.filter(x => x.id === 'ru_cerco').length === 1 && G.heroRunes(hero).find(x => x.id === 'cerco').g === 2);
+  // runa na peça da bolsa não vale; equipada vale
+  hero.bag.push('gr_grevas_1'); G.engraveRune(st, 'gr_grevas_1', 'fardo', [2, 2, 2]);
+  ok('runa em peça da bolsa não vale na luta', !G.heroRunes(hero).some(x => x.id === 'fardo'));
+  hero.equipment.legs = 'gr_grevas_1'; hero.bag.splice(hero.bag.indexOf('gr_grevas_1'), 1); ok('equipada, vale', G.heroRunes(hero).some(x => x.id === 'fardo' && x.g === 2));
+  // Ateliê: élfica nasce no grau I e cresce com as vitórias (3 → II, 8 → III)
+  st.world.city = 'sylvaneth'; r = G.engraveRune(st, wpn, 'canto');
+  ok('ateliê: nasce no grau I e gasta seiva', r && G.runeGrade(hero.runes[wpn]) === 0 && hero.mats.seiva === 20 - G.runeMat(D.item(wpn)));
+  const grades = []; for (let i = 0; i < 8; i++) { const gr = G.growRunes(hero); grades.push(gr.length ? gr[0].g : '-'); }
+  ok('cresce: grau II na 3ª vitória, III na 8ª', grades.join('') === '--1----2' && G.runeGrade(hero.runes[wpn]) === 2, grades.join(''));
+  ok('anã não cresce com vitórias', hero.runes[body].w === 0);
+  // venda: a runa vai com a última cópia
+  hero.bag.push('b_light_1'); G.engraveRune(Object.assign({}, st, { world: Object.assign({}, st.world, { city: 'kharzum' }) }), 'b_light_1', 'mente', [1, 1, 1]);
+  ok('runa em peça da bolsa (Kharzum)', !!hero.runes.b_light_1); G.sell(hero, 'b_light_1'); ok('vender a última cópia leva a runa', !hero.runes.b_light_1);
+  // save: as runas voltam iguais; runa anã numa arma (save editado) cai
+  hero.runes.w_spear_1 = { id: 'mente', g: 2, w: 0 };
+  const back = G.sanitize(JSON.parse(JSON.stringify(st)));
+  ok('save: runas voltam', back.hero.runes[body] && back.hero.runes[body].g === 2 && back.hero.runes[wpn].w === 8);
+  ok('save: runa anã em arma cai', !back.hero.runes.w_spear_1);
+  const old = JSON.parse(JSON.stringify(st)); delete old.hero.runes; ok('save antigo sem runas: começa vazio', JSON.stringify(G.sanitize(old).hero.runes) === '{}');
+  // Ferro-Estrela: rival novo da escada dá 2; criatura não dá
+  const rng = AoB.makeRng(3);
+  ok('Ferro-Estrela: rival novo dá 2', G.ferroDrop(st, D.rivals.thorin, rng, true) === 2); ok('criatura da noite não dá', G.ferroDrop(st, { night: true }, rng, false) === 0);
+  let kz = 0, pt = 0; const r1 = AoB.makeRng(9), r2 = AoB.makeRng(9);
+  for (let i = 0; i < 400; i++) { kz += G.ferroDrop({ world: { city: 'kharzum' } }, { quick: true }, r1, false); pt += G.ferroDrop({ world: { city: 'porto' } }, { quick: true }, r2, false); }
+  ok('luta rápida: ~60% em Kharzum, ~30% fora', kz > 200 && kz < 280 && pt > 90 && pt < 150, [kz, pt]);
+  // rivais com runa: aparecem na luta
+  for (const [id, rid] of [['thorin', 'cerco'], ['baldur', 'fardo'], ['isolde', 'espinheiro'], ['eldrin', 'canto'], ['mithras', 'mente']]) ok(`${id}: ${rid}`, G.fighterFromFoe(D.rivals[id]).d.rules.some(x => x.id === 'ru_' + rid));
+});
+
 section('save', () => {
   // dados estranhos são limpos sem perder o resto (jogadores editam saves)
   const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' });

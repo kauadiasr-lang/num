@@ -492,6 +492,7 @@
       }
       else if (cls === 'fist') { c.fillStyle = INK; c.beginPath(); c.arc(1, 0, 6.8, 0, 6.283); c.fill(); c.fillStyle = shade(wm, -0.1); c.beginPath(); c.arc(1, 0, 5.4, 0, 6.283); c.fill(); c.fillStyle = shade(wm, 0.4); for (let i = -1; i <= 1; i++) c.fillRect(5, i * 3 - 0.8, 2.6, 1.8); tipX = 8; }
       if (this.equip.ench && tipX) this._enchGlow(c, tipX);
+      if (this.equip.runes && this.equip.runes.elfo && tipX) this._runeGlint(c, tipX);
       if (P.glow > 0.05) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(P.glow, 0, 1) * 0.55; const gr = c.createRadialGradient(tipX * 0.7, 0, 1, tipX * 0.7, 0, 22); gr.addColorStop(0, 'rgba(255,200,110,.9)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = gr; c.fillRect(tipX * 0.7 - 22, -22, 44, 44); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
       // guarda a ponta em coordenadas do puppet (antes do transform do corpo): rotação do braço + posição da mão
       this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS };
@@ -505,6 +506,12 @@
       c.strokeStyle = E.glow + (0.22 * pul).toFixed(3) + ')'; c.lineWidth = this.equip.cls === 'fist' ? 16 : 11; c.beginPath(); c.moveTo(x0, 0); c.lineTo(tipX, 0); c.stroke();
       c.strokeStyle = E.glow + (0.5 * pul).toFixed(3) + ')'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(x0, 0); c.lineTo(tipX, 0); c.stroke();
       c.restore();
+    }
+    /** Runa élfica: um brilho verde que corre do cabo à ponta, devagar (um traço por quadro). */
+    _runeGlint(c, tipX) {
+      const ph = (this.t * 0.45) % 1, x0 = this.equip.cls === 'fist' ? -4 : tipX * 0.25, x = x0 + (tipX - x0) * ph, a = Math.sin(ph * Math.PI);
+      c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.strokeStyle = 'rgba(140,240,170,' + (0.55 * a).toFixed(3) + ')'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(x - 5, 0); c.lineTo(x + 5, 0); c.stroke(); c.restore();
     }
     /** Ponta da arma e peito em coordenadas de tela (para faíscas, rastros e números flutuantes). Usa a pose atual. */
     anchor(kind, alpha) {
@@ -526,12 +533,20 @@
   R.ik = ik; R.METAL_D = METAL_D; R.PS = PS; R.WS = WS; R.BODY = BODY; R.SKIN0 = SKIN0; R.POSE = POSE;
   /** Converte o equipamento do herói/rival (ids de item) no que o Puppet precisa desenhar. */
   /** enchants (opcional): hero.enchants — a arma encantada brilha também na praça e no boneco do inventário, não só na luta. */
-  R.equipLook = function (equip, enchants) {
+  R.equipLook = function (equip, enchants, runes) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
     const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged);
     return { cls: w ? w.cls : 'fist', wTier: w ? w.tier : 0, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
       hands: pc(equip.hands), legs: pc(equip.legs), feet: pc(equip.feet), thr: th ? th.kind : null, thrTier: th ? th.tier : 0,     // peças dos espaços novos: aparecem no corpo
-      ench: (enchants && equip.weapon && enchants[equip.weapon]) || null };
+      ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes) };
   };
+  /** runes: hero.runes (peça → runa) ou a lista de um rival ([{ id, g }]). Vira só "tem runa anã / élfica": a anã brilha na placa do
+   *  cinto, a élfica na arma (o desenho não muda por runa: o que importa na luta é o efeito, com cor e som próprios). */
+  function runeLook(equip, runes) {
+    const D = AoB.Data; if (!runes || !D.runes) return null;
+    const ids = Array.isArray(runes) ? runes.map(r => r.id) : Object.values(equip || {}).map(id => id && runes[id] && runes[id].id).filter(Boolean);
+    const cult = id => D.runes[id] && D.runes[id].culture, out = { anao: ids.some(id => cult(id) === 'anao'), elfo: ids.some(id => cult(id) === 'elfo') };
+    return out.anao || out.elfo ? out : null;
+  }
   R.SWING = SWING; R.ATTACK_KIND = ATTACK_KIND;
 })(typeof window !== 'undefined' ? window : globalThis);

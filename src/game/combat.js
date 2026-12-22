@@ -100,6 +100,8 @@
     if (id === 'slow' && f.d.m.slowImmune) { emit(B, { t: 'ench', id: 'chao_firme', side: f.side }); return false; }
     if (def.pin && f.d.m.pinShort) turns = Math.max(1, turns - f.d.m.pinShort);
     for (const r of f.d.rules) { const rd = Game.ITEM_RULES[r.id]; if (rd && rd.immune && rd.immune.includes(id)) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; } }
+    // regras que desviam um estado antes de ele pegar (Runa do Crisol: devolve sangramento/queimadura/veneno a quem causou)
+    for (const r of f.d.rules) { const rd = Game.ITEM_RULES[r.id]; if (rd && rd.onStatusIn && rd.onStatusIn({ B, f, id, turns, o, rt: r.rt })) return false; }
     if (id === 'stun') {
       if ((f.flags.stunImmune || 0) > 0 || f.d.pass.stunImmune) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; }
       if (f.d.m.stunOnce && !f.flags.stunOnceUsed) { f.flags.stunOnceUsed = true; emit(B, { t: 'text', side: f.side, text: 'Firme!', icon: 'shield' }); return false; }
@@ -172,6 +174,10 @@
   function dealDamage(B, a, d, dmg, o = {}) {
     let absorbed = 0; const bar = d.status.barrier;
     if (bar && dmg > 0) { absorbed = Math.min(bar.amount, dmg); bar.amount -= absorbed; dmg -= absorbed; if (bar.amount <= 0) removeStatus(B, d, 'barrier'); else emit(B, { t: 'status', side: d.side, id: 'barrier', on: true, turns: 99, amount: bar.amount }); }
+    // regras de quem apanha que mexem no golpe antes da vida (Runa da Mente de Pedra paga com mana; Runa do Fardo adia parte do pesado).
+    // Só golpes: sangramento, queimadura e a própria parcela do Fardo (dot) passam direto.
+    if (dmg > 0 && !o.dot) for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onTakeHit) { const v = def.onTakeHit({ B, f: d, a, dmg, o, rt: r.rt }); if (typeof v === 'number') dmg = Math.max(0, Math.round(v)); } }
+    if (dmg > 0) d.flags.touched = true;              // Runa do Orvalho: perdeu vida desde o último turno
     let saved = 0;
     if (dmg >= d.hp && d.hp > 0) for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; const v = def && def.onLethal && def.onLethal({ B, f: d, a, rt: r.rt }); if (v) { dmg = d.hp - 1; saved = +v || 1; break; } }
     const before = d.hp; d.hp = Math.max(0, d.hp - dmg);
@@ -244,6 +250,7 @@
     if (a.origin === 'orc' && a.hp / A.hpMax < 0.5) bon += 0.10;
     if (has(d, 'marked')) bon += 0.15; if (has(d, 'exposed')) bon += 0.25;
     if (has(a, 'fear')) bon -= 0.2;
+    if (has(a, 'tired')) bon -= a.status.tired.stacks * (a.status.tired.power || 0.06);      // Runa do Cerco: o braço cansou na guarda
     // peças novas que carregam o próximo golpe da arma: Impulso (avançou antes), Juramento (feitiços antes). Gastam-se no golpe.
     const weaponHit = (sk.id === 'strike' || sk.range === 'weapon') && !o.free && !o.trap;
     if (weaponHit && a.flags.momentumNow) { bon += A.m.charge; a.flags.momentumNow = false; emit(B, { t: 'ench', id: 'impulso', side: a.side }); }
@@ -271,9 +278,13 @@
     let primed = 0;
     if (weaponHit && a.flags.primedNow) { primed = A.m.primeCrit; a.flags.primedNow = false; }     // Golpe Preparado: segurou antes
     const critCh = A.crit + (sk.critBonus || 0) + primed + (sk.special === 'patience_shot' && a.res >= 6 ? 100 : 0);
-    const crit = sure || (!guarded && B.rng.float(0, 100) < critCh);
+    // regras que garantem o crítico numa condição exata (Runa do Olho Fino: arremesso da distância máxima). Sem sorteio extra:
+    // quem não tem a regra vê as lutas idênticas.
+    mc.critExtra = 0; let fcrit = false;
+    for (const r of A.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.forceCrit) { mc.rt = r.rt; if (def.forceCrit(mc)) fcrit = true; } }
+    const crit = sure || fcrit || (!guarded && B.rng.float(0, 100) < critCh);
     if (sure) { a.flags.sureCrit = false; emit(B, { t: 'ench', id: 'emboscada', side: a.side, dst: d.side }); }
-    if (crit) { dmg *= 1.6 + A.m.critDmg; dmg *= 1 + d.d.m.critTakenMul; }
+    if (crit) { dmg *= 1.6 + A.m.critDmg + (fcrit ? mc.critExtra : 0); dmg *= 1 + d.d.m.critTakenMul; }
     const pierce = clamp(A.m.pierce + (sk.pierce || 0) + mc.pierce, 0, 0.9), defv = Math.max(0, d.d.def * d.defMul * (has(d, 'weaken') ? 0.75 : 1) * (1 - pierce));
     dmg *= 100 / (100 + defv);
     let blockedAmt = 0;
@@ -287,7 +298,7 @@
     dmg = Math.max(1, Math.round(dmg * a.dmgMul));
     if (guarded) d.stored = Math.min(d.d.hpMax * 0.6, d.stored + blockedAmt);
     // ---- aplicação ----
-    dealDamage(B, a, d, dmg, { crit, guarded, skill: sk, i: o.i, kind: o.kind });
+    dealDamage(B, a, d, dmg, { crit, guarded, skill: sk, i: o.i, kind: o.kind, heavy: !!o.heavy });
     if (B.over && B.result === 'win' && a.side === 'p') { /* golpe final: a interface escolhe o efeito */ }
     if (a.side === 'p') { B.stats.hits++; if (crit) B.stats.crits++; if (dist(B) >= 3) B.stats.ranged++; } else if (crit) B.stats.critsTaken++;
     if (!B.over || d.hp > 0) {
@@ -353,6 +364,7 @@
 
   // ---------- início/fim de turno ----------
   function startTurn(B, f) {
+    const wasGuard = f.guard;                          // a guarda vale até aqui: a parcela do Fardo ainda a enxerga
     f.guard = false; f.flags.held = false; f.flags.holdGuard = 0;
     f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpRegen); emit(B, { t: 'turn', side: f.side, round: B.round });
     // dano ao longo do tempo
@@ -365,6 +377,13 @@
     if (poison) {             // veneno: pouca vida, mas seca a mana (quem depende de magia sente)
       f.mp = Math.max(0, f.mp - 4); emit(B, { t: 'mana', side: f.side, mp: f.mp });
       const n = Math.max(1, Math.round(f.d.hpMax * (poison.power || 0.035) * dotMul(B, poison))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'poison' }); if (B.over) return 'dead';
+    }
+    const bur = f.status.burden;
+    if (bur && bur.amount > 0) {                       // Runa do Fardo: a parte adiada do golpe pesado chega em parcelas iguais
+      let n = Math.ceil(bur.amount / Math.max(1, bur.turns)); bur.amount -= n;
+      if (wasGuard) { n = Math.ceil(n / 2); emit(B, { t: 'ench', id: 'fardo_guarda', side: f.side, n }); }
+      if (bur.amount <= 0) bur.turns = 1;              // a última parcela: o estado sai na contagem logo abaixo
+      if (n > 0) { dealDamage(B, other(B, f), f, n, { dot: true, kind: 'fardo' }); if (B.over) return 'dead'; }
     }
     const seed = f.status.seed;
     if (seed && seed.turns <= 1) {                    // a semente brota: dano em quem a carrega, a mesma vida volta para quem plantou
@@ -511,7 +530,13 @@
         break;
       }
       case 'guard': f.guard = true; emit(B, { t: 'guard', side: f.side }); for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onGuard) def.onGuard({ B, f, rt: r.rt }); } break;
-      case 'advance': { if (!canAdvance(B)) throw new Error('avanço ilegal'); resEvent(B, f, 'advance'); f.flags.retreated = false; moveBy(B, f, Math.max(1, f.d.moveAdv - (has(f, 'slow') ? 1 : 0)), 'advance'); if (f.d.m.charge) f.flags.momentum = true; break; }
+      case 'advance': {
+        if (!canAdvance(B)) throw new Error('avanço ilegal'); resEvent(B, f, 'advance'); f.flags.retreated = false;
+        const moved = moveBy(B, f, Math.max(1, f.d.moveAdv - (has(f, 'slow') ? 1 : 0)), 'advance'); if (f.d.m.charge) f.flags.momentum = true;
+        // regras de quem é alcançado (Runa do Espinheiro: quem avança pisa em espinhos)
+        const t2 = other(B, f); if (moved > 0 && !B.over) for (const r of t2.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeAdvance && !B.over) def.onFoeAdvance({ B, f: t2, a: f, rt: r.rt }); }
+        break;
+      }
       case 'retreat': { if (!canRetreat(B, f)) throw new Error('recuo ilegal'); moveBy(B, f, -Math.max(1, f.d.moveRet - (has(f, 'slow') ? 1 : 0)), 'retreat'); f.flags.retreated = true; resEvent(B, f, 'retreat'); break; }
       case 'hold': {
         f.flags.held = true; f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * 0.06 * (1 + f.d.m.holdMana));     // Anel da Maré: o triplo

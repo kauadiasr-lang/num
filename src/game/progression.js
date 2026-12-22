@@ -36,7 +36,7 @@
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null }, bag: [], rested: 0,
-        enchants: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false },
+        enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
@@ -87,6 +87,13 @@
       // encantamentos (arma → id) e materiais: campos novos; saves antigos chegam sem eles e começam vazios
       enchants: {}, mats: {} };
     if (h.enchants && typeof h.enchants === 'object') for (const id in h.enchants) { const it = D.item(id); if (it && it.slot === 'weapon' && D.enchants[h.enchants[id]]) out.hero.enchants[id] = h.enchants[id]; }
+    // runas (src/game/runes.js): peça → { id, g, w }. Saves antigos chegam sem elas; runa na peça errada (anã numa arma) cai
+    out.hero.runes = {};
+    if (h.runes && typeof h.runes === 'object') for (const id in h.runes) {
+      const it = D.item(id), r = h.runes[id], R = r && D.runes && D.runes[r.id];
+      if (!it || !R || !D.runeCultures[R.culture].slots.includes(it.slot)) continue;
+      out.hero.runes[id] = { id: r.id, g: Math.round(num(r.g, 0, 0, 2)), w: Math.round(num(r.w, 0, 0, 999)) };
+    }
     if (h.mats && typeof h.mats === 'object') for (const id in h.mats) if (D.mats[id]) { const n = Math.round(num(h.mats[id], 0, 0, 999)); if (n > 0) out.hero.mats[id] = n; }
     // linhagem (src/game/lineage.js): saves antigos chegam sem ela; nós de outra linhagem ou repetidos caem
     out.hero.lineage = D.lineages && D.lineages[h.lineage] ? h.lineage : null; out.hero.linPoints = Math.round(num(h.linPoints, 0, 0, 999));
@@ -156,6 +163,8 @@
     const i = hero.bag.indexOf(itemId), it = D.item(itemId); if (i < 0 || !it) return 0; hero.bag.splice(i, 1); hero.gold += it.sell;
     // o encantamento vai junto com a última cópia vendida (comprar a mesma arma de novo não traz o encantamento de graça)
     if (hero.enchants && hero.enchants[itemId] && !hero.bag.includes(itemId) && hero.equipment.weapon !== itemId) delete hero.enchants[itemId];
+    // a runa vai junto do mesmo jeito; confere todos os espaços porque a runa pode estar em qualquer peça, não só na arma
+    if (hero.runes && hero.runes[itemId] && !hero.bag.includes(itemId) && !Object.values(hero.equipment).includes(itemId)) delete hero.runes[itemId];
     return it.sell;
   };
   Game.commitBag = (hero, f) => { hero.inventory = {}; for (const id in f.bag) if (f.bag[id] > 0) hero.inventory[id] = f.bag[id]; };
@@ -265,7 +274,12 @@
       if (B.round <= 12) for (const c of state.world.contracts.list) { const t = D.contractTemplates.find(x => x.id === c.tpl); if (c.state === 'accepted' && t.metric === 'quick' && B.round <= c.n) { c.progress = c.n; c.state = 'done'; rewards.contractsDone.push(c.tpl); } }
       if (B.stats.items === 0) bump('noitems', 1);
       // criaturas: materiais (Essência Vampírica...) e o vampiro vencido some da rua até a próxima noite
-      if (foeDef.mats) { rewards.mats = {}; for (const m in foeDef.mats) { const [lo, hi] = foeDef.mats[m], n = B.rng.int(lo, hi); Game.addMat(hero, m, n); rewards.mats[m] = n; } }
+      // Ferro-Estrela (Forja de Kharzum): rival novo da escada dá 2; luta rápida de arena tem chance (o dobro em Kharzum)
+      const ferro = Game.ferroDrop ? Game.ferroDrop(state, foeDef, B.rng, !foeDef.quick && !rematch) : 0;
+      if (ferro) { Game.addMat(hero, 'ferro_estrela', ferro); (rewards.mats = rewards.mats || {}).ferro_estrela = ferro; }
+      // runas élficas das peças equipadas crescem com a vitória
+      if (Game.growRunes) { const grown = Game.growRunes(hero); if (grown.length) rewards.runesGrown = grown; }
+      if (foeDef.mats) { rewards.mats = rewards.mats || {}; for (const m in foeDef.mats) { const [lo, hi] = foeDef.mats[m], n = B.rng.int(lo, hi); Game.addMat(hero, m, n); rewards.mats[m] = n; } }
       if (foeDef.night && Game.beatVampire) Game.beatVampire(state, foeDef.id);
       if (foeDef.night && hero.lineage === 'luz') { Game.addMat(hero, 'lagrima', 1); (rewards.mats = rewards.mats || {}).lagrima = 1; }   // a Vigília colhe uma Lágrima de cada vampiro
       if (foeDef.grant && Game.grantLineage && Game.grantLineage(state, foeDef.grant)) rewards.lineage = foeDef.grant;

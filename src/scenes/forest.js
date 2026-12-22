@@ -39,7 +39,7 @@
     const heartState = () => { const hr = state.hero; return hr.lineage === 'natureza' || hr.lineage === 'sombras' ? hr.lineage : hr.heartWon ? 'won' : 'alive'; };
 
     // ---------- quem está na mata ----------
-    function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants); }
+    function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants, state.hero.runes); }
     function makeSpirit() {
       // o Espírito: uma elfa de pele verde-musgo com coroa de folhas e cajado de galho (os olhos verdes vêm da coroa: look.leaf)
       const pup = new R.Puppet({ look: { sex: 'f', skin: '#9fcf8a', hair: '#3e7a3a', tint: '#4f7a36', plume: '#6dbb5a', hairStyle: 3, beard: 0, leaf: true, scale: 1.02 }, origin: 'elfo', equip: { cls: 'staff', body: 'light', head: -1, wTier: 2 }, facing: -1, scale: 1 });

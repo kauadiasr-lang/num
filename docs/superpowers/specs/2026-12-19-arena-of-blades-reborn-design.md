@@ -319,6 +319,46 @@ mão principal, outra mão, amuleto, anel e uma arma de longo alcance separada),
   facas, funda, rede enrolada), some quando acaba, e voa até o alvo (a rede abre no ar e fica nas pernas de quem prendeu).
 - **Sons:** reaproveitados (tabela em `AUDIO.md`); sons gravados próprios ficam para a tarefa de sons.
 
+### 4.19 Runas: Forja de Kharzum e Ateliê de Sylvaneth
+**O que o jogo antigo fazia** (`legacy/js/forge.js`, `atelier.js`, `runes.js`): a forja anã pegava minério e ouro e sorteava
+a raridade de uma peça pela "qualidade"; runas eram consumíveis. O ateliê élfico trocava essência por itens de raridade fixa e
+gravava runas como +atributo permanente, até duas por peça. Nos dois, a runa era um número a mais.
+**O que mudou e por quê:**
+- **Cada runa é um verbo novo** (`src/data/runes.js`, regras em `src/game/runes.js`), conferido contra os verbos que já existem
+  (Mártir, Raízes Firmes, Marcado, a guarda guardada da Muralha ficaram de fora por repetir):
+  - Anãs, nas armaduras (corpo, elmo, outra mão, luvas, pernas, botas): *Cerco* (a guarda que segura um golpe deixa quem bateu
+    com Cansaço, até 3, −6/8/10% de dano cada, até o fim da luta), *Crisol* (sangramento, queimadura ou veneno que pegaria em
+    você volta para quem causou, 1/2/3 vezes por luta), *Mente de Pedra* (com mais da metade da mana, parte do dano sai da mana),
+    *Fardo* (golpe pesado ou crítico entra só em parte agora; o resto vira Fardo, pago em 2 turnos; guardar no turno paga metade).
+  - Élficas, em arma, arremesso, anel e amuleto: *Canto* (golpe comum que acerta deixa a arma cantando: no começo do próximo
+    turno o canto corta de novo com 25/35/45% daquele dano, de qualquer distância), *Olho Fino* (arremesso na distância máxima é
+    crítico garantido e mais forte; no grau III também a uma casa dela), *Orvalho* (turno em que ninguém tocou em você: cura
+    3/4/5% da vida), *Espinheiro* (quem avança para perto de você leva 3/4/5% da própria vida e fica Lento).
+- **O grau vem de duas formas diferentes, uma por cultura.** Na forja, o grau sai da mão do jogador: três batidas num minijogo
+  (marca que vai e volta sobre o metal; o ponto encolhe e a marca acelera a cada golpe; miolo vale 2, ponto vale 1). Soma ≥5 é
+  grau III, ≥3 é II. Forjar de novo a mesma runa nunca baixa o grau. No ateliê não há sorteio nem minijogo: a runa nasce no grau I
+  e cresce com as vitórias de quem a carrega (II com 3, III com 8), e o cartão de vitória avisa quando ela cresce.
+- **Um motivo para viajar.** A forja só existe em Kharzum (aba da Ferraria) e o ateliê só em Sylvaneth (aba do Mercado Arcano);
+  o portão mostra o ofício de cada cidade. Material: Ferro-Estrela (cai das lutas de arena, mais em Kharzum, 2 na primeira
+  vitória contra um rival) e Seiva Ancestral (da floresta, que todo portão alcança).
+- **Uma runa por peça, até oito ao todo.** A mesma runa em duas peças vale uma vez (o grau maior). Fica presa à peça: só as
+  peças vestidas valem; vender a última cópia leva a runa.
+- **Na tela:** pontinho com o ícone da runa no boneco e na bolsa, linha da runa na ficha da peça, a runa anã acende a placa do
+  cinto e a élfica corre pela arma. Cada efeito na luta tem cor, forma e som próprios.
+- **Rivais com runa ensinam o verbo antes da compra:** Thorin Cerco I, Isolde Espinheiro II, Eldrin Canto I, Baldur Fardo II,
+  Mithras Mente de Pedra I.
+- **Medido** (`tests/bots.js --parity --only-rivals`, 24 lutas por estilo; `--no-rival-runes` mede sem as runas):
+  - Com o Orvalho II o Mithras caiu de 75% para 39% (bot habilidoso): ele foge e se cura a cada turno intocado. Trocou para
+    Mente de Pedra I (gasta a mana dele, o que limita o próprio efeito): 64% / 34% / 8% (era 75% / 44% / 14% sem runa).
+  - Eldrin com Canto II: 74%→66% e o descuidado 28%→9%; com Canto I, 67% / 57% / 16%. Thorin e Baldur quase não mudam;
+    Isolde 90%→85%.
+  - Herói com duas runas de grau II (`--hero-runes`), média contra os 20 rivais (habilidoso / médio / descuidado): sem runa
+    84,9 / 63,0 / 37,2; Cerco+Canto 87,6 / 75,0 / 51,9; Crisol+Espinheiro 90,4 / 76,8 / 53,0; Fardo+Orvalho 88,0 / 67,6 / 39,3;
+    Mente+Olho 86,0 / 67,0 / 42,0 (os bots quase não arremessam, então o Olho aparece pouco).
+- **Acessibilidade:** o minijogo tem um botão só, que fica com o foco (Espaço/Enter, o confirmar do controle e o toque acionam);
+  no modo assistido a marca anda 35% mais devagar. O ponto dura ~150, ~100 e ~70 ms no meio da barra (o miolo, metade).
+- **Sons:** reaproveitados (tabela em `AUDIO.md`).
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

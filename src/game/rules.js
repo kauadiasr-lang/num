@@ -55,6 +55,8 @@
     if (f.creature && Game.ITEM_RULES['cr_' + f.creature]) rules.push({ id: 'cr_' + f.creature, rt: 0 });
     if (f.lineage && Game.ITEM_RULES['ln_' + f.lineage]) rules.push({ id: 'ln_' + f.lineage, rt: 0 });         // src/game/lineage.js
     if (f.blessed && Game.ITEM_RULES.bencao) rules.push({ id: 'bencao', rt: 0 });                                // Bênção da Floresta (src/game/forest.js)
+    // runas (src/game/runes.js): rt é o grau (0..2). Sem `item`: valem também no arremesso (o Olho Fino é justamente do arremesso)
+    for (const r of f.runes || []) if (Game.ITEM_RULES['ru_' + r.id]) rules.push({ id: 'ru_' + r.id, rt: r.g | 0, rune: true });
     const origin = D.origins[f.origin] || {};
     const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0,
       // das peças novas (src/game/itemrules.js): quebra de guarda, aparo, arremessos, crítico preparado, guarda ao segurar, impulso,
@@ -103,6 +105,7 @@
     const f = baseFighter('p', { name: hero.name, level: hero.level, origin: hero.origin, attrs: AoB.clone(hero.attrs), equip: AoB.clone(hero.equipment), style: hero.styleId, nodes: (hero.styleNodes || []).slice(), skills: Game.loadoutOf(hero), look: hero.look, bag: AoB.clone(hero.inventory || {}) });
     f.hp = 0; f.mp = 0; f.rested = !!(hero.rested > 0);
     f.enchant = Game.enchantOf ? Game.enchantOf(hero, hero.equipment.weapon) : null;
+    f.runes = Game.heroRunes ? Game.heroRunes(hero) : [];
     f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice(); f.blessed = (hero.blessed || 0) > 0;
     return Game.finalize(f);
   };
@@ -111,7 +114,7 @@
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin);
     const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [] });
-    f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; return Game.finalize(f);
+    f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice(); return Game.finalize(f);
   };
 
   // ---------- recompensas ----------
