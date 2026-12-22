@@ -29,23 +29,26 @@ SRC = ROOT / 'art' / 'src' / 'rostos'
 SKULL = {'m': (290.0, 104.0), 'f': (264.0, 96.0)}
 EYES = {'m': [(271, 138), (369, 147)], 'f': [(253, 133), (345, 137)]}   # um ponto dentro de cada olho do desenho base
 
-# Cores fixas pintadas na camada de traço (não levam a cor da pele): branco do olho e dentes, marfim das presas, boca aberta.
+# Cores fixas pintadas na camada de traço (não levam a cor da pele): branco do olho e dentes, marfim (sem uso hoje), boca aberta.
 COL = {'w': (255, 255, 255), 'i': (240, 228, 196), 'b': (74, 28, 30)}
 # Pontos (unidades de crânio) dentro das regiões fechadas que NÃO são pele, medidos em cada desenho.
+# Corrigido (usuário: "o focinho de porco tem uma bochecha branca, os olhos tontos tem um olho branco"):
+#  - a faixa entre o focinho e o contorno, nos dois orcs, é a bochecha do lado de longe, não uma presa: fica pele;
+#  - no tonto feminino, o olho de longe é espiral sobre a pele, como o de perto e como os dois do tonto masculino.
 SEEDS = {
     'bravo_m': [('w', -9.5, 17), ('w', 39.5, 21.5)],
     'bravo_f': [('w', -5.5, 18.5), ('w', 40.5, 20.5)],
-    'm-orc':   [('w', -11.2, 18.9), ('w', 39.5, 18.1), ('i', 38.2, 49.0)],
+    'm-orc':   [('w', -11.2, 18.9), ('w', 39.5, 18.1)],
     'm-medo':  [('w', -4.3, 15.3), ('w', 40.4, 18.2)],
     'm-dor':   [('w', -7.4, 19.2), ('w', 38.4, 18.6), ('w', 6.5, 47.1)],
     'm-tonto': [('b', 15.1, 52.0)],
-    'f-orc':   [('w', -4.5, 15.6), ('w', 9.4, 15.9), ('w', 38.2, 19.5), ('i', 36.9, 44.1)],
-    'f-tonto': [('w', 39.0, 19.9)],
+    'f-orc':   [('w', -4.5, 15.6), ('w', 9.4, 15.9), ('w', 38.2, 19.5)],
+    'f-tonto': [],
 }
 FACE_Z = [(-42, -34), (88, -34), (88, 98), (-42, 98)]          # zona do rosto (cortada depois pela região da cabeça no atlas)
 EYE_Z = [(-42, -34), (88, -34), (88, 36), (-42, 36)]            # olhos e sobrancelhas: o que muda numa expressão do orc
 MOUTH_Z = [(-24, 36), (32, 36), (32, 66), (-24, 66)]            # boca: redesenhada por cima da barba (só traço e cores)
-# Focinho e presas do orc (unidades de crânio, com folga). Ficam na frente do olho de longe e por cima da barba.
+# Focinho do orc (unidades de crânio, com folga). Fica na frente do olho de longe e por cima da barba.
 SNOUT = {'m': [(4, 30), (8, 15), (20, 10), (34, 11), (43, 20), (44, 40), (49, 46), (49, 70), (36, 72), (20, 56), (6, 48)],
          'f': [(6, 24), (9, 10), (21, 6), (34, 8), (40, 18), (40, 30), (45, 34), (45, 62), (34, 64), (20, 46), (7, 40)]}
 SNOUT_TOP = {'m': [(9, 38), (7, 27), (11.5, 22), (15.5, 18.8), (24, 17.3), (29.5, 18.5), (34.2, 22), (37, 26.5), (38, 29),
@@ -167,15 +170,34 @@ def compose(sx, base, top, zone, keep):
     já montado encheria o rosto inteiro de branco."""
     (ba, bc), (ta, tc) = base, top
     Zm = poly_mask(ba.shape, sx, zone) & ~keep
-    return np.where(Zm, ta, ba), {k: np.where(Zm, tc[k], bc[k]) for k in COL}
+    col = {k: np.where(Zm, tc[k], bc[k]) for k in COL}
+    # Dentro do pedaço do focinho que fica do orc, o branco do olho do orc só continua onde a expressão também tem olho:
+    # senão o olho tonto (espiral sobre a pele) ganhava uma lasca branca ao lado do focinho.
+    K = poly_mask(ba.shape, sx, zone) & keep
+    col['w'] = np.where(K, bc['w'] & ndi.binary_dilation(tc['w'], iterations=3), col['w'])
+    return np.where(Zm, ta, ba), col
+
+
+SNOUT_IN = {'m': (27.2, 30.8), 'f': (22.9, 28.5)}           # um ponto no miolo do focinho (unidades de crânio)
 
 
 def snout_keep(sx, oa):
-    """Parte de cima do focinho do orc (unidades de crânio, medida no desenho dele): na troca de expressão ela fica do orc,
-    porque o focinho está na frente do olho de longe. O contorno do focinho não é fechado (abre para a boca e para a presa),
-    então um preenchimento automático não serve; o polígono passa por fora do traço do focinho e por DENTRO do arco do olho,
-    que no desenho é a borda de cima do focinho."""
-    return poly_mask(oa.shape, sx, SNOUT_TOP[sx])
+    """Parte de cima do focinho do orc: na troca de expressão ela fica do orc, porque o focinho está na frente do olho de longe.
+    O contorno do focinho não é fechado (abre para a boca e para a bochecha), então o polígono medido (SNOUT_TOP) só limita a
+    busca; dentro dele fica do orc apenas o MIOLO do focinho e o traço em volta. As faixas de bochecha entre o traço do focinho
+    e o polígono vêm da expressão: antes elas ficavam do orc (pele), e o branco de um olho grande (medo, dor) terminava na
+    borda do polígono, sem contorno, como uma lasca branca ao lado do focinho."""
+    K = poly_mask(oa.shape, sx, SNOUT_TOP[sx]); ink = oa > 110
+    lab, n = ndi.label(~ndi.binary_dilation(ink, iterations=1) & K)
+    x, y = u2p(sx, *SNOUT_IN[sx]); H, W = oa.shape; yy, xx = np.mgrid[0:H, 0:W]
+    disk = (xx - x) ** 2 + (yy - y) ** 2 < 12 ** 2
+    ids, cnt = np.unique(lab[disk & (lab > 0)], return_counts=True)
+    core = lab == ids[np.argmax(cnt)]                         # a região com mais área perto do ponto: o miolo
+    near = ndi.binary_dilation(core, iterations=16)
+    stroke = (oa > 20) & near                                  # o traço do focinho (com a borda suavizada) e as narinas
+    lab2, n2 = ndi.label(stroke | ndi.binary_dilation(core, iterations=2))
+    keepc = np.isin(lab2, np.unique(lab2[core]))               # só o que está ligado ao miolo (não o traço de outra coisa)
+    return K & keepc
 
 
 def features(sx, a, col):
@@ -289,7 +311,7 @@ def layers(sx, a, col, Zm, fz, H, ink_grow):
 
 
 def build_faces(sx, a0, a1, head_region, sil, H, ink_grow, log):
-    """Peças por rosto: 'face' (cobre a zona do rosto) e 'front' (o que volta por cima da barba: a boca; no orc, focinho e presas)."""
+    """Peças por rosto: 'face' (cobre a zona do rosto) e 'front' (o que volta por cima da barba: a boca; no orc, o focinho)."""
     D = drawings(sx, a0, a1, log); out = {}
     shape = a0.shape
     # região da cabeça no atlas + o fundo colado nela: o queixo do orc feminino é maior que o do base e passava do limite

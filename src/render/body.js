@@ -342,7 +342,7 @@
 
     // ---------- rosto: desenhos do usuário (art/src/rostos), peças do atlas por cima da cabeça sem rosto ----------
     /** Qual rosto: dor ao apanhar, tonto atordoado ou caído, medo na esquiva, com a vida baixa ou diante de um golpe pesado
-     *  carregando; bravo no resto. O orc tem o próprio rosto (focinho e presas) e as expressões vêm por cima dele. */
+     *  carregando; bravo no resto. O orc tem o próprio rosto (focinho) e as expressões vêm por cima dele. */
     _faceKey() {
       // golpeando, carregando ou comemorando a cara é sempre brava (a luta pode acabar com um golpe pesado ainda no ar)
       const st = this.state, calm = st === 'swing' || st === 'charge' || st === 'victory';
@@ -350,7 +350,7 @@
         : (st === 'dodge' || (!calm && (this.dread || this.fear))) ? 'medo' : 'bravo';
       return this.origin === 'orc' ? (k === 'bravo' ? 'orc' : 'orc_' + k) : k;
     },
-    /** kind 'faces' = a zona do rosto inteira (logo depois da cabeça); 'fronts' = o que volta por cima da barba (boca; no orc, focinho e presas). */
+    /** kind 'faces' = a zona do rosto inteira (logo depois da cabeça); 'fronts' = o que volta por cima da barba (boca; no orc, o focinho). */
     _faceArt(c, ctx, kind) {
       const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
       const p = cells[this._faceKey()] || cells.bravo; if (!p) return; const f = 1 / (1 << lvl);
@@ -370,7 +370,7 @@
         if (org === 'orc') { fs(c, poly([[-46, 4], [-80, -16], [-62, 30], [-48, 34]]), ctx.skin); c.fillStyle = '#e6bf5a'; c.beginPath(); c.arc(-60, 30, 5, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(); }
         if (beard) this._beardArt(c, ctx, org === 'anao' ? Math.max(bd, 2) : bd, sw);
       });
-      // A boca do rosto atual (no orc: focinho e presas, que são do desenho do usuário) volta por cima da barba.
+      // A boca do rosto atual (no orc: o focinho, que é do desenho do usuário) volta por cima da barba.
       // Os olhos em "X" de quem cai saíram: o rosto "tonto" desenhado pelo usuário faz esse papel.
       if (beard) this._faceArt(c, ctx, 'fronts');
       this._headFrame(c, ctx, () => { if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw); });

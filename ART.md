@@ -109,11 +109,11 @@ de sobreposição para que todas as armaduras e cabelos funcionem de forma unive
 
 | Arquivo | Bytes | O que é |
 | --- | --- | --- |
-| `m-orc.png` | 80 403 | homem, focinho de porco e presa |
+| `m-orc.png` | 80 403 | homem, focinho de porco |
 | `m-medo.png` | 80 693 | homem, olhos arregalados e boca de preocupação |
 | `m-dor.png` | 79 804 | homem, careta de dor com os dentes à mostra |
 | `m-tonto.png` | 81 459 | homem, olhos em espiral e boca aberta |
-| `f-orc.png` | 50 164 | mulher, focinho, presa e cílios |
+| `f-orc.png` | 50 164 | mulher, focinho de porco e cílios |
 | `f-tonto.png` | 54 837 | mulher, olhos em espiral e língua de fora |
 
 **Como entra no jogo** (`tools/rostos.py`, chamado por `tools/build-body.py`):
@@ -122,10 +122,17 @@ de sobreposição para que todas as armaduras e cabelos funcionem de forma unive
 - **Cabeça sem rosto:** a cabeça do atlas perdeu olhos, sobrancelhas, boca e a ponta do olho de longe que saía do contorno. Cada expressão é uma
   peça própria do atlas (`faces` em `body-meta.js`), com o rosto inteiro (pele + traço + cores), desenhada logo depois da cabeça. Cabelo, barba e
   capacete vêm depois, no mesmo lugar para qualquer rosto. É isso que deixa todas as combinações funcionarem.
-- **Peça da frente** (`fronts`): a boca (no orc, focinho e presa) desenhada outra vez por cima da barba.
-- **Cores fixas** na camada de traço, para a cor da pele não tingir: branco do olho e dentes (255,255,255), presa marfim (240,228,196), boca (74,28,30).
-- **Orc com expressão:** focinho e presa do desenho de orc, olhos do desenho da expressão. O focinho fica na frente do olho de longe (polígono
-  medido no desenho, `SNOUT_TOP`). Rostos por corpo: `bravo, medo, dor, tonto, orc, orc_medo, orc_dor, orc_tonto`.
+- **Peça da frente** (`fronts`): a boca (no orc, o focinho) desenhada outra vez por cima da barba.
+- **Cores fixas** na camada de traço, para a cor da pele não tingir: branco do olho e dentes (255,255,255) e boca aberta (74,28,30).
+- **Orc com expressão:** focinho do desenho de orc, olhos do desenho da expressão. O focinho fica na frente do olho de longe. Do desenho de orc
+  fica só o miolo do focinho e o traço em volta, dentro do polígono medido `SNOUT_TOP`. O branco de um olho grande (medo, dor) vai até o traço do
+  focinho, como se o focinho tapasse o olho. Rostos por corpo: `bravo, medo, dor, tonto, orc, orc_medo, orc_dor, orc_tonto`.
+- **Corrigido** (usuário: "o focinho de porco tem uma bochecha branca, os olhos tontos tem um olho branco"):
+  - a faixa entre o focinho e o contorno do rosto, nos dois orcs, é a bochecha do lado de longe. Eu a tinha lido como presa e pintado de
+    marfim. Agora é pele, e o orc não tem presa (o desenho não tem);
+  - no tonto feminino, o olho de longe tinha fundo branco e o de perto não. Agora os dois são espiral sobre a pele, como no tonto masculino;
+  - no orc tonto sobrava uma lasca do branco do olho do orc ao lado do focinho, e no orc com medo o branco do olho de perto escapava pela borda
+    do recorte do focinho. As duas saíram.
 - O orc masculino tem o queixo uns 4 px para dentro do queixo base. A sobreposição não apaga o traço de fora, então ali fica o queixo base.
   O orc feminino tem o queixo maior e a peça passa por cima do pescoço.
 
@@ -138,14 +145,14 @@ dois olhos na cabeça feminina, com os cílios do rosto base feminino. Um desenh
 
 **Verificações:** com cabelo (6 estilos) e capacete (5 níveis), nas 4 origens e nos 2 corpos, nenhum rosto ficou coberto. Numa luta real, o
 herói orc mostrou orc, orc_medo e orc_dor, e o rival humano bravo, dor, medo e tonto. Atlas: homem 1024 × 214 → 1024 × 478, mulher 1024 × 201 →
-1024 × 392. Os PNG passaram de 206 686 para 369 697 bytes. No celular simulado (844 × 390, CPU 4×), o trabalho por quadro na luta foi de
+1024 × 392. Os PNG passaram de 206 686 para 369 509 bytes. No celular simulado (844 × 390, CPU 4×), o trabalho por quadro na luta foi de
 4,1–4,7 ms para 5,0–5,1 ms (mediana) e a carga até a luta foi de ≈2,2 s para ≈2,3 s. Na praça a diferença ficou dentro do ruído.
 
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
 
-- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma) e orelhas de elfo/orc: agora encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código. (Focinho e presas do orc agora são o desenho do usuário.)
+- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma) e orelhas de elfo/orc: agora encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código. (O focinho do orc agora é o desenho do usuário.)
 - Couraça, manica, ombreira, caneleiras, cinto, saiote, faixas, sandálias, escudo, aljava, cachecol e capa (o recorte vem do contorno do desenho, mas as peças em si são código).
 - Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
 - Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, barba; o orc tem o rosto desenhado pelo usuário); não têm corpo desenhado à parte.
