@@ -786,6 +786,106 @@ section('encontros', () => {
   const so = G.sanitize(oldS); ok('save antigo (sem encontros): carrega e a viagem ganha encontros na estrada', so.hero.omen === null && Array.isArray(so.world.encSeen) && (G.encEnsure(so), so.world.road.ev.length >= 4));
 });
 
+section('vida e fadiga', () => {
+  const V = G.VITALS, fresh = () => G.newHero({ name: 'V', origin: 'humano', styleId: 'danca', seed: 41 });
+  let s = fresh(), h = s.hero, f0 = G.fighterFromHero(h);
+  ok('herói novo: vida cheia, sem fadiga', G.hpf(h) === 1 && G.fatigue(h) === 0 && f0.hp === f0.d.hpMax);
+  h.hpf = 0.5; ok('a luta começa com a vida guardada', G.fighterFromHero(h).hp === Math.round(f0.d.hpMax * 0.5));
+  h.hpf = 1; h.fatigue = 2; const f2 = G.fighterFromHero(h);
+  ok('fadiga 2: −16% de força', Math.abs(f2.dmgMul - f0.dmgMul * 0.84) < 1e-3, [f2.dmgMul, f0.dmgMul]);
+  ok('fadiga 2: −16% de esquiva', Math.abs(f2.d.dodge - f0.d.dodge * 0.84) < 1e-6 && f2.fatigue === 2);
+  ok('fadiga não mexe na vida máxima', f2.d.hpMax === f0.d.hpMax);
+  // fim de luta (B de mentira: só o que vitalsAfterFight lê)
+  const B = (hp, max = 100) => ({ p: { hp, d: { hpMax: max } } });
+  s = fresh(); h = s.hero;
+  let r = G.vitalsAfterFight(s, B(0), {}, 'lose');
+  ok('derrota: sai carregado com 20% e +1 de fadiga', h.hpf === V.LOSE_HP && h.fatigue === 1 && r.fatGained === 1 && r.hpBefore === 1);
+  for (let i = 0; i < 4; i++) G.vitalsAfterFight(s, B(0), {}, 'lose');
+  ok('fadiga para em 3 (como no antigo)', G.fatigue(h) === 3);
+  s = fresh(); h = s.hero; G.vitalsAfterFight(s, B(37), {}, 'win'); ok('vitória: guarda a vida que sobrou', h.hpf === 0.37 && h.fatigue === 0);
+  G.vitalsAfterFight(s, B(1, 1000), {}, 'win'); ok('vitória por um fio: no mínimo 5%', h.hpf === 0.05);
+  s = fresh(); h = s.hero; G.vitalsAfterFight(s, B(44), {}, 'yield'); ok('desistir não cansa e guarda a vida', h.hpf === 0.44 && h.fatigue === 0);
+  s = fresh(); h = s.hero; h.hpf = 0.8; G.vitalsAfterFight(s, B(0), { noPenalty: true }, 'lose'); ok('prova perdida não fere nem cansa', h.hpf === 0.8 && h.fatigue === 0);
+  s = fresh(); h = s.hero; G.vitalsAfterFight(s, B(0), {}, 'draw'); ok('empate caído conta como derrota', h.fatigue === 1 && h.hpf === V.LOSE_HP);
+  // luta de verdade pelo caminho do jogo: a vida do fim fica, as 2 horas da luta não curam
+  s = bots.heroAt('danca', 10, 901); const foe = G.quickDuels(s)[1], Bf = bots.fight(s, foe, 'skilled'), endF = Math.max(0.05, Bf.p.hp / Bf.p.d.hpMax);
+  const rw = G.applyFightResult(s, Bf, foe, Bf.result);
+  ok('resultado traz a vida e a fadiga', rw.vitals && typeof rw.vitals.hpf === 'number' && 'fatGained' in rw.vitals);
+  if (Bf.result === 'win') ok('as horas da luta não devolvem vida', Math.abs(s.hero.hpf - +endF.toFixed(4)) < 1e-4, [s.hero.hpf, endF]);
+  else ok('derrota real: 20% e fadiga', s.hero.hpf === V.LOSE_HP && s.hero.fatigue === 1);
+  // relógio, camas, fogueira, poção
+  s = fresh(); h = s.hero; h.hpf = 0.3; s.world.time = 8; G.advanceTime(s, 6); ok('6 horas fora da luta: +18%', Math.abs(h.hpf - 0.48) < 1e-6, h.hpf);
+  h.hpf = 0.3; h.fatigue = 2; const day0 = s.world.day; s.world.time = 22; G.sleepUntilMorning(s, 'room');
+  ok('quarto: vida cheia, fadiga zero, Descansado, dia seguinte', h.hpf === 1 && h.fatigue === 0 && h.rested === 3 && s.world.day === day0 + 1 && s.world.time === 6);
+  h.fatigue = 2; ok('quarto cobra o curandeiro: +15 por nível de fadiga', G.roomCost(h) === G.restCost(h) + 30);
+  h.hpf = 0.3; h.fatigue = 2; h.awake = 2; G.campfireVitals(s); ok('fogueira: +25%, −1 de fadiga, conta como noite', Math.abs(h.hpf - 0.55) < 1e-6 && h.fatigue === 1 && h.awake === 0);
+  h.hpf = 0.4; h.inventory = { pot_hp_s: 2, pot_mp_s: 1 }; let got = G.drinkOutside(s, 'pot_hp_s');
+  ok('poção pequena fora da luta: +30% e gasta uma', Math.abs(got - 0.3) < 1e-6 && h.inventory.pot_hp_s === 1);
+  ok('poção de mana não cura vida', G.drinkOutside(s, 'pot_mp_s') === 0 && h.inventory.pot_mp_s === 1);
+  h.hpf = 1; ok('vida cheia: não gasta poção', G.drinkOutside(s, 'pot_hp_s') === 0 && h.inventory.pot_hp_s === 1);
+  // noites em claro
+  s = fresh(); h = s.hero; s.world.time = 10; G.advanceTime(s, 24); G.advanceTime(s, 24); ok('duas noites em claro: ainda nada', h.fatigue === 0 && h.awake === 2);
+  G.advanceTime(s, 24); ok('três noites em claro: +1 de fadiga (como no antigo)', h.fatigue === 1 && h.awakeNews === 1 && h.awake === 0);
+  G.advanceTime(s, 48); G.sleepUntilMorning(s, 'street'); ok('dormir zera a conta das noites', h.awake === 0);
+  // rua: risco cresce com o ouro carregado, a mesma noite dá o mesmo resultado, o banco não é tocado
+  s = fresh(); h = s.hero; h.gold = 0; const c0 = G.robChance(h); h.gold = 99999; const cMax = G.robChance(h); h.gold = 100; const cMid = G.robChance(h);
+  ok('chance de ladrão: 22% sem ouro, 45% com a bolsa pesada', c0 === V.ROB_BASE && cMax === V.ROB_MAX && cMid > c0 && cMid < cMax, [c0, cMid, cMax]);
+  const night = (gold, day) => { const t = fresh(); t.hero.gold = gold; t.hero.hpf = 0.4; t.hero.fatigue = 2; t.world.day = day; t.world.time = 22; G.bankDeposit(t, 0); t.hero.bank = { gold: 500, low: 500, vault: [], log: [], news: 0, earned: 0 }; return { t, r: G.sleepUntilMorning(t, 'street') }; };
+  const a1 = night(400, 7), a2 = night(400, 7); ok('mesma noite, mesmo resultado (recarregar não muda)', JSON.stringify(a1.r) === JSON.stringify(a2.r));
+  let robbed = 0, okRob = true, okCalm = true, okBank = true; const N = 300;
+  for (let d = 1; d <= N; d++) { const { t, r: rr } = night(400, d); okBank = okBank && t.hero.bank.gold >= 500;
+    if (rr.robbed) { robbed++; const k = rr.gold / 400; okRob = okRob && k >= 0.25 - 1e-9 && k <= 0.4 + 0.01 && t.hero.fatigue === 2 && Math.abs(t.hero.hpf - 0.5) < 1e-6; }
+    else okCalm = okCalm && t.hero.fatigue === 0 && Math.abs(t.hero.hpf - 0.7) < 1e-6; }
+  const want = G.robChance(Object.assign({}, fresh().hero, { gold: 400 }));
+  ok('ladrão aparece na frequência anunciada (±7 pontos em 300 noites)', Math.abs(robbed / N - want) < 0.07, [robbed / N, want]);
+  ok('roubado: leva 25–40% da bolsa, noite ruim (+10%), fadiga fica', okRob); ok('noite tranquila: +30% e a fadiga some', okCalm); ok('o ouro do banco nunca é roubado', okBank);
+  const z = night(0, 3); ok('bolsa vazia: nada a levar', z.t.hero.gold === 0 && z.r.gold === 0);
+  // save: antigos chegam sem os campos; lixo é limpo; ida e volta mantém
+  s = fresh(); const old = JSON.parse(JSON.stringify(s)); delete old.hero.hpf; delete old.hero.fatigue;
+  let sv = G.sanitize(old); ok('save de antes: vida cheia, sem fadiga', sv.hero.hpf === 1 && sv.hero.fatigue === 0);
+  old.hero.hpf = 7; old.hero.fatigue = 9; old.hero.awake = -3; sv = G.sanitize(old); ok('valores estranhos são limitados', sv.hero.hpf === 1 && sv.hero.fatigue === 3 && sv.hero.awake === 0);
+  old.hero.hpf = 0; sv = G.sanitize(old); ok('vida zero no save vira 5% (nunca começa morto)', sv.hero.hpf === 0.05);
+  old.hero.hpf = 'x'; sv = G.sanitize(old); ok('vida que não é número vira cheia', sv.hero.hpf === 1);
+  s.hero.hpf = 0.42; s.hero.fatigue = 2; sv = G.sanitize(JSON.parse(JSON.stringify(s))); ok('ida e volta no save', sv.hero.hpf === 0.42 && sv.hero.fatigue === 2);
+});
+
+section('banco', () => {
+  const fresh = (gold = 1000, level = 5) => { const st = G.newHero({ name: 'B', origin: 'humano', styleId: 'danca', seed: 7 }); st.hero.gold = gold; st.hero.level = level; return st; };
+  let s = fresh(), h = s.hero;
+  ok('guardar move da bolsa para o banco', G.bankDeposit(s, 400) === 400 && h.gold === 600 && h.bank.gold === 400);
+  ok('não guarda mais do que carrega, nem lixo', G.bankDeposit(s, 9999) === 600 && h.gold === 0 && G.bankDeposit(s, -5) === 0 && G.bankDeposit(s, 'x') === 0);
+  ok('o depósito de hoje não rende hoje', G.bankTomorrow(h) === 0 && G.bankDays(s, 1) === 0);
+  ok('no dia seguinte rende 1% (com teto)', G.bankDays(s, 1) === Math.min(G.bankCap(h), 10) && h.bank.gold === 1000 + Math.min(G.bankCap(h), 10));
+  s = fresh(0); h = s.hero; h.bank = G.sanitizeBank({ gold: 600, low: 600 }); G.bankWithdraw(s, 500);
+  ok('sacar baixa o menor saldo do dia', h.bank.low === 100 && G.bankTomorrow(h) === 1 && h.gold === 500);
+  s = fresh(0, 10); h = s.hero; h.bank = G.sanitizeBank({ gold: 1e6, low: 1e6 });
+  ok('teto por dia: 60% do quarto', G.bankCap(h) === Math.round(G.restCost(h) * 0.6) && G.bankDays(s, 1) === G.bankCap(h));
+  ok('dormir só para render nunca compensa (teto < quarto)', G.bankCap(h) < G.restCost(h));
+  // o truque do antigo: guardar à noite, dormir, sacar de manhã
+  s = fresh(5000, 10); h = s.hero; s.world.time = 22; G.bankDeposit(s, 4000); G.sleepUntilMorning(s, 'street'); ok('guardar à noite e dormir não rende', h.bank.gold === 4000, h.bank.gold);
+  // dias que viram viajando também pagam
+  s = fresh(0, 5); h = s.hero; h.bank = G.sanitizeBank({ gold: 800, low: 800 }); s.world.time = 20; G.advanceTime(s, 10);
+  ok('viajar e virar o dia paga juros', h.bank.gold === 808 && h.bank.news === 8, h.bank);
+  ok('aviso de juros aparece uma vez', G.bankTakeNews(h) === 8 && G.bankTakeNews(h) === 0);
+  for (let i = 0; i < 25; i++) { h.gold = 1; G.bankDeposit(s, 1); }
+  ok('extrato guarda só as 10 últimas', h.bank.log.length === G.BANK.LOG);
+  // a multa de derrota só vê a bolsa
+  s = fresh(1000); h = s.hero; const pen0 = G.lossPenalty(h); G.bankDeposit(s, 1000); ok('ouro no banco fora da multa de derrota', pen0 === 50 && G.lossPenalty(h) === 0);
+  // cofre
+  s = fresh(0); h = s.hero; const wid = Object.keys(D.items).find(id => D.items[id].slot === 'weapon' && D.items[id].tier === 1), cid = 'pot_hp_s';
+  h.bag = [wid, wid]; ok('cofre: guarda uma peça da bolsa', G.vaultPut(s, wid) && h.bag.length === 1 && h.bank.vault[0] === wid);
+  h.bag.push(cid); ok('cofre recusa consumível', !G.vaultPut(s, cid));
+  h.enchants = { [wid]: { id: 'fogo' } }; G.sell(h, wid); ok('vender a última da bolsa não apaga o encantamento da guardada', !!h.enchants[wid] && G.inVault(h, wid));
+  ok('pegar do cofre volta para a bolsa', G.vaultTake(s, wid) && h.bag.includes(wid) && !h.bank.vault.length);
+  h.bank.vault = Array(G.BANK.VAULT).fill(wid); h.bag = [wid]; ok('cofre cheio (30) recusa', !G.vaultPut(s, wid));
+  h.bank.vault = [wid]; h.bag = Array(60).fill(wid); ok('bolsa cheia (60): não tira do cofre', !G.vaultTake(s, wid));
+  // save
+  const bad = G.sanitizeBank({ gold: -40, low: 99, vault: ['nao_existe', cid, wid], log: [{ k: 'hack', g: 1 }, { k: 'dep', g: 5, d: 2 }], news: 'x' });
+  ok('banco estranho no save é limpo', bad.gold === 0 && bad.low === 0 && JSON.stringify(bad.vault) === JSON.stringify([wid]) && bad.log.length === 1 && bad.news === 0, bad);
+  s = fresh(); delete s.hero.bank; let sv = G.sanitize(JSON.parse(JSON.stringify(s))); ok('save de antes: conta vazia', sv.hero.bank && sv.hero.bank.gold === 0 && Array.isArray(sv.hero.bank.vault));
+  G.bankDeposit(s, 321); sv = G.sanitize(JSON.parse(JSON.stringify(s))); ok('ida e volta no save', sv.hero.bank.gold === 321);
+});
+
 section('save', () => {
   // dados estranhos são limpos sem perder o resto (jogadores editam saves)
   const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' });

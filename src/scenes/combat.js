@@ -90,7 +90,9 @@
     // ---------- HUD (DOM) ----------
     function plate(side) {
       const f = side === 'p' ? hero : foe, st = f.style && D.styles[f.style], root = el('div', { class: `plate cb-plate cb-plate--${side}` });
-      const name = el('div', { class: 'plate__name' }, f.name, el('small', null, 'Nv ' + f.level));
+      // fadiga (src/game/vitals.js): o selo fica no nome, com os pontos, para a força menor ter um motivo visível
+      const fat = side === 'p' && f.fatigue ? el('span', { class: 'pz-fat cb-fat', 'data-tip': Game.fatigueText(f.fatigue), 'aria-label': Game.fatigueText(f.fatigue), html: AoB.Icons.svg('sleep', 13) + '<i class="on"></i>'.repeat(f.fatigue) + '<i></i>'.repeat(Game.VITALS.FAT_MAX - f.fatigue) }) : null;
+      const name = el('div', { class: 'plate__name' }, f.name, el('small', null, 'Nv ' + f.level), fat);
       const hp = UI.bar(side === 'p' ? 'hp' : 'foe', { cls: 'bar--lg' }); const parts = [name, hp];
       let mp = null, res = null, resLabel = null;
       if (side === 'p') { mp = UI.bar('mp', { cls: 'bar--sm' }); parts.push(mp); }

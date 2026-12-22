@@ -296,13 +296,13 @@
           if (e.s !== E.NEW) return gr.npc && back('Boa viagem. Volte quando o frio apertar.');
           const night = e.v === 1;
           const ch = await ask({ title: 'Fogueira de viajantes', icon: 'flame', who, text: night ? 'Senta aí. A noite é comprida e a estrada conta histórias para quem escuta.' : pick(LINES.fogueira.hi),
-            options: [{ id: 'rest', label: night ? 'Descansar e ouvir histórias' : 'Descansar uma hora', icon: 'bed', primary: true, sub: `Descansado: +10% de experiência nas 2 próximas vitórias.${night ? ' E quem sabe uma pista.' : ''}` }, { id: 'no', label: 'Seguir viagem', icon: 'advance', quiet: true }] });
+            options: [{ id: 'rest', label: night ? 'Descansar e ouvir histórias' : 'Descansar uma hora', icon: 'bed', primary: true, sub: `Conta como noite dormida: +${Math.round(Game.VITALS.FIRE_HP * 100)}% de vida, −1 de fadiga e +10% de experiência nas 2 próximas vitórias.${night ? ' E quem sabe uma pista.' : ''}` }, { id: 'no', label: 'Seguir viagem', icon: 'advance', quiet: true }] });
           if (ch !== 'rest') return;
           AoB.Audio.play('heal', { vol: 0.5 });
           await AoB.Engine.fade(0.6, () => { const r = Game.encRest(state, i); gr.tip = r && r.tip; });
           o.save(); o.refresh(); o.changed && o.changed();
           if (gr.tip != null) { UI.toast('Pista: algo escondido mais adiante (no mapa)', { icon: 'search', kind: 'good' }); back('Dizem que tem coisa escondida mais adiante. Olho aberto.'); }
-          else UI.toast('Descansado: +10% de experiência nas 2 próximas vitórias', { icon: 'bed', kind: 'good' });
+          else UI.toast(`+${Math.round(Game.VITALS.FIRE_HP * 100)}% de vida, −1 de fadiga e Descansado nas 2 próximas vitórias`, { icon: 'bed', kind: 'good' });
           return;
         }
         case 'ruinas': {

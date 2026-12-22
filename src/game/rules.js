@@ -114,7 +114,8 @@
     f.runes = Game.heroRunes ? Game.heroRunes(hero) : [];
     f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice(); f.blessed = (hero.blessed || 0) > 0;
     f.marks = (hero.trials && hero.trials.marks || []).slice();
-    return Game.finalize(f);
+    Game.finalize(f);
+    return Game.applyVitals ? Game.applyVitals(f, hero) : f;      // a vida que sobrou da última luta e o cansaço (src/game/vitals.js)
   };
   /** def pode ser um rival de AoB.Data.rivals ou um oponente gerado (mesmo formato). */
   Game.fighterFromFoe = function (def) {

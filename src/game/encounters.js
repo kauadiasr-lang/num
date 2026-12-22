@@ -339,7 +339,7 @@
   /** Fogueira: descansar uma hora (Descansado nas 2 próximas vitórias). De noite, os viajantes contam onde há algo escondido adiante. */
   Game.encRest = function (state, i) {
     const e = ev(state, 'road', i), h = state.hero; if (!e || e.t !== 'fogueira' || e.s !== NEW) return null;
-    Game.advanceTime(state, 1); h.rested = Math.max(h.rested || 0, 2); done(e, DONE);
+    Game.advanceTime(state, 1); h.rested = Math.max(h.rested || 0, 2); if (Game.campfireVitals) Game.campfireVitals(state); done(e, DONE);     // conta como noite dormida (src/game/vitals.js)
     let tip = null;
     if (e.v === 1) { const list = store(state, 'road').ev, j = list.findIndex((o, n) => n > i && (o.t === 'tesouro' || o.t === 'ruinas') && o.s < DONE); if (j >= 0) { list[j].r = 1; tip = j; } }
     return { tip };

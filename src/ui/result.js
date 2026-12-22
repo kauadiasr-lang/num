@@ -29,10 +29,12 @@
   };
 
   // ---------- dica de derrota: a causa mais provável, medida pela própria luta ----------
-  function defeatTip(B, state, foe) {
+  function defeatTip(B, state, foe, rw) {
     const s = B.stats, hero = state.hero;
     // prova de Gorkhal: a dica é a da regra (o que a prova pede), não a genérica
     if (foe && foe.trial && D.trialMasters[foe.trial]) return { icon: D.trialMasters[foe.trial].icon, text: D.trialMasters[foe.trial].tip };
+    // entrou ferido: a vida fica de uma luta para a outra (src/game/vitals.js), então essa é a primeira coisa a dizer
+    const vb = rw && rw.vitals; if (vb && vb.hpBefore < 0.6) return { icon: 'heart', text: `Você entrou na luta com ${Math.round(vb.hpBefore * 100)}% da vida. Durma (quarto da taverna ou o beco, de graça) ou beba uma poção na Bolsa antes da próxima.` };
     if (s.heavyTaken >= 1) return { icon: 'bolt', text: `Você levou ${s.heavyTaken} golpe${s.heavyTaken > 1 ? 's' : ''} pesado${s.heavyTaken > 1 ? 's' : ''} sem se defender. Quando aparecer o aviso vermelho (triângulo "!"), faça um destes: Guardar, sair das casas vermelhas ou atordoar.` };
     if (s.hits < 2 && B.round > 4) return { icon: 'sword', text: 'Quase não acertou nada. Confira as casas douradas: elas mostram até onde a sua arma alcança. Avance ou recue até o rival cair numa delas.' };
     if (!s.blocks && B.round > 6) return { icon: 'guard', text: 'Você não guardou nenhuma vez. Guardar corta o dano e impede críticos — use quando o rival estiver em alcance.' };
@@ -62,6 +64,15 @@
       if (win && rw.renown) add('Renome', 'flag', rw.renown.total, { fmt: n => '+' + Math.round(n) });
       add('Rodadas', 'hourglass', B.round, {}); add('Dano causado', 'sword', B.stats.damageDealt, {});
       body.append(grid);
+      // vida que sobrou (fica para a próxima luta) e fadiga ganha: a barra parte de como você entrou e drena até como saiu
+      if (rw.vitals) {
+        const v = rw.vitals, G = AoB.Game, mx = G.heroHpMax(hero), bar = UI.bar('hp', { cls: 'bar--sm' }), down = !win && v.fatGained > 0;
+        UI.setBar(bar, Math.round(mx * v.hpBefore), mx);
+        body.append(el('div', { class: 'res__vit' }, el('span', { class: 'res__vit-l' }, el('span', { html: AoB.Icons.svg('heart', 16) }), down ? 'Carregado para fora' : 'Vida para a próxima luta'), bar,
+          v.fatGained ? UI.chip('sleep', `+${v.fatGained} de fadiga · ${v.fatigue}/${G.VITALS.FAT_MAX}`, 'chip--bad', G.fatigueText(v.fatigue)) : v.fatigue ? UI.chip('sleep', `Fadiga ${v.fatigue}/${G.VITALS.FAT_MAX}`, 'chip--bad', G.fatigueText(v.fatigue)) : null));
+        g.setTimeout(() => { UI.setBar(bar, Math.max(1, Math.round(mx * v.hpf)), mx); if (v.fatGained) AoB.Audio.play('heartbeat', { vol: 0.45 }); }, 260);
+        if (v.fatGained) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('sleep', 20) }), el('div', null, `${G.fatigueText(v.fatigue)}. Dormir tira: o quarto zera, uma noite tranquila no beco também.`)));
+      }
       // renome: o que esta cidade aplaudiu (os feitos que ela admira); sem feito, a dica de qual seria
       let tierUp = null;
       if (win && rw.renown) {
@@ -92,7 +103,7 @@
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${R.name} cresceu: grau ${D.runeGrades[gr.g]}`), el('div', { class: 'item__meta' }, `${it ? it.name + ' · ' : ''}${R.desc(gr.g)}`)))); }
       for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro de Contratos.')))); }
       if (!win && r.foe && r.foe.grant) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('drop', 20) }), el('div', null, 'O rito falhou, mas as Essências continuam com você. Tente de novo quando quiser.')));
-      if (!win) { const tip = defeatTip(B, state, foe); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
+      if (!win) { const tip = defeatTip(B, state, foe, rw); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
       if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
 
       const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); };

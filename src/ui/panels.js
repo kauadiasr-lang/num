@@ -188,18 +188,11 @@
 
   // ---------- taverna ----------
   P.tavern = function () {
-    const state = Run.state, hero = state.hero, npc = (D.npcs[state.world.city] || {}).tavern, restCost = 10 + hero.level * 3;
+    const state = Run.state, hero = state.hero, npc = (D.npcs[state.world.city] || {}).tavern;
     const h = UI.open({ id: 'tavern', title: 'Taverna', icon: 'mug', width: '40rem', body: el('div'), cls: 'panel--tall' });
     const draw = () => {
       const tabs = UI.tabs([
-        { id: 'rest', label: 'Descansar', icon: 'bed', render: () => {
-          const box = el('div', { class: 'stack' });
-          if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
-          box.append(el('div', { class: 'card' }, el('div', { class: 'item__name' }, 'Dormir até o amanhecer'), el('p', { class: 'prose muted' }, `Um novo dia: contratos, estoque das lojas e duelos mudam. Você ganha o estado Descansado nas próximas 3 lutas (mais vida e mana no começo). Hoje é dia ${state.world.day}, ${Math.floor(state.world.time)}h.`),
-            el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Descansar', { variant: 'primary', icon: 'bed', sfx: 'none', disabled: hero.gold < restCost, why: `Faltam ${restCost - hero.gold} de ouro.`, onClick: async () => {
-              hero.gold -= restCost; AoB.Audio.play('coin'); await AoB.Engine.fade(0.9, () => { Game.sleepUntilMorning(state); }); AoB.Audio.play('door_open', { vol: 0.5 }); UI.banner('Novo dia', `Dia ${state.world.day}`, { kind: 'gold', ms: 1600 }); Run.save(); AoB.bus.emit('world-changed'); h.close(); } }),
-              el('span', { class: 'price' }, el('span', { html: I().svg('coin', 16) }), String(restCost)))));
-          return box; } },
+        { id: 'rest', label: 'Descansar', icon: 'bed', render: () => P.restTab(state, h, npc) },      // quarto pago + lembrança do beco (src/ui/rest.js)
         { id: 'supply', label: 'Suprimentos', icon: 'potion', render: () => {
           const box = el('div', { class: 'stack' });
           for (const s of Game.supplyStock(state)) {

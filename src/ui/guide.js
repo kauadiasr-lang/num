@@ -52,7 +52,7 @@
           ctl('down', 'Guardar', 'Defende o próximo golpe.'), ctl('skill1', 'Habilidades', 'Teclas 1 a 6, na ordem da barra.'), ctl('cancel', 'Pausa', 'Pausa, configurações e este guia.')] },
       { title: 'Tempo, noite e clima', entries: [
         { icon: 'sun', name: 'O relógio', text: 'Cada duelo leva 2 horas, cada viagem 6. A noite vai das 20h às 6h: a praça escurece, as tochas acendem e a música muda.' },
-        { icon: 'bed', name: 'Dormir', text: 'Na taverna, dormir até as 6h começa um dia novo (contratos, estoque e duelos mudam) e deixa você Descansado: +10% de experiência nas 3 lutas seguintes.' },
+        { icon: 'bed', name: 'Dormir', text: 'O quarto da taverna (pago) ou o beco no fim da rua (de graça, com risco de ladrão) começa um dia novo: contratos, estoque e duelos mudam. A vida e a fadiga ficam de uma luta para a outra: dormir é o que devolve (página Vida e fadiga). O quarto ainda deixa você Descansado: +10% de experiência nas 3 lutas seguintes.' },
         { icon: 'rain', name: 'Clima', text: 'Cada dia sorteia o tempo: céu limpo, nublado, chuva ou vento. A praça e a arena mostram o tempo do dia.' }] },
     ];
   } });

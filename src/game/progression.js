@@ -38,6 +38,7 @@
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, culture, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null }, bag: [], rested: 0,
+        hpf: 1, fatigue: 0, awake: 0,          // vida entre lutas e fadiga (src/game/vitals.js)
         enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
         renown: 0, trials: { done: [], owned: [], marks: [] } },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0, encSeen: [] },
@@ -112,6 +113,9 @@
     out.hero.trials = Game.sanitizeTrials(h.trials);
     // presságio de altar/bicho raro (src/game/encounters.js): vale por 2 lutas; saves de antes chegam sem
     out.hero.omen = Game.sanitizeOmen ? Game.sanitizeOmen(h.omen) : null;
+    // vida entre lutas, cansaço e banco (saves de antes chegam sem: vida cheia, descansado, conta vazia)
+    if (Game.sanitizeVitals) Game.sanitizeVitals(out.hero, h);
+    out.hero.bank = Game.sanitizeBank ? Game.sanitizeBank(h.bank) : undefined; if (!out.hero.bank) delete out.hero.bank;
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
@@ -175,23 +179,40 @@
     hero.gold -= price; if (it.slot !== 'consumable' && !state.codex.items.includes(itemId)) state.codex.items.push(itemId);
     if (it.slot !== 'consumable') state.world.sold.ids.push(itemId); return true;
   };
+  /** Uma peça saiu de vez (vendida, roubada): o encantamento e a runa vão junto com a última cópia (comprar a mesma arma de novo
+   *  não traz o encantamento de graça). Confere bolsa, todos os espaços vestidos e o cofre do banco. */
+  Game.forgetItem = function (hero, itemId) {
+    const kept = hero.bag.includes(itemId) || Object.values(hero.equipment).includes(itemId) || (Game.inVault && Game.inVault(hero, itemId));
+    if (kept) return;
+    if (hero.enchants && hero.enchants[itemId]) delete hero.enchants[itemId];
+    if (hero.runes && hero.runes[itemId]) delete hero.runes[itemId];
+  };
   Game.sell = function (hero, itemId) {
     const i = hero.bag.indexOf(itemId), it = D.item(itemId); if (i < 0 || !it) return 0; hero.bag.splice(i, 1); hero.gold += it.sell;
-    // o encantamento vai junto com a última cópia vendida (comprar a mesma arma de novo não traz o encantamento de graça)
-    if (hero.enchants && hero.enchants[itemId] && !hero.bag.includes(itemId) && hero.equipment.weapon !== itemId) delete hero.enchants[itemId];
-    // a runa vai junto do mesmo jeito; confere todos os espaços porque a runa pode estar em qualquer peça, não só na arma
-    if (hero.runes && hero.runes[itemId] && !hero.bag.includes(itemId) && !Object.values(hero.equipment).includes(itemId)) delete hero.runes[itemId];
+    Game.forgetItem(hero, itemId);
     return it.sell;
   };
   Game.commitBag = (hero, f) => { hero.inventory = {}; for (const id in f.bag) if (f.bag[id] > 0) hero.inventory[id] = f.bag[id]; };
 
   // ---------- tempo, dia, lojas e contratos ----------
-  Game.advanceTime = function (state, hours) {
+  // o.fight: as horas da própria luta não devolvem vida (src/game/vitals.js); os dias que viram pagam o banco (src/game/bank.js)
+  Game.advanceTime = function (state, hours, o) {
     const w = state.world; w.time += hours; let rolled = 0;
     while (w.time >= 24) { w.time -= 24; w.day++; rolled++; }
+    if (!(o && o.fight) && Game.vitalsRegen) Game.vitalsRegen(state, hours);
+    if (rolled && Game.bankDays) Game.bankDays(state, rolled);
+    if (rolled && Game.vitalsDays) Game.vitalsDays(state, rolled);
     if (rolled) Game.refreshWorld(state); return rolled;
   };
-  Game.sleepUntilMorning = function (state) { const w = state.world; if (w.time >= 6) w.day++; w.time = 6; Game.refreshWorld(state); state.hero.rested = 3; };
+  /** Dormir até o amanhecer. kind: 'room' (quarto pago: tudo de volta + Descansado) ou 'hall' (salão comum, grátis). */
+  // → o que aconteceu na noite (rua: roubado ou não), para a tela mostrar
+  Game.sleepUntilMorning = function (state, kind) {
+    const w = state.world, night = w.day; let rolled = 0; if (w.time >= 6) { w.day++; rolled = 1; } w.time = 6;
+    if (rolled && Game.bankDays) Game.bankDays(state, 1);
+    Game.refreshWorld(state);
+    if (Game.restVitals) return Game.restVitals(state, kind || 'room', night);
+    state.hero.rested = 3; return { kind: 'room' };
+  };
   Game.refreshWorld = function (state) {
     const w = state.world; const r = AoB.dailyRng(state.seed, w.day, 'weather'); w.weather = r.pick(WEATHERS);
     if (w.contracts.day !== w.day) w.contracts = { day: w.day, list: Game.rollContracts(state) };
@@ -316,7 +337,9 @@
     if (result !== 'win' && foeDef.enc && Game.encLose) Game.encLose(state, foeDef);       // o bando leva o que quis; o viajante é roubado
     if (hero.blessed > 0) hero.blessed--;                   // a Bênção da Floresta vale por luta, vencida ou não
     if (Game.encAfterFight) Game.encAfterFight(state);      // o aliado e o presságio também valem por luta
-    Game.advanceTime(state, 2); state.world.duelSeq++; Game.refreshWorld(state);
+    // a vida que sobrou fica para a próxima luta; derrota sai carregado e cansado (src/game/vitals.js)
+    if (Game.vitalsAfterFight) rewards.vitals = Game.vitalsAfterFight(state, B, foeDef, result);
+    Game.advanceTime(state, 2, { fight: true }); state.world.duelSeq++; Game.refreshWorld(state);
     return rewards;
   };
   Game.claimContract = function (state, idx) { const c = state.world.contracts.list[idx]; if (!c || c.state !== 'done') return null; c.state = 'claimed'; state.hero.gold += c.gold; state.stats.goldEarned += c.gold; const levels = Game.gainXp(state.hero, c.xp); return { gold: c.gold, xp: c.xp, levels }; };

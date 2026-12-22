@@ -244,6 +244,13 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Encontro: ruínas (empurrar a pedra / baú / armadilha) | `step_stone` + `latch` / `unlock` / `trap_trigger` | pedra arrastada, trinco, tampa, mola |
 | Encontro: pagamento | `coin_big` ou `pickup` + `reveal_uncommon`; `levelup` se subir | os mesmos das recompensas da arena |
 | Encontro: mercador de estrada | `coin` / `potion` (compra), `ui_deny` (sem ouro) | os mesmos da loja |
+| Banco: guardar / sacar | `coin` (0.6) / `coin_big` (0.6), tom ±6% | moedas entrando no cofre / saindo para a bolsa |
+| Banco: cofre guardar / pegar | `latch` (0.55) / `unlock` (0.55) | trinco do cofre |
+| Banco: juros ao voltar à praça | `coin` (0.5) + aviso | moeda pingando |
+| Beco: entrar | `shuffle` (0.5) | palha e pano mexidos (sem porta) |
+| Dormir: quarto / rua tranquila / roubado | `door_open` / `shuffle` + `heal` / `gasp` + `coin` grave (0.8) | porta de manhã / espreguiçar / susto e moedas indo embora |
+| Fadiga: ganhou um nível, 3 noites em claro | `heartbeat` (0.35–0.45) | coração pesado |
+| Poção bebida fora da luta | `potion` (0.7) + `heal` (0.5) 180 ms depois | os mesmos da luta |
 
 **Músicas gravadas** (`assets/audio/music/`, lista por cena em `src/data/music-manifest.js`, tocador em `src/core/music.js`). Todas **CC0**
 (OpenGameArt, licença conferida na página de cada uma; páginas com CC-BY, OGA-BY ou NC ficaram de fora). Mixkit não entra: a licença de

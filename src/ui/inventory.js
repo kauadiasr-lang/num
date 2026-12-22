@@ -156,6 +156,17 @@
         const full = hero.bag.length >= BAG_MAX;
         acts.append(el('span', { class: 'muted inv__cmp' }, 'Vestido agora'));
         acts.append(AoB.UI.btn('Tirar', { variant: 'quiet', cls: 'btn--sm', icon: 'bag', sfx: 'none', disabled: full, why: full ? 'A bolsa está cheia (60). Venda algo na ferraria.' : '', onClick: () => unequip(sel.slot) }));
+      } else if (it.use && it.use.heal && AoB.Game.drinkOutside) {
+        // poção de vida também vale fora da luta: a vida fica de uma luta para a outra (src/game/vitals.js)
+        const G = AoB.Game, st = AoB.Run.state, v = G.heroHp(hero), full = G.hpf(hero) >= 1;
+        acts.append(el('span', { class: 'muted inv__cmp' }, `Vida agora: ${v.hp} / ${v.max}. Também serve na luta, pelo botão Itens.`));
+        acts.append(AoB.UI.btn('Beber', { variant: 'primary', cls: 'btn--sm', icon: 'potion', sfx: 'none', disabled: full, why: 'A vida já está cheia.', onClick: () => {
+          const got = G.drinkOutside(st, sel.id); if (!got) return;
+          AoB.Audio.play('potion', { vol: 0.7 }); g.setTimeout(() => AoB.Audio.play('heal', { vol: 0.5 }), 180);
+          AoB.UI.toast(`+${G.heroHp(hero).hp - v.hp} de vida (${G.heroHp(hero).hp} / ${v.max}).`, { icon: 'heart' });
+          if (!(hero.inventory[sel.id] > 0)) sel = null;
+          AoB.Run.save(); AoB.bus.emit('world-changed'); renderAll();
+        } }));
       } else {
         acts.append(el('span', { class: 'muted inv__cmp' }, `${it.desc} Usado na luta pelo botão Itens.`));
       }

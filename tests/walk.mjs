@@ -116,6 +116,26 @@ const STEPS = [
     await p.locator('.panel .btn--primary:visible').last().click();
     await t.scene('plaza', 15000); await p.waitForTimeout(1200);          // a praça ignora teclas durante a transição
   }],
+  ['banco e descanso', async (p, t) => {
+    // a vida fica entre lutas (src/game/vitals.js): a barra no topo, o banco no fim da rua e o beco para dormir de graça
+    t.check('barra de vida no topo da praça', await p.locator('.pz-hero .pz-vit .bar--hp').count() === 1);
+    t.check('vida guardada depois do duelo', await p.evaluate(() => typeof AoB.Run.state.hero.hpf === 'number' && AoB.Run.state.hero.hpf > 0 && AoB.Run.state.hero.hpf <= 1));
+    await p.locator('.pz-map__pin').nth(8).click(); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'bank'), null, { timeout: 25000 }); await p.waitForTimeout(450);
+    await t.layout('banco'); await t.shot('banco');
+    const g0 = await p.evaluate(() => AoB.Run.state.hero.gold);
+    if (g0 > 0) { await p.locator('.panel .bank__row').first().locator('.btn').last().click(); await p.waitForTimeout(300); }
+    t.check('guardar tudo no banco', await p.evaluate(g0 => AoB.Run.state.hero.gold === 0 && AoB.Run.state.hero.bank.gold === g0, g0));
+    await p.click('.tab:has-text("Cofre")'); await p.waitForTimeout(300); await t.layout('banco/cofre');
+    await p.click('.tab:has-text("Conta")'); await p.waitForTimeout(250);
+    if (g0 > 0) { await p.locator('.panel .bank__row').last().locator('.btn').last().click(); await p.waitForTimeout(300); }
+    t.check('sacar tudo de volta', await p.evaluate(g0 => AoB.Run.state.hero.gold === g0 && AoB.Run.state.hero.bank.gold === 0, g0));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
+    await p.locator('.pz-map__pin').nth(9).click(); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'beco'), null, { timeout: 25000 }); await p.waitForTimeout(450);
+    await t.layout('beco'); await t.shot('beco');
+    await p.locator('.panel .btn:has-text("Dormir na rua")').click(); await p.waitForTimeout(2800);
+    t.check('dormir na rua leva ao amanhecer', await p.evaluate(() => AoB.Run.state.world.time === 6 && AoB.Run.state.hero.awake === 0));
+    await t.shot('beco_depois'); await p.waitForTimeout(600);
+  }],
   ['ficha', async (p, t) => {
     await p.keyboard.press('Tab'); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'sheet'), null, { timeout: 5000 }); await p.waitForTimeout(400);
     const tabs = await p.$$eval('.panel .tab', x => x.map(y => y.textContent.trim()));

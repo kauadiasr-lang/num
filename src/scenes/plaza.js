@@ -12,6 +12,7 @@
     smith: { cls: 'hammer', body: 'light' }, armorer: { cls: 'sword', body: 'medium', bodyTier: 2, head: 1, shield: true, shieldTier: 2 },
     tavern: { cls: 'fist', body: 'light' }, arcanist: { cls: 'staff', body: 'light', wTier: 3 }, trainer: { cls: 'spear', body: 'medium', bodyTier: 1 },
     gate: { cls: 'spear', body: 'medium', bodyTier: 1, head: 2, shield: true, shieldTier: 1 }, arena: { cls: 'fist', body: 'light', bodyTier: 3 },
+    banker: { cls: 'fist', body: 'light', bodyTier: 2 },
   };
   const ORIGIN_OF = { porto: 'humano', gorkhal: 'orc', sylvaneth: 'elfo', kharzum: 'anao' };
   const STEP_SND = { marble: 'step_stone', stone: 'step_stone', rock: 'step_dirt', wood: 'step_grass' };
@@ -117,7 +118,8 @@
       const bagBtn = UI.btn('Bolsa', { variant: 'ghost', cls: 'btn--sm', icon: 'bag', key: 'item', onClick: () => openSheet('gear') });
       hud.alert = el('span', { class: 'pz-dot', hidden: true, 'aria-label': 'Pontos para gastar' });
       sheetBtn.append(hud.alert);
-      root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.35rem' } }, bagBtn, sheetBtn))));
+      hud.vit = P.vitalsHud();       // vida que fica entre lutas + fadiga (src/ui/rest.js)
+      root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.vit.el, hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.35rem' } }, bagBtn, sheetBtn))));
       hud.city = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, el('span', null, city.name)), hud.clock = el('div', { class: 'pz-clock' }));
       root.append(hud.city);
       // mapa da rua: a praça inteira numa trilha, com o herói andando nela. Tocar num lugar leva o herói até lá.
@@ -139,11 +141,11 @@
     let shown = {};
     function refreshHud(force) {
       const hr = state.hero, need = Game.xpToNext(hr.level), wd = state.world;
-      const sig = `${hr.level}|${hr.xp}|${hr.gold}|${hr.unspent}|${hr.stylePoints}|${wd.day}|${Math.floor(wd.time)}|${wd.weather}`;
+      const sig = `${hr.level}|${hr.xp}|${hr.gold}|${hr.unspent}|${hr.stylePoints}|${wd.day}|${Math.floor(wd.time)}|${wd.weather}|${Math.round(Game.hpf(hr) * 100)}|${hr.fatigue}`;
       if (!force && sig === shown.sig) return;
       const goldUp = shown.gold !== undefined && hr.gold !== shown.gold;
       shown = { sig, gold: hr.gold };
-      hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`);
+      hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`); hud.vit.refresh(force);
       hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold')); if (goldUp) { hud.gold.classList.remove('bump'); void hud.gold.offsetWidth; hud.gold.classList.add('bump'); }
       hud.alert.hidden = !(hr.unspent > 0 || hr.stylePoints > 0);
       const t = wd.time, night = t >= 20 || t < 6, wIco = { rain: 'rain', cloud: 'cloud', wind: 'cloud' }[wd.weather];
@@ -159,14 +161,14 @@
         if (AoB.Engine.sceneId !== 'plaza' || !hero) return;
         hero.equip = Object.assign(hero.equip, heroEquip());          // trocou de arma/armadura? o boneco muda na hora
         refreshHud(true); syncWorld();
-        if (place && place.id !== 'board') AoB.Audio.play('door_close', { vol: 0.45 });
+        if (place && place.id !== 'board' && place.id !== 'beco') AoB.Audio.play('door_close', { vol: 0.45 });
       };
     }
-    const OPEN = { gate: () => P.gate(), tavern: () => P.tavern(), smith: () => P.shop('smith'), armorer: () => P.shop('armorer'), arena: () => P.arena(), arcane: () => P.shop('arcane'), school: () => P.school(), board: () => P.board() };
+    const OPEN = { gate: () => P.gate(), tavern: () => P.tavern(), smith: () => P.shop('smith'), armorer: () => P.shop('armorer'), arena: () => P.arena(), arcane: () => P.shop('arcane'), school: () => P.school(), board: () => P.board(), bank: () => P.bank(), beco: () => P.street() };
     function openPlace(p) {
       if (UI.stack.length || AoB.Engine.busy) return;
       target = null; hero.setState('idle'); hero.facing = p.x >= hero.x ? 1 : -1; Run.plazaX = hero.x;     // o rito (Mercado Arcano) volta para cá
-      AoB.Audio.play(p.id === 'board' ? 'shuffle' : 'door_open', { vol: 0.5, rate: 1 + AoB.cosmetic.float(-0.05, 0.05) });
+      AoB.Audio.play(p.id === 'board' || p.id === 'beco' ? 'shuffle' : 'door_open', { vol: 0.5, rate: 1 + AoB.cosmetic.float(-0.05, 0.05) });
       if (AoB.Tips) AoB.Tips.hide();
       afterPanel(OPEN[p.id](), p);
     }
@@ -241,6 +243,7 @@
       }
       if (params.first) g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza' && !moved && AoB.Tips) AoB.Tips.maybe('move', AoB.Input.mode === 'touch' ? 'Arraste o direcional para andar, ou toque num lugar do mapa lá embaixo.' : D.tips.move, { icon: 'advance', ms: 60000 }); }, 2300);
       if (!params.first) Run.save();
+      g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza') P.vitalsNews(state); }, params.arrive ? 2300 : 700);      // juros do banco, noites em claro
       // QA (?qa=1): onde estão os vampiros e o herói, e um atalho para andar até um ponto
       if (AoB.qa) AoB.qaPlaza = { vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; } };
     };

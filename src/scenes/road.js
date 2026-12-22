@@ -116,7 +116,8 @@
       hud.name = el('span', null, state.hero.name); hud.lvl = el('small'); hud.xp = UI.bar('xp'); hud.xp.classList.add('bar--sm'); hud.gold = el('span', { class: 'pz-gold' });
       const sheetBtn = UI.btn('Ficha', { variant: 'ghost', cls: 'btn--sm', icon: 'crown', key: 'sheet', onClick: () => openSheet() });
       const bagBtn = UI.btn('Bolsa', { variant: 'ghost', cls: 'btn--sm', icon: 'bag', key: 'item', onClick: () => openSheet('gear') });
-      root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.3rem' } }, bagBtn, sheetBtn))));
+      hud.vit = AoB.Panels.vitalsHud();       // vida que fica entre lutas + fadiga (src/ui/rest.js)
+      root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.vit.el, hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.3rem' } }, bagBtn, sheetBtn))));
       hud.zone = el('span'); hud.route = el('small');
       hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, hud.zone, hud.route), hud.clock = el('div', { class: 'pz-clock' }));
       root.append(hud.place);
@@ -154,9 +155,9 @@
     let shown = {};
     function refreshHud(force) {
       const hr = state.hero, need = Game.xpToNext(hr.level), wd = state.world, z = Game.biomeAt(L, hero ? hero.x : trip.x);
-      const sig = `${hr.level}|${hr.xp}|${hr.gold}|${wd.day}|${Math.floor(wd.time)}|${wd.weather}|${z}`;
+      const sig = `${hr.level}|${hr.xp}|${hr.gold}|${wd.day}|${Math.floor(wd.time)}|${wd.weather}|${z}|${Math.round(Game.hpf(hr) * 100)}|${hr.fatigue}`;
       refreshQuests(); if (!force && sig === shown.sig) return; shown = { sig };
-      hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`);
+      hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`); hud.vit.refresh(force);
       hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold'));
       hud.zone.textContent = D.biomes[z].name; hud.route.textContent = '';
       const t = wd.time, night = t >= 20 || t < 6, wIco = { rain: 'rain', cloud: 'cloud', wind: 'cloud' }[wd.weather];

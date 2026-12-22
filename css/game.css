@@ -431,3 +431,44 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
   .rd-quest small { font-size: .72rem; } .rd-quest b { font-size: .66rem; } .rd-quest__ico { width: 1.4rem; height: 1.4rem; }
   .enc-opt > small { font-size: .74rem; }
 }
+
+/* ---------- vida entre lutas, fadiga, beco e banco (src/ui/rest.js) ---------- */
+.pz-vit { display: flex; align-items: center; gap: .4rem; }
+.pz-vit .bar { flex: 1; }
+.bar.is-warn { border-color: rgba(240,120,108,.8); box-shadow: 0 0 0 1px rgba(214,72,63,.35); }
+/* fadiga: ícone + 3 pontos (forma e cor juntas, nunca só cor) */
+.pz-fat { display: inline-flex; align-items: center; gap: 3px; padding: .1rem .4rem .1rem .3rem; border-radius: 99px; color: var(--crimson-3); background: rgba(60,16,14,.75); border: 1px solid rgba(240,120,108,.55); font-size: .7rem; line-height: 1; }
+.pz-fat i { width: .48rem; height: .48rem; border-radius: 50%; border: 1.5px solid currentColor; display: inline-block; }
+.pz-fat i.on { background: currentColor; }
+.pz-fat.bump { animation: bump .35s var(--ease-pop); }
+.cb-fat { margin-left: .2rem; font-size: .62rem; vertical-align: middle; }
+.card--warn { border-color: rgba(240,120,108,.6); background: rgba(70,22,18,.45); color: #f6d8cf; }
+.card--warn svg { color: var(--crimson-3); flex: none; }
+/* beco: as duas saídas da noite, com a chance grande à esquerda */
+.odds { display: grid; gap: .4rem; }
+.odds__row { display: grid; grid-template-columns: 4.2rem 1fr; align-items: center; gap: .6rem; padding: .5rem .7rem; border-radius: 8px; border: 1px solid; }
+.odds__row b { font: 700 1.5rem var(--font-num); text-align: right; font-variant-numeric: tabular-nums; }
+.odds__row--good { border-color: rgba(159,224,182,.45); background: rgba(40,80,56,.25); } .odds__row--good b { color: var(--laurel-2); }
+.odds__row--bad { border-color: rgba(240,120,108,.45); background: rgba(90,28,22,.28); } .odds__row--bad b { color: var(--crimson-3); }
+/* banco */
+.bank__top { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: .5rem; }
+.bank__cell { display: flex; flex-direction: column; gap: .15rem; padding: .6rem .75rem; border-radius: 8px; background: rgba(20,16,13,.6); border: 1px solid rgba(184,135,58,.3); min-width: 0; }
+.bank__cell:first-child { border-color: rgba(230,191,90,.6); background: linear-gradient(180deg, rgba(80,60,24,.45), rgba(20,16,13,.6)); }
+.bank__lbl { display: inline-flex; align-items: center; gap: .35rem; font: 600 .74rem var(--font-title); letter-spacing: .08em; text-transform: uppercase; color: var(--bronze-3, #d9b27a); }
+.bank__num { font: 700 2rem var(--font-num); color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1; overflow-wrap: anywhere; }
+.bank__num--sm { font-size: 1.35rem; color: var(--marble); } .bank__num.is-good { color: var(--laurel-2); }
+.bank__num.bump { animation: bump .35s var(--ease-pop); display: inline-block; }
+.bank__row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .45rem 0; border-top: 1px solid rgba(184,135,58,.18); }
+.bank__rowlbl { display: inline-flex; align-items: center; gap: .4rem; font: 600 .95rem var(--font-title); letter-spacing: .04em; }
+.bank__log { display: grid; gap: .2rem; padding: .55rem .7rem; border-radius: 8px; background: rgba(14,11,9,.55); border: 1px solid rgba(184,135,58,.2); }
+.bank__logrow { display: flex; align-items: center; gap: .45rem; font-size: .88rem; } .bank__logrow.is-good { color: var(--laurel-2); }
+.bank__cols { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; align-items: start; }
+.bank__item { padding: .45rem .6rem; gap: .5rem; } .bank__item small { display: block; font-size: .76rem; }
+/* tela de resultado: a vida que fica para a próxima luta */
+.res__vit { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .55rem; padding: .5rem .7rem; border-radius: 8px; background: rgba(20,16,13,.55); border: 1px solid rgba(184,135,58,.25); }
+.res__vit-l { display: inline-flex; align-items: center; gap: .35rem; font: 600 .78rem var(--font-title); letter-spacing: .06em; text-transform: uppercase; color: #f1c9bf; }
+@media (max-width: 640px), (max-height: 460px) {
+  .bank__top { grid-template-columns: 1fr 1fr 1fr; } .bank__num { font-size: 1.4rem; } .bank__num--sm { font-size: 1.05rem; }
+  .bank__cols { grid-template-columns: 1fr; } .odds__row b { font-size: 1.2rem; } .odds__row { grid-template-columns: 3.4rem 1fr; padding: .35rem .55rem; }
+  .res__vit { grid-template-columns: 1fr auto; } .res__vit-l { grid-column: 1 / -1; }
+}

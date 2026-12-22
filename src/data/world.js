@@ -81,6 +81,7 @@
     board:     { name: 'Quadro de Contratos', icon: 'scroll', building: 'board', verb: 'Ver contratos' },
     gate:      { name: 'Guarda do Portão',  icon: 'gate',    building: 'gate',   verb: 'Viajar' },
     arena:     { name: 'Mestre da Arena',   icon: 'trophy',  building: 'arena',  verb: 'Entrar na arena' },
+    banker:    { name: 'Banqueiro',         icon: 'coin',    building: 'bank',   verb: 'Entrar no banco' },
   };
   D.npcs = {
     porto: {
@@ -91,6 +92,7 @@
       trainer: { name: 'Mestre Aristo', look: { skin: '#bf9068', hair: '#e8e2d4', tint: '#8a7a3a' }, lines: L('Um estilo é uma pergunta. A arena é a resposta.', 'Quem aprende tudo ao mesmo tempo não aprende nada.') },
       gate: { name: 'Capitão Leandro', look: { skin: '#c4936a', hair: '#2a2a2a', tint: '#8a2a2a' }, lines: L('A caravana parte quando o sol permite.', 'Viaje leve. O que importa você leva na cabeça.') },
       arena: { name: 'Arauto Cleon', look: { skin: '#d2a47c', hair: '#8a6a2a', tint: '#c49a3a' }, lines: L('A areia espera. A multidão também.', 'Seu nome ainda é pequeno nos cartazes. Vamos mudar isso.') },
+      banker: { name: 'Teodora', look: { skin: '#d6a981', hair: '#2a2420', tint: '#3a5a7a' }, lines: L('Ouro na bolsa é ouro de ladrão. Ouro aqui é seu.', 'Rende pouco, mas rende todo dia. E ninguém rouba um livro-caixa.') },
       citizens: [{ name: 'Mercador de Peixe', look: { skin: '#b98660', hair: '#4a3a2a', tint: '#4a7a8a' }, lines: L('Hoje a pesca foi boa — mas o dono do coliseu pagou mais pelos leões.', 'Já viu um tubarão? É como o Imperador: só aparece quando sente sangue.') }, { name: 'Guarda do Cais', look: { skin: '#c4936a', hair: '#2a2a2a', tint: '#6a6a7a' }, lines: L('Aqui ninguém briga na rua. Brigam na arena e cobram ingresso.', 'Cuidado com os gatos do porto: roubam mais que os ladrões.') }, { name: 'Menino do Porto', look: { skin: '#d9ae88', hair: '#6a4a2a', tint: '#b86a4a' }, lines: L('Quando eu crescer vou ser gladiador! Ou pescador. Ou os dois.', 'Você é de verdade? Posso ver sua espada?') }] },
     gorkhal: {
       smith: { name: 'Grakka Mão-de-Brasa', look: { skin: '#6a8a4a', hair: '#1a1a1a', tint: '#7a3a2a' }, lines: L('Machado sem fome é só um pedaço de ferro.', 'Rápido não paga. Forte paga.') },
@@ -100,6 +102,7 @@
       trainer: { name: 'Mestre Dorgak', look: { skin: '#6a8a4a', hair: '#1a1a1a', tint: '#7a2a2a' }, lines: L('Força é o que sobra depois que a técnica falha.', 'Aprenda a levar um soco antes de aprender a dar.') },
       gate: { name: 'Vigia Ruk', look: { skin: '#6a8a4a', hair: '#2a2a2a', tint: '#5a4a3a' }, lines: L('A estrada é longa. O orc é paciente.', 'Se voltar vivo, traga história.') },
       arena: { name: 'Arauto Brogh', look: { skin: '#71914f', hair: '#3a1a1a', tint: '#aa3a2a' }, lines: L('No Fosso, não há segunda chance — só segunda luta.', 'Os ancestrais assistem.') },
+      banker: { name: 'Bolgra Dente-de-Ouro', look: { skin: '#6a8a4a', hair: '#2a1a1a', tint: '#8a6a2a' }, lines: L('Guarda aqui. Quem tenta tirar sem ser dono vira exemplo.', 'Juros? Juros é o ouro trabalhando enquanto você apanha.') },
       citizens: [{ name: 'Ferreiro Aprendiz', look: { skin: '#6a8a4a', hair: '#1a1a1a', tint: '#8a5a3a' }, lines: L('Ainda não derreti nada que não devia. Hoje.', 'O mestre diz que meu martelo tem alma. Eu acho que está cansado.') }, { name: 'Guerreira Veterana', look: { skin: '#5f7f42', hair: '#b8b0a0', tint: '#6a3a3a' }, lines: L('Vi o Touro cair uma vez. Não sobrou arena inteira.', 'Não confie em quem não tem cicatrizes. Confie menos em quem esconde.') }, { name: 'Filhote Orc', look: { skin: '#7a9a5a', hair: '#2a2a2a', tint: '#a86a3a' }, lines: L('Vou ser maior que o Touro!', 'Meu pai disse que você é fraco. Mostra que ele errou.') }] },
     sylvaneth: {
       smith: { name: 'Aelindra', look: { skin: '#e4c9a8', hair: '#c8d8a0', tint: '#4a7a5a' }, lines: L('A lâmina deve ouvir o vento antes de cortá-lo.', 'Fazemos poucas, e fazemos para durar três vidas.') },
@@ -109,6 +112,7 @@
       trainer: { name: 'Mestra Silvani', look: { skin: '#e0c7a4', hair: '#b0c090', tint: '#4a8a6a' }, lines: L('O arqueiro paciente nunca erra — só atrasa.', 'Cada passo para trás é uma flecha a mais.') },
       gate: { name: 'Sentinela Faelar', look: { skin: '#e4c9a8', hair: '#8a9a6a', tint: '#4a6a4a' }, lines: L('As trilhas escolhem quem passa.', 'Vá com cuidado: a floresta tem boa memória.') },
       arena: { name: 'Voz da Clareira', look: { skin: '#ecd5b8', hair: '#c8d8a0', tint: '#6aaa8a' }, lines: L('A clareira se abre para quem sabe esperar.', 'Respire. Depois lute.') },
+      banker: { name: 'Ilvaren', look: { skin: '#e8d0b0', hair: '#d8d0a0', tint: '#7a6a3a' }, lines: L('A árvore guarda a seiva no inverno. Faça o mesmo com o ouro.', 'O que fica guardado o dia todo cresce um pouco. Paciência é a taxa.') },
       citizens: [{ name: 'Colhedora de Mel', look: { skin: '#e8d0b0', hair: '#a8b888', tint: '#c8a84a' }, lines: L('As abelhas gostam de você. Isso é raro.', 'Se ouvir zumbido, fique parado. É respeito.') }, { name: 'Jovem Arqueiro', look: { skin: '#e0c7a4', hair: '#9aa070', tint: '#4a7a5a' }, lines: L('Treino desde o amanhecer. Ainda erro o terceiro galho.', 'Você luta de perto? Que coragem... ou desespero.') }, { name: 'Ancião Antigo', look: { skin: '#e8dcc4', hair: '#f0f0f0', tint: '#7a6a9a' }, lines: L('Vi gladiadores nascerem e árvores caírem. As árvores demoraram mais.', 'A pressa é um vício dos jovens e dos mortos.') }] },
     kharzum: {
       smith: { name: 'Borin Barba-de-Fogo', look: { skin: '#d0a07a', hair: '#8a3a1a', tint: '#8a4a2a' }, lines: L('Martelo bom canta quando acerta. O seu está cantando?', 'Temperar é paciência. Quebrar é só uma tarde.') },
@@ -118,6 +122,7 @@
       trainer: { name: 'Mestre Thrain', look: { skin: '#c99a73', hair: '#5a3a1a', tint: '#8a6a2a' }, lines: L('Escudo levanta rápido, escudo cai devagar. Pense nisso.', 'O bom defensor não recua: escolhe onde ficar.') },
       gate: { name: 'Vigia Dolgrim', look: { skin: '#c99a73', hair: '#7a5a3a', tint: '#5a5a6a' }, lines: L('O portão só abre para quem sabe onde vai.', 'Traga ouro. A caravana não aceita gratidão.') },
       arena: { name: 'Mestre da Câmara', look: { skin: '#d0a07a', hair: '#8a5a2a', tint: '#aa4a2a' }, lines: L('Dentro da Câmara de Fogo, só há uma regra: levante o escudo.', 'A montanha escuta cada golpe.') },
+      banker: { name: 'Durna Cofre-Fundo', look: { skin: '#d0a07a', hair: '#7a3a1a', tint: '#6a5a3a' }, lines: L('Pedra, ferro e três fechaduras. O seu ouro dorme melhor que você.', 'Depositou hoje? Rende amanhã. Anão não paga juros de vento.') },
       citizens: [{ name: 'Minerador Cansado', look: { skin: '#b98660', hair: '#4a3a2a', tint: '#5a5a4a' }, lines: L('Hoje cavei mais fundo que o Imperador consegue sonhar.', 'Encontrei uma pedra brilhante. Era só mica. Como sempre.') }, { name: 'Aprendiz de Runas', look: { skin: '#d6a981', hair: '#8a5a2a', tint: '#5a7aaa' }, lines: L('Estou aprendendo a escrever palavras que as pedras entendem.', 'Cuidado: aquela runa só funciona de manhã.') }, { name: 'Criança Anã', look: { skin: '#d9ae88', hair: '#a86a2a', tint: '#aa6a4a' }, lines: L('Quando eu crescer, minha barba vai tocar o chão!', 'Papai disse que quem derrotou o Imperador ganha uma montanha.') }] },
   };
 

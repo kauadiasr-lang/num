@@ -35,7 +35,8 @@
       }
       if (hero.unspent === 0) col.append(el('p', { class: 'prose muted', style: { fontSize: '.85rem' } }, 'Cada nível dá 3 pontos de atributo e 1 de estilo.'));
       const line = (name, val, tip) => el('div', { class: 'stat-row', 'data-tip': tip }, el('span', null, name), el('b', null, val));
-      stats.append(line('Vida', d.hpMax, 'Vida máxima.'), line('Mana', d.mpMax, 'Mana máxima.'), line('Ataque', Math.round(d.atk), 'Dano base do golpe com a arma (antes de rolagem e armadura do rival).'), line('Defesa', Math.round(d.def), 'Reduz o dano recebido.'),
+      const hv = Game.heroHp(hero), fz = Game.fatigue(hero);      // a vida de agora fica entre lutas; a fadiga tira força e esquiva (src/game/vitals.js)
+      stats.append(line('Vida', `${hv.hp} / ${d.hpMax}`, 'Vida agora / vida máxima. A luta começa com a vida de agora: durma ou beba uma poção para encher.'), line('Fadiga', fz ? `${fz}/${Game.VITALS.FAT_MAX} · −${Math.round(Game.VITALS.FAT_STEP * fz * 100)}%` : 'nenhuma', fz ? Game.fatigueText(fz) + '. Dormir tira.' : 'Cada derrota soma 1 nível (até 3), e cada nível tira 8% da força e da esquiva.'), line('Mana', d.mpMax, 'Mana máxima.'), line('Ataque', Math.round(d.atk), 'Dano base do golpe com a arma (antes de rolagem e armadura do rival).'), line('Defesa', Math.round(d.def), 'Reduz o dano recebido.'),
         line('Esquiva', Math.round(d.dodge) + '%', 'Chance de evitar um golpe.'), line('Precisão', Math.round(d.acc) + '%', 'Chance base de acertar.'), line('Crítico', Math.round(d.crit) + '%', 'Chance de golpe crítico.'), line('Alcance', d.range[0] === d.range[1] ? d.range[0] : d.range[0] + '–' + d.range[1], 'Casas da pista em que sua arma acerta.'));
       box.append(col, stats); return box;
     }
@@ -227,7 +228,8 @@
               UI.btn('Lutar', { variant: 'primary', cls: 'btn--sm', icon: 'sword', onClick: () => startFight(f) })));
           }
           return box; } }], { initial: h._cur || 'ladder', onChange: id => { h._cur = id; } });
-      h.body.innerHTML = ''; h.body.append(tabs);
+      h.body.innerHTML = ''; const warn = P.vitalsWarn && P.vitalsWarn(state); if (warn) h.body.append(warn);      // ferido ou cansado: avisa ANTES de escolher a luta
+      h.body.append(tabs);
     };
     draw(); return h;
   };

@@ -25,9 +25,13 @@
     { id: 'arcane', role: 'arcanist', x: 2520, w: 260, h: 370, name: 'Mercado Arcano', icon: 'sparkle', verb: 'Ver o mercado' },
     { id: 'school', role: 'trainer', x: 2915, w: 330, h: 320, name: 'Mestre de Estilos', icon: 'book', verb: 'Treinar' },
     { id: 'board', role: null, x: 3265, w: 190, h: 240, name: 'Quadro de Contratos', icon: 'scroll', verb: 'Ver contratos' },
+    // depois do quadro, no fim da rua (sempre ACRESCENTAR no fim: PLACES[2], [4] e [5] são lidos pela posição): o banco, para guardar
+    // o ouro antes de dormir na rua ou de arriscar uma luta (src/game/bank.js), e o beco onde se dorme de graça (src/game/vitals.js)
+    { id: 'bank', role: 'banker', x: 3600, w: 300, h: 300, name: 'Banco', icon: 'coin', verb: 'Entrar no banco' },
+    { id: 'beco', role: null, x: 3930, w: 220, h: 200, name: 'Beco', icon: 'sleep', verb: 'Dormir na rua' },
   ];
-  const WORLD_W = 3440;
-  const LAMPS = [425, 1620, 2340, 2700, 3125];          // só nos vãos sem placa pendurada (placa e poste no mesmo vão se atropelavam)
+  const WORLD_W = 4140;
+  const LAMPS = [425, 1620, 2340, 2700, 3125, 3790];          // só nos vãos sem placa pendurada (placa e poste no mesmo vão se atropelavam)
 
   // ---------- cor ----------
   const rgb = hex => { if (hex[0] === 'r') { const m = hex.match(/[\d.]+/g); return [+m[0], +m[1], +m[2]]; } const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -257,6 +261,40 @@
     },
   };
 
+  // Banco: o prédio mais fechado da rua (paredes de bloco, janelas gradeadas, colunas e escadaria): lê-se "cofre" pela silhueta.
+  PAINT.bank = function (c, S, p, wl) {
+    const pal = S.pal;
+    box(c, -150, -14, 300, 14, pal.wall2, 3); box(c, -138, -28, 276, 14, pal.wall, 3);          // escadaria
+    wall(c, S, -130, -228, 260, 200, { blocks: true });
+    for (const x of [-112, -48, 48, 112]) column(c, S, x, -28, -228, 20);
+    for (const x of [-93, 67]) { win(c, S, x, -196, 26, 50, wl, false); strokes(c, [x + 8.7, -196, x + 8.7, -146, x + 17.3, -196, x + 17.3, -146], 2.6, 1); }   // grades
+    door(c, S, 0, -28, 56, 118, { frame: pal.wall2, glow: 'rgba(255,214,120,.22)' });
+    plaque(c, S, 0, -190, 'coin', 48);
+    box(c, -142, -246, 284, 18, pal.wall2, 3.2);
+    roof(c, S, -138, 138, -246, { h: 66 });
+    // sacos de moedas amarrados ao lado da porta: o ofício antes da placa
+    for (const [x, sc] of [[-76, 1], [-56, 0.78], [78, 0.9]]) { const r = 14 * sc, y = -28 - r; c.beginPath(); c.ellipse(x, y, r, r * 1.05, 0, 0, 6.283); ink(c, '#a9884e', 2.6); strokes(c, [x - r * 0.45, y - r * 0.95, x + r * 0.45, y - r * 0.95], 3, 1); c.fillStyle = '#e6bf5a'; c.beginPath(); c.arc(x - r * 0.2, y + r * 0.1, r * 0.28, 0, 6.283); c.fill(); }
+  };
+  // Beco: o vão escuro entre duas paredes, com palha, um cobertor e caixotes. É de graça e é por sua conta.
+  PAINT.beco = function (c, S, p, wl) {
+    const pal = S.pal;
+    wall(c, S, -112, -196, 72, 196); wall(c, S, 40, -172, 72, 172);
+    c.beginPath(); c.rect(-40, -156, 80, 156); ink(c, '#1a1410', 3);
+    poly(c, [-40, -156, -24, -136, -24, 0, -40, 0]); ink(c, sh(pal.wall2, -0.5), 2.2);
+    poly(c, [40, -156, 24, -136, 24, 0, 40, 0]); ink(c, sh(pal.wall2, -0.62), 2.2);
+    strokes(c, [-40, -138, 40, -130], 2, 0.85);                                                  // varal
+    poly(c, [-26, -137, -6, -135, -8, -106, -24, -110]); ink(c, pal.accent, 2.2);
+    poly(c, [4, -134, 20, -132, 18, -114, 6, -116]); ink(c, '#d8cbb0', 2);
+    box(c, -106, -46, 46, 46, '#8a6438', 3); strokes(c, [-106, -46, -60, 0, -60, -46, -106, 0], 2, 0.45);
+    box(c, -98, -82, 34, 36, '#7a5630', 3); strokes(c, [-98, -64, -64, -64], 2, 0.45);
+    c.beginPath(); c.ellipse(30, -9, 54, 13, 0, 0, 6.283); ink(c, '#c9a85a', 2.6);              // palha
+    strokes(c, [-14, -11, -22, -18, -2, -13, -6, -22, 52, -9, 62, -17, 70, -7, 80, -14], 2, 0.6);
+    poly(c, [6, -11, 60, -16, 64, -3, 4, -1]); ink(c, '#7a3a3a', 2.4);                         // cobertor
+    strokes(c, [20, -13, 22, -2, 38, -14, 40, -2], 1.6, 0.4);
+    barrel(c, 94, 0, 30, 40);
+    strokes(c, [72, -150, 90, -150, 90, -150, 90, -140], 2.6, 1); box(c, 84, -140, 12, 16, '#3a3330', 2);   // lanterna apagada
+  };
+
   // ---------- fundo distante (repete na horizontal; desliza a 30% da câmera) ----------
   function paintFar(c, S, tw) {
     const pal = S.pal, r = AoB.makeRng(AoB.hashStr(S.arch + 'far')), haze = mixc(pal.wall2, pal.skyMid, 0.55), haze2 = mixc(pal.wall2, pal.skyMid, 0.35);
@@ -310,7 +348,7 @@
     // numa perda, telas NOVAS: o contexto da antiga pode ter morrido, e repintar nela não faria nada
     gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.glowR = glowSprite('rgba(255,40,60,.95)'); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
     _loadIcons() {
-      const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book'], loads = [];
+      const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book', 'coin'], loads = [];
       for (const n of need) {
         const svg = AoB.Icons.svg(n, 64).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('stroke="currentColor"', 'stroke="#f6e7c3"').replace('stroke-width="1.7"', 'stroke-width="2.2"');
         const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

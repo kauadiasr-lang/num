@@ -429,6 +429,44 @@ pelo navegador (janela anônima, "apagar dados ao fechar", limpeza de dados do s
 - **Aviso de navegador que não guarda**: se o armazenamento está bloqueado, "Seus heróis" diz isso e aponta a cópia em arquivo.
 - **Limite honesto**: se o navegador apaga TODOS os dados do site (as duas casas juntas), só a cópia em arquivo salva o herói.
 
+### 4.23 Vida entre lutas, fadiga e onde dormir
+**Pedidos**: "Ele tá regenerando a vida a toda luta, tornando poções de vida e dormir desnecessários, os pontos de fadiga por
+derrota" e "Volta com o sistema de fadiga antigo também, se morrer aumenta um nível de fadiga em até 3 níveis e diminui tua força,
+tem como dormir na taverna ou na rua, mas na rua tu pode ser roubado".
+**Do antigo, fica**: a vida no herói entre lutas; +1 nível de fadiga por derrota, até 3, e −8% de dano e de esquiva por nível;
+dormir pago ou de graça com risco; 3 noites seguidas sem dormir = +1 nível.
+**O que muda e por quê** (`src/game/vitals.js`, puro):
+- **Vida como fração** (`hero.hpf`): trocar de armadura não cura nem fere. Fora da luta volta 3%/h (viajar cura um pouco); as
+  2 horas da própria luta não contam. Poção de vida também na Bolsa, fora da luta.
+- **Derrota**: sai carregado com 20% e +1 de fadiga. Desistir não cansa e guarda a vida. Provas (sem penalidade) não ferem.
+- **Quarto da taverna**: vida cheia, fadiga zero, Descansado; custa o de sempre (10 + 3/nível) **+15 por nível de fadiga** (o
+  curandeiro do antigo, que cobrava 30 por nível, embutido na cama).
+- **Beco (dormir na rua)**: lugar novo no fim da praça. Noite tranquila: +30% de vida e a fadiga some. **O risco cai no ouro
+  carregado**, não em quem já está mal: a chance de ladrão vai de 22% (bolsa quase vazia) a 45% (bolsa pesada, relativa ao nível)
+  e ele leva 25–40% do ouro da bolsa; a noite rende só +10% e a fadiga fica. O banco não é tocado: guardar antes é a jogada.
+  No antigo, quem estava sem ouro era expulso com fadiga 3 e perdia peças — a espiral de derrota que este desenho evita.
+  O sorteio usa a semente do dia (recarregar não muda a noite).
+- **Fogueira da estrada** conta como noite: +25% e −1 de fadiga.
+- **Onde aparece**: barra de vida e selo de fadiga (ícone + 3 pontos, forma e cor) no topo da praça, estrada e floresta; selo
+  na placa da luta; aviso na arena antes de lutar ferido (<35%) ou cansado; tela de resultado com a barra drenando da vida de
+  entrada à de saída e a dica "você entrou com X%"; ficha com vida atual e fadiga.
+**Medido** (`node tests/bots.js --runs 6`, antes → depois, campanhas terminadas): hábil Colosso 100→100%, Dança 100→100%,
+Muralha 83→100%, Predador 17→17%; médio 83→100%, 100→100%, 83→83%, 0→0%; descuidado 0→0%, Dança 100→33%, Muralha 50→83%,
+Predador 0→0%. As campanhas levam mais lutas (Dança hábil 223→319) porque cama e poção agora contam. Os bots descansam como um
+jogador: quarto antes de rival se tiver ouro, beco (guardando o ouro no banco) se não tiver; o descuidado só quando a barra
+passa de 60% para baixo.
+
+### 4.24 Banco
+**Do antigo**: ouro guardado longe de ladrão e da multa de derrota (fica); 2% de juros compostos por amanhecer sem teto, que
+virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s de relógio real); depósito de peças sem limite.
+**O que muda** (`src/game/bank.js`, puro; `src/ui/rest.js`):
+- **Juros simples de 1% sobre o menor saldo do dia**: o depósito de hoje rende amanhã; guardar à noite e sacar de manhã não rende.
+- **Teto por dia = 60% do preço do quarto**: dormir só para render sempre custa mais do que rende; o dia que passa jogando paga.
+- **Uma conta em todas as cidades**, extrato das 10 últimas movimentações, "amanhã +X" (e "depois, +Y por dia" logo após guardar).
+- **Cofre de 30 peças** (a bolsa tem 60); encantamentos e runas ficam na peça guardada.
+- **Prédio novo** no fim de cada praça, depois do Quadro de Contratos: colunas, janelas gradeadas, sacos de moedas, placa de moeda;
+  um banqueiro por cidade com o jeito do povo. O ouro do banco fica fora da multa de derrota (5% do ouro da bolsa) e do ladrão do beco.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

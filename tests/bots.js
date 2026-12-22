@@ -134,8 +134,22 @@ function fight(state, foeDef, botName, assist) {
 }
 
 // ---------- gestão do herói pelo bot (compra, atributos, estilo) ----------
+// descanso (src/game/vitals.js: a vida fica de uma luta para a outra), como um jogador faria: antes de um RIVAL da escada, quem não
+// é descuidado se cura de tudo (quarto se tiver ouro; sem ouro, noites no salão até 80%); antes de um duelo rápido só deita se
+// estiver abaixo da metade ou bem cansado, e bebe uma poção pequena se sobrar. O descuidado deita quando a barra fica abaixo
+// de 60% ou com a fadiga em 2: a tela de derrota diz "você entrou com X% da vida" e o aviso da arena
+// aparece, então até quem não presta atenção aprende depois de algumas derrotas.
+function rest(state, botName, rival) {
+  const hero = state.hero, cost = Game.roomCost(hero), hp = () => Game.hpf(hero), fat = () => Game.fatigue(hero);
+  const need = botName === 'careless' ? hp() < 0.6 || fat() >= 2 : rival ? hp() < 0.95 || fat() > 0 : hp() < 0.55 || fat() >= 2;
+  if (!need) { if (botName !== 'careless' && hp() < 0.8 && (hero.inventory.pot_hp_s || 0) > 1) Game.drinkOutside(state, 'pot_hp_s'); return; }
+  if (hero.gold >= cost * (botName === 'careless' ? 3 : 1)) { hero.gold -= cost; Game.sleepUntilMorning(state, 'room'); return; }
+  const more = () => (botName === 'careless' ? hp() < 0.6 : hp() < 0.8 || fat() > 0);       // noites seguidas na rua até a barra sair do vermelho
+  for (let n = 0; n < 3 && (n === 0 || more()); n++) { if (botName !== 'careless' && hero.gold > 0) Game.bankDeposit(state, hero.gold); Game.sleepUntilMorning(state, 'street'); }
+}
 function manage(state, style, botName) {
   const hero = state.hero, B = BUILD[style];
+  if (hero.bank && hero.bank.gold) Game.bankWithdraw(state, hero.bank.gold);      // o que ficou guardado para dormir na rua volta para as compras
   while (hero.unspent > 0) { let k = D.attrs.slice().sort((a, b) => B.weights[b] / (hero.attrs[b] + 3) - B.weights[a] / (hero.attrs[a] + 3))[0]; if (!Game.spendAttr(hero, k)) break; }
   if (botName !== 'careless') for (const n of D.styles[style].tree) Game.learnNode(hero, n.id);
   else for (const n of D.styles[style].tree.slice(0, 2)) Game.learnNode(hero, n.id);
@@ -171,8 +185,9 @@ function campaign(style, botName, seed, opt = {}) {
     // política dos bots: o card do rival mostra o nível recomendado; quem não é descuidado treina em duelos até ficar a 1 nível dele, e treina mais a cada par de derrotas (pessoa real faria o mesmo)
     const lost = log.rivalLosses[next] || 0, patience = botName === 'careless' ? 4 : 2, need = lvlGap + Math.floor(lost / patience);   // cada 2 derrotas seguidas (4 se descuidado) o bot pede mais 1 nível de folga
     if (need > 1 && botName !== 'careless' || need > 4) {
-      const duel = Game.quickDuels(state)[1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
+      rest(state, botName, false); const duel = Game.quickDuels(state)[1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
     }
+    rest(state, botName, true);
     const B = fight(state, rival, botName, opt.assist); Game.applyFightResult(state, B, rival, B.result, opt.assist);
     log.fights++; log.rounds.push(B.round); log.rivalsTried++;
     if (B.result === 'win') { log.wins++; if (!log.rivalLosses[next]) log.firstTry++; } else { log.losses++; log.rivalLosses[next] = (log.rivalLosses[next] || 0) + 1; }
