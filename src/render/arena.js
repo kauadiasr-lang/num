@@ -22,6 +22,8 @@
   class Arena {
     constructor(o) {
       this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.pal = Object.assign({}, FALLBACK_PAL, this.city.palette || {});
+      // fora da arena (Floresta): clareira na mata com o céu da floresta; sem plateia, sem tochas (src/render/forest.js tem a paleta)
+      this.place = o.place || null; this.corrupt = !!o.corrupt; if (this.place === 'forest' && R.Forest) this.pal = Object.assign({}, FALLBACK_PAL, R.Forest.PAL);
       this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null;
       this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
       this.time = o.time === undefined ? 15 : o.time; this.weather = o.weather || 'clear'; this.L = R.Sky.light(this.time);
@@ -34,7 +36,7 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
     /** Tochas acesas do entardecer até o amanhecer, e sempre com chuva escura ou nas ligas de braseiros à noite. */
-    get torchLit() { const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
+    get torchLit() { if (this.place) return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
     resize(w, h, dpr) {
       this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h);
@@ -59,6 +61,7 @@
         x.fillStyle = isDay ? (L.dusk > 0.3 ? '#ffd29a' : '#fff6d6') : '#eef2fa'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill();
         if (!isDay) { x.fillStyle = sc[0]; x.globalAlpha = 0.9; x.beginPath(); x.arc(bx + br * 0.42, by - br * 0.22, br * 0.84, 0, 6.283); x.fill(); x.globalAlpha = 1; }
       }
+      if (this.place === 'forest') { this._clearing(x, w, h, hz, gy, sc, r, rain); return; }
       if (T.gold && !cloudy) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
       // horizonte da cidade atrás das arquibancadas (silhueta de um tom só, mais azulada quanto mais longe)
       this._skyline(x, w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
@@ -114,12 +117,50 @@
       if (arch === 'rock') { x.fillStyle = 'rgba(80,70,70,.35)'; for (let i = 0; i < 3; i++) { const sx = w * (0.15 + i * 0.33 + r.next() * 0.1); x.beginPath(); x.ellipse(sx, base - h * 0.12, w * 0.02, h * 0.05, 0.2, 0, 6.283); x.fill(); } }
     }
 
+    /** Clareira da Floresta: morros enevoados, troncos do meio da mata, a copa fechando o alto, dois troncos grandes emoldurando
+     *  a luta e chão de capim com a terra batida no meio. No Coração (corrupt), a árvore morta ao fundo, raízes roxas e o chão escuro. */
+    _clearing(x, w, h, hz, gy, sc, r, rain) {
+      const P = this.pal, mix = R.Sky.mix, ink = '#1f170f', haze = mix('#3e5a3c', sc[1], 0.6), corrupt = this.corrupt;
+      // morros e pinheiros enevoados
+      x.fillStyle = mix('#3e5a3c', sc[1], 0.74); x.beginPath(); x.moveTo(0, hz + 10); for (let i = 0; i <= 8; i++) x.quadraticCurveTo(w * (i - 0.5) / 8, hz - h * (0.12 + 0.08 * Math.abs(Math.sin(i * 1.7))), w * i / 8, hz - h * 0.05 * (i % 2)); x.lineTo(w, gy); x.lineTo(0, gy); x.closePath(); x.fill();
+      x.fillStyle = haze; for (let px = 0; px < w; px += w * (0.02 + r.next() * 0.03)) { const th = h * (0.1 + r.next() * 0.12), by = hz + h * 0.06; for (let k = 0; k < 3; k++) { const ww = (h * 0.03 - k * h * 0.007) * (th / (h * 0.16)); x.beginPath(); x.moveTo(px - ww, by - k * th * 0.28); x.lineTo(px + ww, by - k * th * 0.28); x.lineTo(px, by - (k + 1) * th * 0.34 - h * 0.01); x.closePath(); x.fill(); } x.fillRect(px - 1.5, by, 3, gy - by); }
+      // troncos do meio da mata e a copa
+      x.fillStyle = mix(corrupt ? '#2e2434' : '#2a3626', sc[1], 0.22); for (let px = w * 0.03; px < w; px += w * (0.05 + r.next() * 0.06)) { const tw2 = h * (0.018 + r.next() * 0.02); x.beginPath(); x.moveTo(px - tw2, gy - h * 0.08); x.lineTo(px - tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.6, 0); x.lineTo(px + tw2, gy - h * 0.08); x.fill(); }
+      x.fillStyle = mix(corrupt ? '#2a1e30' : '#24402a', sc[1], 0.14); x.fillRect(0, 0, w, h * 0.06); for (let px = -w * 0.05; px < w * 1.05; px += w * (0.07 + r.next() * 0.05)) { x.beginPath(); x.ellipse(px, h * (0.06 + r.next() * 0.05), w * (0.06 + r.next() * 0.04), h * (0.06 + r.next() * 0.03), 0, 0, 6.283); x.fill(); }
+      if (corrupt) {   // a árvore morta do Coração ao fundo, com o oco aceso
+        const cx = w * 0.62, tw2 = h * 0.07; x.fillStyle = '#2e2232'; x.beginPath(); x.moveTo(cx - tw2 * 1.6, gy - h * 0.06); x.lineTo(cx - tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 1.6, gy - h * 0.06); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2.5; x.stroke();
+        x.strokeStyle = 'rgba(150,70,220,.7)'; x.lineWidth = 2.4; for (let i = 0; i < 7; i++) { x.beginPath(); x.moveTo(cx, hz - h * 0.05); let px = cx, py = hz - h * 0.05; for (let k = 0; k < 4; k++) { px += (i % 2 ? 1 : -1) * h * (0.02 + r.next() * 0.02); py += h * (r.next() - 0.35) * 0.06; x.lineTo(px, py); } x.stroke(); }
+        x.fillStyle = '#120a14'; x.beginPath(); x.ellipse(cx, hz - h * 0.05, h * 0.03, h * 0.045, 0, 0, 6.283); x.fill();
+      }
+      // dois troncos grandes nas bordas emolduram a luta (luz da esquerda: sombra recortada à direita)
+      for (const [tx, tw2] of [[w * 0.04, h * 0.09], [w * 0.95, h * 0.11]]) {
+        const col = corrupt ? '#3a2a3c' : '#5d4330'; x.fillStyle = col; x.beginPath(); x.moveTo(tx - tw2 * 1.4, gy + h * 0.03); x.lineTo(tx - tw2 * 0.8, 0); x.lineTo(tx + tw2 * 0.8, 0); x.lineTo(tx + tw2 * 1.4, gy + h * 0.03); x.closePath(); x.fill();
+        x.save(); x.clip(); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(tx + tw2 * 0.25, 0, tw2 * 2, gy + h * 0.05); x.restore();
+        x.strokeStyle = ink; x.lineWidth = 3; x.beginPath(); x.moveTo(tx - tw2 * 1.4, gy + h * 0.03); x.lineTo(tx - tw2 * 0.8, 0); x.moveTo(tx + tw2 * 0.8, 0); x.lineTo(tx + tw2 * 1.4, gy + h * 0.03); x.stroke();
+        x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 1.6; for (let i = 0; i < 9; i++) { const yy = r.next() * gy, xx = tx + (r.next() - 0.5) * tw2; x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx, yy - h * 0.05); x.stroke(); }
+      }
+      // chão: capim nas bordas, terra batida no meio (onde se luta), pedrinhas e tufos
+      let gr = x.createLinearGradient(0, gy - 4, 0, h); gr.addColorStop(0, corrupt ? '#3a3040' : '#4a6a34'); gr.addColorStop(1, corrupt ? '#241c2a' : '#2e4422'); x.fillStyle = gr; x.fillRect(0, gy - 4, w, h - gy + 4);
+      x.fillStyle = rain ? (corrupt ? '#3a2e36' : '#5a4a32') : (corrupt ? '#4a3a44' : '#7a6444'); x.beginPath(); x.ellipse(w * 0.5, gy + (h - gy) * 0.42, w * 0.46, (h - gy) * 0.36, 0, 0, 6.283); x.fill();
+      x.strokeStyle = corrupt ? '#1a1220' : '#24361c'; x.lineWidth = 1.6; for (let i = 0; i < 80; i++) { const xx = r.next() * w, yy = gy + r.next() * (h - gy); x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx - 2, yy - 7); x.moveTo(xx, yy); x.lineTo(xx + 3, yy - 8); x.stroke(); }
+      for (let i = 0; i < 10; i++) { x.fillStyle = '#8a8070'; x.beginPath(); x.ellipse(r.next() * w, gy + 8 + r.next() * (h - gy - 12), 3 + r.next() * 5, 2 + r.next() * 3, 0, 0, 6.283); x.fill(); }
+      if (corrupt) { x.strokeStyle = 'rgba(140,60,210,.55)'; x.lineWidth = 3; for (let i = 0; i < 6; i++) { const sx = w * (0.1 + r.next() * 0.8), sy = gy + r.next() * (h - gy) * 0.8; x.beginPath(); x.moveTo(sx, sy); x.quadraticCurveTo(sx + w * 0.05, sy + h * 0.02, sx + w * (0.08 + r.next() * 0.06), sy + h * (r.next() - 0.5) * 0.04); x.stroke(); } }
+      if (rain) for (let i = 0; i < 7; i++) { const px = r.next() * w, py = gy + 14 + r.next() * (h - gy - 24), pw = 30 + r.next() * 90, ph = 3 + r.next() * 6; x.globalAlpha = 0.4; x.fillStyle = sc[1]; x.beginPath(); x.ellipse(px, py, pw, ph, 0, 0, 6.283); x.fill(); x.globalAlpha = 1; }
+      x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(0, gy - 4, w, 5);
+      this._staticDone = true;
+    }
+
     update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
     draw(c, torchScale = 1) {
       if (!this.static_) return; c.drawImage(this.static_, 0, 0, this.w, this.h);
       const t = this.t, w = this.w, h = this.h, gy = this.groundY, P = this.pal;
+      if (this.place) {    // clareira: sem plateia, bandeiras nem tochas; pólen de dia, vagalumes à noite
+        const night = this.L.night > 0.5; c.fillStyle = night ? 'rgba(214,255,120,.75)' : 'rgba(255,240,190,.3)';
+        if (this.weather !== 'rain') for (const d of this.dust) { const x = ((d.x + t * d.v * (this.weather === 'wind' ? 4 : 0.6)) % 1) * w, y = gy - h * 0.38 + d.y * h * 0.42 + Math.sin(t * 0.8 + d.ph) * 10, a = night ? 0.5 + Math.sin(t * 3 + d.ph * 3) * 0.5 : 1; c.globalAlpha = a; c.fillRect(x, y, d.s + (night ? 1 : 0), d.s + (night ? 1 : 0)); }
+        c.globalAlpha = 1; this.wx.drawFog(c, w, h, gy + h * 0.02, h / 540); return;
+      }
       // nuvens andando por cima do céu pintado (atrás das arquibancadas só no céu: o recorte é a linha do topo do muro)
       c.save(); c.beginPath(); c.rect(0, 0, w, (this._wallTop || h * 0.37) - h * 0.03); c.clip(); this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.restore();
       // plateia: ombros na cor da roupa e cabeça em tom de pele (gente, não confete); agrupada por cor para poucos fillStyle
@@ -151,7 +192,7 @@
      *  strip = faixa da pista { y, h } (informação de jogo: nunca some no escuro). */
     drawFront(c, cam, lights, strip, vignette = 0.45) {
       const L = this.L, w = this.w, h = this.h, gy = this.groundY, D = this.dark, lit = this.torchLit, z = cam.z || 1;
-      const alpha = (L.night * 0.6 + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);
+      const alpha = ((this.place ? 0.1 + L.night * 0.62 : L.night * 0.6) + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);   // a mata é mais escura que a arena
       if (D.begin(w, h, this.pal.night, alpha, vignette)) {
         if (alpha > 0.01) {
           const f = 1;   // o raio da luz fica fixo (a chama desenhada é que tremula): assim a camada da noite não precisa ser refeita todo quadro
@@ -163,6 +204,7 @@
         D.draw(c);
       }
       if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.12).toFixed(3)})`; c.fillRect(0, 0, w, h); }
+      if (this.corrupt) { c.fillStyle = 'rgba(60,18,84,.14)'; c.fillRect(0, 0, w, h); }
     }
     /** Chuva, respingos, areia no vento e relâmpago — em espaço de tela, por cima de tudo (antes da vinheta). */
     drawWeather(c, W, H) { this.wx.drawFront(c, W, H, this.groundY, H / 540); }

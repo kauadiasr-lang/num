@@ -36,7 +36,7 @@
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null }, bag: [], rested: 0,
-        enchants: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [] },
+        enchants: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false },
       world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0 },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0 },
@@ -90,10 +90,14 @@
     out.hero.lineage = D.lineages && D.lineages[h.lineage] ? h.lineage : null; out.hero.linPoints = Math.round(num(h.linPoints, 0, 0, 999));
     out.hero.linNodes = out.hero.lineage && Array.isArray(h.linNodes) ? h.linNodes.filter((n, i, a) => D.linNodes[n] && D.linNodes[n].lineage === out.hero.lineage && a.indexOf(n) === i) : [];
     if (Game.lineageLook) Game.lineageLook(out.hero);
+    // Floresta (src/game/forest.js): bênção restante e o coração vencido à espera da escolha
+    out.hero.blessed = Math.round(num(h.blessed, 0, 0, 3)); out.hero.heartWon = !!h.heartWon && !out.hero.lineage;
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
       sold: { day: Math.round(num(w.sold && w.sold.day, 0, 0, 1e6)), ids: Array.isArray(w.sold && w.sold.ids) ? w.sold.ids.filter(x => typeof x === 'string').slice(0, 80) : [] }, visited: Array.isArray(w.visited) ? w.visited.filter(valid.city) : [O.city], duelSeq: Math.round(num(w.duelSeq, 0, 0, 1e6)) };
+    if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
+      beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
     if (w.vamps && typeof w.vamps === 'object') out.world.vamps = { night: Math.round(num(w.vamps.night, 0, -1, 1e6)), beaten: Array.isArray(w.vamps.beaten) ? w.vamps.beaten.filter(x => typeof x === 'string' && /^vamp_/.test(x)).slice(0, 12) : [] };
     const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
     const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
@@ -251,9 +255,12 @@
       if (foeDef.night && Game.beatVampire) Game.beatVampire(state, foeDef.id);
       if (foeDef.night && hero.lineage === 'luz') { Game.addMat(hero, 'lagrima', 1); (rewards.mats = rewards.mats || {}).lagrima = 1; }   // a Vigília colhe uma Lágrima de cada vampiro
       if (foeDef.grant && Game.grantLineage && Game.grantLineage(state, foeDef.grant)) rewards.lineage = foeDef.grant;
+      if (foeDef.forest && !foeDef.heart && Game.beatForestFoe) Game.beatForestFoe(state, foeDef.id);       // some da trilha até amanhã (ou até a próxima noite)
+      if (foeDef.heart && Game.winHeart && Game.winHeart(state)) rewards.heart = true;                       // a escolha (Natureza ou Sombras) acontece na floresta
       if (!rec.fewestTurns || B.round < rec.fewestTurns) rec.fewestTurns = B.round;
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }
+    if (hero.blessed > 0) hero.blessed--;                   // a Bênção da Floresta vale por luta, vencida ou não
     Game.advanceTime(state, 2); state.world.duelSeq++; Game.refreshWorld(state);
     return rewards;
   };

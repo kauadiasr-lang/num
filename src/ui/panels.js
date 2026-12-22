@@ -225,6 +225,14 @@
     const state = Run.state, hero = state.hero, h = UI.open({ id: 'gate', title: 'Portão da Cidade', icon: 'gate', width: '40rem', body: el('div', { class: 'stack' }) }), box = h.body;
     const cost = 60 + hero.level * 6, npc = (D.npcs[state.world.city] || {}).gate;
     if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
+    // a trilha a pé até a Floresta Ancestral (de graça, 1 hora): seiva, caçadores, vultos, o Espírito e o Coração Corrompido
+    const f = hero.mats.seiva || 0, linTxt = hero.lineage ? '' : ` ${Game.matLabel('seiva', 6)} e nível ${Game.RITE_LEVEL} para enfrentar o Corrompido (você tem ${f}).`;
+    box.append(el('div', { class: 'card row', style: { borderLeft: '6px solid #6dbb5a' } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Trilha da Floresta Ancestral ', UI.chip('tree', 'a pé · 1 hora')),
+      el('div', { class: 'item__meta' }, 'Árvores com Seiva, caçadores de dia, vultos à noite, o Espírito da Floresta e, no fundo, o Coração Corrompido.' + linTxt)),
+      UI.btn('Ir à floresta', { variant: 'primary', cls: 'btn--sm', icon: 'tree', onClick: async () => {
+        h.close(); AoB.Audio.play('step_dirt', { vol: 0.4 });
+        await AoB.Engine.fade(0.8, () => { Game.advanceTime(state, 1); Game.refreshWorld(state); });
+        Run.save(); AoB.Engine.go('forest', { state, slot: Run.slot, arrive: true }, { instant: true }); } })));
     box.append(el('p', { class: 'prose muted' }, `A caravana leva você a outra cidade em 6 horas (${cost} de ouro). Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
     for (const id of D.cityOrder) {
       const c = D.cities[id], here = id === state.world.city, seen = state.world.visited.includes(id), pal = c.palette;

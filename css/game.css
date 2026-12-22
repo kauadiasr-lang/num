@@ -139,6 +139,10 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .pz-map__pin { position: absolute; top: 50%; width: 2.25rem; height: 2.25rem; margin: -1.125rem 0 0 -1.125rem; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--bronze-3); background: radial-gradient(circle at 35% 30%, #3a2c1f, #1a130d); border: 1px solid var(--bronze-1); transition: transform .14s var(--ease-out), border-color .14s, color .14s; }
 .pz-map__pin:hover, .pz-map__pin:focus-visible { transform: translateY(-3px) scale(1.08); border-color: var(--bronze-3); color: var(--bronze-4); outline: none; }
 .pz-map__pin--hero { width: 2.7rem; height: 2.7rem; margin: -1.35rem 0 0 -1.35rem; color: #1a1109; background: radial-gradient(circle at 35% 30%, var(--bronze-4), var(--bronze-2)); border-color: var(--bronze-4); box-shadow: 0 0 12px rgba(230,191,90,.35); }
+.pz-map__dot { position: absolute; top: 50%; width: .6rem; height: .6rem; margin: -.3rem 0 0 -.3rem; border-radius: 50%; border: 1px solid #1a130d; pointer-events: none; }
+.pz-map__dot--sap { background: #f2c94c; box-shadow: 0 0 6px rgba(242,201,76,.8); }
+.pz-map__dot--foe { background: #d6483f; box-shadow: 0 0 6px rgba(214,72,63,.7); top: calc(50% + .75rem); }
+@media (max-height: 460px) { .hide-short { display: none; } }   /* textos de clima que não cabem em celular deitado */
 .pz-map__me { position: absolute; bottom: -.55rem; width: 0; height: 0; margin-left: -.4rem; border-left: .4rem solid transparent; border-right: .4rem solid transparent; border-bottom: .55rem solid var(--marble); filter: drop-shadow(0 0 3px rgba(0,0,0,.9)); transition: left .1s linear; pointer-events: none; }
 .pz-prompt { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: .45rem; padding: .35rem .7rem; border-radius: 8px; white-space: nowrap; pointer-events: none; background: rgba(14,11,9,.9); border: 1px solid var(--bronze-3); box-shadow: 0 4px 14px rgba(0,0,0,.6); font-size: .9rem; opacity: 0; transition: opacity .15s; }
 .pz-prompt.is-on { opacity: 1; }

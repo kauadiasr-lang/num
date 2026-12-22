@@ -12,6 +12,9 @@
     title: { bpm: 66, root: 50, scale: 'dorian', prog: [0, 3, 6, 0], pad: 1, lyre: 'arp', aulos: 1, bass: 'long', drums: 'taiko-sparse', reverb: 0.7 },
     hub_day: { bpm: 90, root: 50, scale: 'mixo', prog: [0, 3, 4, 0], pad: 0.7, lyre: 'strum', melody: 1, bass: 'walk', drums: 'shaker', reverb: 0.45 },
     hub_night: { bpm: 62, root: 45, scale: 'aeolian', prog: [0, 5, 3, 6], pad: 1, lyre: 'sparse', bass: 'long', drums: null, reverb: 0.8 },
+    // Floresta: dia em dórico, lento e aberto (lira esparsa, aulos chamando de longe, sem tambor); noite em eólio, quase só pad e baixo
+    forest_day: { bpm: 74, root: 52, scale: 'dorian', prog: [0, 6, 3, 0], pad: 0.8, lyre: 'sparse', aulos: 1, melody: 1, bass: 'long', drums: null, reverb: 0.75 },
+    forest_night: { bpm: 54, root: 47, scale: 'aeolian', prog: [0, 3, 5, 4], pad: 1, lyre: 'sparse', bass: 'long', drums: 'taiko-sparse', reverb: 0.9 },
     combat: { bpm: 112, root: 50, scale: 'phrygDom', prog: [0, 0, 1, 0], pad: 0.6, lyre: 'drive', bass: 'ostinato', drums: 'war', reverb: 0.35 },
     boss: { bpm: 128, root: 48, scale: 'phrygDom', prog: [0, 1, 0, 4], pad: 0.9, lyre: 'drive', aulos: 1, bass: 'ostinato', drums: 'war-heavy', reverb: 0.4 },
   };

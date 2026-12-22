@@ -198,6 +198,38 @@ Bots (20 lutas por célula, guardião x duelo difícil, níveis 8/12/18/24): mé
 Cada guardião castiga estilos diferentes de propósito (o Anjo cega: o arqueiro hábil cai para 0–25%; o Conde drena: a Dança sofre)
 — o cartão do rito avisa ("quem depende de precisão sofre"). Página Linhagens no guia; a página Vampiros aponta para ela.
 
+### 4.15 Floresta Ancestral (Natureza e Sombras)
+`src/game/forest.js` (puro), `src/render/forest.js` (cenário) e `src/scenes/forest.js` (cena andável, mesmo controle da praça:
+teclas, joystick ou toque no destino; câmera com `1-exp(-5dt)` e olhar adiante). Entrada pelo Portão de qualquer cidade: a pé, de
+graça, 1 hora (volta também 1 hora, para a mesma cidade). Trilha de 4300 px com 4 lugares (saída, acampamento, altar, coração) e
+7 Árvores Anciãs.
+
+| O quê | Regra |
+|---|---|
+| Seiva | 3 das 7 árvores por dia (semente do dia), o oco brilha dourado; colher dá +1 Seiva Ancestral. |
+| Caçadores (de dia) | 2 por dia, arco ou lança. Começam a luta com 2 laços entre os lutadores (armadilhas). Deixam 1 Presa de Lobo. |
+| Vultos (à noite) | 2 por noite, garras/adaga/machado. De perto devolvem 15% do dano; 25% de apavorar por golpe. Deixam 1–2 Seivas. |
+| Espírito da Floresta | Bênção: 2 Presas por 3 lutas começando com Rebrota (5%/turno, 4 turnos), ganhas ou perdidas. |
+| O Corrompido | Nível 8, 6 Seivas e nenhuma linhagem. Nível +1, martelo e armadura média da faixa do herói, Enraizar + Pavor; na metade da vida, barreira de raízes e as técnicas voltam na hora (sem fúria). Seivas só pagas se vencer. |
+| A escolha | Vencido, o coração fica no chão (`hero.heartWon`) até escolher: entregar ao Espírito (Natureza) ou tomar para si (Sombras). Fechar a janela não perde nada. |
+
+| Linhagem | Dom | Fraqueza | Nós (verbo) |
+|---|---|---|---|
+| Natureza | Seiva nas Veias: curas recebidas +8%, imune a Veneno; olhos verdes e coroa de folhas | fogo | Enraizar (prende 2 turnos: não anda) · Semente Voraz (o dano brota no 3º turno do alvo e volta como vida) · Raízes Firmes (parado, +6% dano e −5% dano recebido por acúmulo, até 3) · Rebrotar (6%/turno, 4 turnos) · Pele de Musgo (a cada 2 turnos tira um estado ruim) · Coração da Floresta (toda cura fere o oponente em 20%) |
+| Sombras | Emboscada: o 1º golpe de cada luta é crítico e passa pela guarda; olhos violeta e fumaça | sagrado | Véu (não pode ser alvo de 2+ casas, de perto metade erra; o golpe que sai do Véu é crítico, passa pela guarda e apavora) · Pavor (Medo 2 turnos: não avança nem ataca de perto) · Roubar Sombra (toma a 1ª proteção do alvo) · Silêncio (sem técnicas 2 turnos) · Devorar o Medo (+6 MP e 3% de vida por turno contra alvo controlado) · Caçador Noturno (contra alvo controlado, ignora a guarda e metade da armadura) |
+
+Motor: só campos e ganchos genéricos (`seed`, `steal`, estados `root`/`seed`/`regen`/`firm`/`fear`/`silence`/`veil`, `immune` de
+regra, `healMul`, gancho `onHeal`, `modDamage` com `ignoreGuard`/`pierce`, `sureCrit`); quem não tem linhagem joga igual (bots de
+campanha idênticos antes/depois). Lutas na mata (`foe.place`) usam a clareira em `R.Arena` (morros, troncos, copa, chão de capim e
+terra; no Coração, árvore morta e veias roxas) sem plateia, tochas nem aplausos; ambiente de pássaros/grilos. Na luta: raízes nos pés
+de quem está Enraizado, o lutador no Véu fica meio transparente com fumaça, e cada verbo tem efeito e som (reaproveitados: trap_trigger,
+heal, dodge, debuff). Músicas procedurais novas `forest_day`/`forest_night`; ambiente de pássaros/grilos, fogo do acampamento pela
+distância e batimento perto do coração (legenda própria).
+
+Bots (bot esperto que usa cada técnica na hora certa, 20 lutas por célula, níveis 8–24, contra duelos difíceis): sem linhagem 59%,
+Sangue 79%, Vigília 79%, Natureza 76%, Sombras 78%. O Corrompido: ~45% no nível 8, ~88% no 18. Caçador e Vulto ficam perto do vampiro
+do mesmo nível. Página Floresta no guia; a página Linhagens mostra os estados novos.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

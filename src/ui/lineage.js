@@ -7,12 +7,11 @@
   const AoB = g.AoB, Game = AoB.Game, D = AoB.Data, UI = AoB.UI, el = AoB.el, P = AoB.Panels, Run = AoB.Run, I = () => AoB.Icons;
   const SVGNS = 'http://www.w3.org/2000/svg';
   const linSel = {};                  // nó selecionado por linhagem (sobrevive ao redesenho do painel)
-  const plural = n => n.split(' ').map(w => w + 's').join(' ');
 
   /** Começa a luta do rito; ao voltar, o herói reaparece onde estava na rua. */
   P.startRite = async function (linId) {
     const state = Run.state, L = D.lineages[linId], ck = Game.canStartRite(state, linId); if (!ck.ok) return;
-    const foe = Game.riteFoe(state, linId), cost = Object.keys(L.cost).map(m => `${L.cost[m]} ${plural(D.mats[m].name)}`).join(', ');
+    const foe = Game.riteFoe(state, linId), cost = Object.keys(L.cost).map(m => Game.matLabel(m, L.cost[m])).join(', ');
     AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.75 });
     const ok = await UI.confirm({ title: L.rite.title, icon: L.icon, yes: 'Começar', no: 'Ainda não',
       text: `${L.rite.text} ${foe.name}, nível ${foe.level}. ${L.rite.tip} As ${cost} só são gastas se você vencer.` });
@@ -26,7 +25,7 @@
   // ---------- antes de despertar: as duas linhagens lado a lado ----------
   function choiceBox(redraw, where) {
     const state = Run.state, hero = state.hero, box = el('div', { class: 'stack' });
-    box.append(el('p', { class: 'prose muted' }, 'Uma linhagem muda o que você é na arena: um dom fixo, uma fraqueza e uma rede de técnicas que cresce com o seu nível. Só dá para carregar uma.'));
+    box.append(el('p', { class: 'prose muted' }, 'Uma linhagem muda o que você é na arena: um dom fixo, uma fraqueza e uma rede de técnicas que cresce com o seu nível. Só dá para carregar uma. Sangue e Luz despertam num rito do Mercado Arcano; Natureza e Sombras, no Coração da Floresta Ancestral.'));
     const grid = el('div', { class: 'grid cols-2 lin-cards' });
     for (const id of D.lineageOrder) {
       const L = D.lineages[id], ck = Game.canStartRite(state, id), have = Object.keys(L.cost).map(m => [m, hero.mats[m] || 0, L.cost[m]]);
@@ -34,15 +33,17 @@
         el('div', { class: 'item' }, el('span', { class: 'lin-ico', html: I().svg(L.icon, 28) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, L.name), el('div', { class: 'item__meta' }, L.oath))),
         el('div', { class: 'lin-line' }, el('span', { html: I().svg(L.gift.icon, 16) }), el('span', null, el('b', null, L.gift.name + ': '), L.gift.text)),
         el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)),
-        el('div', { class: 'lin-req' }, ...have.map(([m, n, need]) => UI.chip(D.mats[m].icon, `${Math.min(n, need)}/${need} ${need > 1 ? plural(D.mats[m].name) : D.mats[m].name}`, n >= need ? 'chip--gold' : '')),
-          UI.chip(L.time === 'night' ? 'moon' : 'sun', L.rite.when.replace('Só ', '').replace('.', '')), UI.chip('star', 'Nível ' + Game.RITE_LEVEL)));
-      if (where === 'arcane') card.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } },
+        el('div', { class: 'lin-req' }, ...have.map(([m, n, need]) => UI.chip(D.mats[m].icon, `${Math.min(n, need)}/${need} ${need > 1 ? D.mats[m].plural || D.mats[m].name : D.mats[m].name}`, n >= need ? 'chip--gold' : '')),
+          UI.chip(L.rite.where === 'forest' ? 'tree' : L.time === 'night' ? 'moon' : 'sun', L.rite.where === 'forest' ? 'Floresta Ancestral' : L.rite.when.replace('Só ', '').replace('.', '')), UI.chip('star', 'Nível ' + Game.RITE_LEVEL)));
+      // as da floresta não têm rito aqui: o Corrompido espera no fundo da Floresta Ancestral (saída pelo Portão)
+      if (where === 'arcane' && L.rite.where === 'forest') card.append(el('div', { class: 'lin-line' }, el('span', { html: I().svg('tree', 16) }), el('span', null, 'Desperta no Coração da Floresta: vença o Corrompido e escolha.')));
+      else if (where === 'arcane') card.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } },
         UI.btn(L.rite.title, { variant: 'primary', cls: 'btn--sm', icon: L.icon, sfx: 'none', disabled: !ck.ok, why: ck.why || '', onClick: () => P.startRite(id) })));
       grid.append(card);
     }
     box.append(grid);
-    if (where !== 'arcane') box.append(el('p', { class: 'prose muted' }, 'O rito acontece no Mercado Arcano de qualquer cidade, aba Linhagens.'));
-    else box.append(el('p', { class: 'prose muted' }, 'As Essências Vampíricas caem dos vampiros que andam pela praça à noite.'));
+    if (where !== 'arcane') box.append(el('p', { class: 'prose muted' }, 'Os ritos de Sangue e Luz acontecem no Mercado Arcano de qualquer cidade (aba Linhagens). Natureza e Sombras: Floresta Ancestral, pelo Portão.'));
+    else box.append(el('p', { class: 'prose muted' }, 'As Essências Vampíricas caem dos vampiros que andam pela praça à noite. As Seivas Ancestrais, das árvores e dos vultos da Floresta.'));
     return box;
   }
 
@@ -93,18 +94,18 @@
 
   // ---------- guia ----------
   AoB.guidePage({ id: 'linhagens', label: 'Linhagens', icon: 'bat', order: 64, build() {
-    const sec = [{ title: 'Como despertar', intro: 'Uma linhagem por herói. O rito é no Mercado Arcano (aba Linhagens).', steps: [
-      { icon: 'drop', name: 'Junte Essências', text: 'Vampiros da praça (à noite) deixam 1 ou 2 por vitória. Cada rito pede 8.' },
+    const sec = [{ title: 'Como despertar', intro: 'Uma linhagem por herói. Sangue e Luz: rito no Mercado Arcano (aba Linhagens). Natureza e Sombras: o Coração da Floresta Ancestral.', steps: [
+      { icon: 'drop', name: 'Junte o material', text: 'Essências Vampíricas (8) dos vampiros da praça à noite; Seivas Ancestrais (6) das árvores e dos vultos da Floresta.' },
       { icon: 'star', name: `Chegue ao nível ${Game.RITE_LEVEL}`, text: 'O guardião luta um nível acima de você.' },
-      { icon: 'moon', name: 'Na hora certa', text: 'O Ritual de Sangue só funciona à noite; a Vigília, só de dia.' },
-      { icon: 'trophy', name: 'Vença o guardião', text: 'As Essências só são gastas se você vencer. Ganha o dom e 2 pontos; depois, +1 por nível.' }] }];
+      { icon: 'moon', name: 'Na hora certa', text: 'O Ritual de Sangue só funciona à noite; a Vigília, só de dia. O Corrompido espera a qualquer hora.' },
+      { icon: 'trophy', name: 'Vença o guardião', text: 'O material só é gasto se você vencer. Ganha o dom e 2 pontos; depois, +1 por nível. Na Floresta, você escolhe: o coração volta à terra (Natureza) ou fica com você (Sombras).' }] }];
     for (const id of D.lineageOrder) {
       const L = D.lineages[id];
       sec.push({ title: L.name, intro: `${L.oath} ${L.gift.name}: ${L.gift.text} ${L.flaw}`,
         entries: L.nodes.map(n => { const sk = n.skill && D.skills[n.skill]; return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [sk ? 'bolt' : 'check', sk ? 'técnica' : 'passiva']], text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
     }
     sec.push({ title: 'A rede', intro: 'Cada nó pede UM dos nós ligados antes dele: há dois caminhos até o último. Os pontos não dão para tudo cedo, então a ordem é a escolha. Renunciar devolve os pontos gastos.' });
-    sec.push({ title: 'Estados novos', entries: ['blind', 'ward'].map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
+    sec.push({ title: 'Estados novos', entries: ['blind', 'ward', 'root', 'seed', 'regen', 'firm', 'fear', 'silence', 'veil'].map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
     return sec;
   } });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -38,9 +38,9 @@
 
   // materiais (contam na bolsa de materiais, não ocupam quadrado): caem de criaturas e servem para rituais e encantamentos
   D.mats = {
-    ess_vamp: { id: 'ess_vamp', name: 'Essência Vampírica', icon: 'drop', color: '#c43a4a', desc: 'Sangue escuro que não coagula. Cai de vampiros, que só saem à noite.' },
-    lagrima: { id: 'lagrima', name: 'Lágrima de Vigília', icon: 'sparkle', color: '#fff1b0', desc: 'Uma gota de luz que não se apaga. O Templo dá uma a cada vitória de quem jurou a Vigília.' },
-    seiva: { id: 'seiva', name: 'Seiva Ancestral', icon: 'leaf', color: '#7ccf6a', desc: 'Resina dourada das árvores velhas da Floresta Ancestral.' },
-    presa: { id: 'presa', name: 'Presa de Lobo', icon: 'fang', color: '#e8dcc0', desc: 'Troféu dos lobos da floresta.' },
+    ess_vamp: { id: 'ess_vamp', name: 'Essência Vampírica', plural: 'Essências Vampíricas', icon: 'drop', color: '#c43a4a', desc: 'Sangue escuro que não coagula. Cai de vampiros, que só saem à noite.' },
+    lagrima: { id: 'lagrima', name: 'Lágrima de Vigília', plural: 'Lágrimas de Vigília', icon: 'sparkle', color: '#fff1b0', desc: 'Uma gota de luz que não se apaga. O Templo dá uma a cada vitória de quem jurou a Vigília.' },
+    seiva: { id: 'seiva', name: 'Seiva Ancestral', plural: 'Seivas Ancestrais', icon: 'leaf', color: '#e0b84a', desc: 'Resina dourada das árvores velhas da Floresta Ancestral. Três árvores dão seiva por dia; os vultos da noite deixam um pouco.' },
+    presa: { id: 'presa', name: 'Presa de Lobo', plural: 'Presas de Lobo', icon: 'fang', color: '#e8dcc0', desc: 'Troféu que os caçadores da trilha arrancam dos lobos. O Espírito da Floresta troca duas pela Bênção.' },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

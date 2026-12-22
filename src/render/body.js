@@ -16,6 +16,7 @@
   const WX = { humano: 1, orc: 1.2, elfo: 0.9, anao: 1.2 };   // alargamento horizontal por origem (o desenho é humano; orc e anão ficam largos, elfo esguio)
   // pupilas medidas nos rostos do usuário (atlas de tinta, células 'faces', mesmo espaço do drawImage do rosto): só os de olho
   // aberto. Usado para os olhos vermelhos dos vampiros; rostos de olho fechado (dor, tonto) ficam como estão.
+  const EYE_COL = { vamp: ['rgba(255,40,60,.28)', '#ff2a3a'], leaf: ['rgba(120,255,140,.3)', '#6dff7a'], shade: ['rgba(170,110,255,.32)', '#b77aff'] };
   const VAMP_EYES = { m: { bravo: [[142, 66], [186, 70]], medo: [[141, 67], [187, 72]] }, f: { bravo: [[129, 62], [173, 66]], medo: [[133, 64], [174, 67]] } };
   const SKULL = { m: [66, 52], f: [60, 48] };              // centro do crânio em px da peça "head" (medido no desenho)
   // Roupa de baixo do gladiador, em px da figura na moldura do tronco (medida no desenho). O cinto (balteus) cobre a cintura fina e a borda de
@@ -345,7 +346,7 @@
         }
         part(c, S, atlas, lvl, T, n);
         if (n === 'torso') this._torsoGear(c, ctx);
-        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
+        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (this.look.leaf) this._leafCrown(c, ctx); if (this.look.shade) this._wisps(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
         else if (n === 'armB_up') this._armGear(c, ctx);
       }
       c.restore();
@@ -365,16 +366,43 @@
     _faceArt(c, ctx, kind) {
       const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
       const key = this._faceKey(), p = cells[key] || cells.bravo; if (!p) return; const f = 1 / (1 << lvl);
-      const sx = this.look.sex === 'f' ? 'f' : 'm', eyes = kind === 'faces' && this.look.vamp && VAMP_EYES[sx][key];
+      // olhos de linhagem: a pupila do desenho vira uma brasa (vermelha no vampiro, verde na Natureza, violeta nas Sombras)
+      const lk = this.look, ec = lk.vamp ? EYE_COL.vamp : lk.leaf ? EYE_COL.leaf : lk.shade ? EYE_COL.shade : null;
+      const sx = lk.sex === 'f' ? 'f' : 'm', eyes = kind === 'faces' && ec && VAMP_EYES[sx][key];
       frame(c, S, T, 'head', () => {
         c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h);
-        if (eyes) for (const [ex, ey] of eyes) {       // vampiro: a pupila do desenho vira uma brasa vermelha (o resto do rosto fica igual)
-          c.fillStyle = 'rgba(255,40,60,.28)'; c.beginPath(); c.arc(ex, ey, 9, 0, 6.283); c.fill();
-          c.fillStyle = '#ff2a3a'; c.beginPath(); c.arc(ex, ey, 3.6, 0, 6.283); c.fill();
+        if (eyes) for (const [ex, ey] of eyes) {       // só a pupila muda; o resto do rosto fica igual
+          c.fillStyle = ec[0]; c.beginPath(); c.arc(ex, ey, 9, 0, 6.283); c.fill();
+          c.fillStyle = ec[1]; c.beginPath(); c.arc(ex, ey, 3.6, 0, 6.283); c.fill();
         }
       });
     },
 
+    /** Coroa de folhas (Natureza): um ramo na testa com folhas alternadas, no traço do rascunho (chapado + contorno). */
+    _leafCrown(c, ctx) {
+      const { S, T } = ctx, hp = S.meta.parts.head, cx = hp.ox + hp.w * 0.5, cy = hp.oy + 22;
+      frame(c, S, T, 'head', () => {
+        c.strokeStyle = '#4a3220'; c.lineWidth = 4; c.beginPath(); c.ellipse(cx, cy, 58, 15, -0.08, Math.PI * 1.02, Math.PI * 1.98); c.stroke();
+        for (let i = 0; i < 7; i++) {
+          const a = Math.PI * (1.08 + i * 0.14), x = cx + Math.cos(a) * 58, y = cy + Math.sin(a) * 15, up = i % 2 ? -1 : 1, r = a + Math.PI / 2 * up;
+          c.save(); c.translate(x, y); c.rotate(r * 0.5 - 0.6 * up);
+          c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(9, -9 * up, 22, -3 * up); c.quadraticCurveTo(9, 5 * up, 0, 0);
+          c.fillStyle = i % 3 ? '#6dbb5a' : '#9bd46a'; c.fill(); c.strokeStyle = INK; c.lineWidth = 2.2; c.stroke(); c.restore();
+        }
+      });
+    },
+    /** Fumaça nos ombros (Sombras): três tufos violeta escuros que sobem e somem em ciclo (calculados do tempo, sem alocar). */
+    _wisps(c, ctx) {
+      const { S, T } = ctx, hp = S.meta.parts.head, cx = hp.ox + hp.w * 0.5, by = hp.oy + hp.h + 10, t = this.t || 0;
+      frame(c, S, T, 'head', () => {
+        const a0 = c.globalAlpha;
+        for (let i = 0; i < 5; i++) {
+          const ph = (t * 0.45 + i / 5) % 1, side = i % 2 ? 1 : -1, x = cx + side * (34 + ph * 30) + Math.sin(t * 2 + i) * 6, y = by - ph * 120, r = 10 + ph * 18;
+          c.globalAlpha = a0 * (1 - ph) * 0.62; c.fillStyle = i % 2 ? '#6a4a9e' : '#4a2e74'; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
+        }
+        c.globalAlpha = a0;
+      });
+    },
     /** Auréola da Vigília: anel dourado acima da cabeça (gira com ela). Dois traços, sem sombra borrada (barato no celular). */
     _halo(c, ctx) {
       const { S, T } = ctx, hp = S.meta.parts.head, cx = hp.ox + hp.w * 0.5, cy = hp.oy - 18, t = (this.t || 0);

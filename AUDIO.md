@@ -192,3 +192,20 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `amb_sea_1.mp3` | Mixkit | Sea waves with birds loop (mk:1185) | Mixkit SFX Free | 1,179,599 | 180,472 |
 
 **Total:** 25,389,487 → 2,829,921 bytes (88.9% menor).
+
+## Sons reaproveitados (sem arquivo novo)
+Eventos que usam sons já registrados acima, com outro tom/volume, porque o som novo seria o mesmo tipo de gravação:
+
+| Evento | Som (tom) | Por quê |
+|---|---|---|
+| Semente Voraz brota | `trap_trigger` (1.25) + `heal` (0.8) | estalo de madeira + vida voltando |
+| Coração da Floresta (raízes) | `trap_trigger` (0.8) | raiz saindo do chão |
+| Pele de Musgo / Bênção da Floresta | `heal` (1.25 / 1.0) | cura leve |
+| Emboscada / Véu | `dodge` (0.6) | sair da sombra |
+| Roubar Sombra | `debuff` (1.3) | algo tirado do alvo |
+| Corrompido perto (praça da mata) | `drum_deep`, `heartbeat` (legenda própria) | ameaça e o coração da mata |
+| Colher seiva | `pickup` + `reveal_uncommon` | coleta com um brilho |
+| Pacto, Castigo, Mártir, Anjo (linhagens) | `bleed`+`buff`, `barrier` grave, `drum_deep`+`heal`, `cast`+`heal` agudos | ver §4.14 da especificação |
+
+**Músicas:** não há arquivos de música; as trilhas são procedurais (`src/core/music.js`). A Floresta tem duas novas, `forest_day`
+(dórico, 74 bpm, lira esparsa e aulo) e `forest_night` (eólio, 54 bpm, taiko esparso, mais reverberação).

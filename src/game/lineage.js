@@ -60,10 +60,14 @@
   };
   D.lineageOrder = ['sangue', 'luz'];
   D.linNodes = {}; for (const id in D.lineages) for (const n of D.lineages[id].nodes) { n.lineage = id; D.linNodes[n.id] = n; }
+  /** Outras linhagens (Natureza e Sombras, src/game/forest.js) entram pelo mesmo caminho: tabela, ordem e mapa de nós. */
+  Game.registerLineage = function (L) { D.lineages[L.id] = L; if (!D.lineageOrder.includes(L.id)) D.lineageOrder.push(L.id); for (const n of L.nodes) { n.lineage = L.id; D.linNodes[n.id] = n; } };
+  /** "8 Essências Vampíricas", "1 Seiva Ancestral": o nome do material no plural quando precisa. */
+  Game.matLabel = (m, n) => `${n} ${n > 1 ? D.mats[m].plural || D.mats[m].name : D.mats[m].name}`;
   D.weakness.luz = D.weakness.luz || ['profano'];
   D.mats.lagrima.desc = 'Uma gota de luz que não se apaga. Quem fez a Vigília recebe uma a cada vampiro vencido.';
   /** Linhas para a página Vampiros do guia: onde a Essência é gasta. */
-  D.lineageUses = mat => D.lineageOrder.filter(id => D.lineages[id].cost[mat]).map(id => { const L = D.lineages[id]; return { icon: L.icon, name: L.rite.title, text: `Despertar ${L.name} pede ${L.cost[mat]} Essências (página Linhagens).` }; });
+  D.lineageUses = mat => D.lineageOrder.filter(id => D.lineages[id].cost[mat]).map(id => { const L = D.lineages[id]; return { icon: L.icon, name: L.rite.title, text: `Despertar ${L.name} pede ${Game.matLabel(mat, L.cost[mat])} (página Linhagens).` }; });
 
   // ---------- regras de combate (uma por linhagem; os nós ligam partes dela) ----------
   RULES.ln_sangue = { name: 'Sede', lineage: 'sangue', desc: () => D.lineages.sangue.gift.text,
@@ -118,16 +122,16 @@
     const hero = state.hero, L = D.lineages[linId]; if (!L) return { ok: false, why: 'Linhagem desconhecida' };
     if (hero.lineage) return { ok: false, why: hero.lineage === linId ? 'Você já carrega esta linhagem.' : `Você já carrega ${D.lineages[hero.lineage].name}.` };
     if (hero.level < Game.RITE_LEVEL) return { ok: false, why: `O rito pede nível ${Game.RITE_LEVEL}.` };
-    for (const m in L.cost) { const miss = L.cost[m] - (hero.mats[m] || 0); if (miss > 0) return { ok: false, why: `Faltam ${miss} ${miss > 1 ? D.mats[m].name.split(' ').map(w => w + 's').join(' ') : D.mats[m].name}.` }; }
+    for (const m in L.cost) { const miss = L.cost[m] - (hero.mats[m] || 0); if (miss > 0) return { ok: false, why: `${miss > 1 ? 'Faltam' : 'Falta'} ${Game.matLabel(m, miss)}.` }; }
     const night = Game.nightKey(state) !== null;
     if (L.time === 'night' && !night) return { ok: false, why: 'O ritual só funciona à noite (20h–6h).' };
     if (L.time === 'day' && night) return { ok: false, why: 'A Vigília só pode começar de dia (6h–20h).' };
     return { ok: true };
   };
   /** Vencer o guardião: paga o custo, desperta a linhagem e dá os 2 primeiros pontos. */
-  Game.grantLineage = function (state, linId) {
+  Game.grantLineage = function (state, linId, o = {}) {
     const hero = state.hero, L = D.lineages[linId]; if (!L || hero.lineage) return false;
-    for (const m in L.cost) hero.mats[m] = Math.max(0, (hero.mats[m] || 0) - L.cost[m]);
+    if (!o.paid) for (const m in L.cost) hero.mats[m] = Math.max(0, (hero.mats[m] || 0) - L.cost[m]);     // o Coração da Floresta cobra antes da escolha
     for (const m in hero.mats) if (!hero.mats[m]) delete hero.mats[m];
     hero.lineage = linId; hero.linPoints = (hero.linPoints || 0) + 2; hero.linNodes = [];
     Game.lineageLook(hero); return true;
@@ -140,7 +144,8 @@
     hero.loadout = hero.loadout.filter(s => !gone.has(s)); hero.lineage = null; hero.linNodes = []; Game.lineageLook(hero); return true;
   };
   /** A aparência acompanha a linhagem (olhos de brasa ou auréola). Guardado no look para a praça, o inventário e o combate. */
-  Game.lineageLook = function (hero) { hero.look.vamp = hero.lineage === 'sangue' || undefined; hero.look.halo = hero.lineage === 'luz' || undefined; if (!hero.look.vamp) delete hero.look.vamp; if (!hero.look.halo) delete hero.look.halo; };
+  const LOOK_OF = { sangue: 'vamp', luz: 'halo', natureza: 'leaf', sombras: 'shade' };
+  Game.lineageLook = function (hero) { for (const id in LOOK_OF) { const k = LOOK_OF[id]; if (hero.lineage === id) hero.look[k] = true; else delete hero.look[k]; } };
 
   Game.linNodeState = function (hero, id) {
     const n = D.linNodes[id]; if (!n || n.lineage !== hero.lineage) return 'locked';
