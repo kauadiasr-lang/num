@@ -28,7 +28,11 @@
     const readsGuard = o.guard && B.rng.chance(W.reads);                // enxergou a guarda do jogador
     const atkMul = readsGuard ? 0.4 : 1;
     const lastHeavy = f.flags.lastHeavyRound === undefined ? -9 : f.flags.lastHeavyRound;
-    const heavyOk = B.round - lastHeavy >= 2;                            // nunca spamma golpe pesado: precisa de um respiro entre eles
+    // nunca spamma golpe pesado: precisa de um respiro entre eles. Depois de um pesado que saiu no ar, o respiro é maior: sem isso
+    // o bruto avisava de novo assim que o herói voltava, o herói recuava de novo e a luta virava um vaivém sem dano (medido: Muralha
+    // hábil contra o Orgrim, 2/3 dos turnos avançando e recuando, 46 turnos; o Orgrim avisava 17 pesados por luta)
+    const sinceWhiff = f.flags.whiffRound === undefined ? 9 : B.round - f.flags.whiffRound;
+    const heavyOk = B.round - lastHeavy >= 2 && sinceWhiff >= 3;
     const hasTrapOwn = B.traps.some(t => t.owner === f.side);
     const opts = C.options(B, f);
 
@@ -75,8 +79,12 @@
         // recuar só vale se há espaço atrás (parede não deixa fugir) e, mesmo assim, só em parte das vezes: um atirador que foge
         // sempre nunca atira — o jogador o persegue de graça. Perto demais, atirar com penalidade também é uma escolha válida.
         const room = f.side === 'p' ? f.pos : Game.LANE - 1 - f.pos;
-        if (d < ideal[0] && room >= 2) s = 80 * (0.4 + W.kite) * (B.rng.chance(0.45) ? 1 : 0.3);
-        if (hpr < 0.3 && W.guard > 0.4 && room >= 2) s += 14;
+        if (op.shove) {      // Empurrão na borda: quem luta de longe abre espaço; quem luta de perto só empurra para fugir do pesado carregado
+          if (d < ideal[0]) s = 70 * (0.4 + W.kite); else if (o.charging) s = 34;
+        } else {
+          if (d < ideal[0] && room >= 2) s = 80 * (0.4 + W.kite) * (B.rng.chance(0.45) ? 1 : 0.3);
+          if (hpr < 0.3 && W.guard > 0.4 && room >= 2) s += 14;
+        }
         push(op, s);
       }
       else if (op.type === 'hold') {

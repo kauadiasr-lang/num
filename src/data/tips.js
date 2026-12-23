@@ -38,6 +38,7 @@
     // ---------- luta ----------
     combat_range: { icon: 'sword', text: 'Cada arma tem um alcance (as casas douradas). Avance ({right}) ou recue ({left}) até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', touch: 'Cada arma tem um alcance (as casas douradas). Avance ou recue até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', page: 'combate' },
     combat_telegraph: { now: 1, icon: 'bolt', text: 'O rival está carregando um golpe pesado. Guarde ({down}), recue para fora do alcance ou atordoe: quem erra um golpe grande fica Exposto.', touch: 'O rival está carregando um golpe pesado. Guarde, recue para fora do alcance ou atordoe: quem erra um golpe grande fica Exposto.', page: 'combate' },
+    combat_shove: { now: 1, icon: 'hand', text: 'Encostado na borda, Recuar virou Empurrar: o rival volta 3 casas e pisa nas suas armadilhas. Só um por luta.', page: 'combate' },
     combat_exposed: { now: 1, icon: 'eye', text: 'O rival está Exposto: seu golpe dá 25% a mais neste turno. Ataque agora.', page: 'combate' },
     combat_resource: { icon: 'flame', text: '{res} no máximo (a barra embaixo da vida). {how}', page: 'estilos' },
     combat_potion: { now: 1, icon: 'potion', text: 'Vida baixa e poção na bolsa: abra os itens ({item}). Gastar um turno bebendo vale mais que cair.', touch: 'Vida baixa e poção na bolsa: toque em Itens. Gastar um turno bebendo vale mais que cair.', page: 'vida' },

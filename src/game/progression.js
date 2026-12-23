@@ -23,8 +23,12 @@
    * um Colosso luta de punhos. Assim, qualquer combinação origem × estilo nasce jogável e a primeira luta já mostra a mecânica do estilo. */
   Game.startKit = function (originId, styleId) {
     const O = D.origins[originId] || D.origins.humano, S = D.styles[styleId] || D.styles[O.suggest], cls = O.weapon.split('_')[1];
-    const fallback = { colosso: 'w_fist_0', danca: 'w_sword_0', muralha: 'w_sword_0', predador: 'w_bow_0' };
-    return { weapon: S.weapon.includes(cls) ? O.weapon : fallback[S.id], offhand: S.offhand === 'shield' ? 's_0' : null, body: O.body };
+    // a arma da origem só fica se bate com o atributo da arma principal do estilo: a Dança humana recebia a espada (Força) e quem
+    // seguia o estilo punha os pontos em Agilidade, que a espada não usa (medido, bot médio no nível 4 contra duelo normal: 17% com
+    // a espada, 50% com a adaga). A arma principal de cada estilo é a primeira da lista dele.
+    const statOf = c => { const w = D.items[`w_${c}_0`]; return (w && w.stat) || 'for'; };
+    const own = S.weapon.includes(cls) && statOf(cls) === statOf(S.weapon[0]);
+    return { weapon: own ? O.weapon : `w_${S.weapon[0]}_0`, offhand: S.offhand === 'shield' ? 's_0' : null, body: O.body };
   };
   Game.newHero = function (o) {
     const origin = D.origins[o.origin] || D.origins.humano, seed = (o.seed >>> 0) || (AoB.hashStr(String(o.name) + Date.now()) >>> 0) || 1;
@@ -276,7 +280,10 @@
     const styleW = ['bruto', 'cauteloso', 'cacador', 'duelista', 'mago', 'tatico'];
     for (const df of diffs) {
       const level = clamp(hero.level + df.dl, 1, Game.MAX_LEVEL), ramp = Math.min(1, level * 0.14), tier = Math.min(4, Math.floor((level - 1) / 6)), originId = r.pick(D.originOrder);
-      const cls = r.pick(['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'staff', 'fist']), kind = r.pick(['light', 'medium', 'heavy']), ai = cls === 'bow' ? 'cacador' : cls === 'staff' ? 'mago' : r.pick(styleW);
+      const cls = r.pick(['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'staff', 'fist']), kind = r.pick(['light', 'medium', 'heavy']), ai0 = cls === 'bow' ? 'cacador' : cls === 'staff' ? 'mago' : r.pick(styleW);
+      // o jeito de lutar combina com a arma: martelo "caçador" fugia em vez de chegar perto e lança "maga" esperava magias que não tinha.
+      // Troca sem novo sorteio (o resto do duelo do dia fica igual): caçador sem arco vira tático, mago sem cajado vira cauteloso.
+      const ai = ai0 === 'cacador' && cls !== 'bow' ? 'tatico' : ai0 === 'mago' && cls !== 'staff' ? 'cauteloso' : ai0;
       const prof = { for: r.int(1, 4), agi: r.int(1, 4), def: r.int(1, 4), pre: r.int(1, 3), int: cls === 'staff' ? 5 : 0, sor: r.int(0, 2) };
       const skills = []; if (cls === 'staff') skills.push('fireball', 'arcane_shield'); else if (cls === 'bow') skills.push('volley'); else if (cls === 'dagger') skills.push('deep_cut'); else skills.push('power_strike');
       const heavies = { sword: 'h_cleave', axe: 'h_cleave', hammer: 'h_crush', dagger: 'h_knives', spear: 'h_pierce', bow: 'h_volley', staff: 'h_inferno', fist: 'h_cleave' }; skills.push(heavies[cls]);

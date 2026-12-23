@@ -7,7 +7,7 @@ const AoB = require('./load.js'); const { Game, Data: D } = AoB, C = Game.Combat
 
 const BUILD = {
   colosso:  { alloc: { for: 4, agi: 1, int: 0, def: 2, pre: 0, sor: 1 }, weights: { for: 4, def: 3, agi: 2, pre: 1, sor: 1, int: 0 }, weapons: ['fist'], body: 'medium', shield: false },
-  danca:    { alloc: { for: 1, agi: 4, int: 0, def: 1, pre: 1, sor: 1 }, weights: { agi: 4, pre: 3, for: 2, def: 2, sor: 1, int: 0 }, weapons: ['sword', 'dagger'], body: 'light', shield: false },
+  danca:    { alloc: { for: 1, agi: 4, int: 0, def: 1, pre: 1, sor: 1 }, weights: { agi: 4, pre: 3, for: 2, def: 2, sor: 1, int: 0 }, weapons: ['dagger', 'sword'], body: 'light', shield: false },
   muralha:  { alloc: { for: 2, agi: 0, int: 0, def: 4, pre: 1, sor: 1 }, weights: { def: 4, for: 3, pre: 2, agi: 1, sor: 1, int: 0 }, weapons: ['sword', 'axe'], body: 'heavy', shield: true },
   predador: { alloc: { for: 0, agi: 2, int: 0, def: 1, pre: 4, sor: 1 }, weights: { pre: 4, agi: 3, def: 2, for: 1, sor: 1, int: 0 }, weapons: ['bow'], body: 'light', shield: false },
 };
@@ -49,7 +49,9 @@ function chooseSkilled(B) {
     const sk = D.skills[e.charging.skill], r = C.skillRange(e, sk);
     // com manoplas (Na Brecha) o hábil troca golpe enquanto tem vida para pagar o pesado: o golpe dele não erra e bate mais
     if (p.d.m.breach && ok('strike') && hpr(p) >= 0.5 && e.d.atk * sk.mult * (sk.hits || 1) < p.hp * 0.35) return { type: 'strike', id: 'strike' };
-    if (!sk.dash && ok('retreat') && d + p.d.moveRet > r[1] && (p.style !== 'predador' || true)) return { type: 'retreat', id: 'retreat' };
+    // o recuo de verdade: a borda limita o passo; na borda o mesmo botão empurra e o rival volta Game.SHOVE casas
+    const rt = ok('retreat'), gain = rt ? (rt.shove ? Game.SHOVE : Math.min(p.d.moveRet, p.pos)) : 0;
+    if (!sk.dash && rt && d + gain > r[1]) return { type: 'retreat', id: 'retreat' };
     if (hpr(p) < 0.7 || e.d.atk * sk.mult * (sk.hits || 1) > p.hp * 0.25) { if (ok('guard')) return { type: 'guard', id: 'guard' }; }
     else if (ok('skill', 'bash') && p.mp >= 10) return { type: 'skill', id: 'bash' };
   }
@@ -85,7 +87,7 @@ function chooseSkilled(B) {
     if (far >= 2) return { type: 'advance', id: 'advance' };
   }
   // arco/lança: manter distância ideal em vez de colar
-  if ((p.d.W.cls === 'bow' || p.d.W.cls === 'spear') && d < W[0] && p.pos >= 2 && ok('retreat') && !e.charging) return { type: 'retreat', id: 'retreat' };   // atira, recua, atira; encostado na parede luta de perto
+  if ((p.d.W.cls === 'bow' || p.d.W.cls === 'spear') && d < W[0] && (p.pos >= 2 || (ok('retreat') || {}).shove) && ok('retreat') && !e.charging) return { type: 'retreat', id: 'retreat' };   // atira, recua, atira; encostado na borda, chuta
   // 6) habilidades de dano: a de maior multiplicador disponível, se o mana permitir
   let best = null, bs = 1.0;
   for (const o of opts) if (o.type === 'skill' && o.ok) { const sk = D.skills[o.id]; if (sk.kind !== 'attack' && sk.kind !== 'cast') continue; if (sk.special) continue; const s = sk.mult * (sk.hits || 1) * (sk.status.length ? 1.15 : 1); if (s > bs && p.mp >= (sk.cost.mp || 0) + 4) { bs = s; best = o; } }
@@ -184,8 +186,12 @@ function campaign(style, botName, seed, opt = {}) {
     const rival = D.rivals[next], lvlGap = rival.level - state.hero.level;
     // política dos bots: o card do rival mostra o nível recomendado; quem não é descuidado treina em duelos até ficar a 1 nível dele, e treina mais a cada par de derrotas (pessoa real faria o mesmo)
     const lost = log.rivalLosses[next] || 0, patience = botName === 'careless' ? 4 : 2, need = lvlGap + Math.floor(lost / patience);   // cada 2 derrotas seguidas (4 se descuidado) o bot pede mais 1 nível de folga
-    if (need > 1 && botName !== 'careless' || need > 4) {
-      rest(state, botName, false); const duel = Game.quickDuels(state)[1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
+    // no nível máximo treinar não sobe mais nada: tenta de novo (antes o bot médio parava no Imperador treinando 700 duelos com 28 mil de ouro)
+    if ((need > 1 && botName !== 'careless' || need > 4) && state.hero.level < Game.MAX_LEVEL) {
+      // duelo do dia: quem não é descuidado desce para o Fácil depois de 2 derrotas nos últimos 3 (uma pessoa faria isso; sempre no
+      // Normal, a Muralha com o equipamento inicial perdia 77% no nível 8, não juntava ouro para comprar e nunca saía do lugar)
+      const rec = log.recent || (log.recent = []), easy = botName !== 'careless' && rec.slice(-3).filter(x => !x).length >= 2;
+      rest(state, botName, false); const duel = Game.quickDuels(state)[easy ? 0 : 1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; rec.push(B.result === 'win'); if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
     }
     rest(state, botName, true);
     const B = fight(state, rival, botName, opt.assist); Game.applyFightResult(state, B, rival, B.result, opt.assist);

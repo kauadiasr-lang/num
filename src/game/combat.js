@@ -62,6 +62,25 @@
     return { ok: true };
   }
   function canRetreat(B, f) { return f.side === 'p' ? f.pos > 0 : f.pos < LANE - 1; }
+  // Empurrão: encostado na borda com o oponente colado, Recuar vira Empurrar — ele volta SHOVE casas (pisa nas suas armadilhas no
+  // caminho). Uma vez por luta: é a saída de quem ficou preso, não um jeito de manter o outro longe. Com recarga de 3 turnos o rival
+  // de lança, cajado ou arco empurrava a Muralha cerca de 5 vezes por luta, e ela perdia quase todas essas (medido, equipamento inicial
+  // nos níveis 3 a 8: 5 de 31 vencidas; com um empurrão só, 45 de 52, o mesmo de antes de ele existir).
+  const SHOVE = 3; Game.SHOVE = SHOVE;
+  function shoveLegal(B, f) {
+    if (canRetreat(B, f)) return { ok: false, why: '' };
+    if (dist(B) > 1) return { ok: false, why: 'Sem espaço atrás de você' };
+    if (f.flags.kicked) return { ok: false, why: 'Empurrão: já usado nesta luta' };
+    if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
+    if (other(B, f).d.m.noPull) return { ok: false, why: 'Pé firme: não sai do lugar' };
+    return { ok: true };
+  }
+  function doShove(B, f) {
+    const t = other(B, f); f.flags.kicked = true;
+    emit(B, { t: 'shove', side: f.side, dst: t.side });
+    moveBy(B, t, -SHOVE, 'push');
+    f.flags.retreated = true; resEvent(B, f, 'retreat');
+  }
   function canAdvance(B) { return dist(B) > 1; }
   // Véu (Sombras): quem está nele não pode ser alvo de 2 casas ou mais — o oponente tem que chegar perto
   const veiled = (B, f) => has(other(B, f), 'veil') && dist(B) >= 2;
@@ -93,7 +112,8 @@
     out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? 'Prova: sem guardar' : undefined });
     const rooted = pinOf(f);
     out.push({ type: 'advance', id: 'advance', ok: canAdvance(B) && !rooted, why: rooted ? rooted.name : 'Já está colado' });
-    out.push({ type: 'retreat', id: 'retreat', ok: canRetreat(B, f) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? 'Prova: sem recuar' : rooted ? rooted.name : 'Sem espaço atrás de você' });
+    const sh = shoveLegal(B, f), wall = !canRetreat(B, f);      // na borda e colado, o mesmo botão empurra (shove: a interface troca nome e ícone)
+    out.push({ type: 'retreat', id: 'retreat', shove: wall && dist(B) <= 1, ok: (wall ? sh.ok : true) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? 'Prova: sem recuar' : rooted ? rooted.name : sh.why });
     out.push({ type: 'hold', id: 'hold', ok: true });
     for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = 'Prova: sem itens'; } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
     return out;
@@ -178,7 +198,12 @@
   }
 
   // ---------- dano ----------
+  // Teto de golpe: nenhum golpe tira mais que HIT_CAP da vida máxima de uma vez (sangramento e queimadura, que já são pequenos, ficam
+  // de fora). Nos golpes de arma e magia o teto entra antes da guarda (resolveHit); aqui fica a rede para armadilhas, bombas e regras. Medido antes do teto: o pesado do Eldrin chegava a 169% da vida do herói e o do Ragnar a 117% — morte de um golpe só,
+  // sem aviso que valesse. Com o teto, errar a leitura de um golpe avisado custa caro, mas nunca a luta inteira de uma vez.
+  const HIT_CAP = 0.4; Game.HIT_CAP = HIT_CAP;
   function dealDamage(B, a, d, dmg, o = {}) {
+    if (!o.dot && dmg > d.d.hpMax * HIT_CAP) dmg = Math.round(d.d.hpMax * HIT_CAP);
     let absorbed = 0; const bar = d.status.barrier;
     if (bar && dmg > 0) { absorbed = Math.min(bar.amount, dmg); bar.amount -= absorbed; dmg -= absorbed; if (bar.amount <= 0) removeStatus(B, d, 'barrier'); else emit(B, { t: 'status', side: d.side, id: 'barrier', on: true, turns: 99, amount: bar.amount }); }
     // regras de quem apanha que mexem no golpe antes da vida (Runa da Mente de Pedra paga com mana; Runa do Fardo adia parte do pesado).
@@ -294,6 +319,9 @@
     if (crit) { dmg *= 1.6 + A.m.critDmg + (fcrit ? mc.critExtra : 0); dmg *= 1 + d.d.m.critTakenMul; }
     const pierce = clamp(A.m.pierce + (sk.pierce || 0) + mc.pierce, 0, 0.9), defv = Math.max(0, d.d.def * d.defMul * (has(d, 'weaken') ? 0.75 : 1) * (1 - pierce));
     dmg *= 100 / (100 + defv);
+    // o teto vale para o golpe inteiro ANTES da guarda: guardar contra o golpe gigante ainda corta pela metade (com o teto depois
+    // da guarda, guardar contra o pesado do Valerius salvava 39 de vida em 588 e deixava de valer a pena)
+    if (dmg * a.dmgMul > d.d.hpMax * HIT_CAP) dmg = d.d.hpMax * HIT_CAP / a.dmgMul;
     let blockedAmt = 0;
     if (guarded) {
       let red = clamp(d.d.guardRed + (B.assist && d.side === 'p' ? 0.1 : 0), 0.3, 0.85);
@@ -500,10 +528,13 @@
     if (sk.dash && dist(B) > 1) moveBy(B, f, Math.min(sk.dash, dist(B) - 1), 'dash');
     if (B.over || !B[f.side === 'p' ? 'e' : 'p']) return;
     const r = skillRange(f, sk);
-    if (sk.dash ? dist(B) > Math.max(r[1], 1) : !inRangeOf(B, f, r)) {
+    // habilidade "da arma" colada vale como o golpe comum colado (dano e precisão menores, isClose): antes ela era aceita e saía
+    // no ar — o arqueiro colado gastava o turno com o Golpe Forte e o Tiro Preciso sem acertar (medido no Predador contra o Titã)
+    const outOf = sk.dash ? dist(B) > Math.max(r[1], 1) : sk.range === 'weapon' ? dist(B) > r[1] : !inRangeOf(B, f, r);
+    if (outOf) {
       // o alvo saiu do alcance: golpe passa batido; golpes pesados deixam o atacante exposto
       emit(B, { t: 'whiff', side: f.side, skill: sk.id });
-      if (sk.heavy) { addStatus(B, f, 'exposed', 2, { src: f }); if (f.side === 'e') B.stats.counters++; }
+      if (sk.heavy) { addStatus(B, f, 'exposed', 2, { src: f }); f.flags.whiffRound = B.round; if (f.side === 'e') B.stats.counters++; }
       return;
     }
     if (sk.heavy && f.side === 'e' && t.guard) B.stats.counters++;      // guardou na hora certa: golpe telegrafado neutralizado
@@ -554,7 +585,8 @@
         break;
       }
       case 'retreat': {
-        if (!canRetreat(B, f) || (trialOf(B, f) && trialOf(B, f).noRetreat)) throw new Error('recuo ilegal');
+        if (trialOf(B, f) && trialOf(B, f).noRetreat) throw new Error('recuo ilegal');
+        if (!canRetreat(B, f)) { if (!shoveLegal(B, f).ok) throw new Error('recuo ilegal'); doShove(B, f); break; }
         moveBy(B, f, -Math.max(1, f.d.moveRet - (has(f, 'slow') ? 1 : 0)), 'retreat'); f.flags.retreated = true; f.flags.retreats = (f.flags.retreats || 0) + 1; resEvent(B, f, 'retreat'); break;   // retreats: Agogê
       }
       case 'hold': {
@@ -638,5 +670,5 @@
   /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */
   function step(B, action) { const ev = act(B, action); if (!B.over) ev.push(...advance(B)); return ev; }
 
-  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, MAX_ROUNDS };
+  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, shoveLegal, MAX_ROUNDS };
 })(typeof window !== 'undefined' ? window : globalThis);

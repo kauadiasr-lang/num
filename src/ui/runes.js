@@ -44,14 +44,14 @@
         const wrap = el('div', { class: 'forge', style: { '--rc': C.color } }, head, pips, bar, tip, strike);
         const h = UI.open({ id: 'forge', title: 'Forja de Kharzum', icon: 'anvil', width: '30rem', body: wrap, closable: false, silent: true, cls: 'panel--small' });
         AoB.Audio.play('fire', { vol: 0.35 });
-        let i = 0, t0 = performance.now(), zc = 0.5, raf = 0, done = false;
+        let i = 0, t0 = performance.now(), zc = 0.5, raf = 0, done = false, qaX = null;
         const place = () => { const w = Forge.ZONE[i]; zc = AoB.cosmetic.float(0.2 + w / 2, 0.92 - w / 2); zone.style.left = ((zc - w / 2) * 100) + '%'; zone.style.width = (w * 100) + '%'; t0 = performance.now(); };
         // a marca vai e volta num cosseno: devagar nas pontas, rápida no meio (onde o ponto costuma estar)
-        const pos = now => { const p = Forge.period(i), ph = (((now - t0) / 1000) % p) / p; return 0.5 - 0.5 * Math.cos(ph * 2 * Math.PI); };
+        const pos = now => { if (qaX !== null) return qaX; const p = Forge.period(i), ph = (((now - t0) / 1000) % p) / p; return 0.5 - 0.5 * Math.cos(ph * 2 * Math.PI); };
         const tick = now => { if (done) return; const x = pos(now); mark.style.left = (x * 100) + '%'; bar.style.setProperty('--heat', x.toFixed(3)); raf = g.requestAnimationFrame(tick); };
         function hit() {
           if (done || i >= 3) return;
-          const x = pos(performance.now()), sc = Forge.score(x, zc, Forge.ZONE[i]);
+          const x = pos(performance.now()), sc = Forge.score(x, zc, Forge.ZONE[i]); qaX = null;
           hits.push(sc);
           const pip = pips.children[i]; pip.classList.add(['is-miss', 'is-good', 'is-best'][sc]); pip.innerHTML = I().svg(['close', 'check', 'star'][sc], 14);
           AoB.Audio.play('forge', { vol: 0.9, rate: [0.78, 1, 1.12][sc] }); if (sc === 2) AoB.Audio.play('clash', { vol: 0.4, rate: 1.35 }); if (sc === 0) AoB.Audio.play('hit_blunt', { vol: 0.5, rate: 0.7 });
@@ -75,9 +75,11 @@
         }
         place(); raf = g.requestAnimationFrame(tick);
         g.requestAnimationFrame(() => strike.focus());
-        // ?qa=1: o passeio de testes põe a marca num ponto exato (aim) e bate; sem isso o teste dependeria da velocidade da máquina
+        // ?qa=1: o passeio de testes põe a marca num ponto exato (aim) e bate; sem isso o teste dependeria da velocidade da máquina.
+        // A marca fica PARADA no ponto até a batida: entre a mira e a tecla Espaço do teste passam dezenas de milissegundos, e na
+        // terceira batida (a marca mais rápida) isso bastava para sair do miolo (medido: 3 falhas em 7 passeios no celular)
         if (AoB.qa) Forge._qa = { hit, hits, zone: () => zc, pos: () => pos(performance.now()),
-          aim(x) { const ph = Math.acos(1 - 2 * Math.min(1, Math.max(0, x))) / (2 * Math.PI); t0 = performance.now() - ph * Forge.period(i) * 1000; } };
+          aim(x) { qaX = Math.min(1, Math.max(0, x)); } };
       });
     },
 

@@ -45,7 +45,7 @@
     golpe_preparado: { name: 'Golpe Preparado', desc: t => `Depois de Segurar, o próximo golpe tem +${25 + 5 * t}% de chance de crítico.`, mods: t => ({ primeCrit: 25 + 5 * t }) },
     // ----- calças e grevas: a base -----
     falange:  { name: 'Falange', desc: t => `Segurar também levanta a guarda, com ${50 + 5 * t}% da força.`, mods: t => ({ holdGuard: 0.5 + 0.05 * t }) },
-    ancorado: { name: 'Ancorado', desc: t => `Não pode ser puxado; golpes pesados (os avisados) causam ${12 + 3 * t}% menos dano.`, mods: t => ({ noPull: 1, heavyTakenMul: -(0.12 + 0.03 * t) }) },
+    ancorado: { name: 'Ancorado', desc: t => `Não pode ser puxado nem empurrado; golpes pesados (os avisados) causam ${12 + 3 * t}% menos dano.`, mods: t => ({ noPull: 1, heavyTakenMul: -(0.12 + 0.03 * t) }) },
     impulso:  { name: 'Impulso', desc: t => `Depois de Avançar, o próximo golpe causa +${15 + 3 * t}% de dano.`, mods: t => ({ charge: 0.15 + 0.03 * t }) },
     // ----- botas: os passos -----
     passo_largo:  { name: 'Passo Largo', desc: t => `Avançar anda 1 casa a mais${t >= 3 ? '; recuar também' : ''}.`, mods: t => ({ moveAdv: 1, moveRet: t >= 3 ? 1 : 0 }) },

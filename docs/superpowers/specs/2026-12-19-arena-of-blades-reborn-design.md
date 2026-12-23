@@ -541,6 +541,63 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
   aviso é chamado, curto). No navegador, de um perfil vazio, em 1280×720 e 844×390 (toque): cada aviso mostrado uma vez, nenhum repetido
   ao pedir de novo; a fila espera o painel (relógio parado); "Guia" abre Estrada; a Ficha cumpre o de pontos; o urgente fura a fila.
 
+### 4.30 Revisão das mecânicas, parte 1: combate
+- **Pedido** (usuário): "revisão melhorando todas as mecânicas pra um patamar muito melhor e funcional, sem as deixar complexas
+  demais". Primeiro a medição (bots, rastros de campanha, golpe a golpe), depois o conserto por gravidade. Quase tudo é ajuste ou
+  conserto; a única ação nova é o Empurrão, e ela não ganha botão próprio.
+- **🔴 Golpe que matava de uma vez.** O pesado do Eldrin chegava a 169% da vida do herói e o do Ragnar a 117%; Isolde, Nyx e Zara
+  passavam de 59%. Agora **nenhum golpe tira mais de 40% da vida máxima** (`Game.HIT_CAP`). O teto entra antes da guarda, então
+  guardar ainda corta pela metade (≤20%). Com o teto depois da guarda, guardar o pesado do Valerius salvava 39 de vida em 588.
+  Sangramento e queimadura ficam de fora.
+- **🔴 A Dança começava com a arma errada.** A origem humana dava espada (Força) e o estilo põe os pontos em Agilidade. Agora a arma
+  da origem só fica se usa o atributo da arma principal do estilo; a Dança começa com a adaga em toda origem (`Game.startKit`).
+  Paridade do bot médio no nível 4: 4% → 50%; do hábil: 33% → 79%.
+- **🔴 Habilidade "da arma" colada saía no ar.** Golpe Forte, Tiro Preciso, Finta e Corte Fundo eram aceitos colados e erravam o
+  turno inteiro para quem usa arco ou lança. Agora valem como o golpe comum colado (0,7× e −10 de precisão). Predador hábil, antes
+  da recalibragem: Baldur 21% → 100%, Zara 0% → 96%, Titã 8% → 92%.
+- **🟠 Duelo com IA que não combina com a arma.** Martelo "caçador" quase não andava; agora caçador só com arco e mago só com cajado
+  (os outros viram tático e cauteloso), sem sorteio novo: o resto do duelo do dia fica igual.
+- **🟠 Vaivém de aviso e recuo.** Depois de errar um pesado no ar, o rival luta normal por 2 turnos antes de avisar outro. Muralha ×
+  Orgrim: 46 → 26 turnos; Muralha × Titã 51 → 31; Colosso × Titã 55 → 24.
+- **🟠 Rivais esponja.** Recalibrados (`tests/tune.js`) contra o bot médio, com teto de turnos do bot hábil (20; 24 para quem tem
+  fase). Luta longa demais: a vida desce e o dano sobe, partindo sempre da personalidade desenhada (`SHAPE`: tanque, canhão de
+  vidro), com piso. A primeira versão inclinava em cima do valor do arquivo e cada rodada inclinava de novo: o Baldur (tanque,
+  vida÷dano 1,20) tinha virado 0,33. Todos os rivais ficaram a até 3 pontos da meta.
+- **🟡 Arqueiro preso na borda → Empurrão.** Encostado na borda e colado no rival, o botão Recuar vira **Empurrar** (ícone e dica
+  trocam juntos): o rival volta 3 casas e pisa nas armadilhas de quem empurrou. **Uma vez por luta.** Com recarga de 3 turnos, rivais
+  de lança, cajado e arco empurravam a Muralha cerca de 5 vezes por luta e ela perdia quase todas (5 de 31 lutas no equipamento
+  inicial); com um empurrão só, 45 de 52, o mesmo de antes de ele existir. Pé firme (Ancorado) não sai do lugar. A pose é a de
+  guarda (escudo/braços à frente), por isso o nome é empurrão e não chute; o som reaproveita `guard` + `whiff`. Aviso de primeira
+  vez `combat_shove` e entrada no Guia (Combate).
+- **Bots** (comportamento de pessoa, não do jogo): depois de 2 derrotas nos últimos 3 duelos, treinam no Fácil; no nível máximo não
+  treinam mais (o médio ficava 700 duelos no Imperador com 28 mil de ouro).
+- **Campanha, mesmos bots** (`node tests/bots.js`, 6 sementes; campanha / lutas / turnos médios / derrotas):
+
+  | bot · estilo | antes | depois |
+  |---|---|---|
+  | hábil · Colosso | 100% / 125 / 21,3 / 13 | 100% / 138 / 16,7 / 24 |
+  | hábil · Dança | 100% / 248 / 16,1 / 118 | 100% / 144 / 15,5 / 37 |
+  | hábil · Muralha | 100% / 195 / 29,7 / 66 | 100% / 268 / 22,9 / 121 |
+  | hábil · Predador | 100% / 213 / 18,7 / 79 | 100% / 134 / 13,2 / 20 |
+  | médio · Colosso | 100% / 160 / 13,4 / 40 | 100% / 197 / 12,5 / 68 |
+  | médio · Dança | 100% / 361 / 11,8 / 214 | 100% / 246 / 11,3 / 120 |
+  | médio · Muralha | 100% / 218 / 20,1 / 84 | 100% / 279 / 16,7 / 132 |
+  | médio · Predador | **0%** / 900 / 12,0 / 735 | 100% / 249 / 11,2 / 108 |
+  | descuidado (C/D/M/P) | 50 / 0 / 33 / 0% | 0 / 67 / 0 / 67% |
+
+  O bot médio de todos os estilos agora termina, e as lutas ficaram mais curtas. A distância entre o estilo mais fácil e o mais
+  difícil caiu de 160–900 lutas para 197–279. A Muralha ficou um pouco mais difícil: os rivais foram calibrados contra a média dos
+  4 estilos, e Dança e Predador subiram.
+- **Testes**: `verify.js` seção "revisao do combate" (18: teto com rival de dano ×40, teto antes da guarda, habilidade colada sem
+  erro no ar e ilegal fora do alcance máximo, Empurrão na borda / longe da borda / a 3 casas / uma vez por luta / pé firme /
+  armadilha, respiro da IA depois do pesado no ar e volta 3 turnos depois, adaga da Dança, arma das outras origens, IA de duelo ×
+  arma em 450 duelos, lutas de rival ≤ 28 turnos). Cada regra quebrada de propósito faz o teste dela falhar. No navegador (1280×720
+  e 844×390): a Muralha recua até a borda, o botão vira Empurrar, o rival desliza 3 casas com "Empurrão!", e o botão volta a
+  Recuar (travado, "Sem espaço atrás de você"); 0 erros.
+- **Fica para a parte 2**: poções sem limite por luta (18 poções davam +6 a +30 pontos de vitória); ouro sobrando no fim do jogo;
+  confrontos que o bot médio quase nunca vence (Predador × Eldrin 4%, Muralha × Mithras 4%, Predador × Titã 13%, Colosso ×
+  Valerius 13%); o descuidado que não se recupera.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

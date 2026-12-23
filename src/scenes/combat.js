@@ -179,6 +179,14 @@
           let n = b.querySelector('.act__n'); if (!n) { n = el('b', { class: 'act__n' }); b.append(n); }
           if (n.textContent !== String(B.p.throws)) { if (n.textContent) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } n.textContent = String(B.p.throws); }
         }
+        if (a.type === 'retreat') {       // na borda com o rival colado, o mesmo botão empurra: nome, ícone e dica trocam juntos
+          const kick = !!(op && op.shove), lab = b.querySelector('.act__t');
+          if (lab && lab.textContent !== (kick ? 'Empurrar' : 'Recuar')) {
+            lab.textContent = kick ? 'Empurrar' : 'Recuar'; const ico = b.querySelector('.act__ico'); if (ico) ico.outerHTML = AoB.Icons.svg(kick ? 'hand' : 'retreat', 22, 'act__ico');
+            b.dataset.tip = kick ? `Encostado na borda: o rival volta ${AoB.Game.SHOVE} casas e pisa nas suas armadilhas no caminho. Uma vez por luta.` : b._o.tip;
+            if (kick && ok) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+          }
+        }
         if (a.type === 'skill') { const cd = B.p.cd[a.id] || 0; const sk = D.skills[a.id]; const sub = b.querySelector('.act__s'); if (sub) sub.textContent = cd > 0 ? `recarga ${cd}` : skillSub(sk); }
       }
     }
@@ -202,7 +210,7 @@
       submit(a);
     }
     function submit(a) {
-      if (AoB.Tips) { if (a.type === 'advance' || a.type === 'retreat') AoB.Tips.done('combat_range'); if (a.type === 'guard') AoB.Tips.done('combat_telegraph'); }   // fez o que a dica pedia
+      if (AoB.Tips) { if (a.type === 'advance' || a.type === 'retreat') AoB.Tips.done('combat_range'); if (a.type === 'retreat') AoB.Tips.done('combat_shove'); if (a.type === 'guard') AoB.Tips.done('combat_telegraph'); }   // fez o que a dica pedia
       phase = 'anim'; hud.bar.classList.add('is-busy'); preview = null;
       const evs = C().step(B, a); enqueue(evs);
     }
@@ -305,6 +313,12 @@
           const d = puppetOf(ev.dst); if (ev.evaded) { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Esquivou', { color: '#9fd0ff', size: 24 }); } else { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Errou', { color: '#cfc4ad', size: 24 }); }
           d.setState('dodge'); AoB.Audio.play('dodge', { vol: 0.8 }); AoB.Audio.play('whiff', { vol: 0.5 }); fx.dust(d.anchor('feet', 1).x, d.y, 4); wait = 0.22; break;
         }
+        case 'shove': {      // Empurrão: braços e escudo à frente (pose de guarda curta), pó e baque no ponto de contato; o rival desliza no 'move' push
+          const dst = puppetOf(ev.dst), c = chestOf(ev.dst); p.setState('guard'); p.stT = 0;
+          fx.ring(c.x - dst.facing * 10, c.y + 30, { r1: 46, color: '#e8d6b0', life: 0.25, width: 3 }); fx.dust(c.x, dst.y, 7);
+          fx.text(headOf(side).x, headOf(side).y, 'Empurrão!', { color: '#f2e2b8', size: 24 }); AoB.Audio.play('guard', { vol: 0.9, rate: 0.8 }); AoB.Audio.play('whiff', { vol: 0.5, rate: 0.9 });
+          AoB.Engine.shake(0.12); wait = 0.18; break;
+        }
         case 'whiff': { fx.text(headOf(side).x, headOf(side).y, 'No ar!', { color: '#cfc4ad', size: 24 }); AoB.Audio.play('whiff', { vol: 0.9 }); wait = 0.3; setTelegraph(false); break; }
         case 'move': {
           const nx = bodyX(ev.side, ev.to); const mover = puppetOf(ev.side), dir = Math.sign(ev.to - ev.from) * mover.facing;
@@ -313,7 +327,7 @@
             mover.x = mover.px = mover.tx = nx; const b = mover.anchor('chest', 1); fx.ring(b.x, b.y, { r0: 6, r1: 90, color: '#d9ccff', life: 0.3, width: 3 }); fx.glow(b.x, b.y, { r: 110, life: 0.4, color: '190,170,255' });
             AoB.Audio.play('dodge', { vol: 0.8, rate: 1.3 }); mover.setState('idle'); wait = 0.3; break;
           }
-          if (ev.kind === 'pull') { mover.moveTo(nx); mover.setState('hurt'); mover.stT = 0; fx.dust(mover.anchor('feet', 1).x, mover.y, 9); AoB.Audio.play('step_dirt', { vol: 0.9, rate: 0.8 }); waitFor = () => Math.abs(mover.x - nx) < 4; break; }
+          if (ev.kind === 'pull' || ev.kind === 'push') { mover.moveTo(nx); mover.setState('hurt'); mover.stT = 0; fx.dust(mover.anchor('feet', 1).x, mover.y, 9); AoB.Audio.play('step_dirt', { vol: 0.9, rate: 0.8 }); waitFor = () => Math.abs(mover.x - nx) < 4; break; }
           mover.moveTo(nx); if (ev.kind !== 'dash') mover.setState('walk', { dir: dir || 1 }); mover.stT = 0;
           AoB.Audio.play('step_dirt', { vol: 0.7, rate: 1 + (ev.kind === 'retreat' ? 0.08 : 0) }); fx.dust(mover.anchor('feet', 1).x, mover.y, 5);
           waitFor = () => Math.abs(mover.x - nx) < 4; if (ev.kind === 'dash') wait = 0.04; break;
@@ -611,6 +625,7 @@
         T.first('combat_range');
         if (B.e.charging) T.first('combat_telegraph');
         if (B.e.status && B.e.status.exposed) T.first('combat_exposed');
+        { const rt = C().options(B, B.p).find(o => o.type === 'retreat'); if (rt && rt.shove && rt.ok) T.first('combat_shove'); }
         const st = B.p.style && D.styles[B.p.style]; if (st && st.res && st.res.max && B.p.res >= st.res.max) T.first('combat_resource', { res: st.res.name, how: st.res.desc });
         const bag = B.p.bag || {};
         if (B.p.hp / B.p.d.hpMax < 0.4 && Object.keys(bag).some(id => bag[id] > 0 && D.consumables[id] && D.consumables[id].use && D.consumables[id].use.heal)) T.first('combat_potion');

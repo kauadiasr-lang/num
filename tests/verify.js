@@ -227,7 +227,8 @@ section('equipamento', () => {
   }
   for (const i of by('ranged')) ok(`${i.id}: ícone ${i.icon}`, iconNames.has(i.icon));
   // o item leva a regra até o lutador: cada chave de mods(t) chega somada em d.m (a regra tem força pelo nível da peça)
-  const base = bots.heroAt('danca', 10, 901).hero, F = eq => { const h = JSON.parse(JSON.stringify(base)); Object.assign(h.equipment, eq); return G.fighterFromHero(h); }, f0 = F({});
+  // herói de prova com espada (os testes desta seção foram medidos com ela; a Dança dos bots passou a usar a adaga)
+  const base = (h => { h.equipment.weapon = 'w_sword_1'; return h; })(bots.heroAt('danca', 10, 901).hero), F = eq => { const h = JSON.parse(JSON.stringify(base)); Object.assign(h.equipment, eq); return G.fighterFromHero(h); }, f0 = F({});
   for (const i of all.filter(i => ['hands', 'legs', 'feet', 'ring'].includes(i.slot) && (i.tier === 2 || i.slot === 'ring'))) {
     const def = G.ITEM_RULES[i.rule], mm = typeof def.mods === 'function' ? def.mods(i.tier) : def.mods, f = F({ [i.slot]: i.id });
     ok(`${i.id}: mods chegam ao lutador`, Object.keys(mm).every(k => Math.abs(f.d.m[k] - (f0.d.m[k] + mm[k])) < 1e-9), Object.keys(mm).map(k => [k, f0.d.m[k], f.d.m[k], mm[k]]));
@@ -1022,6 +1023,67 @@ section('avisos primeira vez', () => {
   ok('cada cidade tem o seu aviso de chegada', D.cityOrder.every(c => T['city_' + c]), D.cityOrder.filter(c => !T['city_' + c]));
   ok('a tabela antiga D.tips saiu (uma fonte só)', D.tips === undefined);
   ok('o texto do recurso vem do próprio estilo (nenhuma habilidade gasta o recurso)', D.styleOrder.every(id => D.styles[id].res && D.styles[id].res.desc && D.styles[id].res.name) && !Object.values(D.skills).some(sk => sk.resCost || sk.spendRes));
+});
+
+section('revisao do combate', () => {
+  // herói e rival num nível, posições forçadas, vez do herói
+  const setup = (style, foeId, o = {}) => {
+    const rv = D.rivals[foeId], hs = bots.heroAt(style, o.L || rv.level, o.seed || 501, undefined, true);
+    const B = C.create({ hero: G.fighterFromHero(hs.hero), foe: G.fighterFromFoe(o.foeDef || rv), seed: o.seed || 7, foeDef: o.foeDef || rv }); B.out = []; C.begin(B); C.advance(B);
+    const turn = (p, e) => { if (p !== undefined) B.p.pos = p; if (e !== undefined) B.e.pos = e; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; B.p.cd = {}; B.p.mp = 999; for (const k of Object.keys(B.p.status)) delete B.p.status[k]; };
+    return { B, turn };
+  };
+  // 1) teto de golpe: rival com dano absurdo nunca tira mais de 40% de uma vez; guardando, no máximo 20%
+  { const brute = Object.assign({}, D.rivals.titan, { dmgMul: 40, phases: [] }); let maxHit = 0, maxGuarded = 0, n = 0;
+    for (let sd = 1; sd <= 12; sd++) { const { B } = setup('muralha', 'titan', { foeDef: brute, seed: sd }); let k = 0;
+      while (!B.over && k++ < 60) { const ev = C.step(B, bots.BOTS.skilled(B)); for (const e of ev) if (e.t === 'hit' && e.dst === 'p' && !e.dot) { n++; const f = e.dmg / B.p.d.hpMax; if (e.guarded) maxGuarded = Math.max(maxGuarded, f); else maxHit = Math.max(maxHit, f); } } }
+    ok('teto: nenhum golpe passa de 40% da vida máxima (rival com dano ×40)', n > 10 && G.HIT_CAP === 0.4 && maxHit <= 0.405, { n, maxHit });
+    ok('teto antes da guarda: guardando, o golpe enorme fica perto de 20% (a guarda ainda vale a pena)', maxGuarded > 0 && maxGuarded <= 0.21, maxGuarded); }
+  // 2) habilidade "da arma" colada: o arqueiro colado acerta (com a penalidade de perto) em vez de sair no ar
+  { let whiffs = 0, landed = 0;
+    for (let sd = 1; sd <= 10; sd++) { const { B, turn } = setup('predador', 'titan', { seed: sd }); turn(0, 1); B.out = []; const ev = C.act(B, { type: 'skill', id: 'power_strike' }) || B.out;
+      if (ev.some(e => e.t === 'whiff' && e.side === 'p')) whiffs++; if (ev.some(e => (e.t === 'hit' || e.t === 'miss') && e.src === 'p')) landed++; }
+    ok('Golpe Forte do arco a 1 casa não sai mais no ar', whiffs === 0 && landed === 10, { whiffs, landed });
+    const { B, turn } = setup('predador', 'titan'); turn(0, 9); const o = C.options(B, B.p).find(x => x.type === 'skill' && x.id === 'power_strike');
+    ok('fora do alcance máximo continua ilegal (9 casas, arco 3–7/8)', o && !o.ok, o && o.why); }
+  // 3) Empurrão na borda
+  { const { B, turn } = setup('predador', 'orgrim'); turn(0, 1);
+    const op = C.options(B, B.p).find(o => o.type === 'retreat');
+    ok('na borda com o rival colado, Recuar vira Empurrar (shove) e é permitido', op && op.ok && op.shove, op);
+    B.out = []; const ev = C.act(B, { type: 'retreat', id: 'retreat' }) || B.out;
+    ok('Empurrar manda o rival 3 casas para trás e não move quem empurra', B.e.pos === 1 + G.SHOVE && B.p.pos === 0 && ev.some(e => e.t === 'shove') && ev.some(e => e.t === 'move' && e.side === 'e' && e.kind === 'push'), { e: B.e.pos, p: B.p.pos });
+    ok('Empurrar marca o uso da luta', B.p.flags.kicked === true, B.p.flags);
+    B.turnOf = 'p'; B.waiting = true; B.e.pos = 1; B.round += 20; const op2 = C.options(B, B.p).find(o => o.type === 'retreat');
+    ok('um empurrão por luta: 20 turnos depois continua travado, com o motivo', op2 && !op2.ok && /já usado/.test(op2.why), op2);
+    const t2 = setup('predador', 'orgrim'); t2.turn(3, 4); const op3 = C.options(t2.B, t2.B.p).find(o => o.type === 'retreat');
+    ok('longe da borda, Recuar continua sendo recuo (sem empurrão)', op3 && op3.ok && !op3.shove, op3);
+    const t3 = setup('predador', 'orgrim'); t3.turn(0, 3); const op4 = C.options(t3.B, t3.B.p).find(o => o.type === 'retreat');
+    ok('na borda com o rival a 3 casas não há empurrão nem recuo, e o botão volta a ser Recuar', op4 && !op4.ok && !op4.shove, op4);
+    const t4 = setup('predador', 'orgrim'); t4.turn(0, 1); t4.B.e.d.m.noPull = 1; const op5 = C.options(t4.B, t4.B.p).find(o => o.type === 'retreat');
+    ok('quem tem pé firme (Ancorado) não pode ser empurrado', op5 && !op5.ok && /firme/i.test(op5.why), op5);
+    const t5 = setup('predador', 'orgrim'); t5.turn(0, 1); t5.B.traps = [{ cell: 3, owner: 'p', skill: 'set_trap' }]; const hp0 = t5.B.e.hp; t5.B.out = [];
+    const ev5 = C.act(t5.B, { type: 'retreat', id: 'retreat' }) || t5.B.out;
+    ok('o empurrado pisa na armadilha de quem empurrou e para nela', ev5.some(e => e.t === 'trap_trigger' && e.side === 'e') && t5.B.e.pos === 3 && t5.B.e.hp < hp0, { pos: t5.B.e.pos }); }
+  // 4) IA: depois de um pesado no ar, o rival luta normal por 2 turnos (sem vaivém de aviso e recuo)
+  { let heavies = 0, picks = 0;
+    for (let sd = 1; sd <= 40; sd++) { const { B } = setup('colosso', 'orgrim', { seed: sd }); B.turnOf = 'e'; B.e.pos = B.p.pos + 1; B.e.flags.whiffRound = B.round; B.e.flags.lastHeavyRound = B.round - 5; B.e.cd = {};
+      const a = G.AI.choose(B, B.e); picks++; if (a.type === 'skill' && D.skills[a.id].heavy) heavies++; }
+    ok('IA não avisa outro pesado logo depois de errar um (40 sementes)', picks === 40 && heavies === 0, heavies);
+    let later = 0; for (let sd = 1; sd <= 40; sd++) { const { B } = setup('colosso', 'orgrim', { seed: sd }); B.turnOf = 'e'; B.e.pos = B.p.pos + 1; B.e.flags.whiffRound = B.round - 3; B.e.flags.lastHeavyRound = B.round - 5; B.e.cd = {};
+      const a = G.AI.choose(B, B.e); if (a.type === 'skill' && D.skills[a.id].heavy) later++; }
+    ok('três turnos depois o bruto volta a avisar pesados', later > 5, later); }
+  // 5) arma inicial combina com o atributo do estilo; IA dos duelos combina com a arma
+  ok('a Dança começa com a adaga (Agilidade) em toda origem', D.originOrder.every(o => G.startKit(o, 'danca').weapon === 'w_dagger_0'));
+  ok('os outros estilos mantêm a arma da origem quando ela serve', G.startKit('orc', 'muralha').weapon === 'w_axe_0' && G.startKit('humano', 'muralha').weapon === 'w_sword_0' && G.startKit('elfo', 'predador').weapon === 'w_bow_0' && G.startKit('orc', 'colosso').weapon === 'w_fist_0');
+  { const hs = bots.heroAt('colosso', 12, 3); let wrong = 0, n = 0;
+    for (let day = 1; day <= 150; day++) { hs.world.day = day; for (const d of G.quickDuels(hs)) { n++; const cls = d.weapon.split('_')[1]; if ((d.ai === 'cacador' && cls !== 'bow') || (d.ai === 'mago' && cls !== 'staff')) wrong++; } }
+    ok('duelos: caçador só com arco e mago só com cajado (450 duelos)', n === 450 && wrong === 0, wrong); }
+  // 6) calibragem: nenhuma luta de rival passa de ~26 turnos em média (bot hábil, 4 estilos)
+  { let worst = 0, who = '';
+    for (const id of ['orgrim', 'baldur', 'thorin', 'titan', 'mithras']) { const rv = D.rivals[id]; let t = 0, n = 0;
+      for (const st of Object.keys(bots.BUILD)) for (let i = 0; i < 4; i++) { const h = bots.heroAt(st, rv.level, 900 + i, undefined, true), B = bots.fight(h, rv, 'skilled', false); t += B.round; n++; }
+      if (t / n > worst) { worst = t / n; who = id; } }
+    ok('lutas de rival cabem em ~26 turnos (antes: Titã 42, Baldur 33)', worst <= 28, { worst: +worst.toFixed(1), who }); }
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
