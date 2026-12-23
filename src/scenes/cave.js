@@ -40,7 +40,7 @@
       const bagBtn = UI.btn('Bolsa', { variant: 'ghost', cls: 'btn--sm', icon: 'bag', key: 'item', onClick: () => openSheet('gear') });
       hud.vit = AoB.Panels.vitalsHud();
       root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.vit.el, hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.35rem' } }, bagBtn, sheetBtn))));
-      hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, el('span', null, C.name)), hud.clock = el('div', { class: 'pz-clock' }));
+      hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, el('span', null, C.name)), el('div', { class: 'pz-clockrow' }, hud.clock = el('div', { class: 'pz-clock' }), AoB.Panels.mapButton('cave')));   // o botão do mapa na linha do relógio (src/ui/worldmap.js)
       root.append(hud.place);
       hud.map = el('nav', { class: 'pz-map', 'aria-label': 'Salas do covil' });
       hud.track = el('div', { class: 'pz-map__track' }); hud.map.append(hud.track); root.append(hud.map);
@@ -140,6 +140,7 @@
       const h2 = UI.open({ id: 'pause', title: 'Pausa', icon: 'pause', width: '24rem', cls: 'panel--small', body: el('div', { class: 'stack' },
         UI.btn('Continuar', { variant: 'primary', icon: 'advance', onClick: () => h2.close() }),
         UI.btn('Ficha do herói', { variant: 'ghost', icon: 'crown', onClick: () => { h2.close(); openSheet(); } }),
+        UI.btn('Mapa do mundo', { variant: 'ghost', icon: 'map', onClick: () => { h2.close(); AoB.Panels.worldMap('cave'); } }),
         UI.btn('Configurações', { variant: 'ghost', icon: 'gear', onClick: () => AoB.SettingsUI.open() }), Run.backupBtn(),
         AoB.Guide ? UI.btn('Guia do jogo', { variant: 'ghost', icon: 'book', onClick: () => AoB.Guide.open('covis') }) : null,
         UI.btn('Salvar e voltar ao título', { variant: 'quiet', icon: 'flag', onClick: () => { Run.save(); UI.saveIcon && UI.saveIcon(); UI.closeAll(); AoB.Engine.go('title', {}, { cx: 0.2, cy: 0.5 }); } })) });
@@ -235,6 +236,7 @@
       { const d = Math.abs(hero.x - CHEST); if (d < 110 && d < best && !guards.length) { best = d; near = { kind: 'chest' }; } }
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
+      if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('cave');
       if (In.pressed('item')) openSheet('gear');
       if (In.pressed('cancel')) openPause();
 

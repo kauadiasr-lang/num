@@ -994,7 +994,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -1378,13 +1378,15 @@ section('jornada', () => {
   ok('cada jornada tem uma relíquia: amuleto lendário marcado como relíquia', relics.every((it, i) => it && it.slot === 'charm' && it.relic === cities[i] && it.rarity === 'legend'), relics.map(r => r && r.id));
   const rules = relics.map(it => it.rule), allRules = Object.values(D.items).filter(it => !it.relic).map(it => it.rule).filter(Boolean);
   ok('a regra de cada relíquia existe e não está em nenhuma outra peça', rules.every(r => G.ITEM_RULES[r] && !allRules.includes(r)) && new Set(rules).size === rules.length, rules);
-  // paradas: antes do covil da cidade, na ordem em que se anda, longe de marcos, placas e covis
+  // paradas: lugares fixos (a mesma distância da cidade nos dois sentidos, como o mapa mostra), entre o portão e o covil da
+  // cidade, longe de marcos, placas e covis
   let order = true, clear = true; const bad = [];
   for (const a of D.cityOrder) for (const b of D.cityOrder) { if (a === b) continue; const caves = G.caveSpots(a, b);
     for (const c of [a, b]) { const xs = [0, 1, 2].map(k => G.journeyStop(a, b, c, k)), cv = caves.find(s => s.id === D.cityBiome[c]).x;
-      if (!(xs[0] < xs[1] && xs[1] < xs[2] && xs[2] < cv && xs[0] > R.START + 1500)) { order = false; bad.push([a, b, c, xs, cv]); }
+      const ds = xs.map(x => (c === a ? x : R.LEN - x)), dc = c === a ? cv : R.LEN - cv;
+      if (!(ds.every((d, k) => d === J.OUT[k]) && ds[0] < ds[1] && ds[1] < ds[2] && ds[2] < dc && ds[0] > R.START + 1500)) { order = false; bad.push([a, b, c, xs, cv]); }
       for (const x of xs) if ([10000, 20000, 30000, 40000, 50000, 21340, 38660].some(m => Math.abs(m - x) < 600) || caves.some(s => Math.abs(s.x - x) < 1400)) { clear = false; bad.push([a, b, c, x]); } } }
-  ok('as paradas vêm na ordem dos capítulos e antes do covil, nos dois sentidos', order, bad.slice(0, 3));
+  ok('cada parada é um lugar: a mesma distância da cidade nos dois sentidos, entre o portão e o covil dela', order, bad.slice(0, 3));
   ok('nenhuma parada em cima de marco, placa da terra ou boca de covil', clear, bad.slice(0, 3));
   ok('estrada que não passa pela cidade não tem parada dela', G.journeyStop('porto', 'gorkhal', 'kharzum', 0) === null);
   // os encontros deixam as paradas livres (as que faltam, todas)
@@ -1467,6 +1469,70 @@ section('jornada', () => {
       for (let i = 0; i < 14; i++) play(r, B => (C.strikeLegal(B, B.p).ok ? { type: 'strike' } : C.canAdvance(B, B.p) ? { type: 'advance' } : { type: 'hold' }));
       for (const e of ench(r, 'lasca')) { const k = r.ev.indexOf(e); if (r.ev.slice(k, k + 3).some(x => x.t === 'charge_broken')) broke++; else stray++; } }
     ok('Picareta: o golpe em quem carrega um golpe pesado desmonta a carga (charge_broken)', broke > 0 && stray === 0, [broke, stray]); }
+});
+
+// ---------- mapa do mundo (src/game/worldmap.js) ----------
+section('mapa', () => {
+  const M = G.MAP, R = G.ROAD;
+  const mk = (seed = 4242) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.world.day = 3; return st; };
+  const walkAll = st => { for (let i = 0; i < 500 && st.world.road.x < R.LEN - R.EDGE - 1; i++) G.roadWalk(st, 150); };
+  const bitsOf = st => Object.assign({}, st.world.map.s);
+  // geometria: metade da estrada em cada raio, 30 trechos de 1 000 passos cada
+  ok('um raio é meia estrada (30 trechos de 1 000)', M.N * M.SEG === R.LEN / 2 && M.HALF === R.LEN / 2, [M.N, M.SEG, R.LEN]);
+  ok('ponto da estrada → raio: antes do meio é o da saída, depois é o da chegada contado do portão dela',
+    JSON.stringify(G.mapSpot('porto', 'gorkhal', 12000)) === JSON.stringify({ city: 'porto', s: 12000 }) && JSON.stringify(G.mapSpot('porto', 'gorkhal', 48000)) === JSON.stringify({ city: 'gorkhal', s: 12000 }));
+  // sair pelo portão já mostra o começo; andar tudo revela os dois raios inteiros
+  { const st = mk(); G.startRoad(st, 'gorkhal'); const b0 = st.world.map.s.porto >>> 0;
+    ok('sair pelo portão revela o começo da estrada (trechos 0 e 1)', b0 === 3 && !st.world.map.s.gorkhal, st.world.map.s);
+    walkAll(st); const full = (1 << M.N) - 1;
+    ok('andar a viagem inteira revela os dois raios inteiros (e nenhum outro)', st.world.map.s.porto === full && st.world.map.s.gorkhal === full && !st.world.map.s.kharzum && !st.world.map.s.sylvaneth, st.world.map.s);
+    ok('cobertura: 2 de 4 raios = 50%', Math.abs(G.mapCoverage(st) - 0.5) < 1e-9, G.mapCoverage(st)); }
+  // os mesmos lugares nos dois sentidos: ir até o meio de Porto → Gorkhal revela o mesmo que voltar de Gorkhal até o meio
+  { const a = mk(), b = mk(); a.world.city = 'porto'; G.startRoad(a, 'kharzum'); for (let i = 0; i < 100; i++) G.roadWalk(a, 150);
+    b.world.city = 'kharzum'; G.startRoad(b, 'porto'); b.world.road.x = R.LEN - a.world.road.x; for (let i = 0; i < 100; i++) G.roadWalk(b, 1);
+    const pa = G.mapSpot('porto', 'kharzum', a.world.road.x), pb = G.mapSpot('kharzum', 'porto', b.world.road.x);
+    ok('o mesmo lugar pelos dois sentidos: mesmo raio, mesma distância do portão', pa.city === pb.city && Math.abs(pa.s - pb.s) <= 100, [pa, pb]); }
+  // caravana não revela nada (quem não andou não viu); a cidade visitada aparece
+  { const st = mk(); st.world.city = 'kharzum'; st.world.visited.push('kharzum');
+    const v = G.mapView(st, 'plaza');
+    ok('caravana (trocar de cidade sem andar) não revela estrada', G.mapCoverage(st) === 0 && v.cities.find(c => c.id === 'kharzum').visited && v.hero.city === 'kharzum' && !v.hero.road, v.hero); }
+  // covis: vistos só ao passar perto da boca (1 500 passos)
+  { const st = mk(); G.startRoad(st, 'gorkhal'); const cx = G.caveSpots('porto', 'gorkhal')[0].x;
+    while (st.world.road.x < cx - 1700) G.roadWalk(st, 150);
+    const before = G.mapView(st, 'road').caves.find(c => c.id === 'costa').seen;
+    while (st.world.road.x < cx - 1300) G.roadWalk(st, 150);
+    const after = G.mapView(st, 'road').caves.find(c => c.id === 'costa').seen;
+    ok('covil: escondido longe da boca, visto a menos de 1 500 passos', !before && after, [before, after]);
+    const mid = G.mapView(st, 'road').caves.find(c => c.id === 'campos');
+    ok('o covil da Terra do Meio é o do centro (sem cidade) e ainda não foi visto', mid && mid.city === null && !mid.seen); }
+  { const st = mk(); G.caveState(st, 'serra');
+    ok('covil em que já entrou conta como visto, mesmo sem trecho andado', G.mapView(st, 'plaza').caves.find(c => c.id === 'serra').seen); }
+  // novidades: o que foi revelado desde a última abertura; abrir zera
+  { const st = mk(); G.startRoad(st, 'gorkhal'); for (let i = 0; i < 40; i++) G.roadWalk(st, 150);
+    const f1 = G.mapFresh(st); G.mapSeen(st); const f2 = G.mapFresh(st); for (let i = 0; i < 20; i++) G.roadWalk(st, 150); const f3 = G.mapFresh(st);
+    ok('trechos novos aparecem como novidade uma vez; abrir o mapa zera; andar mais traz só os novos', f1.porto && f1.porto.length >= 6 && !Object.keys(f2).length && f3.porto && f3.porto.every(i => !f1.porto.includes(i)), [f1, f2, f3]); }
+  // jornada no mapa: lugar fixo (OUT do portão), o capítulo do covil fica no covil
+  { const st = mk(); G.journeyAccept(st, 'porto'); const j0 = G.mapView(st, 'plaza').journeys[0];
+    ok('jornada no mapa: o capítulo da vez no raio da cidade, a OUT[ch] do portão', j0 && j0.city === 'porto' && j0.ch === 0 && j0.s === G.JOURNEY.OUT[0] && !j0.cave, j0);
+    st.world.journeys.porto.ch = 3; const j3 = G.mapView(st, 'plaza').journeys[0];
+    ok('no capítulo do covil a marca vai para o covil da cidade', j3 && j3.cave && j3.s === Math.round(R.LEN * G.CAVE.AT_CITY), j3);
+    st.world.journeys.porto.ch = 4; ok('jornada terminada sai do mapa', !G.mapView(st, 'plaza').journeys.length); }
+  // save: limpo, e o que é lixo some
+  { const bad = { s: { porto: 7, nada: 3, gorkhal: 'x', sylvaneth: 2 ** 31 + 5, kharzum: -1 }, v: [], c: ['costa', 'costa', 'nada', 5] };
+    const cl = G.sanitizeMap(bad);
+    ok('save do mapa: só cidades que existem, máscara de 30 trechos, covis válidos sem repetição', cl.s.porto === 7 && !('nada' in cl.s) && !('gorkhal' in cl.s) && cl.s.sylvaneth === 5 && cl.s.kharzum === (1 << 30) - 1 && JSON.stringify(cl.c) === '["costa"]' && JSON.stringify(cl.v) === '{}', cl);
+    ok('save do mapa: lixo vira nada', G.sanitizeMap(null) === undefined && G.sanitizeMap('x') === undefined);
+    const st = mk(); G.startRoad(st, 'gorkhal'); walkAll(st); const before = JSON.stringify(st.world.map);
+    const back = G.sanitize(JSON.parse(JSON.stringify(st)));
+    ok('o mapa atravessa o save inteiro sem mudar', JSON.stringify(back.world.map) === before, [before, back.world.map]);
+    const old = mk(); delete old.world.map; const ob = G.sanitize(JSON.parse(JSON.stringify(old)));
+    ok('save de antes do mapa carrega e mostra o mapa vazio', !ob.world.map && G.mapCoverage(ob) === 0 && G.mapView(ob, 'plaza').cities.length === 4); }
+  // entrada: tecla e botão de controle próprios, que não colidem
+  { const src = fs.readFileSync(path.join(__dirname, '..', 'src/core/input.js'), 'utf8');
+    const acts = eval(src.match(/const ACTIONS = (\[[^\]]*\])/)[1]), pad = eval('(' + src.match(/const PAD_MAP = (\{[^}]*\})/)[1] + ')'), keys = eval('(' + src.match(/const DEFAULT_BINDINGS = (\{[\s\S]*?\n  \})/)[1] + ')');
+    const used = Object.entries(keys).filter(([a]) => a !== 'map').flatMap(([, ks]) => ks);
+    ok('ação Mapa: tecla M (livre), botão LT no controle (LB e RB são Correr)', acts.includes('map') && keys.map[0] === 'KeyM' && !used.includes('KeyM') && pad[6] === 'map' && !pad[4] && Object.values(pad).filter(a => a === 'map').length === 1);
+    ok('com painel aberto a tecla do mapa ainda chega (para fechar o mapa)', /a !== 'cancel' && a !== 'map'/.test(src)); }
 });
 
 section('temas', () => {

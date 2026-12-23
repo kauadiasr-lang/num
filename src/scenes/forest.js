@@ -79,7 +79,7 @@
       const bagBtn = UI.btn('Bolsa', { variant: 'ghost', cls: 'btn--sm', icon: 'bag', key: 'item', onClick: () => openSheet('gear') });
       hud.vit = AoB.Panels.vitalsHud();       // vida que fica entre lutas + fadiga (src/ui/rest.js)
       root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.vit.el, hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.35rem' } }, bagBtn, sheetBtn))));
-      hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, el('span', null, 'Floresta Ancestral')), hud.clock = el('div', { class: 'pz-clock' }));
+      hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, el('span', null, 'Floresta Ancestral')), el('div', { class: 'pz-clockrow' }, hud.clock = el('div', { class: 'pz-clock' }), AoB.Panels.mapButton('forest')));   // o botão do mapa na linha do relógio (src/ui/worldmap.js)
       root.append(hud.place);
       hud.quests = el('div', { class: 'plate rd-quests', 'aria-live': 'polite' }); hud.quests.hidden = true; root.append(hud.quests);
       hud.map = el('nav', { class: 'pz-map', 'aria-label': 'Lugares da trilha' });
@@ -242,6 +242,7 @@
       const h2 = UI.open({ id: 'pause', title: 'Pausa', icon: 'pause', width: '24rem', cls: 'panel--small', body: el('div', { class: 'stack' },
         UI.btn('Continuar', { variant: 'primary', icon: 'advance', onClick: () => h2.close() }),
         UI.btn('Ficha do herói', { variant: 'ghost', icon: 'crown', onClick: () => { h2.close(); openSheet(); } }),
+        UI.btn('Mapa do mundo', { variant: 'ghost', icon: 'map', onClick: () => { h2.close(); AoB.Panels.worldMap('forest'); } }),
         UI.btn('Configurações', { variant: 'ghost', icon: 'gear', onClick: () => AoB.SettingsUI.open() }), Run.backupBtn(),
         AoB.Guide ? UI.btn('Guia do jogo', { variant: 'ghost', icon: 'book', onClick: () => AoB.Guide.open('floresta') }) : null,
         UI.btn('Salvar e voltar ao título', { variant: 'quiet', icon: 'flag', onClick: () => { Run.save(); UI.saveIcon && UI.saveIcon(); UI.closeAll(); AoB.Engine.go('title', {}, { cx: 0.2, cy: 0.5 }); } })) });
@@ -378,6 +379,7 @@
       if (enc && (!near || best > 40)) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
+      if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('forest');
       if (In.pressed('item')) openSheet('gear');
       if (In.pressed('cancel')) openPause();
 

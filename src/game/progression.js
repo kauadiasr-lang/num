@@ -130,6 +130,7 @@
     const caves = Game.sanitizeCaves && Game.sanitizeCaves(w.caves); if (caves) out.world.caves = caves;
     // jornadas das cidades (src/game/journey.js): o capítulo de cada uma; saves de antes chegam sem
     const jrn = Game.sanitizeJourneys && Game.sanitizeJourneys(w.journeys); if (jrn) out.world.journeys = jrn;
+    const map = Game.sanitizeMap && Game.sanitizeMap(w.map); if (map) out.world.map = map;     // o que já saiu das nuvens no mapa do mundo (src/game/worldmap.js)
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
     // encontros: o da Floresta Ancestral de hoje e o que apareceu nas últimas viagens (para não repetir)

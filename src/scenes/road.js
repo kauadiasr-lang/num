@@ -21,7 +21,7 @@
         { icon: 'flag', name: 'Marcos de légua', text: 'Pedras na beira dizem quantas léguas faltam (cada légua é uma hora de caminhada).' },
         { icon: 'gate', name: 'Voltar', text: 'O portão de saída continua lá atrás: dá para desistir e voltar para a cidade de onde saiu.' },
         { icon: 'pause', name: 'Salvar no caminho', text: 'O jogo guarda onde você parou. Continuar do título volta para o mesmo ponto da estrada.' }] },
-      { title: 'As terras do caminho', intro: 'Toda viagem atravessa três terras: a da cidade de saída, os Campos do Meio e a do destino. Nas divisas elas se misturam devagar (há uma placa).',
+      { title: 'As terras do caminho', intro: 'Toda viagem atravessa três terras: a da cidade de saída, a Terra do Meio e a do destino. Nas divisas elas se misturam devagar (há uma placa).',
         entries: D.biomeOrder.map(id => { const B = D.biomes[id], city = D.cityOrder.find(c => D.cityBiome[c] === id); return { icon: B.icon, name: B.name, tags: [city ? ['gate', D.cities[city].name] : ['leaf', 'no meio de toda viagem'], ['paw', { coelho: 'Coelhos', lagarto: 'Lagartos', cervo: 'Cervos', cabra: 'Cabras' }[B.animal]]], text: B.lines[0] }; }) },
     ];
   } });
@@ -120,7 +120,7 @@
       hud.vit = AoB.Panels.vitalsHud();       // vida que fica entre lutas + fadiga (src/ui/rest.js)
       root.append(el('div', { class: 'plate pz-hero' }, el('div', { class: 'plate__name' }, hud.name, hud.lvl), hud.vit.el, hud.xp, el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'space-between' } }, hud.gold, el('div', { class: 'row', style: { gap: '.3rem' } }, bagBtn, sheetBtn))));
       hud.zone = el('span'); hud.route = el('small');
-      hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, hud.zone, hud.route), hud.clock = el('div', { class: 'pz-clock' }));
+      hud.place = el('div', { class: 'plate pz-city' }, el('div', { class: 'plate__name' }, hud.zone, hud.route), el('div', { class: 'pz-clockrow' }, hud.clock = el('div', { class: 'pz-clock' }), AoB.Panels.mapButton('road')));   // o botão do mapa na linha do relógio (src/ui/worldmap.js)
       root.append(hud.place);
       hud.quests = el('div', { class: 'plate rd-quests', 'aria-live': 'polite' }); hud.quests.hidden = true; root.append(hud.quests);
       hud.map = el('nav', { class: 'pz-map rd-map', 'aria-label': 'Caminho da viagem' });
@@ -254,6 +254,7 @@
       const h2 = UI.open({ id: 'pause', title: 'Pausa', icon: 'pause', width: '24rem', cls: 'panel--small', body: el('div', { class: 'stack' },
         UI.btn('Continuar', { variant: 'primary', icon: 'advance', onClick: () => h2.close() }),
         UI.btn('Ficha do herói', { variant: 'ghost', icon: 'crown', onClick: () => { h2.close(); openSheet(); } }),
+        UI.btn('Mapa do mundo', { variant: 'ghost', icon: 'map', onClick: () => { h2.close(); AoB.Panels.worldMap('road'); } }),
         UI.btn('Configurações', { variant: 'ghost', icon: 'gear', onClick: () => AoB.SettingsUI.open() }), Run.backupBtn(),
         AoB.Guide ? UI.btn('Guia do jogo', { variant: 'ghost', icon: 'book', onClick: () => AoB.Guide.open('estrada') }) : null,
         UI.btn('Salvar e voltar ao título', { variant: 'quiet', icon: 'flag', onClick: () => { Run.save(); UI.saveIcon && UI.saveIcon(); UI.closeAll(); AoB.Engine.go('title', {}, { cx: 0.2, cy: 0.5 }); } })) });
@@ -415,9 +416,12 @@
       if (enc) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }       // um encontro ganha de quem só está passando
       if (near && near.kind === 'enc' && near.n.kind !== 'ambush' && AoB.Tips && !UI.stack.length) AoB.Tips.first('road_enc');
       for (const cv of road.caves) if (Math.abs(hero.x - (cv.x + 40)) < 150) { near = { kind: 'cave', cv }; if (AoB.Tips && !UI.stack.length) AoB.Tips.first('road_cave'); }
+      // pisou na Terra do Meio pela primeira vez: a hora de mostrar que existe um mapa com ela no centro
+      if (hero.x > LEN * 0.36 && hero.x < LEN * 0.64 && AoB.Tips && !UI.stack.length) AoB.Tips.first('mapkey');
       for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
+      if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('road');
       if (In.pressed('item')) openSheet('gear');
       if (In.pressed('cancel')) openPause();
 

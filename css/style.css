@@ -181,7 +181,7 @@ input:focus-visible + .switch { outline: 2px solid var(--marble); outline-offset
 .bind__name { flex: 1; } .bind .btn { min-width: 6rem; }
 
 /* ---------- Avisos, faixas, legenda, dicas ---------- */
-#toasts { position: absolute; top: 4.2rem; right: var(--gutter); display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; z-index: 60; pointer-events: none; }
+#toasts { position: absolute; top: 4.2rem; right: var(--gutter); transition: top .2s var(--ease-out); display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; z-index: 60; pointer-events: none; }
 .toast { display: flex; align-items: center; gap: .55rem; max-width: min(22rem, 86vw); padding: .55rem .85rem; border-radius: 6px; background: linear-gradient(180deg, #2b2119, #1b1511); border: 1px solid var(--bronze-2); box-shadow: var(--shadow-1); font-size: .95rem; opacity: 0; transform: translateX(24px); transition: opacity .22s var(--ease-out), transform .28s var(--ease-pop); }
 .toast.is-in { opacity: 1; transform: none; } .toast svg { flex: none; color: var(--bronze-3); }
 .toast--warn { border-color: var(--amber); } .toast--warn svg { color: var(--amber); } .toast--good { border-color: var(--laurel); } .toast--good svg { color: var(--laurel-2); } .toast--bad { border-color: var(--crimson-2); } .toast--bad svg { color: var(--crimson-3); }

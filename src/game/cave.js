@@ -8,7 +8,7 @@
  * erram mais; no covil quente os dois batem mais forte...). Vencida a sala, ela fica limpa até a semana virar; o baú abre uma vez
  * por semana. Os inimigos são do nível do herói na primeira entrada da semana (o chefe, um acima), então o covil vale em
  * qualquer ponto do jogo, e sair para subir de nível e voltar não muda quem está lá dentro.
- * Onde fica: o covil da terra de cada cidade a 20% da estrada a partir dela; o dos Campos do Meio, no meio de toda viagem.
+ * Onde fica: o covil da terra de cada cidade a 20% da estrada a partir dela; o da Terra do Meio, no meio de toda viagem.
  * Estado no save: state.world.caves = { [terra]: { wk, lv, room, chest } } (saves de antes chegam sem). */
 (function (g) {
   'use strict';
@@ -39,7 +39,7 @@
       rooms: ['Saqueador de Túmulos|Saqueadora de Túmulos', 'Coveiro Armado|Coveira Armada'], boss: { title: 'Guardião da Cripta|Guardiã da Cripta', nick: ['Pó-de-Rei', 'Mão-Fria', 'Sem-Lápide'] },
       tone: { wall: '#5a5248', wall2: '#433c34', floor: '#6a6050', accent: '#d8c27a' },
       lines: ['O rei não reclama. Nós também não.', 'Aqui embaixo, fale baixo. Ou não fale.', 'Tudo o que brilha aqui já tem dono: eu.'],
-      text: 'Nos Campos do Meio, no meio de toda viagem. A cripta de um rei que ninguém lembra, saqueada por quem lembra do ouro.' },
+      text: 'Na Terra do Meio, no meio de toda viagem. A cripta de um rei que ninguém lembra, saqueada por quem lembra do ouro.' },
     ermo:   { id: 'ermo', name: 'Covil dos Ossos', icon: 'flame', kind: 'covil', rule: 'calor',
       rooms: ['Batedor do Covil|Batedora do Covil', 'Quebra-Crânios'], boss: { title: 'Chefe de Guerra', nick: ['Osso-Rubro', 'Dente-Quebrado', 'Pele-de-Brasa'] },
       tone: { wall: '#6a3a2a', wall2: '#4e2a1e', floor: '#7a4a34', accent: '#e0583a', heat: true },
@@ -67,7 +67,7 @@
   };
 
   // ---------- na estrada ----------
-  /** Covis de uma viagem: [{ id, x }] — o da terra de saída, o dos Campos do Meio e o da terra de chegada (um por terra). */
+  /** Covis de uma viagem: [{ id, x }] — o da terra de saída, o da Terra do Meio e o da terra de chegada (um por terra). */
   Game.caveSpots = function (from, to) {
     const LEN = Game.ROAD.LEN, a = D.cityBiome[from], b = D.cityBiome[to], out = [];
     if (D.caves[a]) out.push({ id: a, x: Math.round(LEN * AT_CITY) });

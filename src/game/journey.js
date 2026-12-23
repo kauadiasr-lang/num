@@ -3,9 +3,8 @@
  * estrada que sai (ou chega) da cidade: uma pista para examinar, quem vigia o caminho (luta de desafio) e uma emboscada (luta
  * obrigatória: vem do mato correndo e golpeia primeiro). O quarto é o mandante, que espera no fundo do covil daquela terra, no
  * lugar do chefe de sempre. Nada abre em janela sozinho: a parada só aparece na estrada quando é a vez dela.
- * Onde ficam as paradas: sempre ANTES do covil da cidade, no sentido em que o herói anda (a estrada vai de `from` para `to`).
- * Saindo da cidade, entre o portão e o covil; chegando nela, entre o meio da estrada e o covil. Assim a ordem dos capítulos é a
- * ordem em que o herói passa por eles, nos dois sentidos, e a jornada termina no covil.
+ * Onde ficam as paradas: entre o portão da cidade e o covil dela, sempre à mesma distância do portão, para qualquer lado que se
+ * ande (são lugares, e o mapa do mundo mostra cada um num ponto fixo). A jornada termina no covil.
  * Quanto rende: cada capítulo paga uma fração de um nível (30%, 35%, 40% e 50%, a mesma conta das outras fontes da parte B),
  * mais ouro em duelos do nível, uma vez. As lutas pagam também o que uma luta rápida paga. No fim, uma relíquia: um amuleto
  * único, que não se compra nem se vende, com uma regra que não existe em nenhuma outra peça.
@@ -15,13 +14,16 @@
   const AoB = g.AoB, D = AoB.Data, Game = AoB.Game = AoB.Game || {};
   const { clamp } = AoB;
 
-  // OUT: distância do portão da cidade, saindo dela; IN: chegando nela (o covil da cidade fica a 12.000 nos dois casos).
-  // Os números fogem dos marcos (de 10.000 em 10.000), das placas da terra (21.340 e 38.660) e das bocas dos covis.
+  // OUT: distância do portão da cidade, nos dois sentidos (o covil da cidade fica a 12.000). Antes havia um IN para quem chegava
+  // (as paradas vinham na ordem do caminho também na chegada), mas com o mapa do mundo (src/game/worldmap.js) cada parada é um
+  // lugar: um lugar que muda de posição conforme o sentido da viagem mentiria no mapa. Só o capítulo da vez existe na estrada,
+  // então a ordem do caminho não importa. Os números fogem dos marcos (de 10.000 em 10.000), das placas da terra (21.340 e
+  // 38.660) e das bocas dos covis, de quem sai e de quem chega.
   const J = Game.JOURNEY = {
     CH: 4, ROAD_CH: 3,
     XP: [0.30, 0.35, 0.40, 0.50],                 // fração de um nível por capítulo
     GOLD: [1, 1.5, 2, 3],                         // em duelos de ouro do nível
-    OUT: [3600, 6400, 8800], IN: [23200, 18800, 15200],
+    OUT: [3600, 6400, 8800],
     // quem luta: o vigia é um rival justo; o capanga vem com a vantagem do primeiro golpe, então é um pouco mais fraco
     // (a mesma conta do salteador). O mandante é o chefe do covil com nome e 6% a mais de vida: com 12% de vida e 5% de dano
     // a mais, o bot médio no nível 6 caía de 12% de vitória (chefe comum) para 1%; com 6% fica na faixa do chefe comum
@@ -108,7 +110,7 @@
   Game.journeyStop = function (from, to, city, ch) {
     const LEN = Game.ROAD.LEN; if (ch < 0 || ch >= J.ROAD_CH) return null;
     if (city === from) return J.OUT[ch];
-    if (city === to) return LEN - J.IN[ch];
+    if (city === to) return LEN - J.OUT[ch];
     return null;
   };
   /** As paradas que existem agora na viagem: [{ city, ch, x }] (só o capítulo da vez de cada jornada aceita). */
@@ -213,7 +215,7 @@
         { icon: 'sword', name: 'Vigia', text: `Alguém guarda o caminho, mais adiante. Vencer paga ${pct(J.XP[1])} de um nível, além da luta.` },
         { icon: 'flag', name: 'Emboscada', text: `Do mato, já perto do covil: vem correndo e golpeia primeiro (luta obrigatória). Vencer paga ${pct(J.XP[2])}. Se perder, no resto da viagem ele espera de pé e luta de frente.` },
         { icon: 'crown', name: 'Covil', text: `O mandante espera no fundo do covil daquela terra, no lugar do chefe. Vencer paga ${pct(J.XP[3])} de um nível e uma relíquia.` }] },
-      { title: 'Onde ficam', intro: 'Sempre antes do covil da cidade, na ordem em que você anda: saindo dela, entre o portão e o covil; chegando nela, entre o meio da estrada e o covil. Só a parada da vez aparece, com alfinete no mapa da viagem.' },
+      { title: 'Onde ficam', intro: 'Entre o portão da cidade e o covil dela, numa estrada que sai da cidade ou chega nela. Cada parada é um lugar fixo: fica à mesma distância do portão, para qualquer lado que você ande. Só a parada da vez aparece, com alfinete no mapa da viagem e no mapa do mundo.' },
       { title: 'As relíquias', intro: 'Amuletos únicos: não se compram nem se vendem, e cada um muda uma regra da luta.',
         entries: ORDER().map(c => { const JD = D.journeys[c], it = D.item(JD.relic); return { icon: JD.icon, name: `${JD.name} (${D.cities[c].name})`, tags: [['charm', it ? it.name : JD.relic]], text: it ? it.blurb : '' }; }) },
     ];

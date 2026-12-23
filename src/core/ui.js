@@ -62,11 +62,11 @@
     /** Tema do painel pelo id (css/themes.css): cada lugar com o seu material, para os menus não serem todos a mesma tela.
      *  d.theme manda; sem tema, o mármore e bronze de sempre (pausa, slots, créditos, resultado). */
     THEME_OF: { tavern: 'tavern', board: 'board', job: 'board', school: 'school', arena: 'arena', bank: 'bank', gate: 'gate', beco: 'beco',
-      forge: 'forge', sprout: 'sprout', heart: 'grove', spirit: 'grove', sheet: 'sheet', guide: 'guide', enc: 'camp', 'enc-shop': 'camp', 'enc-due': 'camp' },
+      forge: 'forge', sprout: 'sprout', heart: 'grove', spirit: 'grove', sheet: 'sheet', guide: 'guide', enc: 'camp', 'enc-shop': 'camp', 'enc-due': 'camp', worldmap: 'map' },
     /** Som de abrir de cada tema (todos reaproveitados): a porta da taverna, o papel do quadro, a bigorna... Sem entrada, o 'ui_open'. */
     THEME_SFX: { tavern: ['door_open', 0.45], board: ['shuffle', 0.55], smith: ['forge', 0.3], armorer: ['equip', 0.5], arcane: ['star', 0.4],
       school: ['swing_light', 0.35], arena: ['drum_deep', 0.45], bank: ['coin', 0.4], gate: ['latch', 0.5], beco: ['step_stone', 0.45],
-      sheet: ['equip', 0.35], guide: ['shuffle', 0.45], grove: ['step_grass', 0.45], camp: ['step_dirt', 0.4] },
+      sheet: ['equip', 0.35], guide: ['shuffle', 0.45], grove: ['step_grass', 0.45], camp: ['step_dirt', 0.4], map: ['shuffle', 0.5] },
     open(d) {
       if (d.id) { const ex = this.stack.find(s => s.id === d.id); if (ex) return ex; }
       const theme = d.theme || this.THEME_OF[d.id] || '';
@@ -120,6 +120,7 @@
     pollNav() {
       const In = AoB.Input, top = this.top();
       if (In.pressedAlways('cancel') && top && top.closable) { In.consume('cancel'); top.close(); return; }
+      if (top && top.id === 'worldmap' && In.pressedAlways('map')) { In.consume('map'); top.close(); return; }   // a tecla que abre o mapa também fecha
       if (!top) return;
       for (const [a, dx, dy] of [['left', -1, 0], ['right', 1, 0], ['up', 0, -1], ['down', 0, 1]]) if (In.pressedAlways(a)) this._moveFocus(top.el, dx, dy);
       if (In.mode === 'pad' && In.pressedAlways('confirm') && doc.activeElement && top.el.contains(doc.activeElement)) doc.activeElement.click();
@@ -141,10 +142,23 @@
     },
 
     // ---------- avisos ----------
+    /** A coluna de avisos (canto de cima à direita) começa abaixo do que estiver nela: a placa do lugar, o botão de pausa e a dica
+     *  de primeira vez (no celular ela é larga e entra na coluna). Medido na hora: a placa muda de altura com o clima. */
+    placeToasts() {
+      const box = this.toasts, par = box && box.offsetParent; if (!par) return;
+      const pr = par.getBoundingClientRect(), right = box.getBoundingClientRect().right;
+      const w = Math.max(220, ...this._toasts.map(t => t.offsetWidth)), left = right - w;
+      let bottom = 0;
+      for (const n of doc.querySelectorAll('.pz-city, #btn-pause, .coach')) {
+        if (!n.offsetParent) continue; const r = n.getBoundingClientRect();
+        if (r.height && r.left < right && r.right > left) bottom = Math.max(bottom, r.bottom - pr.top);
+      }
+      box.style.top = bottom ? `${Math.round(bottom + 8)}px` : '';
+    },
     toast(text, o = {}) {
       const t = el('div', { class: `toast toast--${o.kind || 'info'}`, role: 'status' });
       if (o.icon) t.insertAdjacentHTML('beforeend', I().svg(o.icon, 18)); t.append(el('span', null, text));
-      this.toasts.append(t); this._toasts.push(t);
+      this.toasts.append(t); this._toasts.push(t); this.placeToasts();
       while (this._toasts.length > 3) { const old = this._toasts.shift(); old.remove(); }
       AoB.Audio.play('ui_toast', { vol: 0.7, minGap: 0.2 });
       requestAnimationFrame(() => t.classList.add('is-in'));

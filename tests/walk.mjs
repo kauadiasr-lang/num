@@ -387,6 +387,48 @@ const STEPS = [
     t.check('o Quadro marca a jornada como feita', await p.locator('.jor.is-done').count() === 1 && await p.locator('.jor__step.is-done').count() === 4);
     await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);   // o próximo passo começa sem painel aberto
   }],
+  ['mapa', async (p, t) => {
+    // Mapa do mundo: a Terra do Meio no centro, as nuvens que saem por onde se anda, covis e jornada marcados, aberto pela tecla,
+    // pelo botão do HUD, pela pausa e pelo Portão; a mesma tecla fecha.
+    await newRun(p, { level: 8, time: 10, city: 'porto' });
+    await p.evaluate(() => { const st = window.__st, G = AoB.Game; G.journeyAccept(st, 'porto'); G.startRoad(st, 'gorkhal'); st.world.road.ev = []; for (let i = 0; i < 150; i++) G.roadWalk(st, 150); AoB.Run.save(); });   // sem encontros: um salteador que alcança o herói abriria uma luta no meio do passo
+    await go(p, 'road'); await t.scene('road', 8000); await p.waitForTimeout(1000); await closeTips(p);
+    await p.keyboard.press('KeyM'); await p.waitForSelector('.wmap__cv', { timeout: 4000 }); await p.waitForTimeout(1700);
+    await t.layout('mapa do mundo'); await t.shot('mapa');
+    const m = await p.evaluate(() => {
+      const cv = document.querySelector('.wmap__cv'), c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height).data, cols = new Set();
+      let n = 0, white = 0;
+      for (let k = 0; k < d.length; k += 4 * 97) { cols.add((d[k] >> 4) + ',' + (d[k + 1] >> 4) + ',' + (d[k + 2] >> 4)); n++; if (d[k] > 225 && d[k + 1] > 230 && d[k + 2] > 235) white++; }
+      const kinds = [...document.querySelectorAll('.wmap__pin')].map(b => b.className.split('--')[1]);
+      const keys = [...document.querySelectorAll('.wmap__key canvas')].map(k => { const e = k.getContext('2d').getImageData(0, 0, k.width, k.height).data; let o = 0; for (let i = 3; i < e.length; i += 4) if (e[i] > 0) o++; return o; });
+      return { cols: cols.size, cloud: white / n, keys, kinds, info: document.querySelector('.wmap__info').textContent, pct: document.querySelector('.wmap__pct').textContent };
+    });
+    t.check('a carta está pintada (muitas cores, não um retângulo liso)', m.cols > 40, m.cols);
+    // meia viagem andada: parte da carta ainda nas nuvens (brancas), parte já de fora
+    t.check('nuvens onde ainda não andou, terra onde já andou', m.cloud > 0.2 && m.cloud < 0.9, m.cloud.toFixed(2));
+    t.check('a legenda mostra os desenhos da carta (escudo, covil, covil limpo, jornada, nuvem)', m.keys.length === 5 && m.keys.every(o => o > 40), m.keys);
+    t.check('marcas: 4 cidades, o herói, a floresta, o covil visto e a jornada', m.kinds.filter(k => k === 'city').length === 4 && m.kinds.includes('hero') && m.kinds.includes('forest') && m.kinds.includes('cave') && m.kinds.includes('journey'), m.kinds);
+    t.check('a linha de baixo diz onde o herói está', /Na estrada de Porto Helênico para Fortaleza de Gorkhal/.test(m.info) && /Falta/.test(m.info), m.info);
+    t.check('a parte andada aparece em números', /^\d+% das estradas andadas$/.test(m.pct.trim()), m.pct);
+    await p.locator('.wmap__pin--city').nth(2).focus(); await p.waitForTimeout(250);
+    const inf2 = await p.evaluate(() => document.querySelector('.wmap__info').textContent); t.check('marca com foco: a linha diz o que é', /Kharzum|Sylvaneth|Gorkhal|Porto/.test(inf2) && inf2 !== m.info, inf2);
+    await p.keyboard.press('KeyM'); await p.waitForTimeout(350);
+    t.check('a mesma tecla fecha o mapa', await p.evaluate(() => !document.querySelector('.wmap__cv') && AoB.UI.stack.length === 0));
+    // pela pausa
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350); await p.click('.panel button:has-text("Mapa do mundo")'); await p.waitForSelector('.wmap__cv', { timeout: 4000 }); await p.waitForTimeout(400);
+    t.check('a pausa abre o mapa', await p.evaluate(() => AoB.UI.top() && AoB.UI.top().id === 'worldmap'));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
+    t.check('Voltar fecha o mapa', await p.evaluate(() => AoB.UI.stack.length === 0));
+    // na praça: o botão do HUD e o Portão
+    await p.evaluate(() => { const st = AoB.Run.state; st.world.road = null; AoB.Run.save(); window.__st = st; });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(800); await closeTips(p);
+    await p.locator('.pz-mapbtn').click(); await p.waitForSelector('.wmap__cv', { timeout: 4000 }); await p.waitForTimeout(700); await t.shot('mapa_praca');
+    t.check('na praça o herói está na cidade', /Em Porto Helênico/.test(await p.evaluate(() => document.querySelector('.wmap__info').textContent)));
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(250);
+    await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(400); await p.click('.panel button:has-text("Ver o mapa do mundo")'); await p.waitForSelector('.wmap__cv', { timeout: 4000 }); await p.waitForTimeout(400);
+    t.check('o Portão abre o mapa (e se fecha)', await p.evaluate(() => AoB.UI.stack.length === 1 && AoB.UI.top().id === 'worldmap'));
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);   // o próximo passo começa sem painel aberto
+  }],
   ['pecas', async (p, t) => {
     // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
     await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2'] });

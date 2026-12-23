@@ -2,7 +2,7 @@
  * No jogo antigo a viagem virou um contador de etapas com eventos sorteados por clique (um menu). Aqui ela é um lugar: o herói sai
  * pelo portão e anda de verdade até o portão da outra cidade, uns 5 minutos andando (menos correndo). O relógio do mundo anda com
  * os passos (as mesmas 6 horas da caravana, divididas pela distância), então dá para sair de tarde e chegar de noite.
- * O caminho atravessa três terras: a da cidade de origem, os Campos do Meio e a do destino. Nas divisas as duas se misturam por
+ * O caminho atravessa três terras: a da cidade de origem, a Terra do Meio (campos) e a do destino. Nas divisas as duas se misturam por
  * alguns minutos de caminhada (cor, árvores, bichos, gente), nunca um corte seco.
  * A caravana paga continua existindo para quem só quer chegar. Mesma semente, mesmas cidades e mesmo dia de partida → a mesma
  * estrada (recarregar no meio do caminho não troca nada de lugar). */
@@ -22,7 +22,7 @@
     costa:  { id: 'costa', name: 'Costa Helênica', icon: 'sun', accent: '#3d7fc0', ground: '#cdb98f', ground2: '#b9a479', grass: '#98a45e', road: '#e2d2aa', far: '#86a9c9', mid: '#98a86a', leaf: '#6f8344', bark: '#6e5a44', rock: '#cbbfa4',
       people: ['humano', 'humano', 'humano', 'elfo', 'anao'], animal: 'coelho', bird: 'gaivota', amb: { amb_sea: 0.2, amb_birds: 0.28 },
       lines: ['O vento ainda traz sal do porto.', 'As oliveiras de cá são mais velhas que a arena.', 'Se for à arena, compre pão antes: lá é caro.'] },
-    campos: { id: 'campos', name: 'Campos do Meio', icon: 'leaf', accent: '#8fb04a', ground: '#a3ad62', ground2: '#8e9a52', grass: '#7f9b45', road: '#ccb48a', far: '#93a9bf', mid: '#7f9d52', leaf: '#4f7a34', bark: '#6a4c34', rock: '#aaa694',
+    campos: { id: 'campos', name: 'Terra do Meio', icon: 'leaf', accent: '#8fb04a', ground: '#a3ad62', ground2: '#8e9a52', grass: '#7f9b45', road: '#ccb48a', far: '#93a9bf', mid: '#7f9d52', leaf: '#4f7a34', bark: '#6a4c34', rock: '#aaa694',
       people: ['humano', 'orc', 'elfo', 'anao'], animal: 'coelho', bird: 'andorinha', amb: { amb_birds: 0.34, amb_wind: 0.12 },
       lines: ['Meio caminho. Daqui pra frente tanto faz voltar ou seguir.', 'Os campos são de todo mundo e de ninguém.', 'Ouvi um lobo ontem à noite, por ali.'] },
     ermo:   { id: 'ermo', name: 'Ermo Vermelho', icon: 'flame', accent: '#d6483f', ground: '#a3693f', ground2: '#8b5634', grass: '#8a7a3e', road: '#c79362', far: '#b5674c', mid: '#8f5238', leaf: '#77703a', bark: '#5a3a26', rock: '#a05e42',
@@ -40,7 +40,7 @@
   D.roadLines = ['Boa estrada.', 'Pé ante pé, chega-se.', 'Ouvi dizer que a arena de lá paga bem.', 'Cuidado de noite. A estrada muda.', 'Já foi mais movimentada, essa estrada.'];
 
   // ---------- o desenho do caminho ----------
-  /** As três terras de uma viagem: origem (36%), Campos do Meio (28%), destino (36%). */
+  /** As três terras de uma viagem: origem (36%), Terra do Meio (28%), destino (36%). No mapa do mundo, o centro de tudo. */
   Game.roadLayout = function (from, to) {
     const a = D.cityBiome[from] || 'campos', b = D.cityBiome[to] || 'campos';
     return { from, to, len: LEN, zones: [{ biome: a, x0: 0, x1: LEN * 0.36 }, { biome: 'campos', x0: LEN * 0.36, x1: LEN * 0.64 }, { biome: b, x0: LEN * 0.64, x1: LEN }] };
@@ -68,6 +68,7 @@
     // começa logo depois do portão (fora da área de "voltar", que vai até ~260 passos dele): o primeiro aviso não é "Voltar"
     w.road = { from: w.city, to, x: START, seed: (AoB.hashStr(`${state.seed}|${w.city}|${to}|${w.day}|${Math.floor(w.time)}`) >>> 0) || 1, day: w.day, walked: 0, acc: 0 };
     if (Game.encEnsure) Game.encEnsure(state);          // os encontros da viagem são planejados na partida (src/game/encounters.js)
+    if (Game.mapOnRoad) Game.mapOnRoad(state);          // o portão e o começo da estrada já aparecem no mapa
     return w.road;
   };
   /** Um passo de dx unidades: anda o relógio pela distância (ida ou volta, tanto faz). Devolve quantos dias viraram. */
@@ -75,6 +76,7 @@
     const r = state.world.road; if (!r || !dx) return 0;
     const nx = clamp(r.x + dx, EDGE, LEN - EDGE), moved = Math.abs(nx - r.x);
     r.x = nx; r.walked += moved; r.acc = (r.acc || 0) + moved / LEN * HOURS;
+    if (Game.mapOnRoad) Game.mapOnRoad(state);   // o mapa do mundo (src/game/worldmap.js): o trecho onde o herói pisa sai das nuvens
     if (r.acc < 0.02) return 0;              // junta ~1 minuto de jogo antes de mexer no relógio (o céu é repintado por hora cheia)
     const h = r.acc; r.acc = 0; return Game.advanceTime(state, h);
   };

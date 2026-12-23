@@ -79,7 +79,7 @@
       if (q.T.page && AoB.Guide) btns.append(UI.btn('Guia', { variant: 'quiet', icon: 'book', cls: 'btn--sm', onClick: () => { this.hide(); AoB.Guide.open(q.T.page); } }));
       btns.append(UI.btn('Entendi', { variant: 'ghost', cls: 'btn--sm', sfx: 'back', onClick: () => this.hide() }));
       const c = el('div', { class: 'coach', role: 'status', 'data-coach': q.id }, el('span', { html: AoB.Icons.svg(q.T.icon || 'info', 22) }), p, btns);
-      (doc.getElementById('hud') || doc.body).append(c); this._el = c;
+      (doc.getElementById('hud') || doc.body).append(c); this._el = c; UI.placeToasts();
       requestAnimationFrame(() => c.classList.add('is-in'));
       AoB.Audio.play('ui_toast', { vol: 0.6 });
       // ~55 ms por letra, entre 7 e 15 s; o relógio só anda com a tela livre (sem painel aberto e com a aba visível)
@@ -93,7 +93,7 @@
     /** now: some na hora (troca de cena). A próxima da fila vem depois de uma pausa curta. */
     hide(now) {
       g.clearInterval(this._iv); const c = this._el; this._cur = null;
-      if (c) { this._el = null; c.classList.remove('is-in'); g.setTimeout(() => c.remove(), now ? 0 : 260); }
+      if (c) { this._el = null; c.classList.remove('is-in'); g.setTimeout(() => { c.remove(); UI.placeToasts(); }, now ? 0 : 260); }
       g.clearTimeout(this._pumpT); if (this._q.length) this._pumpT = g.setTimeout(() => this._pump(), now ? 900 : 700);
     },
     /** Esvazia a fila (testes e "Rever dicas"). */

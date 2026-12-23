@@ -585,3 +585,36 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .arena-day.is-done { border-color: rgba(214,72,63,.55); }
 @media (prefers-reduced-motion: no-preference) { .arena-day__pips i.left:last-of-type { animation: pip-in .35s ease-out both; } }
 @keyframes pip-in { from { transform: scale(.4); opacity: 0; } }
+
+/* ---------- mapa do mundo (src/ui/worldmap.js, desenho em src/render/worldmap.js) ---------- */
+/* a carta mantém 16:10 e cabe na altura da tela; os botões das marcas ficam por cima, transparentes, só com o anel de foco */
+.wmap { display: flex; flex-direction: column; gap: .6rem; }
+.wmap__stage { position: relative; width: min(100%, calc((100dvh - 14.5rem) * 1.6)); aspect-ratio: 16 / 10; margin: 0 auto; border-radius: 5px; overflow: hidden; background: #eef2f7;   /* a cor das nuvens: antes do primeiro quadro a carta já parece coberta */
+  box-shadow: 0 0 0 2px #140d06, 0 0 0 4px rgba(214,180,110,.55), 0 10px 26px rgba(0,0,0,.6); }
+.wmap__cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wmap__pins { position: absolute; inset: 0; }
+.wmap__pin { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wmap__pin--city { width: 70px; height: 64px; margin: -34px 0 0 -35px; border-radius: 12px; }
+.wmap__pin--hero { margin-top: -36px; }
+.wmap__pin:focus-visible { outline: 2px solid #9b2f24; outline-offset: 1px; box-shadow: 0 0 0 4px rgba(243,231,198,.7); }
+.wmap__info { display: flex; gap: .65rem; align-items: center; min-height: 3.3rem; padding: .5rem .8rem; border-radius: 8px; background: var(--pn-card); border: 1px solid var(--pn-card-edge); }
+.wmap__info b { display: block; font-family: var(--font-title); font-size: .95rem; color: var(--pn-title); letter-spacing: .02em; }
+.wmap__info span { font-size: .9rem; color: #ece2cb; }
+.wmap__ico { flex: none; display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; color: var(--pn-acc); background: rgba(232,194,122,.1); border: 1px solid var(--pn-chip-edge); }
+.wmap__legend { display: flex; flex-wrap: wrap; gap: .4rem .5rem; align-items: center; font-size: .84rem; color: #d8ccb0; }
+.wmap__key { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.wmap__key canvas { width: 32px; height: 24px; flex: none; }      /* desenhada por R.worldMapKey: a mesma marca da carta */
+.wmap__pct b { font-family: var(--font-num); font-size: 1.2rem; color: var(--pn-acc); }
+.pz-clockrow { display: flex; gap: .3rem; align-items: center; justify-content: flex-end; }
+.pz-mapbtn { position: relative; min-height: 0; padding: .14rem .45rem; gap: .3rem; }
+.pz-mapbtn::after { content: ''; position: absolute; inset: -.6rem -.3rem; }          /* área de toque de ~44 px em volta do botão pequeno */
+.pz-mapbtn .btn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* só ícone e tecla; o nome fica para leitor de tela */
+/* celular deitado: a carta ocupa a altura toda à esquerda e a informação fica numa coluna à direita (embaixo dela não cabia) */
+@media (max-height: 460px) {
+  .panel--map { --panel-w: 100% !important; }
+  .wmap { display: grid; grid-template-columns: auto minmax(9rem, 1fr); grid-template-rows: auto 1fr; gap: .45rem .6rem; align-items: start; }
+  .wmap__stage { grid-row: 1 / span 2; width: min(calc(100vw - 14rem), calc((100dvh - 6.6rem) * 1.6)); margin: 0; }
+  .wmap__info { flex-direction: column; align-items: flex-start; gap: .3rem; min-height: 0; padding: .45rem .6rem; } .wmap__info span { font-size: .8rem; }
+  .wmap__ico { width: 1.7rem; height: 1.7rem; }
+  .wmap__legend { flex-direction: column; align-items: flex-start; gap: .25rem; font-size: .76rem; } .wmap__legend .wmap__key { display: none; } .wmap__legend .grow { display: none; }
+}

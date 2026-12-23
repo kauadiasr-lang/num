@@ -273,6 +273,8 @@
         await AoB.Engine.fade(0.8, () => { Game.advanceTime(state, 1); Game.refreshWorld(state); });
         Run.save(); AoB.Engine.go('forest', { state, slot: Run.slot, arrive: true }, { instant: true }); } })));
     box.append(el('p', { class: 'prose muted' }, `A pé é de graça: você anda pela estrada até lá (uns 5 minutos; o relógio anda junto, 6 horas no total). A caravana leva em 6 horas sem você andar (${cost} de ouro). Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
+    // todas as estradas passam pela Terra do Meio: o mapa mostra o caminho (fecha o Portão e abre a carta; Voltar não reabre o Portão)
+    if (P.worldMap) box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Ver o mapa do mundo', { variant: 'ghost', cls: 'btn--sm', icon: 'map', onClick: () => { h.close(); g.setTimeout(() => P.worldMap('plaza'), 200); } })));
     for (const id of D.cityOrder) {
       const c = D.cities[id], here = id === state.world.city, seen = state.world.visited.includes(id), pal = c.palette;
       // a pé: a estrada andável (src/scenes/road.js); caravana: o atalho pago de sempre

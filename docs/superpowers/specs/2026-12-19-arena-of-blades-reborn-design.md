@@ -914,8 +914,9 @@ cada parte paga de 30% a 50% de um nível.
   (2) o **vigia**, de pé no meio da estrada com a fogueira atrás, que só luta se for desafiado; (3) a **emboscada**, um capanga
   escondido no mato que sai pelas costas de quem passou e vem correndo (luta obrigatória, investida da 4.36); (4) o **mandante**,
   que toma o lugar do chefe no covil da terra da cidade. Só a parada da vez existe no mundo; ela fica na estrada que sai da cidade
-  ou chega nela (para qualquer lado), antes do covil dela (3.600/6.400/8.800 do portão de saída; 23.200/18.800/15.200 antes do
-  portão de chegada), longe de marcos, placas e covis. O plano de encontros reserva esses pontos (±1.400). Fechar a emboscada
+  ou chega nela (para qualquer lado), entre o portão e o covil dela, a 3.600/6.400/8.800 do portão nos dois sentidos (era
+  23.200/18.800/15.200 na chegada até o mapa do mundo, 4.38: um lugar não muda de posição com o sentido), longe de marcos,
+  placas e covis. O plano de encontros reserva esses pontos (±1.400). Fechar a emboscada
   reabre a sala do chefe se o covil já estava limpo na semana (o baú aberto continua aberto).
 - **Pagamento** (uma vez por capítulo, `encPay`): 30%, 35%, 40% e 50% de um nível (soma 1,55; medido 1,58–1,69 nível do 4 ao 26)
   e 1, 1,5, 2 e 3 duelos de ouro do nível. Por cima vem o que a luta paga. No fim, a relíquia e +3 de renome.
@@ -964,6 +965,98 @@ cada parte paga de 30% a 50% de um nível.
   a relíquia na bolsa e o Quadro marcado como feito.
 - **Também mudou.** Amuleto com regra não repete mais o texto da peça na linha de status. A regra já diz tudo, e em seis amuletos
   os dois textos discordavam ("+8% de precisão" contra "+6").
+
+### 4.38 Mapa do mundo: a Terra do Meio no centro
+
+Pedido do jogador (ideia 19): "terra do meio é o centro do mapa e todas as cidades se ligam por ela". A ideia original: áreas
+cobertas até você passar por elas, e marcadores do que já foi descoberto.
+
+- **Forma do mundo.** Uma estrela. Cada cidade tem um raio de 30 000 passos até o centro, a Terra do Meio; toda viagem é o raio da
+  cidade de saída e depois o da cidade de chegada (60 000 passos). O ponto `x` da estrada de A para B fica no raio de A a `x` do
+  portão se `x ≤ 30 000`, senão no raio de B a `60 000 − x` (`Game.mapSpot`). Assim o mesmo lugar tem o mesmo ponto no mapa
+  pelos dois sentidos e por qualquer viagem que passe por ele.
+  - O bioma do meio passou a se chamar **Terra do Meio** (era "Campos do Meio").
+  - As paradas das jornadas (4.37) mudaram para caber no mapa: cada parada é um lugar fixo a 3 600, 6 400 e 8 800 passos do portão
+    da cidade, nos dois sentidos. Antes, quem saía da cidade achava a parada perto do portão e quem chegava achava longe
+    (23 200, 18 800, 15 200 do portão de chegada); no mapa seriam dois lugares.
+- **Nuvens.** Cada raio tem 30 trechos de 1 000 passos (uma légua de mapa). Andar a pé revela o trecho e os vizinhos
+  (`Game.mapReveal`); sair pelo portão já mostra os dois primeiros. A caravana não revela nada: quem não andou não viu.
+  - Uma cidade visitada abre um círculo em volta dela.
+  - A Floresta Ancestral abre a terra dela inteira quando é descoberta.
+  - Andar uma estrada até o fim abre a terra da cidade inteira. O mar vai junto com a costa, e a Terra do Meio abre com a
+    primeira estrada inteira. Com tudo andado (100%), o mapa fica todo limpo. Sem essa regra, metade da carta ficava para sempre
+    debaixo das nuvens, e 100% não parecia completo.
+  - Covis: aparecem quando você passa a menos de 1 500 passos da boca, ou se já entrou neles.
+  - Save: `world.map = { s: {cidade: máscara de 30 bits}, v: {cidade: máscara já vista}, c: [covis vistos] }`. O que foi revelado
+    desde a última abertura aparece com uma animação de 1,3 s (as nuvens encolhem até sumir) e um som.
+- **Janela.** Abre pela tecla M (LT no controle; a mesma tecla fecha), pelo botão do mapa na placa do lugar (praça, estrada,
+  floresta, covil), pela pausa e pelo Portão.
+- **O desenho** (`src/render/worldmap.js`). Usa o traço do resto do jogo: cor chapada, contorno de nanquim (`#1f170f`) e sombra
+  recortada do lado direito, porque a luz vem da esquerda, como na estrada, nos portões e nos gladiadores.
+  - A primeira versão foi uma carta de pergaminho: bege sobre bege, aquarela, rosa dos ventos, escala e rota tracejada em
+    vermelho. O jogador achou feia e com cara de gerada, e nada nela tinha o traço do jogo. Foi refeita antes de ser publicada.
+  - **Terras.** Cada terra é uma fatia em volta do centro, na cor do bioma, separada da vizinha por uma divisa torta a nanquim.
+    A Terra do Meio é o círculo do centro. O mar fica a sudoeste, junto do Porto, com a faixa clara do raso, a praia e um cais.
+  - **Estradas e encruzilhada.** Cada estrada é uma faixa de terra batida, com borda de nanquim, até uma praça de pedra no
+    centro, onde fica a placa de quatro braços.
+  - **Desenhos.** Poucos, grandes e em moitas, com uma semente fixa para o mapa ser o mesmo em todo jogo:
+    - Bosque: árvores élficas e cogumelos.
+    - Floresta: pinheiros e árvores escuras.
+    - Serra: montes com neve, pinheiros e cristais.
+    - Ermo: dentes de pedra, dunas e árvores secas.
+    - Costa: oliveiras, ciprestes e roças.
+    - Terra do Meio: roças e montes de feno.
+  - **Nuvens.** Bolas brancas com contorno de nanquim, sombra azulada embaixo e sombra no chão. Só a borda de fora do conjunto
+    leva linha, e cada bola cobre a de trás, então o miolo também parece nuvem.
+  - **Cidades** (pelo tipo de muralha):
+    - Sylvaneth: uma árvore enorme com janelas acesas.
+    - Kharzum: a porta talhada na montanha, com o brilho da forja.
+    - Porto: muro de mármore com templo e telhado vermelho.
+    - Gorkhal: rocha com paliçada de pontas.
+    - O nome de cada cidade vai numa placa de madeira. Cidade nunca visitada é só a placa num poste, saindo das nuvens, com
+      "nunca foi".
+  - **Marcas.** Covis vistos são uma boca de pedra; o selo verde marca o covil limpo nesta semana. A parada da jornada aceita é
+    um losango dourado. O herói é um escudo num mastro, com um anel que pulsa. A viagem atual é um brilho dourado por baixo da
+    estrada, com setas andando.
+  - Cada marca é um botão (mouse, teclado, controle, toque) e diz o que é na linha de baixo. A legenda mostra os próprios
+    desenhos da carta (`R.worldMapKey`), e não ícones parecidos, e a parte andada ("21% das estradas andadas").
+  - Painel com o tema "map" (nogueira escura com cantos de latão). No celular deitado: mapa à esquerda, texto à direita.
+- **Desempenho.** O que não depende do tamanho (costa, divisas, nuvens, posição dos desenhos) é calculado em fatias nos momentos
+  ociosos, 2,5 s depois do jogo carregar.
+  - A base (terras, estradas, desenhos) fica em até 1,5× de resolução, guardada até mudar a largura.
+  - As nuvens ficam guardadas com a chave do que estava revelado; reabrir sem ter andado não repinta nada.
+  - Cada nuvem é carimbada de uma bola pronta: pintar as ~450 bolas uma a uma custava ~150 ms por vez no celular simulado.
+
+  Medido no celular simulado (844×390, densidade 3, CPU 4×, carta de 455 px):
+
+  | Medida | 1ª versão das nuvens | Agora |
+  | --- | --- | --- |
+  | Primeira abertura | ~290 ms | ~165 ms |
+  | Reabrir | ~185 ms | ~5 ms |
+  | Refazer as nuvens (cada quadro da animação de revelar) | ~150 ms | ~11 ms |
+  | Cálculo prévio | um pedaço de 113 ms | fatias de até ~15 ms; termina ~3,6 s depois do jogo carregar; nenhuma tarefa acima de 50 ms |
+
+  Dos ~165 ms da primeira abertura, ~120 ms são o primeiro quadro, quase todo a primeira cópia da carta para a tela: a imagem
+  sobe da memória comum para a placa de vídeo. A carta fica na memória comum de propósito (`AoB.canvas`): é o que a protege
+  quando a placa de vídeo reinicia (o mesmo cuidado dos corpos e das arenas). No desktop (1280×720), a primeira abertura leva
+  ~45 ms e reabrir ~1,5 ms.
+- **HUD.** O botão do mapa fica na linha do relógio (só ícone e tecla), para a placa do lugar não crescer. Os avisos do canto
+  agora começam abaixo do que estiver na coluna deles: a placa, o botão de pausa e a dica de primeira vez. No celular a dica
+  cruzava o aviso, e o aviso cobria o botão de pausa.
+- **Testes.** `verify.js`, seção "mapa" (20 verificações): geometria do raio; o mesmo lugar pelos dois sentidos; portão revela o
+  começo; viagem inteira revela os dois raios e nenhum outro; caravana não revela; covil escondido longe e visto perto da boca;
+  covil em que já entrou; novidades uma vez; jornada no mapa (OUT do portão, covil no capítulo final, some quando feita); save
+  limpo, lixo descartado, save inteiro sem perda e save antigo sem mapa; tecla M livre e LT no controle; a tecla chega com painel
+  aberto.
+
+  Caminhada (`walk.mjs`, passo "mapa", 1280×720 e 844×390):
+  - abrir com M na estrada;
+  - a carta pintada, com nuvens onde não andou e terra onde andou;
+  - a legenda com os desenhos da carta;
+  - as marcas e a frase de onde o herói está; foco numa marca muda a frase;
+  - M fecha;
+  - a pausa abre e Voltar fecha;
+  - o botão da placa na praça e o Portão.
 
 ## 5. Arquitetura técnica
 
