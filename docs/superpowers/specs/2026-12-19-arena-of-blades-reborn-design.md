@@ -598,6 +598,76 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
   confrontos que o bot médio quase nunca vence (Predador × Eldrin 4%, Muralha × Mithras 4%, Predador × Titã 13%, Colosso ×
   Valerius 13%); o descuidado que não se recupera.
 
+### 4.31 Revisão das mecânicas, parte 2A: poções e habilidades gastam o turno, rival com poções
+- **Pedido** (usuário): "O inimigo deve poder usar poções e habilidades, isso gasta um turno, igualmente para o player". Ideias 1 a
+  5 da lista de 17 (as outras vêm nas partes B, C e D).
+- **Poção, item e habilidade encerram o turno, para os dois.** "Age de novo!" (Agilidade) só sai depois de golpe, arremesso,
+  movimento, guarda ou segurar (`ENDS_TURN` em `combat.js`). Antes qualquer ação podia ganhar a segunda, e beber e bater no mesmo
+  turno acontecia. Teste: com Agilidade 999 e 30% de chance, em 40 sementes, 0 "Age de novo" depois de poção ou habilidade e 5 a
+  22 depois do golpe comum.
+- **Lampejo gasta o turno.** Era a única ação livre (`freeAct`, agora removida do motor). Em troca, quem aparece fica com
+  **Evasão** até o próximo turno dele: o rival não castiga o pouso. (A proposta era +1 casa de salto; de longe o Lampejo já aparece
+  colado, então a casa a mais não mudava nada.) Descrição, Guia e dica "Lampejo + golpe pesado" reescritos.
+- **Rival com bolsa** (`Game.foeBag`). Rivais da escada levam poções de vida pela liga; duelos rápidos: Fácil 0, Normal 1,
+  Difícil 2. Mago (rival ou duelo difícil) leva um Tônico de Mana. Floresta, estrada, vampiros e provas não levam nada (a não ser
+  que o dado traga `bag`).
+
+  | liga | proposta | ficou | por quê |
+  |---|---|---|---|
+  | Bronze | 1 pequena | 1 pequena | |
+  | Ferro | 2 pequenas | 1 pequena | |
+  | Aço | 2 médias | 2 pequenas | |
+  | Mithril | 3 médias | 2 médias | |
+  | Lendária | 3 grandes | 2 médias | a poção cura uma fração da vida MÁXIMA: a grande do Titã curava 873 e a luta do bot hábil ia a 47 turnos |
+
+  O Baldur tem bolsa própria (2 pequenas): ele já recupera vida a cada golpe, e com 2 médias o bot hábil levava 36 turnos.
+- **A IA bebe pela personalidade**: abaixo de 22% de vida o bruto, 30% o duelista, 32% o caçador, 35% o mago, 38% o tático, 45% o
+  cauteloso; mais urgente quanto mais perto de cair, prefere a poção que não desperdiça cura e vale menos com um pesado do herói
+  carregado. Teste: com 15% de vida bebe em 24+ de 30 sementes, com a vida cheia nunca; a 35% o cauteloso bebe e o bruto não.
+- **Até 3 poções de vida por luta, para os dois** (`Game.HEAL_CAP`). A 4ª fica travada com o motivo e o motor recusa mesmo pedida
+  direto. Antes, 18 poções davam de 6 a 30 pontos a mais de vitória.
+- **Espólio**: vencendo, a maior poção de vida que o rival não bebeu vai para a sua bolsa (até 9 por tipo), com cartão no resultado
+  e o tilintar do vidro. Vencer rápido rende mais.
+- **Na tela**: bolinhas verdes no nome dos dois lados, uma por gole possível; apagam com um pulo quando alguém bebe, com dica
+  (tooltip). Aviso de primeira vez quando o rival bebe (`combat_foe_potion`). O painel de Itens mostra "Poções de vida nesta luta:
+  N de 3". O cartão do rival na escada e o dos duelos mostram "N poções" (dica com o tipo e quanto cura). Guia: entradas Itens e
+  Age de novo. Sons reaproveitados (AUDIO.md).
+- **Efeito colateral medido e corrigido: vaivém de pesados.** Com o rival bebendo, o Titã (só tem pesados) avisava um a cada 2
+  turnos e o herói, encostado, guardava metade da luta: 35 turnos mesmo calibrado. Agora **pesado aparado pela guarda conta como
+  lido**, igual ao pesado no ar: a IA luta normal por 2 turnos antes de avisar outro. Titã: 35 → 22 turnos (bot hábil, mesmos
+  valores).
+- **Calibragem**: o tuner agora testa as inclinações em ordem (1; 0,93; … 0,72) e fica com a primeira que cabe no teto (ou a mais
+  curta). Antes parava na primeira que não encurtava meio turno, e o ruído de uma rodada deixou o Titã sem inclinação. O piso
+  ficou em 0,72: com 0,6 o Valerius virou canhão de vidro (vida 0,63, dano 1,6) e a Muralha hábil de uma semente perdeu 568 vezes
+  seguidas.
+- **Bot** (comportamento de pessoa): no nível máximo, sem poções e sem ouro para 3 grandes, duela para juntar. Antes ele perdia
+  para o Imperador 600 vezes, pagando estalagem e 5% de ouro por derrota, e ficava com 0 de ouro e a bolsa vazia para sempre.
+- **Campanha, mesmos bots** (`node tests/bots.js`, 6 sementes; campanha / lutas / turnos médios / derrotas):
+
+  | bot · estilo | antes | depois |
+  |---|---|---|
+  | hábil · Colosso | 100% / 138 / 16,7 / 24 | 100% / 139 / 18,4 / 25 |
+  | hábil · Dança | 100% / 144 / 15,5 / 37 | 100% / 251 / 17,3 / 121 |
+  | hábil · Muralha | 100% / 268 / 22,9 / 121 | 100% / 354 / 32,7 / 190 |
+  | hábil · Predador | 100% / 134 / 13,2 / 20 | 100% / 223 / 20,4 / 90 |
+  | médio · Colosso | 100% / 197 / 12,5 / 68 | 100% / 212 / 14,2 / 80 |
+  | médio · Dança | 100% / 246 / 11,3 / 120 | 100% / 283 / 14,0 / 149 |
+  | médio · Muralha | 100% / 279 / 16,7 / 132 | 100% / 310 / 17,2 / 153 |
+  | médio · Predador | 100% / 249 / 11,2 / 108 | 100% / 351 / 14,8 / 184 |
+  | descuidado (C/D/M/P) | 0 / 67 / 0 / 67% | 67 / 17 / 0 / 0% |
+
+  Todos os bots hábeis e médios terminam. As lutas ficaram 1 a 3 turnos mais longas (cada gole é um turno sem golpe) e a campanha
+  ficou mais difícil: mais derrotas e mais lutas, o que vai na direção da parte C (arena mais lenta). A Muralha hábil ficou com
+  lutas de 33 turnos em média: tanque contra rival que agora também cura.
+- **Testes**: `verify.js` seção "pocoes e turno" (12: bolsas por liga, mago com mana, duelos 0/1/2, floresta sem poção, limite de 3
+  com motivo e recusa no motor, "Age de novo" nunca depois de poção/habilidade e ~30% depois de golpe, IA bebe na hora e nunca
+  cheia, cauteloso × bruto, espólio) e o teste do Lampejo agora exige turno gasto e Evasão. Lutas de rival: teto do teste de 28 → 34
+  turnos (o pior é o Baldur: Colosso 25, Dança 24, Predador 29, Muralha 53; Muralha × Baldur já dava 46 antes). Total 1094 ok.
+  Caminhada completa (`walk.mjs`, 4 resoluções) sem erro. No navegador (1280×720 e 844×390): o rival a 12% bebe, o nome da poção
+  sobe sobre ele, uma bolinha apaga (2 → 1), o painel de Itens mostra "3 de 3", os cartões mostram "1 poção" / "2 poções"; 0 erros.
+- **Fica em aberto**: Muralha × Baldur (53 turnos) e Predador × Baldur (15% do hábil); Nyx vence mais o bot médio (58%) que o hábil
+  (40%), como já acontecia antes (64% × 71%); o descuidado que não se recupera.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

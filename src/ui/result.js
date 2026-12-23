@@ -163,6 +163,9 @@
         if (it.slot && it.slot !== 'consumable' && it.slot !== 'material') Tips.first('loot', null, { any: true });     // aparece depois do resultado, na praça
         body.append(el('div', { class: `res__drop rar--${it.rarity || 'common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'bag', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, `${(D.rarityNames && D.rarityNames[it.rarity]) || it.rarity || ''} · novo no seu baú`))));
       }
+      // espólio: a poção que o rival não chegou a beber (Game.applyFightResult)
+      if (rw.loot && D.consumables[rw.loot]) { const it = D.consumables[rw.loot];
+        body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'potion', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Espólio: ${it.name}`), el('div', { class: 'item__meta' }, 'O rival não chegou a beber. Foi para a sua bolsa.')))); }
       // linhagem despertada (rito vencido): o cartão maior da tela, na cor da linhagem
       if (rw.lineage && D.lineages[rw.lineage]) { const L = D.lineages[rw.lineage];
         body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': L.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(L.icon, 30), style: { color: L.color } }),
@@ -193,6 +196,7 @@
       else if (rw.drop) g.setTimeout(() => AoB.Audio.play(({ uncommon: 'reveal_uncommon', rare: 'reveal_rare', epic: 'reveal_rare', legend: 'reveal_legend' })[(D.item(rw.drop) || {}).rarity] || 'pickup'), t + 300);
       else if (rw.runesGrown && rw.runesGrown.length) g.setTimeout(() => AoB.Audio.play('reveal_rare'), t + 300);
       else if (rw.mats && Object.keys(rw.mats).length) g.setTimeout(() => AoB.Audio.play('reveal_uncommon'), t + 300);
+      else if (rw.loot) g.setTimeout(() => AoB.Audio.play('potion', { vol: 0.7, rate: 1.1 }), t + 300);   // o vidro da poção tilintando na bolsa
       AoB.Engine.crumb('resultado ' + result);
       return h;
     },

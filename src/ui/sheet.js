@@ -202,6 +202,9 @@
   P.arena = function () {
     const state = Run.state, hero = state.hero, city = D.cities[state.world.city], npc = (D.npcs[state.world.city] || {}).arena;
     const h = UI.open({ id: 'arena', title: city.arena, icon: 'trophy', width: '46rem', body: el('div'), cls: 'panel--tall' });
+    // poções de vida que o oponente leva para a luta (Game.foeBag): aparece no cartão para o jogador planejar antes de entrar
+    const potChip = def => { const b = Game.foeBag(def); let n = 0, big = null; for (const id in b) { const c = D.consumables[id]; if (c && c.use.heal) { n += b[id]; big = c; } }
+      return n ? UI.chip('potion', `${n} poç${n === 1 ? 'ão' : 'ões'}`, '', `Leva ${n} × ${big.name} (cura ${Math.round(big.use.heal * 100)}% da vida cada). Beber gasta o turno dele; a que sobrar vira espólio seu.`) : null; };
     const diffHint = lv => { const d = lv - hero.level; return d <= -2 ? ['Folgado', 'chevron'] : d >= 3 ? ['Muito perigoso', 'skull'] : d >= 1 ? ['Difícil', 'bolt'] : ['Parelho', 'sword']; };
     const draw = () => {
       const tabs = UI.tabs([
@@ -214,7 +217,7 @@
               const r = D.rivals[id], rs = Game.rivalState(state, id), [hint, hicon] = diffHint(r.level), taught = rs !== 'locked' ? r.taughtBy : 'Vença os outros da liga para desafiar o campeão.';
               const go = rs === 'locked' ? UI.btn('Bloqueado', { variant: 'ghost', cls: 'btn--sm', icon: 'lock', disabled: true, why: 'Derrote os outros gladiadores desta liga primeiro.' })
                 : UI.btn(rs === 'beaten' ? 'Revanche' : 'Lutar', { variant: rs === 'beaten' ? 'ghost' : 'primary', cls: 'btn--sm', icon: 'sword', onClick: () => startFight(r) });
-              box.append(el('div', { class: `card row${rs === 'locked' ? ' is-dim' : ''}` }, el('span', { class: 'item__ico', html: I().svg(r.champion ? 'crown' : 'helm', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, r.name, r.champion ? ' ' : '', r.champion ? UI.chip('crown', 'Campeão') : null, rs === 'beaten' ? UI.chip('check', 'Vencido') : null), el('div', { class: 'item__meta' }, `${r.title} · nível ${r.level}`),
+              box.append(el('div', { class: `card row${rs === 'locked' ? ' is-dim' : ''}` }, el('span', { class: 'item__ico', html: I().svg(r.champion ? 'crown' : 'helm', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, r.name, r.champion ? ' ' : '', r.champion ? UI.chip('crown', 'Campeão') : null, rs === 'beaten' ? UI.chip('check', 'Vencido') : null), el('div', { class: 'item__meta' }, `${r.title} · nível ${r.level} `, rs === 'locked' ? null : potChip(r)),
                 el('div', { class: 'item__meta' }, taught)), rs === 'locked' ? null : UI.chip(hicon, hint), go));
             }
           }
@@ -224,7 +227,7 @@
           const box = el('div', { class: 'stack' }); box.append(el('p', { class: 'prose muted' }, 'Desafiantes do quadro, no seu nível. Valem ouro e experiência, sem história — ótimos para treinar. A lista muda depois de cada luta.'));
           for (const f of Game.quickDuels(state)) {
             const est = Game.rewardFor(hero, f, null), [hint, hicon] = diffHint(f.level), cls = D.weaponClasses[f.weapon.split('_')[1]];
-            box.append(el('div', { class: 'card row' }, el('span', { class: 'item__ico', html: I().svg(cls ? cls.icon : 'sword', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `${f.title} · nível ${f.level} · ${cls ? cls.name : ''}`), el('div', { class: 'row wrap', style: { marginTop: '.25rem' } }, UI.chip('coin', '~' + est.gold, 'chip--gold'), UI.chip('star', '~' + est.xp + ' XP'))), UI.chip(hicon, hint),
+            box.append(el('div', { class: 'card row' }, el('span', { class: 'item__ico', html: I().svg(cls ? cls.icon : 'sword', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `${f.title} · nível ${f.level} · ${cls ? cls.name : ''}`), el('div', { class: 'row wrap', style: { marginTop: '.25rem' } }, UI.chip('coin', '~' + est.gold, 'chip--gold'), UI.chip('star', '~' + est.xp + ' XP'), potChip(f))), UI.chip(hicon, hint),
               UI.btn('Lutar', { variant: 'primary', cls: 'btn--sm', icon: 'sword', onClick: () => startFight(f) })));
           }
           return box; } }], { initial: h._cur || 'ladder', onChange: id => { h._cur = id; } });

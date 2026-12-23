@@ -115,7 +115,7 @@
     const sh = shoveLegal(B, f), wall = !canRetreat(B, f);      // na borda e colado, o mesmo botão empurra (shove: a interface troca nome e ícone)
     out.push({ type: 'retreat', id: 'retreat', shove: wall && dist(B) <= 1, ok: (wall ? sh.ok : true) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? 'Prova: sem recuar' : rooted ? rooted.name : sh.why });
     out.push({ type: 'hold', id: 'hold', ok: true });
-    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = 'Prova: sem itens'; } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
+    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = 'Prova: sem itens'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
     return out;
   }
 
@@ -460,6 +460,9 @@
       if (B.round > MAX_ROUNDS) endFight(B, 'draw');
     }
   }
+  // "Age de novo!" (Agilidade) só depois de golpe, arremesso, movimento, guarda ou segurar: poção, item e habilidade sempre
+  // encerram o turno, para os dois lados. Antes qualquer ação podia ganhar a segunda, e beber e bater no mesmo turno acontecia
+  const ENDS_TURN = { item: 1, skill: 1 };
   function afterAction(B, f, noExtra) {
     if (B.over) return;
     const o = other(B, f);
@@ -510,7 +513,9 @@
       const far = dist(B) >= 3, from = f.pos, to = far ? t.pos - dirTo(B, f) : (f.side === 'p' ? 0 : LANE - 1);
       emit(B, { t: 'cast', side: f.side, skill: sk.id });
       if (to !== from) { f.pos = to; emit(B, { t: 'move', side: f.side, from, to, kind: 'blink' }); f.flags.moves = (f.flags.moves || 0) + 1; }
-      f.flags.retreated = !far; f.flags.freeAct = true; return;          // o Lampejo não gasta o turno: depois dele ainda se age
+      // gasta o turno como qualquer habilidade (antes era ação livre e dava para teleportar e bater no mesmo turno); em troca, quem
+      // aparece fica com Evasão até o próximo turno dele: o oponente não castiga o pouso
+      addStatus(B, f, 'evade', 1, { src: f }); f.flags.retreated = !far; return;
     }
     if (sk.kind === 'buff' || (sk.kind === 'move' && !sk.move)) {
       emit(B, { t: 'cast', side: f.side, skill: sk.id }); if (sk.barrier) addBarrier(B, f, sk.barrier * (1 + f.d.m.magicMul) + f.d.at.int * 0.002);
@@ -538,6 +543,9 @@
       return;
     }
     if (sk.heavy && f.side === 'e' && t.guard) B.stats.counters++;      // guardou na hora certa: golpe telegrafado neutralizado
+    // pesado aparado pela guarda também conta como "lido" (whiffRound): a IA respira antes de avisar outro. Sem isso o Titã, que só
+    // tem pesados, avisava um a cada 2 turnos e o herói passava metade da luta guardando (46 turnos com o Predador hábil)
+    if (sk.heavy && t.guard) f.flags.whiffRound = B.round;
     let mulMul = 1, flat = 0; const spent = f.res;
     if (sk.special === 'quake') { mulMul = 1 + 0.25 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'combo', value: 0, max: 10 }); }
     else if (sk.special === 'void_rush') { mulMul = 1 + 0.2 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'flow', value: 0, max: 8 }); }
@@ -602,9 +610,13 @@
     }
     void t;
   }
+  // até HEAL_CAP poções de vida por luta, para os dois lados: sem limite, 18 poções davam de 6 a 30 pontos a mais de vitória e a luta
+  // virava "quem tem mais poção" (medido na revisão das mecânicas); o rival agora também leva as dele (Game.foeBag)
+  const HEAL_CAP = 3; Game.HEAL_CAP = HEAL_CAP;
   function useItem(B, f, id) {
     const it = D.consumables[id]; if (!it || !(f.bag[id] > 0)) throw new Error('item indisponível: ' + id);
-    const u = it.use; f.bag[id]--; if (f.bag[id] <= 0) delete f.bag[id]; B.stats.items++;
+    if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) throw new Error('item ilegal: limite de poções');
+    const u = it.use; f.bag[id]--; if (u.heal) f.flags.heals = (f.flags.heals || 0) + 1; if (f.bag[id] <= 0) delete f.bag[id]; B.stats.items++;
     emit(B, { t: 'item', side: f.side, id });
     if (u.heal) heal(B, f, Math.round(f.d.hpMax * u.heal), id);
     if (u.mana) { f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * u.mana); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
@@ -654,8 +666,7 @@
       }
       if (f.side === 'p') { B.waiting = true; break; }
       const a = Game.AI.choose(B, f); perform(B, f, a); if (B.over) break;
-      if (f.flags.freeAct) { f.flags.freeAct = false; emit(B, { t: 'initiative', side: f.side, free: true }); continue; }
-      afterAction(B, f);
+      afterAction(B, f, !!ENDS_TURN[a.type]);
     }
     B.out = null; return out;
   }
@@ -663,8 +674,7 @@
     if (B.over) throw new Error('luta encerrada'); if (!B.waiting) throw new Error('não é a vez do jogador');
     B.waiting = false; B.out = [];
     perform(B, B.p, action);
-    if (!B.over && B.p.flags.freeAct) { B.p.flags.freeAct = false; B.waiting = true; emit(B, { t: 'initiative', side: 'p', free: true }); }   // ação livre (Lampejo)
-    else if (!B.over) afterAction(B, B.p);
+    if (!B.over) afterAction(B, B.p, !!ENDS_TURN[action.type]);
     const o = B.out; B.out = null; return o;
   }
   /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */

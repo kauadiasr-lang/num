@@ -187,7 +187,11 @@ function campaign(style, botName, seed, opt = {}) {
     // política dos bots: o card do rival mostra o nível recomendado; quem não é descuidado treina em duelos até ficar a 1 nível dele, e treina mais a cada par de derrotas (pessoa real faria o mesmo)
     const lost = log.rivalLosses[next] || 0, patience = botName === 'careless' ? 4 : 2, need = lvlGap + Math.floor(lost / patience);   // cada 2 derrotas seguidas (4 se descuidado) o bot pede mais 1 nível de folga
     // no nível máximo treinar não sobe mais nada: tenta de novo (antes o bot médio parava no Imperador treinando 700 duelos com 28 mil de ouro)
-    if ((need > 1 && botName !== 'careless' || need > 4) && state.hero.level < Game.MAX_LEVEL) {
+    // ...mas sem poções e sem ouro para elas, duela para juntar (antes da revisão das poções o bot vencia o Imperador antes de
+    // quebrar; com 3 goles por luta, perdendo 600 vezes sem duelar, ficava com 0 de ouro e a bolsa vazia, e nunca mais vencia)
+    const h = state.hero, pots = ['pot_hp_s', 'pot_hp_m', 'pot_hp_l'].reduce((n, id) => n + (h.inventory[id] || 0), 0);
+    const broke = botName !== 'careless' && h.level >= Game.MAX_LEVEL && pots < Game.HEAL_CAP && h.gold < Game.HEAL_CAP * D.consumables.pot_hp_l.price;
+    if ((need > 1 && botName !== 'careless' || need > 4) && state.hero.level < Game.MAX_LEVEL || broke) {
       // duelo do dia: quem não é descuidado desce para o Fácil depois de 2 derrotas nos últimos 3 (uma pessoa faria isso; sempre no
       // Normal, a Muralha com o equipamento inicial perdia 77% no nível 8, não juntava ouro para comprar e nunca saía do lugar)
       const rec = log.recent || (log.recent = []), easy = botName !== 'careless' && rec.slice(-3).filter(x => !x).length >= 2;

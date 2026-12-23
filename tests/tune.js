@@ -1,8 +1,8 @@
 /* Calibra hpMul/dmgMul dos rivais contra o bot MÉDIO (a "pessoa comum"): para cada rival, busca binária de um fator único
  * que leva a taxa de vitória média (4 estilos, equipamento e peças do nível) até a meta da liga. Imprime os valores prontos para
  * colar em src/data/rivals.js. A relação vida:dano de cada rival (a "personalidade" em SHAPE: tanque, canhão de vidro) é preservada,
- * a não ser que a luta do bot hábil passe de TURNS turnos: aí a vida desce e o dano sobe (inclinação, até 0,72) e fica a inclinação
- * com a luta mais curta. O teto de golpe (40% da vida) limita o quanto o dano pode subir, por isso a inclinação tem piso.
+ * a não ser que a luta do bot hábil passe de TURNS turnos: aí a vida desce e o dano sobe (inclinação, até 0,72) e fica a primeira
+ * inclinação que cabe no teto (ou a mais curta). O teto de golpe (40% da vida) limita o quanto o dano pode subir, por isso a inclinação tem piso.
  *   node tests/tune.js [--runs 60] [--apply] [--only marcus,selene]   (--only: calibra só esses rivais; os outros ficam como estão) */
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -25,8 +25,10 @@ const only = arg('only', '') ? arg('only', '').split(',') : null;
 for (const id of D.rivalOrder.filter(id => !only || only.includes(id))) {
   const rv = D.rivals[id], h0 = Math.sqrt(SHAPE[id] || 1), d0 = 1 / h0, maxT = (rv.phases && rv.phases.length) ? TURNS_CHAMP : TURNS;
   const fit = q => { let lo = 0.3, hi = 6.0; for (let it = 0; it < 11; it++) { const p = (lo + hi) / 2; rv.hpMul = h0 * p * q; rv.dmgMul = d0 * p / q; if (rate(rv) > TARGET[id]) lo = p; else hi = p; } const p = (lo + hi) / 2; rv.hpMul = h0 * p * q; rv.dmgMul = d0 * p / q; return { q, p, t: turns(rv) }; };   // vitória alta demais → mais forte
+  // luta longa: menos vida, mais dano. Testa as inclinações em ordem e fica com a primeira que cabe no teto (ou a mais curta);
+  // antes parava na primeira que não encurtava meio turno, e o ruído de uma rodada fazia o Titã ficar sem inclinação (47 turnos)
   let best = fit(1);
-  for (let q = 0.85; best.t > maxT && q >= +(process.env.TILT_MIN || 0.72); q *= 0.85) { const r = fit(q); if (r.t < best.t - 0.5) best = r; else break; }   // luta longa: menos vida, mais dano
+  for (let q = 0.9; best.t > maxT && q >= +(process.env.TILT_MIN || 0.72) - 1e-9; q = +(q - 0.07).toFixed(2)) { const r = fit(q); if (r.t < best.t) best = r; }
   out[id] = { hpMul: +(h0 * best.p * best.q).toFixed(2), dmgMul: +(d0 * best.p / best.q).toFixed(2) }; rv.hpMul = out[id].hpMul; rv.dmgMul = out[id].dmgMul;
   console.log(id.padEnd(9), `hp ${out[id].hpMul}  dmg ${out[id].dmgMul}  → média ${(rate(rv) * 100).toFixed(0)}% (meta ${(TARGET[id] * 100).toFixed(0)}%)  turnos ${turns(rv).toFixed(1)} (teto ${maxT})`);
 }

@@ -118,10 +118,24 @@
     return Game.applyVitals ? Game.applyVitals(f, hero) : f;      // a vida que sobrou da última luta e o cansaço (src/game/vitals.js)
   };
   /** def pode ser um rival de AoB.Data.rivals ou um oponente gerado (mesmo formato). */
+  // Bolsa do oponente da arena (rivais da escada e duelos): poções pela liga. O mago leva também um tônico de mana. Os outros
+  // (estrada, floresta, vampiros, provas) não levam nada, a não ser que tragam def.bag. Medido com os bots: com a proposta
+  // inicial (até 3 grandes na Lendária) a poção, que cura uma fração da vida MÁXIMA, rendia demais nos tanques (a grande do Titã
+  // curava 873) e a luta do bot hábil ia a 47 turnos; com no máximo 2 médias, a luta volta para perto do teto do tuner
+  const FOE_POT = ['pot_hp_s', 'pot_hp_s', 'pot_hp_s', 'pot_hp_m', 'pot_hp_m'], FOE_POT_N = [1, 1, 2, 2, 2];
+  Game.foeBag = function (def) {
+    if (def.bag) return Object.assign({}, def.bag);
+    const rival = !!(D.rivals && D.rivals[def.id] && !def.quick);
+    if (!rival && !def.quick) return {};
+    const tier = clamp(def.league || 0, 0, 4), n = rival ? FOE_POT_N[tier] : ({ duel_easy: 0, duel_normal: 1, duel_hard: 2 })[def.id] || 0;
+    const bag = {}; if (n) bag[FOE_POT[tier]] = n;
+    if (def.ai === 'mago' && (rival || def.id === 'duel_hard')) bag.pot_mp_s = 1;
+    return bag;
+  };
   Game.fighterFromFoe = function (def) {
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin, def.culture);
     const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
-      nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [] });
+      nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [], bag: Game.foeBag(def) });
     f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice(); return Game.finalize(f);
   };
 

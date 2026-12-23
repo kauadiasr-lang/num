@@ -218,6 +218,8 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Aparar (braçadeiras) | `block` (1.3) + `hit_blade` (1.5, baixo) | a lâmina escorrega no metal |
 | Bater e Sair / Impulso | `dodge` (1.2) / `whiff` (0.8) | passo rápido / arrancada |
 | Empurrão (na borda, uma vez por luta) | `guard` (0.8, vol 0.9) + `whiff` (0.9, vol 0.5) | baque surdo do escudo/braço no peito e o ar deslocado; o empurrado desliza com pó (reaproveitados: nenhum som de empurrão gravado ainda) |
+| Rival bebe poção | `potion` (0.9) + `heal` (0.9), as bolinhas do nome apagam com um pulo | os mesmos do herói: o rival usa a mesma poção (reaproveitados) |
+| Espólio: poção que o rival não bebeu | `potion` (0.7, rate 1.1) na tela de resultado | o vidro tilintando na bolsa (reaproveitado, um pouco mais agudo) |
 | Ancorado / Falange | `guard` (0.7 / 0.85) | pé firme, escudo erguido |
 | Chão Firme (botas cravadas) | `step_dirt` (0.7) | os cravos mordendo a areia |
 | Eco / Maré / Juramento (anéis) | `cast` (1.5) / `heal` (1.3) / `barrier` (1.2) | magia sem custo, mana voltando, promessa cumprida |

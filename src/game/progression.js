@@ -312,6 +312,9 @@
       rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1)); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1)); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
       rewards.levels = Game.gainXp(hero, rewards.xp);
       if (hero.rested > 0) hero.rested--;
+      // espólio: uma poção de vida que o oponente não chegou a beber vai para a sua bolsa (a maior; até 9 por tipo). Vencer rápido rende mais
+      const left = Object.keys(B.e.bag || {}).filter(id => B.e.bag[id] > 0 && D.consumables[id] && D.consumables[id].use.heal).sort((x, y) => D.consumables[y].use.heal - D.consumables[x].use.heal);
+      if (left.length && (hero.inventory[left[0]] || 0) < 9) { hero.inventory[left[0]] = (hero.inventory[left[0]] || 0) + 1; rewards.loot = left[0]; }
       if (!foeDef.quick && !rematch) {
         state.ladder.defeated.push(foeDef.id); if (!state.codex.rivals.includes(foeDef.id)) state.codex.rivals.push(foeDef.id);
         const dr = foeDef.drop; if (dr && B.rng.chance(dr.chance)) { rewards.drop = dr.item; const it = D.item(dr.item); if (it.slot === 'book') { if (!Game.learnBook(hero, it.skill)) { hero.gold += it.sell; rewards.drop = null; } } else { hero.bag.push(dr.item); if (!state.codex.items.includes(dr.item)) state.codex.items.push(dr.item); } }

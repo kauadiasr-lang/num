@@ -92,13 +92,23 @@
       const f = side === 'p' ? hero : foe, st = f.style && D.styles[f.style], root = el('div', { class: `plate cb-plate cb-plate--${side}` });
       // fadiga (src/game/vitals.js): o selo fica no nome, com os pontos, para a força menor ter um motivo visível
       const fat = side === 'p' && f.fatigue ? el('span', { class: 'pz-fat cb-fat', 'data-tip': Game.fatigueText(f.fatigue), 'aria-label': Game.fatigueText(f.fatigue), html: AoB.Icons.svg('sleep', 13) + '<i class="on"></i>'.repeat(f.fatigue) + '<i></i>'.repeat(Game.VITALS.FAT_MAX - f.fatigue) }) : null;
-      const name = el('div', { class: 'plate__name' }, f.name, el('small', null, 'Nv ' + f.level), fat);
+      // poções de vida que ainda pode beber nesta luta (o que leva, até o limite de Game.HEAL_CAP): os dois lados mostram, o jogador
+      // planeja contra a bolsa do rival. Cada gole apaga uma bolinha no evento 'item' (potsLeft)
+      const pn = potsLeft(f), pots = pn ? el('span', { class: 'cb-pots', html: AoB.Icons.svg('potion', 13) + '<i class="on"></i>'.repeat(pn) }) : null;
+      if (pots) pots.dataset.tip = potsTip(side, pn);
+      const name = el('div', { class: 'plate__name' }, f.name, el('small', null, 'Nv ' + f.level), fat, pots);
       const hp = UI.bar(side === 'p' ? 'hp' : 'foe', { cls: 'bar--lg' }); const parts = [name, hp];
       let mp = null, res = null, resLabel = null;
       if (side === 'p') { mp = UI.bar('mp', { cls: 'bar--sm' }); parts.push(mp); }
       if (st) { res = UI.bar('res', { cls: 'bar--sm' }); resLabel = el('span', { class: 'cb-reslabel' }, st.res.name); const wrap = el('div', { class: 'cb-res' }, resLabel, res); parts.push(wrap); }
       const sts = el('div', { class: 'cb-status' }); parts.push(sts); root.append(...parts);
-      return { root, hp, mp, res, sts, name };
+      return { root, hp, mp, res, sts, name, pots };
+    }
+    function potsLeft(f) { let n = 0; for (const id in f.bag) if (D.consumables[id] && D.consumables[id].use.heal) n += f.bag[id]; return Math.max(0, Math.min(n, Game.HEAL_CAP - (f.flags.heals || 0))); }
+    function potsTip(side, n) { return `${side === 'p' ? 'Você pode' : 'O rival pode'} beber mais ${n} poç${n === 1 ? 'ão' : 'ões'} de vida nesta luta (até ${Game.HEAL_CAP} por luta, para os dois).`; }
+    function spendPot(side) {
+      const box = (side === 'p' ? hud.pp : hud.pe).pots; if (!box) return; const on = box.querySelectorAll('i.on'); if (!on.length) return;
+      on[on.length - 1].classList.remove('on'); box.classList.remove('bump'); void box.offsetWidth; box.classList.add('bump'); box.dataset.tip = potsTip(side, on.length - 1);
     }
     function buildHud() {
       const root = el('div', { class: 'cb' }), pp = plate('p'), pe = plate('e');
@@ -194,6 +204,9 @@
       if (AoB.Tips) AoB.Tips.done('combat_potion');
       const inv = Object.keys(B.p.bag).filter(id => B.p.bag[id] > 0 && D.consumables[id]); const body = el('div', { class: 'stack' });
       if (!inv.length) body.append(el('p', { class: 'prose muted' }, 'Você não leva nenhum item. Compre poções na taverna da cidade.'));
+      else { const used = B.p.flags.heals || 0, cap = Game.HEAL_CAP;     // o limite por luta, com as bolinhas iguais às do nome
+        body.append(el('div', { class: 'row cb-potcap' }, el('span', { class: 'cb-pots', html: AoB.Icons.svg('potion', 13) + '<i class="on"></i>'.repeat(cap - used) + '<i></i>'.repeat(used) }),
+          el('span', { class: 'prose muted' }, used >= cap ? `Já bebeu ${cap} poções de vida nesta luta.` : `Poções de vida nesta luta: ${cap - used} de ${cap}. Usar um item gasta o turno.`))); }
       const opts = C().options(B, B.p);
       for (const id of inv) { const it = D.consumables[id], op = opts.find(o => o.type === 'item' && o.id === id); const row = el('button', { class: 'card card--btn row', type: 'button', 'aria-disabled': op && op.ok ? 'false' : 'true', 'data-why': (op && op.why) || '' }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon, 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, it.desc)), UI.chip(null, '×' + B.p.bag[id]));
         row.onclick = () => { if (op && op.ok) { UI.closeAll(); doAction({ type: 'item', id }); } }; body.append(row); }
@@ -283,7 +296,7 @@
           else if (ev.what === 'ramp') { const hd = headOf('e'); fx.text(hd.x, hd.y - 18, `+${Math.round((P.foe.trialRule.foeRamp || 0) * 100)}%`, { color: '#ff7a5c', size: 20 }); }
           wait = ev.what === 'ramp' ? 0.15 : 0.6; break;
         }
-        case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, ev.free ? 'Ação livre!' : 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption(ev.free ? 'Ação livre (Lampejo)' : 'Ação extra'); break;
+        case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption('Ação extra'); break;
         case 'attack': {
           if (ev.cls === 'throw') { throwEvent(ev, p, side); break; }
           impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
@@ -342,7 +355,7 @@
         case 'guard': { p.setState('guard'); AoB.Audio.play('guard', { vol: 0.9 }); fx.ring(chestOf(side).x + p.facing * 22, chestOf(side).y, { r1: 38, color: '#9fc2e8', life: 0.3 }); wait = 0.3; break; }
         case 'hold': { if (ev.mare) { const c0 = chestOf(side); fx.spark(c0.x, c0.y + 20, { n: 10, color: '#8fc6f0', speed: 90, gravity: -60, life: 0.7, spread: 6.28 }); AoB.Audio.play('heal', { vol: 0.4, rate: 1.3 }); say(side, 'Maré: +mana', '#8fc6f0'); }
           p.setState('hold'); AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.7 }); fx.ring(p.anchor('feet', 1).x, p.y - 4, { r0: 30, r1: 6, color: '#b79bea', life: 0.35, width: 2 }); wait = 0.32; break; }
-        case 'item': { const it = D.consumables[ev.id]; p.attack('use', {}); AoB.Audio.play('potion', { vol: 0.9 }); if (it) fx.text(headOf(side).x, headOf(side).y - 8, it.name, { color: '#bfe4ff', size: 20, life: 1.3 }); wait = 0.5; break; }
+        case 'item': { const it = D.consumables[ev.id]; p.attack('use', {}); if (it && it.use.heal) spendPot(side); if (side === 'e' && it && it.use.heal && AoB.Tips) AoB.Tips.first('combat_foe_potion'); AoB.Audio.play('potion', { vol: 0.9 }); if (it) fx.text(headOf(side).x, headOf(side).y - 8, it.name, { color: '#bfe4ff', size: 20, life: 1.3 }); wait = 0.5; break; }
         case 'heal': { disp[ev.side].hp = ev.hp; syncSide(ev.side); AoB.Audio.play('heal', { vol: 0.9 }); fx.text(headOf(ev.side).x, headOf(ev.side).y, '+' + ev.amount, { color: '#7ee2a0', size: 30, kind: 'heal' }); fx.spark(chestOf(ev.side).x, chestOf(ev.side).y, { n: 12, color: '#9fe0b6', speed: 90, gravity: -80, life: 0.8, size: 3, dir: -1.57, spread: 1.4 }); fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 70, life: 0.5, color: '140,230,170' }); wait = 0.3; break; }
         case 'mana': disp[ev.side].mp = ev.mp; syncSide(ev.side); break;
         case 'res': { const d = disp[ev.side]; const up = ev.value > d.res; d.res = ev.value; d.resMax = ev.max; syncSide(ev.side); const bar = (ev.side === 'p' ? hud.pp : hud.pe).res; if (bar) { bar.classList.remove('heal'); void bar.offsetWidth; if (up) bar.classList.add('heal'); } if (up && ev.side === 'p') AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.9 + ev.value * 0.06 }); break; }

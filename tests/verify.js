@@ -76,10 +76,10 @@ section('determinismo', () => {
 });
 
 section('feiticos', () => {
-  // ---- Lampejo: de longe aparece colado; de perto vai para a ponta; não gasta o turno; não pisa em armadilha
+  // ---- Lampejo: de longe aparece colado; de perto vai para a ponta; gasta o turno e deixa Evasão; não pisa em armadilha
   let B = duel(['blink']); let ev = act(B, 'blink', { p: 1, e: 8 });
   ok('Lampejo de longe: colado', B.p.pos === 7 && B.e.pos === 8, [B.p.pos, B.e.pos]);
-  ok('Lampejo: ação livre (ainda é a vez do herói)', B.waiting && B.turnOf === 'p' && ev.some(e => e.t === 'initiative' && e.free));
+  ok('Lampejo gasta o turno (sem ação livre) e deixa Evasão', !B.waiting && B.turnOf === 'e' && !ev.some(e => e.t === 'initiative') && !!B.p.status.evade, { w: B.waiting, t: B.turnOf, st: Object.keys(B.p.status) });
   ev = act(B, 'blink', { p: 5, e: 6 }); ok('Lampejo de perto: ponta da pista', B.p.pos === 0, B.p.pos);
   B.p.cd = {}; B.p.pos = 0; B.e.pos = 1; ok('Lampejo na ponta e colado: bloqueado', !C.skillLegal(B, B.p, 'blink').ok);
   B.p.cd = {}; B.p.pos = 1; B.e.pos = 8; B.p.status.root = { turns: 2, stacks: 1 }; ok('Lampejo Enraizado: bloqueado', C.skillLegal(B, B.p, 'blink').why === 'Enraizado'); delete B.p.status.root;
@@ -1083,7 +1083,49 @@ section('revisao do combate', () => {
     for (const id of ['orgrim', 'baldur', 'thorin', 'titan', 'mithras']) { const rv = D.rivals[id]; let t = 0, n = 0;
       for (const st of Object.keys(bots.BUILD)) for (let i = 0; i < 4; i++) { const h = bots.heroAt(st, rv.level, 900 + i, undefined, true), B = bots.fight(h, rv, 'skilled', false); t += B.round; n++; }
       if (t / n > worst) { worst = t / n; who = id; } }
-    ok('lutas de rival cabem em ~26 turnos (antes: Titã 42, Baldur 33)', worst <= 28, { worst: +worst.toFixed(1), who }); }
+    // com poções dos dois lados cada gole é um turno sem golpe e a cura estica a luta: o teto passou de 28 para 34. O pior é o Baldur
+    // (tanque que suga vida): Colosso 25, Dança 24, Predador 29, Muralha 53 turnos — Muralha contra ele já dava 46 antes das poções.
+    // O teto ainda pega a volta do vaivém de pesados que este teste nasceu para barrar (Titã 42)
+    ok('lutas de rival cabem em ~30 turnos (antes da revisão: Titã 42, Baldur 33)', worst <= 34, { worst: +worst.toFixed(1), who }); }
+});
+
+section('pocoes e turno', () => {
+  const R = D.rivals, bag = id => G.foeBag(R[id]);
+  ok('bolsa do rival pela liga: Marcus 1 pequena, Thorin 1 pequena, Isolde 2 pequenas, Valerius 2 médias', JSON.stringify(bag('marcus')) === '{"pot_hp_s":1}' && JSON.stringify(bag('thorin')) === '{"pot_hp_s":1}' && JSON.stringify(bag('isolde')) === '{"pot_hp_s":2}' && JSON.stringify(bag('valerius')) === '{"pot_hp_m":2}', [bag('marcus'), bag('thorin'), bag('isolde'), bag('valerius')]);
+  ok('rival mago leva também tônico de mana (Nyx, Mithras)', bag('nyx').pot_mp_s === 1 && bag('nyx').pot_hp_s === 2 && bag('mithras').pot_mp_s === 1, [bag('nyx'), bag('mithras')]);
+  { const hs = bots.heroAt('colosso', 10, 3), q = G.quickDuels(hs).map(d => G.foeBag(d)), heal = b => Object.keys(b).filter(id => D.consumables[id].use.heal).reduce((n, id) => n + b[id], 0);
+    ok('duelos: fácil 0, normal 1, difícil 2 poções de vida', heal(q[0]) === 0 && heal(q[1]) === 1 && heal(q[2]) === 2, q); }
+  { const hs = bots.heroAt('colosso', 10, 3); const enc = G.forestFoes ? G.forestFoes(hs)[0] : null; ok('fora da arena (floresta) ninguém leva poção', !enc || Object.keys(G.foeBag(enc)).length === 0, enc && G.foeBag(enc)); }
+  // limite de 3 poções de vida por luta, para os dois
+  { const B = duel([], { style: 'muralha', L: 12 }); B.p.bag = { pot_hp_s: 6 }; let n = 0;
+    for (let k = 0; k < 4; k++) { B.p.hp = 10; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; const o = C.options(B, B.p).find(x => x.type === 'item' && x.id === 'pot_hp_s'); if (o && o.ok) { C.act(B, { type: 'item', id: 'pot_hp_s' }); n++; } else { ok('a 4ª poção de vida fica travada com o motivo', k === 3 && /3 poções/.test(o.why), o); } }
+    ok('bebe 3 e para', n === 3 && B.p.bag.pot_hp_s === 3, { n, bag: B.p.bag });
+    let threw = false; try { B.turnOf = 'p'; B.waiting = true; C.act(B, { type: 'item', id: 'pot_hp_s' }); } catch (e) { threw = /limite/.test(e.message); }
+    ok('o motor recusa a 4ª mesmo pedida direto', threw); }
+  // poção e habilidade encerram o turno: com Agilidade enorme, golpe às vezes ganha "Age de novo", poção e habilidade nunca
+  { let afterPot = 0, afterSkill = 0, afterStrike = 0;
+    for (let sd = 1; sd <= 40; sd++) {
+      const mk = () => { const B = duel([], { style: 'muralha', L: 12, seed: sd }); B.p.d.at.agi = 999; B.p.d.m.extraAct = 30; B.p.bag = { pot_hp_s: 2 }; B.p.hp = 20; B.p.pos = 3; B.e.pos = 4; B.p.mp = 999; B.p.cd = {}; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; return B; };
+      let B = mk(); let ev = C.act(B, { type: 'item', id: 'pot_hp_s' }); if (ev.some(e => e.t === 'initiative')) afterPot++;
+      B = mk(); ev = C.act(B, { type: 'skill', id: 'power_strike' }); if (ev.some(e => e.t === 'initiative')) afterSkill++;
+      B = mk(); ev = C.act(B, { type: 'strike', id: 'strike' }); if (ev.some(e => e.t === 'initiative')) afterStrike++; }
+    ok('Age de novo nunca depois de poção nem de habilidade (40 sementes, 30% de chance)', afterPot === 0 && afterSkill === 0, { afterPot, afterSkill });
+    ok('depois do golpe comum continua podendo (≈30%)', afterStrike >= 5 && afterStrike <= 22, afterStrike); }
+  // a IA bebe na hora da personalidade e nunca com a vida cheia
+  { let lowDrink = 0, fullDrink = 0;
+    for (let sd = 1; sd <= 30; sd++) { const B = duel([], { style: 'colosso', L: 13, seed: sd, foe: () => D.rivals.orgrim });
+      B.turnOf = 'e'; B.e.cd = {}; B.e.pos = B.p.pos + 1; B.e.hp = Math.round(B.e.d.hpMax * 0.15); if (G.AI.choose(B, B.e).type === 'item') lowDrink++;
+      B.e.hp = B.e.d.hpMax; if (G.AI.choose(B, B.e).type === 'item') fullDrink++; }
+    ok('rival com 15% de vida bebe quase sempre; com a vida cheia, nunca', lowDrink >= 24 && fullDrink === 0, { lowDrink, fullDrink }); }
+  { let cau = 0, bru = 0;
+    for (let sd = 1; sd <= 20; sd++) for (const ai of ['cauteloso', 'bruto']) { const B = duel([], { style: 'colosso', L: 13, seed: sd, foe: () => D.rivals.orgrim });
+      B.turnOf = 'e'; B.e.cd = {}; B.e.ai = ai; B.e.pos = B.p.pos + 1; B.e.hp = Math.round(B.e.d.hpMax * 0.35); if (G.AI.choose(B, B.e).type === 'item') { if (ai === 'bruto') bru++; else cau++; } }
+    ok('a 35% de vida o cauteloso bebe (quase sempre) e o bruto não', cau >= 15 && bru === 0, { cau, bru }); }
+  // espólio: a poção que sobrou na bolsa do rival vencido vai para a bolsa do herói
+  { const hs = bots.heroAt('colosso', 6, 11, undefined, true); hs.hero.inventory = {}; const rv = D.rivals.brutus;
+    const B = C.create({ hero: G.fighterFromHero(hs.hero), foe: G.fighterFromFoe(rv), seed: 3, foeDef: rv }); B.out = []; C.begin(B); C.advance(B); B.e.hp = 0; B.over = true; B.result = 'win';
+    const rw = G.applyFightResult(hs, B, rv, 'win', false);
+    ok('vitória com poção sobrando: Espólio na bolsa', rw.loot === 'pot_hp_s' && hs.hero.inventory.pot_hp_s === 1, { loot: rw.loot, inv: hs.hero.inventory }); }
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

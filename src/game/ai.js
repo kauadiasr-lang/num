@@ -15,6 +15,8 @@
     mago:      { aggr: 0.85, guard: 0.15, kite: 0.8, heavy: 1.1, trap: 0.3, evade: 0.4, reads: 0.45, trapAware: 0.5 },
     tatico:    { aggr: 0.9,  guard: 0.35, kite: 0.3, heavy: 1.0, trap: 1.0, evade: 0.5, reads: 0.6, trapAware: 0.8 },
   };
+  // quanto de vida sobra quando cada personalidade bebe: o cauteloso cedo, o bruto só quase caindo
+  const DRINK = { bruto: 0.22, cauteloso: 0.45, cacador: 0.32, duelista: 0.3, mago: 0.35, tatico: 0.38 };
   const idealRange = f => {
     const r = f.d.range, cls = f.d.W.cls;
     if (cls === 'bow') return [3, 6]; if (cls === 'staff') return [2, 4]; if (cls === 'spear') return [2, 3];
@@ -30,7 +32,8 @@
     const lastHeavy = f.flags.lastHeavyRound === undefined ? -9 : f.flags.lastHeavyRound;
     // nunca spamma golpe pesado: precisa de um respiro entre eles. Depois de um pesado que saiu no ar, o respiro é maior: sem isso
     // o bruto avisava de novo assim que o herói voltava, o herói recuava de novo e a luta virava um vaivém sem dano (medido: Muralha
-    // hábil contra o Orgrim, 2/3 dos turnos avançando e recuando, 46 turnos; o Orgrim avisava 17 pesados por luta)
+    // hábil contra o Orgrim, 2/3 dos turnos avançando e recuando, 46 turnos; o Orgrim avisava 17 pesados por luta). Pesado aparado
+    // pela guarda conta igual (combat.js marca whiffRound nos dois casos)
     const sinceWhiff = f.flags.whiffRound === undefined ? 9 : B.round - f.flags.whiffRound;
     const heavyOk = B.round - lastHeavy >= 2 && sinceWhiff >= 3;
     const hasTrapOwn = B.traps.some(t => t.owner === f.side);
@@ -66,6 +69,13 @@
         else if (!C.strikeLegal(B, f).ok) s = 66 * aggr;
         else s = 24 * aggr;
         push(op, s * atkMul);
+      }
+      else if (op.type === 'item') {
+        // poção de vida: bebe abaixo do ponto da personalidade; prefere a que não desperdiça cura (a pequena quando falta pouco) e
+        // vale menos com um golpe carregado do oponente para sair (aí guardar ou sair do alcance costuma salvar mais)
+        const u = D.consumables[op.id].use, at = DRINK[f.ai] || 0.33;
+        if (u.heal) { if (hpr < at) push(op, (90 + 80 * (1 - hpr / at) - 60 * Math.max(0, hpr + u.heal - 1)) * (o.charging ? 0.6 : 1)); }   // mais urgente quanto mais perto de cair
+        else if (u.mana) { if (f.mp < f.d.mpMax * 0.25 && f.skills.some(id => D.skills[id] && (D.skills[id].cost.mp || 0) > f.mp)) push(op, 44); }
       }
       else if (op.type === 'guard') push(op, 16 * W.guard + (hpr < 0.35 ? 22 * W.guard : 0) - (f.flags.lastGuard ? 22 : 0) + (o.charging ? 0 : 0));
       else if (op.type === 'advance') {

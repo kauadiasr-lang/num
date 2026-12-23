@@ -76,7 +76,8 @@
         { icon: 'hand', name: 'Empurrar', text: `Encostado na borda com o rival colado, Recuar vira Empurrar: ele volta ${AoB.Game.SHOVE} casas e pisa nas suas armadilhas no caminho. Uma vez por luta; quem tem pé firme não sai do lugar.` },
         { icon: 'hold', name: 'Segurar', text: 'Fica parado: recupera um pouco de mana e soma recurso em estilos que gostam de esperar.' },
         { icon: 'bolt', name: 'Habilidades', text: 'Gastam mana ou o recurso do estilo e têm recarga em turnos. Cada uma faz uma coisa diferente: investir, atordoar, armar, curar.' },
-        { icon: 'bag', name: 'Itens', text: 'Poções e bombas da bolsa. Usar um item gasta o turno.' },
+        { icon: 'bag', name: 'Itens', text: `Poções e bombas da bolsa. Gasta o turno. Até ${AoB.Game.HEAL_CAP} poções de vida por luta; o rival da arena também leva as dele (as bolinhas verdes no nome), e a que ele não beber vira espólio seu.` },
+        { icon: 'bolt', name: 'Age de novo', text: 'Quem tem mais Agilidade às vezes age duas vezes no mesmo turno (até 30%). Só depois de golpe, arremesso, movimento, guarda ou segurar: poção, item e habilidade sempre encerram o turno, para os dois.' },
         { icon: 'flag', name: 'Render', text: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }] },
       { title: 'Golpes avisados', intro: 'Os golpes mais perigosos são anunciados um turno antes, sempre do mesmo jeito: o rival muda de pose e um aviso vermelho aparece. Guardar, sair do alcance ou atordoar anulam o golpe, e errar um golpe grande deixa o rival Exposto. Nenhum golpe tira mais de 40% da vida de uma vez; guardando, a metade disso.',
         entries: heavy.map(s => ({ icon: s.icon, name: s.name, tags: [['pin', range(s.range)]], text: `Aviso: ${s.tell}. ${s.desc}` })) },
@@ -124,7 +125,7 @@
           { icon: 'vortex', name: 'Poço + Laço', text: 'Arme o Laço entre você e o rival e puxe: ele pisa na armadilha no caminho e chega preso, sem poder recuar no turno dele.' },
           { icon: 'storm', name: 'Bola de Fogo, Lança de Gelo + Tempestade', text: 'Queimadura e lentidão viram combustível da Tempestade Arcana: dois estados quase dobram o dano.' },
           { icon: 'mirror', name: 'Imagem contra o golpe avisado', text: 'Quando o rival carrega um golpe pesado, as imagens têm boa chance de levar o golpe inteiro.' },
-          { icon: 'sparkle', name: 'Lampejo + golpe pesado', text: 'O Lampejo não gasta o turno: apareça colado e solte o golpe mais forte que tiver.' }] },
+          { icon: 'sparkle', name: 'Lampejo + golpe pesado', text: 'Apareça colado com o Lampejo: você chega com Evasão, o golpe do rival não acerta, e no turno seguinte solta o mais forte que tiver.' }] },
     ];
   } });
   Guide.page({ id: 'equipamento', label: 'Equipamento', icon: 'armor', order: 50, build() {
