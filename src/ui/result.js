@@ -121,6 +121,8 @@
     draw: ['Empate', 'Ninguém caiu. A plateia vaia e cobra uma revanche.'],
   };
 
+  // para onde o botão principal leva: quem lutou na estrada, na floresta ou num covil volta para lá (o botão dizia "praça" sempre)
+  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : foe.enc && foe.enc.place === 'road' ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
   AoB.ResultUI = {
     /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action) recebe 'plaza' | 'rematch' | 'next' (torneio) */
     show(r) {
@@ -201,7 +203,7 @@
       const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); };
       // torneio no meio: a próxima luta é o botão principal; voltar à praça tira você do torneio
       const foot = rw.tour && rw.tour.next ? [UI.btn('Próxima luta', { variant: 'primary', icon: 'sword', onClick: () => done('next') }), UI.btn('Sair do torneio', { variant: 'ghost', onClick: () => done('plaza') })]
-        : [UI.btn('Voltar à praça', { variant: 'primary', onClick: () => done('plaza') })];
+        : [UI.btn(backLabel(r, foe), { variant: 'primary', onClick: () => done('plaza') })];
       // rival da escada: tentar de novo também gasta uma das lutas da liga do dia (acabou, o botão diz por quê)
       const lc = !foe.quick && AoB.Game.leagueCheck ? AoB.Game.leagueCheck(state) : { ok: true };
       if ((!foe.quick || foe.trial) && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', disabled: !lc.ok, why: lc.why, onClick: () => done('rematch') }));

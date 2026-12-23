@@ -28,9 +28,11 @@
       if (this.place === 'crypt') this.pal = Object.assign({}, this.pal, { night: '#0d0610' });
       // beira da estrada (encontros da viagem): a terra onde a luta acontece pinta o chão, os morros e as árvores
       this.biome = this.place === 'road' ? (o.biome && AoB.Data.biomes && AoB.Data.biomes[o.biome] ? o.biome : 'campos') : null;
+      // covil da estrada (src/render/cave.js): a sala de quem luta, com a pedra e os móveis daquele covil
+      this.cave = this.place === 'cave' ? (AoB.Data.caves && AoB.Data.caves[o.biome] ? o.biome : 'campos') : null; this.caveRoom = o.room || 0;
       this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null;
       this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
-      this.time = o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
+      this.time = o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' || this.place === 'cave' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
       this.audience = []; this.cheer = 0;
       this.dust = Array.from({ length: 22 }, () => ({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2, v: 0.01 + Math.random() * 0.03, ph: Math.random() * 6.28 }));
       this.banner = o.banner || null;
@@ -40,7 +42,7 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
     /** Tochas acesas do entardecer até o amanhecer, e sempre com chuva escura ou nas ligas de braseiros à noite. */
-    get torchLit() { if (this.place === 'forest' || this.place === 'temple' || this.place === 'crypt') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
+    get torchLit() { if (this.place === 'forest' || this.place === 'temple' || this.place === 'crypt' || this.place === 'cave') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
     resize(w, h, dpr) {
       this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h);
@@ -68,6 +70,7 @@
       if (this.place === 'forest') { this._clearing(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'street') { this._street(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'crypt') { this._crypt(x, w, h, gy, r); return; }
+      if (this.place === 'cave' && R.CaveArt) { this._cave(x, w, h, gy, r); return; }
       if (this.place === 'temple') { this._temple(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'road') { this._roadside(x, w, h, hz, gy, sc, r, rain); return; }
       if (T.gold && !cloudy) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
@@ -313,6 +316,28 @@
       });
     }
 
+    /** Covil da estrada: a sala de quem luta, vista de frente — teto baixo com bicos de pedra, a parede bruta do fundo, os móveis
+     *  daquele covil no meio (os mesmos da cena andável, R.CaveArt), duas tochas na parede e o chão de pedra. Sempre escuro. */
+    _cave(x, w, h, gy, r) {
+      const A = R.CaveArt, C = AoB.Data.caves[this.cave], T = C.tone, s = h / 540, by = gy - h * 0.03, rr = () => r.next();
+      let gr = x.createLinearGradient(0, 0, 0, by); gr.addColorStop(0, A.mixc(T.wall2, '#000000', 0.6)); gr.addColorStop(1, T.wall2); x.fillStyle = gr; x.fillRect(0, 0, w, by + 2);
+      x.save(); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round';
+      const W = w / s, BY = by / s;
+      for (let i = 0; i < 8; i++) A.rock(x, rr, (i + rr() * 0.6) * W / 7, BY + 4, 170 + rr() * 200, 170 + rr() * 190, A.sh(T.wall2, -0.1 + rr() * 0.12), 2.4);
+      x.save(); x.translate(W / 2, BY + 8); A.paintRoom(x, C.kind, this.caveRoom, rr); x.restore();
+      x.fillStyle = A.sh(T.wall, -0.35); x.beginPath(); x.moveTo(0, 0); for (let xx = 0; xx <= W + 30; xx += 30) x.lineTo(xx, 34 + Math.sin(xx * 0.02) * 10 + rr() * 14); x.lineTo(W + 30, 0); x.closePath(); x.fill();
+      for (let i = 0; i < 16; i++) A.stalactite(x, (i + rr() * 0.6) * W / 15, 30, 14 + rr() * 20, 30 + rr() * 60, A.sh(T.wall, -0.15 + rr() * 0.1));
+      A.rock(x, rr, 20, BY + 12, 190, BY * 0.9, A.sh(T.wall, -0.12)); A.rock(x, rr, W - 20, BY + 12, 190, BY * 0.86, A.sh(T.wall, -0.16));
+      for (const tx of [W * 0.15, W * 0.85]) { x.strokeStyle = '#1f170f'; x.lineWidth = 5; x.beginPath(); x.moveTo(tx - 10, BY - 110); x.lineTo(tx, BY - 146); x.stroke(); x.strokeStyle = '#5a4030'; x.lineWidth = 3; x.stroke(); }
+      x.restore();
+      gr = x.createLinearGradient(0, by, 0, h); gr.addColorStop(0, A.sh(T.floor, -0.25)); gr.addColorStop(0.35, T.floor); gr.addColorStop(1, A.sh(T.floor, -0.5)); x.fillStyle = gr; x.fillRect(0, by, w, h - by);
+      x.fillStyle = 'rgba(0,0,0,.32)'; x.fillRect(0, by, w, 5 * s);
+      for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(0,0,0,${(0.1 + rr() * 0.14).toFixed(3)})`; x.beginPath(); x.ellipse(rr() * w, by + 10 * s + rr() * (h - by - 14 * s), (3 + rr() * 8) * s, (1.5 + rr() * 3) * s, 0, 0, 6.283); x.fill(); }
+      if (T.water) { x.fillStyle = 'rgba(70,130,170,.5)'; x.beginPath(); x.ellipse(w * 0.5, gy + (h - gy) * 0.55, w * 0.34, (h - gy) * 0.22, 0, 0, 6.283); x.fill(); }
+      this._caveTorch = [w * 0.15, w * 0.85].map(tx => ({ x: tx, y: by - 150 * s }));
+      this._caveAcc = ((A.ACCENT[C.kind] || [])[this.caveRoom] || []).filter(a => a[2]).map(a => ({ x: w / 2 + a[0] * s, y: by + 8 * s - a[1] * s, r: a[2] * s, fire: a[3] === 'fire' }));
+    }
+
     /** Templo da Vigília (de dia, a céu aberto): colunata de mármore com a arquitrave por cima, morros ao longe entre as colunas,
      *  estandartes brancos e dourados, raios de sol na diagonal, a bacia de prata no pedestal (a luz dela é viva, em draw) e o
      *  piso de mármore em perspectiva com o sol de ouro gravado no meio. */
@@ -390,6 +415,12 @@
         c.fillStyle = 'rgba(255,90,70,.35)'; for (const d of this.dust) { const x = d.x * w, y = gy - ((d.y + t * d.v * 0.4) % 1) * h * 0.55; c.fillRect(x, y, d.s * 0.8, d.s * 0.8); }
         return;
       }
+      if (this.place === 'cave') {      // covil: as duas tochas vivas e o pó (ou brasa, no covil quente) no ar
+        if (this._caveTorch && R.CaveArt) for (const tc of this._caveTorch) R.CaveArt.flame(c, tc.x, tc.y, t);
+        const hot = this.cave && AoB.Data.caves[this.cave].tone.heat; c.fillStyle = hot ? 'rgba(255,120,60,.55)' : 'rgba(220,220,200,.18)';
+        for (const d of this.dust) { const x = d.x * w, y = hot ? gy - ((d.y + t * d.v * 0.5) % 1) * h * 0.6 : gy - h * 0.5 + d.y * h * 0.45 + Math.sin(t * 0.6 + d.ph) * 6; c.fillRect(x, y, d.s * 0.8, d.s * 0.8); }
+        return;
+      }
       if (this.place === 'temple') {    // templo: a luz da bacia pulsa e solta faíscas douradas que sobem
         const b = this._basin; if (b && this._glow) { const k = 0.75 + Math.sin(t * 2.2) * 0.15, R0 = h * 0.2 * k; c.globalAlpha = 0.55 + Math.sin(t * 2.2) * 0.12; c.drawImage(this._glow, b.x - R0, b.y - R0, R0 * 2, R0 * 2); c.globalAlpha = 1; }
         if (b && this.weather !== 'rain') { c.fillStyle = 'rgba(255,230,150,.8)'; for (const d of this.dust) { const up = (d.y + t * d.v * 1.6) % 1, x = b.x + Math.sin(t * 1.3 + d.ph) * w * 0.03 * (0.3 + up) + (d.x - 0.5) * w * 0.05; c.globalAlpha = 1 - up; c.fillRect(x, b.y - up * h * 0.4, d.s, d.s); } c.globalAlpha = 1; }
@@ -439,13 +470,17 @@
      *  strip = faixa da pista { y, h } (informação de jogo: nunca some no escuro). */
     drawFront(c, cam, lights, strip, vignette = 0.45) {
       const L = this.L, w = this.w, h = this.h, gy = this.groundY, D = this.dark, lit = this.torchLit, z = cam.z || 1;
-      const alpha = ((this.place === 'crypt' ? 0.6 : this.place === 'forest' ? 0.1 + L.night * 0.62 : L.night * 0.6) + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);   // a mata é mais escura que a arena
+      const alpha = ((this.place === 'crypt' || this.place === 'cave' ? 0.6 : this.place === 'forest' ? 0.1 + L.night * 0.62 : L.night * 0.6) + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);   // a mata é mais escura que a arena
       if (D.begin(w, h, this.pal.night, alpha, vignette)) {
         if (alpha > 0.01) {
           const f = 1;   // o raio da luz fica fixo (a chama desenhada é que tremula): assim a camada da noite não precisa ser refeita todo quadro
           if (this.place === 'crypt') {     // cada vela abre a sua luz quando reacende; a rosácea deixa passar um pouco do luar
             if (this._candles) for (const cd of this._candles) { const on = this._candleOn(cd.i); if (on > 0) { const [sx, sy] = cam.toS(cd.x, cd.y - h * 0.02); D.hole(sx, sy, h * 0.2 * z, 0.9 * on, 0.7); } }
             if (this._rose) { const [sx, sy] = cam.toS(this._rose.x, this._rose.y); D.hole(sx, sy, this._rose.r * 2.2 * z, 0.55); }
+          }
+          if (this.place === 'cave') {      // covil: as tochas e o brilho próprio do lugar (cristais, braseiro, velas, musgo)
+            if (this._caveTorch) for (const tc of this._caveTorch) { const [sx, sy] = cam.toS(tc.x, tc.y - h * 0.02); D.hole(sx, sy, h * 0.3 * z, 0.95, 0.6); }
+            if (this._caveAcc) for (const a of this._caveAcc) { const [sx, sy] = cam.toS(a.x, a.y); D.hole(sx, sy, a.r * 1.3 * z, a.fire ? 0.95 : 0.7, a.fire ? 0.6 : 0); }
           }
           if (lit > 0.22 && this.place === 'street' && this._lamps) for (const lx of this._lamps) { const [sx, sy] = cam.toS(lx, gy - h * 0.32); D.hole(sx, sy, h * 0.34 * z, lit, lit * 0.55); }
           else if (lit > 0.22) { for (const tx of TORCH_X) { const [sx, sy] = cam.toS(tx * w, gy - h * 0.14); D.hole(sx, sy, h * 0.36 * z * f, lit, lit * 0.55); } if (this.theme.braziers) for (const bx of [w * 0.17, w * 0.83]) { const [sx, sy] = cam.toS(bx, gy - h * 0.05); D.hole(sx, sy, h * 0.3 * z * f, lit, lit * 0.6); } }

@@ -41,6 +41,8 @@
     road_ambush: { now: 1, icon: 'sword', text: 'Gente armada à frente. Andando devagar e por trás, dá para atacar de surpresa ({interact}); correndo, eles notam antes. Se o "?" virar "!", vêm atrás: lute ou fuja.', touch: 'Gente armada à frente. Andando devagar e por trás, dá para atacar de surpresa (Usar); correndo, eles notam antes. Se o "?" virar "!", vêm atrás: lute ou fuja.', page: 'encontros' },
     road_night: { icon: 'moon', text: 'De noite a estrada muda: menos gente, bandos dormindo em volta do fogo e outros perigos. Uma fogueira conta como noite dormida.', page: 'encontros' },
     forest: { icon: 'tree', text: 'Três das sete Árvores Anciãs têm seiva hoje: o oco brilha dourado. O Coração Corrompido fica no fim da trilha.', page: 'floresta' },
+    road_cave: { now: 1, icon: 'skull', text: 'A boca de um covil. Lá dentro: três salas, um chefe e um baú, uma vez por semana. Aperte {interact} para ver a regra do lugar antes de entrar.', touch: 'A boca de um covil. Lá dentro: três salas, um chefe e um baú, uma vez por semana. Toque em Usar para ver a regra do lugar antes de entrar.', page: 'covis' },
+    cave: { icon: 'skull', text: 'Quem guarda a sala não deixa passar. A vida não volta entre as salas: beba uma poção na Bolsa, ou saia e volte depois (a sala vencida fica limpa até a semana virar). Aqui vale: {rule}.', page: 'covis' },
 
     // ---------- luta ----------
     combat_range: { icon: 'sword', text: 'Cada arma tem um alcance (as casas douradas). Avance ({right}) ou recue ({left}) até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', touch: 'Cada arma tem um alcance (as casas douradas). Avance ou recue até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', page: 'combate' },

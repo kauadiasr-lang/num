@@ -99,6 +99,11 @@ v('applause', ['mk:362'], { ...C, max: 7, fade: 2.2, peak: -8 });
 v('whistle', ['mk:610'], { ...C, max: 5, fade: 1.5, peak: -9 });
 v('boo', ['mk:463'], { ...C, max: 4.5, fade: 1.5, peak: -8 });
 v('heartbeat', ['mk:490'], { ...C, max: 1.0, fade: 0.3, peak: -4 });
+// covis da estrada (parte D): gota d'água na pedra (o ambiente da caverna: uma gota a cada poucos segundos, com tom sorteado),
+// o baú do fundo (rangido de madeira velha) e as pedras que caem quando o chefe do covil cai
+v('cave_drip', ['mk:3179'], { ...W, max: 1.1, fade: 0.4, peak: -6 });
+v('chest_open', [{ src: 'mk:190', start: 0.05 }], { ...W, max: 1.7, fade: 0.5, peak: -5 });
+v('rubble', [{ src: 'mk:403', start: 1.6 }], { ...C, max: 2.6, fade: 0.9, peak: -4, lowpass: 5000 });
 
 // ---------- ambiências (laços) ----------
 const A = { group: 'amb', loop: true, fade: 0, bitrate: '48k' };

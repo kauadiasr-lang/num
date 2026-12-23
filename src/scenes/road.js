@@ -141,6 +141,8 @@
       pin(LEN - GATE, 'flag', D.cities[trip.to].name, () => walkTo(LEN - GATE - 120, { gate: 'to' }), 'pz-map__pin--hero');
       for (const m of Game.roadMarks(L)) tr.append(el('span', { class: 'pz-map__dot rd-mark', style: { left: pc(m.x) }, title: `${m.n} légua${m.n > 1 ? 's' : ''}`, 'aria-hidden': 'true' }));
       if (enc) for (const q of enc.pins()) pin(q.x, q.icon, q.tip, () => walkTo(q.x, { enc: true }), 'rd-pin ' + q.cls);
+      // covis (src/game/cave.js): o vazio da semana aparece apagado
+      for (const cv of road.caves) { const Cd = D.caves[cv.id], open = Game.caveOpen(state, cv.id); pin(cv.x, Cd.icon, `${Cd.name}${open ? '' : ' (vazio esta semana)'}`, () => walkTo(cv.x + 60, { cave: cv }), 'rd-pin rd-pin--cave' + (open ? '' : ' is-done')); }
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
     }
     // rastreador de pedidos (canto, abaixo do relógio): ícone, nome do pedido e o que falta
@@ -223,9 +225,24 @@
       const gate = R.Plaza.PLACES.find(p => p.id === 'gate'), go = AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true, at: gate.x + 170 }, { cx: 0.38, cy: 0.62 });
       Game.abandonRoad(state); Run.save(); await go;
     }
+    // boca de um covil: o que tem lá dentro, a regra do lugar e quanto já foi feito na semana; entrar não gasta hora
+    async function enterCave(cv) {
+      if (UI.stack.length || AoB.Engine.busy) return;
+      stop(cv.x);
+      const Cd = D.caves[cv.id], RL = D.caveRules[Cd.rule], cs = Game.cavePeek(state, cv.id);
+      if (!Game.caveOpen(state, cv.id)) { showSay(hero, state.hero.name, `${Cd.name}: vazio esta semana. Enche de novo no dia ${Game.nextWeekDay(state.world.day)}.`); return; }
+      AoB.Audio.play('cave_drip', { vol: 0.35, rate: 0.9 });
+      const prog = cs.room >= Game.CAVE.ROOMS ? ' O chefe já caiu esta semana: falta abrir o baú.' : cs.room ? ` Você já limpou ${cs.room} de 3 salas esta semana.` : '';
+      const ok = await UI.confirm({ title: Cd.name, icon: Cd.icon, yes: 'Entrar', no: 'Seguir viagem',
+        text: `${Cd.text} Três salas, um chefe e um baú; a vida não volta entre as salas.${prog} ${RL.name}: ${RL.text}` });
+      if (!ok || AoB.Engine.sceneId !== 'road' || AoB.Engine.busy) return;
+      trip.x = hero.x; Run.save(); AoB.Audio.play('step_stone', { vol: 0.5 });
+      AoB.Engine.go('cave', { state, slot: Run.slot, id: cv.id }, { cx: 0.5, cy: 0.62 });
+    }
     function use(n) {
       if (!n) return;
       if (n.kind === 'gate') { if (n.id === 'to') arrive(); else goBack(); }
+      else if (n.kind === 'cave') enterCave(n.cv);
       else if (n.kind === 'guard') talk(n.g.pup, n.g.def.name, n.g.home ? `Bem-vindo a ${D.cities[n.g.city].name}. O portão está aberto.` : n.g.def.lines[1] || n.g.def.lines[0]);
       else if (n.kind === 'walker') { n.n.pause = 3.5; n.n.pup.setState('idle'); talk(n.n.pup, 'Viajante', n.n.line); }
       else if (n.kind === 'cart') talk(n.n.pup, 'Caravaneiro', n.n.line);
@@ -305,7 +322,7 @@
       for (const gd of guards) if (hit(gd.pup)) { walkTo(gd.pup.x - Math.sign(gd.pup.x - hero.x) * 60, { guard: gd }); return; }
       for (const n of walkers) if (hit(n.pup)) { walkTo(n.pup.x - Math.sign(n.pup.x - hero.x) * 60, { walker: n }); return; }
       const ex = enc && enc.hit(wx, wy); if (ex != null) { walkTo(ex - Math.sign(ex - hero.x) * 50, { enc: true }); return; }
-      const G = road.placeAt(wx, wy); if (G) { walkTo(G.x + (G.id === 'to' ? -110 : 110), { gate: G.id }); return; }
+      const G = road.placeAt(wx, wy); if (G && G.cave) { walkTo(G.x + 60, { cave: G.cave }); return; } if (G) { walkTo(G.x + (G.id === 'to' ? -110 : 110), { gate: G.id }); return; }
       if (wy > RR.BASE - 10) walkTo(wx, null);
     }
     AoB.Engine.canvas && AoB.Engine.canvas.addEventListener('pointerdown', onPointer);
@@ -321,7 +338,7 @@
         const dx = target.x - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
-          if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker }); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
+          if (t0.cave) use({ kind: 'cave', cv: t0.cave }); else if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker }); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
         } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
@@ -392,6 +409,7 @@
       for (const c of carts) { const d = Math.abs(hero.x - c.pup.x); if (d < 90 && d < best) { best = d; near = { kind: 'cart', n: c }; } }
       if (enc) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }       // um encontro ganha de quem só está passando
       if (near && near.kind === 'enc' && near.n.kind !== 'ambush' && AoB.Tips && !UI.stack.length) AoB.Tips.first('road_enc');
+      for (const cv of road.caves) if (Math.abs(hero.x - (cv.x + 40)) < 150) { near = { kind: 'cave', cv }; if (AoB.Tips && !UI.stack.length) AoB.Tips.first('road_cave'); }
       for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
@@ -431,12 +449,12 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
         const E2 = near.kind === 'enc' ? near.n : null;
-        const lab = E2 ? E2.lab : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : 'Conversar';
-        const name = E2 ? E2.name : near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
+        const lab = E2 ? E2.lab : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : near.kind === 'cave' ? (Game.caveOpen(state, near.cv.id) ? 'Entrar' : 'Olhar') : 'Conversar';
+        const name = E2 ? E2.name : near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'cave' ? D.caves[near.cv.id].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
         const key = near.kind + lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
         const pup = E2 ? E2.pup || null : near.kind === 'guard' ? near.g.pup : near.kind === 'walker' || near.kind === 'cart' ? near.n.pup : null;
-        const ax = pup ? pup.x : E2 ? E2.ax : near.id === 'to' ? LEN - GATE : GATE, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : RR.BASE - 220;
+        const ax = pup ? pup.x : E2 ? E2.ax : near.kind === 'cave' ? near.cv.x : near.id === 'to' ? LEN - GATE : GATE, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : near.kind === 'cave' ? RR.BASE - 140 : RR.BASE - 220;
         const [sx, sy0] = toS(ax, ay), sy = sy0 - (pup && say && say._t > 0 && say._pup === pup ? (say._h || 0) + 8 : 0);   // a fala da mesma pessoa fica embaixo do aviso
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');

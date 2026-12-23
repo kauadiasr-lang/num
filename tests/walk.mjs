@@ -237,6 +237,56 @@ const STEPS = [
     t.check('as conversas dos encontros abrem', opened >= 1, list.map(e => e.t + ':' + e.kind));
     t.check('sem pop-up: nenhum painel aberto ao andar entre eles', await p.evaluate(() => AoB.UI.stack.length) === 0);
   }],
+  ['covil', async (p, t) => {
+    // Covil da estrada: a boca na beira do caminho, entrar (a regra do lugar antes), quem guarda não deixa passar, a luta na sala
+    // (o fundo é a sala daquele covil), voltar com a sala limpa, o chefe, o baú uma vez só, sair pela mesma boca.
+    await newRun(p, { level: 8, time: 10, city: 'porto' });
+    await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.startRoad(st, 'gorkhal'); AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1200);
+    const cx = await p.evaluate(() => AoB.Game.caveSpots('porto', 'gorkhal').find(s => s.id === 'campos').x);
+    await p.evaluate(x => AoB.qaRoad.tp(x + 40), cx); await p.waitForTimeout(1400); await closeTips(p);
+    t.check('a boca do covil fica ao alcance', await p.evaluate(() => AoB.qaRoad.near()) === 'cave');
+    t.check('o mapa da viagem mostra os covis', await p.locator('.pz-map .rd-pin--cave').count() === 3);
+    await t.shot('boca');
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(500); await t.layout('entrar no covil'); await t.shot('boca_regra');
+    await p.locator('.panel button:has-text("Entrar")').first().click(); await t.scene('cave', 8000); await p.waitForTimeout(2800); await closeTips(p);
+    await t.shot('dentro');
+    // andar até o fundo: quem guarda a primeira sala segura
+    await p.evaluate(() => AoB.qaCave.walk(5000)); await p.waitForTimeout(2600);
+    const w = await p.evaluate(() => ({ x: AoB.qaCave.x(), wall: AoB.qaCave.wall(), near: AoB.qaCave.near(), g: AoB.qaCave.guards() }));
+    t.check('quem guarda a sala não deixa passar', w.x <= w.wall + 1 && w.x < w.g[0].x && w.near === 'guard', w);
+    await t.shot('guarda');
+    let fights = 0;
+    for (let room = 0; room < 3; room++) {
+      await p.evaluate(() => AoB.qaCave.walk(5000)); await p.waitForTimeout(2400);
+      if (await p.evaluate(() => AoB.qaCave.near()) !== 'guard') { t.check(`sala ${room + 1}: guarda ao alcance`, false); break; }
+      await p.evaluate(() => AoB.qaCave.use()); await p.waitForTimeout(450); if (room === 2) await t.layout('desafiar o chefe');
+      await p.locator('.panel button:has-text("Lutar")').first().click(); await t.scene('combat', 8000); await p.waitForTimeout(1800);
+      if (room === 0 || room === 2) await t.shot('luta_sala' + (room + 1));
+      await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });   // o teste quer o caminho da vitória
+      t.check(`luta da sala ${room + 1} termina`, await fightToEnd(p)); fights++;
+      await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(600);
+      t.check('o botão volta para o covil', await p.locator('.panel--result button:has-text("Voltar ao covil")').count() === 1);
+      await p.locator('.panel--result button:has-text("Voltar ao covil")').first().click(); await t.scene('cave', 8000); await p.waitForTimeout(900);
+      t.check(`sala ${room + 1} limpa`, await p.evaluate(() => AoB.qaCave.state().room) === room + 1);
+    }
+    t.check('três lutas, covil limpo', fights === 3 && await p.evaluate(() => AoB.qaCave.chest()) === 'ready');
+    await p.waitForTimeout(1600); await t.shot('limpo');
+    const g0 = await p.evaluate(() => AoB.Run.state.hero.gold);
+    await p.evaluate(() => AoB.qaCave.walk(5000)); await p.waitForTimeout(2200);
+    t.check('o baú ao alcance', await p.evaluate(() => AoB.qaCave.near()) === 'chest');
+    await p.evaluate(() => AoB.qaCave.use()); await p.waitForTimeout(1300); await t.layout('baú do covil'); await t.shot('bau');
+    t.check('o baú pagou', await p.evaluate(() => AoB.Run.state.hero.gold) > g0 && await p.evaluate(() => AoB.qaCave.chest()) === 'open');
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(300);
+    await p.evaluate(() => AoB.qaCave.use()); await p.waitForTimeout(300);
+    t.check('o baú não paga duas vezes', await p.evaluate(() => AoB.Run.state.hero.gold) > g0 && await p.evaluate(() => AoB.UI.stack.length) === 0);
+    // sair: a mesma boca, na mesma viagem; o covil aparece vazio na semana
+    await p.evaluate(() => AoB.qaCave.tp(300)); await p.waitForTimeout(500); t.check('a saída ao alcance', await p.evaluate(() => AoB.qaCave.near()) === 'exit');
+    await p.evaluate(() => AoB.qaCave.use()); await t.scene('road', 8000); await p.waitForTimeout(900);
+    const back = await p.evaluate(() => ({ x: AoB.qaRoad.x(), near: AoB.qaRoad.near() }));
+    t.check('de volta à estrada na boca do covil', Math.abs(back.x - cx) < 400 && back.near === 'cave', [back, cx]);
+    t.check('o covil vazio aparece apagado no mapa', await p.locator('.pz-map .rd-pin--cave.is-done').count() === 1);
+  }],
   ['pecas', async (p, t) => {
     // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
     await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2'] });

@@ -823,6 +823,62 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
   escada, vantagem acima, limite de 4, cresce com a liga, entra no `dmgMul` dos dois); caveiras; níveis dos rivais; salto medido com
   o bot médio (no nível ~55%, no anterior ≤ 32%); save (vai e volta, lixo cai).
 
+### 4.35 Revisão das mecânicas, parte 2D: covis da estrada
+- **Pedido** (usuário, ideia 18 aprovada em "Faça tudo isso ai"): "Cavernas e ruínas com salas: uma pequena masmorra de 3 lutas e um
+  baú, entrando pela estrada", como fonte forte de experiência fora da arena. Regras puras em `src/game/cave.js`; desenho em
+  `src/render/cave.js` (cena andável e boca na estrada); cena em `src/scenes/cave.js`; fundo da luta em `src/render/arena.js`
+  (`place: 'cave'`). Estado no save em `state.world.caves[id] = { wk, lv, room, chest }` (saneado; save antigo chega sem).
+- **Cinco covis, um por terra**, cada um com uma regra que vale nas três lutas para os DOIS lados (é o lugar, não um presente):
+
+| Terra | Covil | Regra | No começo da luta |
+|---|---|---|---|
+| Costa | Gruta dos Contrabandistas | Água pela canela | os dois Lentos por 2 turnos |
+| Campos do Meio | Cripta do Rei Sem Nome | Silêncio da cripta | os dois Silenciados por 2 turnos |
+| Ermo | Covil dos Ossos | Calor do covil | os dois com Fúria por 2 turnos |
+| Bosque | Ruína das Raízes | Raízes no chão | os dois Enraizados por 1 turno |
+| Serra | Mina Esquecida | Escuro da mina | os dois Ofuscados por 2 turnos |
+
+- **Na estrada.** Cada viagem cruza 2 ou 3 bocas: a da terra de saída (20% do caminho), a dos Campos (54%: na metade a estrada já mostra a faixa "Meio caminho") e a da terra de chegada
+  (80%). Os encontros da viagem e seus pontos de busca saem de perto delas (`encEnsure`). A boca é um morro de pedra com o jeito de
+  cada covil (vigas na mina, frontão na cripta, totens no covil, arco com cipó na ruína, caixas e âncora na gruta), tochas acesas
+  do entardecer em diante, alfinete no mapa da viagem (apagado quando o covil está vazio na semana). Perto: "Entrar" + nome; a
+  janela diz a regra, as salas que já caíram na semana e que a vida não volta entre as salas. Entrar não gasta hora.
+- **Lá dentro** (2700 de largura, três salas em fila e o baú no fundo). Quem guarda a sala fica de pé no meio dela e não deixa
+  passar (o herói para 74 antes; encostar faz ele falar); vencer limpa a sala até a semana virar. A vida que sobra de uma luta é a
+  da próxima; poção pela Bolsa; dá para sair a qualquer hora e voltar (a sala vencida continua limpa). Quem mora lá é do nível do
+  herói na primeira entrada da semana (subir lá fora não muda), o chefe um acima, campeão e maior. Mesmo save e semana = mesmos
+  três (nome sorteado de novo se repetir o da sala anterior; sexo e nome combinando).
+- **Quanto rende.** Salas 42%/50%/75% do `quickXp`-base de um rival do mesmo nível (`ROOM`), baú 25% de um nível (`sideXp`) + ouro de
+  2 duelos + uma peça + uma poção, uma vez por semana. Sem o teto da arena (`isArenaXp` falso). Medido (`verify.js`): covil
+  inteiro = 1,16 nível no 2, 0,99 no 8, 0,92 no 16, 0,88 no 29. Ouro das três lutas ≈ 2 duelos, baú ≈ 2 duelos.
+- **Bots** (`tests/bots.js --side`, 4 sementes): um covil por semana (gira entre as terras), entra descansado, poção entre as salas
+  abaixo da metade (quem não é descuidado), perdeu sai. Dias de campanha antes → depois:
+
+| bot · estilo | dias (sem covil → com covil) | parte da experiência que veio do covil |
+|---|---|---|
+| hábil Colosso / Dança / Muralha / Predador | 69 / 146 / 161 / 104 → 66 / 69 / 120 / 78 | 18% / 21% / 21% / 26% |
+| médio Colosso / Dança / Muralha / Predador | 156 / 394 / 278 / 406 → 122 / 170 / 142 / 177 | 15% / 17% / 23% / 25% |
+| descuidado (4 estilos) | 531–1182 → 591–1225 | 32–48% (quase nunca chega ao baú) |
+
+  O covil virou a maior fonte de fora da arena para o bot médio, e as campanhas mais longas (Dança e Predador médios, que viviam no
+  teto da liga) caíram pela metade. Uma pessoa que passa pelas cinco terras na semana pode limpar até cinco covis (~5 níveis): o
+  limite é a viagem (cada boca fica numa estrada diferente) e a luta parelha, que fica mais dura sem equipamento do nível.
+- **Luta.** Fundo próprio (`_cave`): teto baixo com bicos de pedra, parede bruta, os móveis daquela sala (os mesmos da cena
+  andável, `R.CaveArt.paintRoom`), duas tochas vivas, pó (brasas no covil quente), escuro de 60% com luz nas tochas e no brilho do
+  lugar. Música `combat_crypt` (chefe: `boss`), ambiente de tochas e vento (e o mar na gruta). A regra aparece em cima do herói na
+  cor do covil, com um anel nos dois. O resultado leva de volta ao covil ("Voltar ao covil"; o botão dizia "Voltar à praça" mesmo
+  na estrada e na floresta, corrigido junto: "Voltar à estrada" / "Voltar à floresta").
+- **Cena.** HUD da floresta (herói, lugar com dia, salas n/3 e a regra, mapa das salas com alfinetes), aviso de primeira vez na boca
+  (`road_cave`) e lá dentro (`cave`), página do Guia "Covis", gotas soltas com tom sorteado a cada 2–5 s, música `forest_night`.
+  Vencer: faixa "Sala n de 3"; o chefe derruba pedra do teto (`rubble`, tremida) e "Covil limpo". Baú: tampa abre girando na
+  dobradiça, brilho, `chest_open` + moedas, janela com o que veio. Sons novos: `cave_drip`, `chest_open`, `rubble` (Mixkit, AUDIO.md).
+- **Testes** (`verify.js`, seção "covis", 27 verificações): lugar na estrada (todas as rotas: 2–3, em ordem, longe dos portões);
+  40 viagens sem encontro colado numa boca; inimigos iguais ao recarregar, nível travado, chefe +1, nomes diferentes e do sexo
+  certo; vencer limpa uma sala por vez; baú só depois do chefe e uma vez; semana nova enche; regra nos dois lados com aviso;
+  preparar duas vezes não dobra; sem teto da arena; perder não limpa; rendimento entre 0,8 e 1,3 nível; save (vai e volta, lixo
+  cai, baú aberto só com chefe vencido). Caminhada (`walk.mjs`, passo "covil"): boca ao alcance, 3 alfinetes, janela da regra,
+  guarda segura, três lutas com volta ao covil, baú paga uma vez, saída na mesma boca, alfinete apagado.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

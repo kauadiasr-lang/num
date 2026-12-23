@@ -48,6 +48,7 @@
     S.enter = function (params) {
       P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.fighterFromFoe(P.foe);
       if (Game.encPrepare) Game.encPrepare(state, hf, P.foe);           // encontros da viagem: aliado ao lado, presságio do altar, emboscada
+      if (Game.cavePrepare) Game.cavePrepare(hf, P.foe);                // covil (src/game/cave.js): a regra do lugar vale para os dois
       hero = hf; foe = ff;
       B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe, night: !!(Game.nightKey && Game.nightKey(state) !== null) });
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
@@ -57,7 +58,7 @@
       // Ritual de Sangue ou o templo da Vigília — sem plateia
       const wild = !!P.foe.place;
       // fama (src/game/renown.js): quanto mais conhecido, mais cheia a arquibancada
-      arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, biome: P.foe.biome || null, corrupt: !!P.foe.heart });
+      arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, biome: P.foe.biome || null, room: P.foe.cave ? P.foe.cave.room : 0, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
       const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
@@ -65,10 +66,11 @@
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
       // trilha pelo lugar: o Coração corrompido, campeões, a rua do vampiro, a cripta, o templo, a mata; na arena, rodízio de três temas
-      const pl = P.foe.place; AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
+      const pl = P.foe.place; AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' || pl === 'cave' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
       AoB.Music.prefetch('victory'); AoB.Music.prefetch('defeat');   // a vinheta do fim sai na hora
       // cripta: só o crepitar baixo das velas e uma corrente de ar; ao ar livre (mata, rua, templo): pássaros, grilos, vento e chuva da hora
       if (P.foe.place === 'crypt') AoB.Audio.ambience({ amb_fire: 0.2, amb_wind: 0.06 });
+      else if (P.foe.place === 'cave') AoB.Audio.ambience(Object.assign({ amb_fire: 0.14, amb_wind: 0.06 }, D.caves[P.foe.biome] && D.caves[P.foe.biome].tone.water ? { amb_sea: 0.12 } : {}));   // as duas tochas, a corrente de ar e (na gruta) o mar lá fora
       else if (wild) AoB.Audio.ambience({ amb_birds: night || wd.weather === 'rain' ? 0 : 0.3, amb_crickets: night && wd.weather !== 'rain' ? 0.3 : 0, amb_wind: wd.weather === 'wind' ? 0.4 : 0.16, amb_rain: wd.weather === 'rain' ? 0.45 : 0 });
       else AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
       buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
@@ -526,6 +528,11 @@
       emboscada(ev) {        // pego de surpresa: o rival ainda vira quando o golpe chega
         const c = chestOf(ev.dst); fx.flash('#fff1c0', 0.12, 110); fx.ring(c.x, c.y, { r1: 70, color: '#ffd36b', life: 0.3, width: 3 });
         say(ev.dst, 'Surpreso!', '#ffd36b', 56); AoB.Audio.play('telegraph', { vol: 0.5, rate: 1.2 }); puppetOf(ev.dst).setState('stun'); wait = Math.max(wait, 0.45);
+      },
+      cave(ev) {             // a regra do covil pega os dois ao mesmo tempo: o nome dela em cima de cada um, na cor da pedra do lugar
+        const RL = D.caveRules[ev.rule], C2 = D.caves[P.foe.biome], col = C2 ? C2.tone.accent : '#c8d8ff'; if (!RL) return;
+        for (const sd of ['p', 'e']) { const c = chestOf(sd); fx.ring(c.x, c.y, { r1: 80, color: col, life: 0.4, width: 3 }); }
+        say('p', RL.name, col, 60); AoB.Audio.play('debuff', { vol: 0.45, rate: 0.85 }); wait = Math.max(wait, 0.45);
       },
       omen(ev) {             // a bênção do altar acende no herói, na cor da terra que a deu
         const O = D.omens && D.omens[ev.omen], col = OMEN_COL[ev.omen] || OMEN_COL.campos, c = chestOf(ev.side);

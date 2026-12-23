@@ -190,8 +190,11 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `amb_rain_1.mp3` | Mixkit | Light rain loop (mk:1253) | Mixkit SFX Free | 1,292,028 | 180,472 |
 | `amb_fire_1.mp3` | Mixkit | Campfire crackles (mk:1330) | Mixkit SFX Free | 926,321 | 120,442 |
 | `amb_sea_1.mp3` | Mixkit | Sea waves with birds loop (mk:1185) | Mixkit SFX Free | 1,179,599 | 180,472 |
+| `cave_drip_1.mp3` | Mixkit | Water drop splashes in cave — [página](https://mixkit.co/free-sound-effects/discover/cave/) (mk:3179) | Mixkit SFX Free | 62,144 | 9,448 |
+| `chest_open_1.mp3` | Mixkit | Scary wooden door opening — [página](https://mixkit.co/free-sound-effects/discover/wooden/) (mk:190) | Mixkit SFX Free | 112,637 | 14,254 |
+| `rubble_1.mp3` | Mixkit | Stone debris falling — [página](https://mixkit.co/free-sound-effects/discover/stone/) (mk:403) | Mixkit SFX Free | 194,424 | 21,359 |
 
-**Total:** 25,389,487 → 2,829,921 bytes (88.9% menor).
+**Total:** 25,758,692 → 2,874,982 bytes (88.8% menor).
 
 ## Sons reaproveitados (sem arquivo novo)
 Eventos que usam sons já registrados acima, com outro tom/volume, porque o som novo seria o mesmo tipo de gravação:
@@ -235,6 +238,16 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Abrir a Taverna | `door_open` (0.45) no lugar do `ui_open` | a porta de madeira (tema do painel, `UI.THEME_SFX`) |
 | Abrir o Quadro da Cidade e o Guia | `shuffle` (0.55 / 0.45) | papel |
 | Abrir a Ferraria | `forge` (0.3) | uma batida de martelo, baixinha |
+| Covil: olhar a boca na estrada | `cave_drip` (0.35, tom 0.9) | a gota lá dentro, ouvida da entrada |
+| Covil: entrar / sair | `step_stone` (0.5 / 0.4) e a faixa com `title_hit` (0.35, tom 0.75) | o passo na pedra |
+| Covil: andar lá dentro | `step_stone` (0.18–0.28, tom 0.84–1.0) | o mesmo passo da estrada, mais grave |
+| Covil: ambiente | `amb_fire` (0.16) + `amb_wind` (0.07), na gruta `amb_sea` (0.14); gotas `cave_drip` soltas a cada 2,2–5,5 s, tom 0.8–1.25 | tochas, corrente de ar, mar lá fora; a gota nunca em laço |
+| Covil: música | `forest_night` andando, `combat_crypt` na luta, `boss` no chefe | as faixas CC0 que já existem (nenhuma nova) |
+| Covil: encostar em quem guarda / desafiar | `telegraph` (0.35, tom 0.7) / `telegraph` (0.5, tom 0.8), chefe `drum_deep` (0.5) | o aviso de golpe que vem |
+| Covil: sala limpa / chefe vencido | `door_open` (0.35, tom 0.8) / `fanfare_boss` + `rubble` (0.75) e tremida | a passagem abre / o teto cede |
+| Covil: abrir o baú | `chest_open` (0.7) + `coin_big` (0.6, +0,45 s) + `reveal_uncommon` (0.45, +0,6 s) | tampa, moedas, o brilho da peça |
+| Covil: baú com o chefe vivo | `ui_deny` | não dá |
+| Covil: a regra do lugar no começo da luta | `debuff` (0.45, tom 0.85) + anel nos dois | o mesmo som de estado ruim, porque pega os dois |
 | Abrir a Armaria e a Ficha | `equip` (0.5 / 0.35) | couro e metal da armadura |
 | Abrir o Mercado Arcano | `star` (0.4) | o brilho de feitiço |
 | Abrir o Mestre de Estilos | `swing_light` (0.35) | um golpe de treino no ar |

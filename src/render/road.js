@@ -370,6 +370,8 @@
       this.w = 0; this.h = 0; this.k = 1; this.t = 0; this.dpr = 1; this.bio = {}; this.fixed = {}; this.chunks = new Map(); this.sky = null; this.skyKey = '';
       this.marks = Game.roadMarks(this.L); this.signs = this.L.zones.slice(1).map((z, i) => ({ x: Math.round(z.x0) + (i ? 260 : -260), a: D.biomes[this.L.zones[i].biome].name, b: D.biomes[z.biome].name }));
       this.gates = [{ id: 'from', city: this.L.from, x: GATE, flip: false }, { id: 'to', city: this.L.to, x: LEN - GATE, flip: true }];
+      // as bocas dos covis da viagem (src/game/cave.js): uma por terra; o desenho mora em src/render/cave.js
+      this.caves = Game.caveSpots ? Game.caveSpots(this.L.from, this.L.to) : [];
       this.flocks = []; this.flockT = 3; this.lights = [];
       this._sprites();
       this.wx = new R.Weather({ weather: this.weather, time: this.time, seed: this.seed % 9973, pal: SKYPAL('campos'),
@@ -386,6 +388,7 @@
       for (const G of this.gates) this._mk(this.fixed, 'gate_' + G.id, 1500, 400, 1260, 380, (x, r) => paintGate(x, r, D.cities[G.city].palette));
       this.signs.forEach((s, i) => this._mk(this.fixed, 'sign' + i, 640, 170, 320, 160, (x, r) => paintSign(x, r, s.a, s.b)));
       for (const m of this.marks) this._mk(this.fixed, 'mark' + m.n, 80, 110, 40, 104, (x, r) => paintMark(x, r, Road.short(this.L.to), m.n));
+      if (R.CaveArt) for (const cv of this.caves) this._mk(this.fixed, 'cave_' + cv.id, 640, 380, 320, 340, (x, r) => R.CaveArt.paintMouth(x, r, cv.id));
     }
     _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _mk(store, key, wu, hu, ax, ay, fn) { const { cv, x } = this._canvas(wu, hu); x.translate(ax, ay); fn(x, rnd(AoB.hashStr(key) ^ this.seed)); store[key] = { cv, wu, hu, ax, ay }; }
@@ -409,7 +412,7 @@
     _chunk(i) {
       let ch = this.chunks.get(i); if (ch) return ch;
       const r = rnd((this.seed ^ Math.imul(i + 1, 2654435761)) >>> 0), out = [], x0 = i * CH, x1 = x0 + CH;
-      const busy = [[0, GATE + 520], [LEN - GATE - 520, LEN]].concat(this.marks.map(m => [m.x - 130, m.x + 130]), this.signs.map(s => [s.x - 220, s.x + 220]));
+      const busy = [[0, GATE + 520], [LEN - GATE - 520, LEN]].concat(this.marks.map(m => [m.x - 130, m.x + 130]), this.signs.map(s => [s.x - 220, s.x + 220]), this.caves.map(cv => [cv.x - 380, cv.x + 380]));
       for (let x = x0 + r() * 120; x < x1;) {
         const mix = Game.biomeMix(this.L, x), id = mix.length > 1 && r() < mix[1].w ? mix[1].id : mix[0].id, P = PROPS[id];
         if (!busy.some(([a, b]) => x > a && x < b)) {
@@ -535,6 +538,9 @@
       this.signs.forEach((s, i) => { if (s.x + 260 > vl && s.x - 260 < vr) this._stamp(c, this.fixed['sign' + i], s.x, BASE + 4); });
       for (const m of this.marks) if (m.x + 50 > vl && m.x - 50 < vr) this._stamp(c, this.fixed['mark' + m.n], m.x, BASE + 14);
       for (const G of this.gates) if (G.x + 1300 > vl && G.x - 1300 < vr) this._stamp(c, this.fixed['gate_' + G.id], G.x, BASE + 30, 1, G.flip);
+      // bocas dos covis: o morro de pedra na beira de trás; as tochas da entrada acesas do entardecer em diante
+      const lit = Math.max(this.light.night, this.light.dusk, this.weather === 'rain' ? 0.35 : 0);
+      for (const cv of this.caves) if (cv.x + 330 > vl && cv.x - 330 < vr) { this._stamp(c, this.fixed['cave_' + cv.id], cv.x, BASE + 2); if (lit > 0.2 && R.CaveArt) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) { c.globalAlpha = Math.min(1, lit * 1.4); R.CaveArt.flame(c, cv.x + tx, BASE + 2 + ty, this.t); c.globalAlpha = 1; } }
       c.restore();
       this.wx.drawFog(c, w, h, (BASE + 18) * k, k, camX);
     }
@@ -550,6 +556,7 @@
       if (this.dark.begin(w, h, (this.wx.pal || SKYPAL('campos')).night, dark, 0.3, camX * k)) {     // cor da noite misturada como o céu (antes pulava na divisa)
         for (const G of this.gates) if (G.x > dl - 200 && G.x < dr + 200) for (const [tx, ty] of GATE_TORCH) this.dark.hole(sx(G.x + (G.flip ? -tx : tx)), (BASE + 30 + ty) * k, 170 * k, 0.9, 0.55);
         for (const l of lights || []) if (l.x > dl && l.x < dr) this.dark.hole(sx(l.x), l.y * k, l.r * k, l.a, 0.4);
+        const lit = Math.max(L.night, L.dusk); if (lit > 0.2 && R.CaveArt) for (const cv of this.caves) if (cv.x > dl - 200 && cv.x < dr + 200) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) this.dark.hole(sx(cv.x + tx), (BASE + ty - 8) * k, 150 * k, 0.85 * lit, 0.55);
         if (focus) this.dark.hole(sx(focus.x), (focus.y - 60) * k, 150 * k, 0.35);
         this.dark.draw(c);
       }
@@ -559,6 +566,7 @@
       const glow = (img, x, y, r, a) => { if (a <= 0.01 || x + r < vl || x - r > vr) return; c.globalAlpha = Math.min(1, a); c.drawImage(img, x - r, y - r, r * 2, r * 2); };
       for (const G of this.gates) for (const [tx, ty] of GATE_TORCH) glow(this.glow, G.x + (G.flip ? -tx : tx), BASE + 30 + ty - 6, 40 + Math.sin(t * 11 + tx) * 4, 0.35 + Math.max(L.night, L.dusk) * 0.5);
       for (const l of lights || []) glow(this.glow, l.x, l.y, l.r * 0.3, 0.25 + L.night * 0.5);
+      if (R.CaveArt && Math.max(L.night, L.dusk) > 0.2) for (const cv of this.caves) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) glow(this.glow, cv.x + tx, BASE + ty - 8, 34 + Math.sin(t * 11 + tx) * 3, 0.3 + Math.max(L.night, L.dusk) * 0.45);
       const here = Game.biomeAt(this.L, camX);
       // vagalumes no bosque à noite; poeira dourada no ermo de dia; flocos finos na serra
       if (here === 'bosque' && L.night > 0.2) for (let i = 0; i < 18; i++) { const bx = Math.floor(vl / 300) * 300 + i * 70, x = bx + Math.sin(t * 0.5 + i) * 40, y = 300 + ((i * 53) % 150) + Math.sin(t * 0.8 + i * 1.3) * 20; glow(this.glowF, x, y, 9, L.night * (0.5 + Math.sin(t * 3 + i * 3) * 0.5)); }
@@ -567,9 +575,10 @@
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.restore();
       this.wx.drawFront(c, w, h, BASE * k, k);
     }
-    /** O que está sob um ponto do mundo (clique/toque): um dos portões. */
+    /** O que está sob um ponto do mundo (clique/toque): um dos portões ou a boca de um covil. */
     placeAt(wx, wy) {
       for (const G of this.gates) if (Math.abs(wx - G.x) < 90 && wy > BASE - 340 && wy < BASE + 60) return G;
+      for (const cv of this.caves) if (Math.abs(wx - cv.x) < 110 && wy > BASE - 200 && wy < BASE + 40) return { id: 'cave', cave: cv, x: cv.x };
       return null;
     }
   }

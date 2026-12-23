@@ -126,6 +126,8 @@
       sold: { day: Math.round(num(w.sold && w.sold.day, 0, 0, 1e6)), ids: Array.isArray(w.sold && w.sold.ids) ? w.sold.ids.filter(x => typeof x === 'string').slice(0, 80) : [] }, visited: Array.isArray(w.visited) ? w.visited.filter(valid.city) : [O.city], duelSeq: Math.round(num(w.duelSeq, 0, 0, 1e6)) };
     // viagem a pé em andamento (src/game/road.js): durante a estrada a cidade é sempre a de origem
     const road = Game.sanitizeRoad && Game.sanitizeRoad(w.road); if (road) { out.world.road = road; out.world.city = road.from; }
+    // covis da estrada (src/game/cave.js): salas vencidas e baú aberto da semana; saves de antes chegam sem
+    const caves = Game.sanitizeCaves && Game.sanitizeCaves(w.caves); if (caves) out.world.caves = caves;
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
     // encontros: o da Floresta Ancestral de hoje e o que apareceu nas últimas viagens (para não repetir)
@@ -352,6 +354,8 @@
       if (foeDef.trial && Game.winTrial) rewards.trial = Game.winTrial(state, foeDef.trial);                // Provas de Gorkhal: pontos + Marca (uma vez)
       // encontros de viagem (src/game/encounters.js): o encontro se resolve e paga o que guardava (baú, presente do viajante)
       if (foeDef.enc && Game.encWin) { const ex = Game.encWin(state, foeDef); if (ex) rewards.enc = ex; }
+      // covis (src/game/cave.js): a sala fica limpa até a semana virar; o chefe libera o baú
+      if (foeDef.cave && Game.caveWin) { const cv = Game.caveWin(state, foeDef); if (cv) rewards.cave = cv; }
       // cartaz de procurado (src/game/side.js): a recompensa do cartaz vem por cima do ouro da luta, uma vez
       if (foeDef.wanted && Game.wantedWin) { const wv = Game.wantedWin(state, foeDef); if (wv) { rewards.wanted = wv; rewards.levels = rewards.levels.concat(wv.levels); } }
       if (hero.omen && hero.omen.id === 'campos' && rewards.gold > 0) { const b = Math.round(rewards.gold * 0.25); hero.gold += b; st.goldEarned += b; rewards.gold += b; rewards.omenGold = b; }

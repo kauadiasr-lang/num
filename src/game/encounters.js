@@ -127,8 +127,9 @@
   function spots(t, v, x, rng, place, evXs) {
     if (place === 'forest') return t === 'herbalista' ? FOREST.spots.slice() : [];
     const R = Game.ROAD, hi = R.LEN - R.GATE - 1400, lo = R.START + 900;
-    const free = p => { p = clamp(Math.round(p), lo, hi); for (let n = 0; n < 6 && evXs.some(e => Math.abs(e - p) < 1000); n++) p = clamp(p + 1100, lo, hi); return p; };
-    if (t === 'carroca' && v === 1) return [free(Math.max(lo, x - rng.int(2600, 4200)))];       // a roda rolou lá para trás: é preciso voltar
+    // dir: para que lado fugir de um lugar ocupado (a roda que rolou para trás continua atrás: foge para trás)
+    const free = (p, dir = 1) => { p = clamp(Math.round(p), lo, hi); for (let n = 0; n < 6 && evXs.some(e => Math.abs(e - p) < 1000); n++) p = clamp(p + dir * 1100, lo, hi); return p; };
+    if (t === 'carroca' && v === 1) return [free(Math.max(lo, x - rng.int(2600, 4200)), -1)];       // a roda rolou lá para trás: é preciso voltar
     if (t === 'herbalista') { const a = x + 1700; return [0, 1, 2].map(j => free(a + j * rng.int(2100, 3000))); }
     if (t === 'mensageiro') return [free(x + rng.int(6000, 9000))];                              // o ladrão que quer a carta
     if (t === 'patrulha' && v === 1) return [free(x + rng.int(5000, 8500))];                    // o procurado
@@ -143,8 +144,10 @@
     const R = Game.ROAD, L = Game.roadLayout(trip.from, trip.to), rng = AoB.makeRng(((trip.seed ^ 0x51ed27) >>> 0) || 1);
     const seen = state.world.encSeen || [], used = [], ev = [], xs = [];
     // seis paradas no máximo, com trechos quietos entre elas (~30 a 50 s andando); a primeira depois de ~20 s
+    // as bocas dos covis (src/game/cave.js) ficam livres: um encontro na porta de um covil taparia a entrada
+    const caveXs = Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : [], nearCave = p => caveXs.some(cx => Math.abs(cx - p) < 1400);
     let x = Math.max(trip.x, R.START) + rng.int(3600, 5200);
-    while (x < R.LEN - R.GATE - 2600 && xs.length < 6) { xs.push(x); x += rng.int(6400, 10400); }
+    while (x < R.LEN - R.GATE - 2600 && xs.length < 6) { while (nearCave(x)) x += 1500; if (x >= R.LEN - R.GATE - 2600) break; xs.push(x); x += rng.int(6400, 10400); }
     let fights = 0, quests = 0, prev = null;
     for (const px of xs) {
       const biome = Game.biomeAt(L, px), night = nightAt(hourAt(state, px, trip)), room = R.LEN - R.GATE - px;
@@ -160,8 +163,8 @@
       used.push(id); prev = E.kind; if (E.kind === 'fight') fights++; if (E.kind === 'quest') quests++;
       ev.push({ t: id, v, x: px, b: biome, s: NEW, n: 0, m: 0, k: [] });
     }
-    const evXs = ev.map(e => e.x);
-    for (const e of ev) e.k = spots(e.t, e.v, e.x, rng, 'road', evXs);
+    const evXs = ev.map(e => e.x), busy = evXs.concat(caveXs);
+    for (const e of ev) e.k = spots(e.t, e.v, e.x, rng, 'road', busy);
     trip.ev = ev; remember(state, ev.map(e => e.t).concat(ev.map(e => e.t + ':' + e.b)));
     return ev;
   };
@@ -208,6 +211,13 @@
   // gladiadores que também estão na estrada (nome, sexo, povo e a arma de sempre: cada um luta de um jeito)
   const DUELISTS = [{ n: 'Kassandra Mão-Firme', s: 'f', o: 'humano', w: 'spear' }, { n: 'Orestes Sem-Pressa', s: 'm', o: 'humano', w: 'sword' }, { n: 'Brakka Dente-de-Pedra', s: 'f', o: 'orc', w: 'axe' },
     { n: 'Velion da Folha Fria', s: 'm', o: 'elfo', w: 'bow' }, { n: 'Hulda Bigorna', s: 'f', o: 'anao', w: 'hammer' }, { n: 'Taurin Meio-Sorriso', s: 'm', o: 'humano', w: 'staff' }];
+  /** Kit de um fora-da-lei da terra (povo, arma, sexo, aparência, perfil, técnicas, IA): o mesmo bando que anda na estrada é o
+   * que mora nos covis (src/game/cave.js). r = gerador já semeado; o nome sai da lista do povo. */
+  Game.outlawKit = function (r, biome) {
+    const O = D.outlaws[biome] || D.outlaws.campos, origin = r.pick(O.origins), cls = r.pick(O.weapons), sex = r.chance(0.3) ? 'f' : 'm';
+    const look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: r.pick(O.tint), plume: '#3a2a22', hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : origin === 'anao' ? 2 : r.int(0, 2), scale: r.float(0.96, 1.06) };
+    return { O, origin, cls, sex, look, name: r.pick(NAMES[origin][sex]), profile: Object.assign({}, PROFILE[cls]), skills: SKILLS[cls].slice(), ai: AI_OF[cls] };
+  };
   /** Inimigo de um encontro: role = bandido | guardiao | duelista | ladrao | procurado | vulto. Mesma semente → mesmo rival. */
   Game.encFoe = function (state, place, i, role) {
     const st = store(state, place), ev = st.ev[i], r = rngOf(st, i, 'foe:' + role), hero = state.hero, P = ROLE[role] || ROLE.bandido;
@@ -279,6 +289,7 @@
     return pool.length ? r.pick(pool) : null;
   }
   const potFor = state => (state.hero.level >= 13 ? 'pot_hp_l' : state.hero.level >= 6 ? 'pot_hp_m' : 'pot_hp_s');
+  Game.gearDrop = gearDrop; Game.potFor = potFor; Game.outlawNames = (origin, sex) => NAMES[origin][sex];           // o baú do covil (src/game/cave.js) guarda o mesmo tipo de coisa
   const scale = (rw, m) => ({ gold: Math.round(rw.gold * m), xp: Math.round(rw.xp * m) });
 
   // ---------- o que cada encontro faz ----------

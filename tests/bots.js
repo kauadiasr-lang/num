@@ -128,6 +128,7 @@ function legalOr(B, a) {
 }
 function fight(state, foeDef, botName, assist) {
   const hero = Game.fighterFromHero(state.hero), foe = Game.fighterFromFoe(foeDef), choose = BOTS[botName];
+  if (foeDef.cave) Game.cavePrepare(hero, foeDef);          // covil: a regra do lugar, como a cena de luta faz
   const B = C.create({ hero, foe, seed: Game.nextFightSeed(state), assist, foeDef });
   C.begin(B); C.advance(B); let n = 0;
   while (!B.over) { if (++n > 400) throw new Error('luta sem fim'); C.step(B, legalOr(B, choose(B))); }
@@ -203,13 +204,27 @@ function sideWork(state, botName, log, opt) {
     const t = state.world.time; if (t >= 6 && t < 20) Game.advanceTime(state, 20 - t);
     count('wanted', () => { const f = Game.wantedOf(state).foe, B = fight(state, f, botName, opt.assist), rw = Game.applyFightResult(state, B, f, B.result, opt.assist); log.fights++; log.side.fights++; return !!rw.wanted; });
   }
+  // covil da semana (src/game/cave.js): o da estrada que a viagem da semana cruza (gira entre as terras). Entra descansado, a vida
+  // vai de uma sala para a outra; quem não é descuidado bebe uma poção entre as salas se estiver abaixo da metade. Perdeu: sai e
+  // volta noutra hora (a sala vencida fica limpa). Chefe vencido: abre o baú.
+  const cid = D.caveOrder[Game.weekOf(state.world.day) % D.caveOrder.length];
+  if (Game.caveOpen(state, cid)) {
+    rest(state, botName, botName !== 'careless');
+    count('cave', () => { const c = Game.caveEnter(state, cid);
+      while (c.room < Game.CAVE.ROOMS) {
+        const f = Game.caveFoe(state, cid, c.room), B = fight(state, f, botName, opt.assist); Game.applyFightResult(state, B, f, B.result, opt.assist); log.fights++; log.side.fights++;
+        if (B.result !== 'win') return false;
+        if (botName !== 'careless' && Game.hpf(h) < 0.5 && (h.inventory.pot_hp_m || h.inventory.pot_hp_s)) Game.drinkOutside(state, h.inventory.pot_hp_m ? 'pot_hp_m' : 'pot_hp_s');
+      }
+      return !!Game.caveChest(state, cid); });
+  }
   // treino: se o ouro sobra depois da reserva
   if (Game.trainCheck(state).ok && h.gold >= Game.SIDE.trainCost(h.level) + reserve) count('train', () => !!Game.train(state));
   // bicos: de dia, até 2
   for (let k = 0; k < 2; k++) { if (!Game.jobCheck(state).ok) break; const [lo, hi] = JOB_HITS[botName] || JOB_HITS.average; count('job', () => !!Game.jobDone(state, r.int(lo, hi))); }
 }
 
-const sideLog = log => (log.side = log.side || { fights: 0, xp: { train: 0, job: 0, wanted: 0, tour: 0 }, n: { train: 0, job: 0, wanted: 0, tour: 0 } });
+const sideLog = log => (log.side = log.side || { fights: 0, xp: { train: 0, job: 0, wanted: 0, tour: 0, cave: 0 }, n: { train: 0, job: 0, wanted: 0, tour: 0, cave: 0 } });
 function sleepNight(state, botName) {
   const h = state.hero, cost = Game.roomCost(h);
   if (h.gold >= cost * (botName === 'careless' ? 3 : 1)) { h.gold -= cost; Game.sleepUntilMorning(state, 'room'); return; }
@@ -316,7 +331,7 @@ if (require.main === module) {
     const m = summarize(res); console.log(`${b.padEnd(9)}${s.padEnd(10)}${(m.finished * 100).toFixed(0).padStart(3)}%     ${m.fights.toFixed(0).padEnd(8)}${m.turns.toFixed(1).padEnd(8)}${m.losses.toFixed(1).padEnd(9)}${(m.firstTryRate * 100).toFixed(0).padStart(3)}%    ${m.level.toFixed(1).padEnd(7)}${m.days.toFixed(0)}`);
     // --side: quanto da experiência da campanha veio de fora da arena, e de onde
     if (side) { const tot = res.reduce((n, r) => n + totalXp(r.state.hero), 0), sx = k => res.reduce((n, r) => n + (r.log.side ? r.log.side.xp[k] : 0), 0), sn = k => res.reduce((n, r) => n + (r.log.side ? r.log.side.n[k] : 0), 0) / runs;
-      const parts = ['train', 'job', 'wanted', 'tour'].map(k => `${{ train: 'treino', job: 'bicos', wanted: 'cartaz', tour: 'torneio' }[k]} ${(sx(k) / tot * 100).toFixed(1)}% (${sn(k).toFixed(0)}×)`);
-      console.log(`${''.padEnd(19)}fora da arena ${(['train', 'job', 'wanted', 'tour'].reduce((n, k) => n + sx(k), 0) / tot * 100).toFixed(0)}% da experiência: ${parts.join(' · ')}`); }
+      const SRC = ['train', 'job', 'wanted', 'tour', 'cave'], parts = SRC.map(k => `${{ train: 'treino', job: 'bicos', wanted: 'cartaz', tour: 'torneio', cave: 'covil' }[k]} ${(sx(k) / tot * 100).toFixed(1)}% (${sn(k).toFixed(0)}×)`);
+      console.log(`${''.padEnd(19)}fora da arena ${(SRC.reduce((n, k) => n + sx(k), 0) / tot * 100).toFixed(0)}% da experiência: ${parts.join(' · ')}`); }
   }
 }

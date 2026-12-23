@@ -994,10 +994,10 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
-  const VARS = new Set(['n', 'city', 'weapons', 'res', 'how']);       // o que quem chama preenche (o resto vira tecla)
+  const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
   const holes = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
   const badShape = [], badKey = [], touchKey = [], noTouch = [], badIcon = [], badPage = [], unused = [], long = [];
   for (const id of ids) {
@@ -1262,6 +1262,69 @@ section('arena mais lenta', () => {
     ok('save: lutas do dia e experiência guardada voltam', back.ladder.today && back.ladder.today.n === 2 && back.hero.xpBank === 321);
     const junk = G.sanitize(Object.assign(JSON.parse(JSON.stringify(st)), { ladder: { league: 0, defeated: [], today: { day: 'x', n: 99 } } }));
     ok('save: contador estragado cai; reserva negativa vira zero', !junk.ladder.today && G.sanitize(Object.assign(JSON.parse(JSON.stringify(st)), { hero: Object.assign({}, st.hero, { xpBank: -5 }) })).hero.xpBank === undefined); }
+});
+
+section('covis', () => {
+  // covis da estrada (src/game/cave.js): lugar na estrada, quem guarda cada sala, semana, baú uma vez, regra do lugar e save
+  const K = G.CAVE, R = G.ROAD;
+  const mk = (lv = 8, seed = 7171) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.world.day = 3; st.world.time = 9; return st; };
+  // 1) lugar: um por terra (saída, Campos do Meio, chegada), longe dos portões, em ordem
+  const pairs = []; for (const a of D.cityOrder) for (const b of D.cityOrder) if (a !== b) pairs.push([a, b, G.caveSpots(a, b)]);
+  const pg = G.caveSpots('porto', 'gorkhal');
+  ok('Porto→Gorkhal: Gruta (costa), Cripta (campos) e Covil (ermo), nessa ordem', pg.map(s => s.id).join() === 'costa,campos,ermo' && pg[0].x === Math.round(R.LEN * K.AT_CITY), pg);
+  ok('toda rota: 2 ou 3 covis, sem repetir, em ordem e longe dos portões', pairs.every(([a, b, sp]) => sp.length >= 2 && sp.length <= 3 && new Set(sp.map(s => s.id)).size === sp.length && sp.every((s, i) => !i || s.x > sp[i - 1].x) && sp.every(s => s.x > R.GATE + 2000 && s.x < R.LEN - R.GATE - 2000)), pairs.filter(p => p[2].length < 2).map(p => p.slice(0, 2)));
+  ok('cada covil tem regra, salas, chefe, falas e cor', Object.keys(D.caves).length === 5 && Object.values(D.caves).every(C => D.caveRules[C.rule] && C.rooms.length === 2 && C.boss && C.lines.length >= 3 && /^#/.test(C.tone.accent)));
+  // 2) os encontros da viagem não caem na boca de um covil (nem os pontos de busca)
+  { const st = mk(8), bad2 = [], order = D.cityOrder;
+    for (let n = 0; n < 40; n++) { const to = order[(order.indexOf(st.world.city) + 1 + (n % 3)) % order.length]; G.startRoad(st, to); const cx = G.caveSpots(st.world.road.from, st.world.road.to).map(s => s.x);
+      for (const e of st.world.road.ev) { if (cx.some(x => Math.abs(x - e.x) < 1300)) bad2.push(`${e.t}@${e.x}`); for (const k of e.k) if (cx.some(x => Math.abs(x - k) < 900)) bad2.push(`ponto ${e.t}@${k}`); }
+      G.arriveRoad(st); G.advanceTime(st, 6); }
+    ok('40 viagens: nenhum encontro nem ponto colado numa boca de covil', !bad2.length, bad2.slice(0, 5)); }
+  // 3) quem guarda: o mesmo ao recarregar, nível travado na primeira entrada da semana, chefe um acima, nomes diferentes
+  { const s = mk(8); G.caveEnter(s, 'ermo'); const f = [0, 1, 2].map(i => G.caveFoe(s, 'ermo', i));
+    ok('mesma semana, mesmos inimigos (chamar de novo não troca)', JSON.stringify(f) === JSON.stringify([0, 1, 2].map(i => G.caveFoe(s, 'ermo', i))));
+    ok('salas 1 e 2 no nível do herói; o chefe, um acima e campeão', f[0].level === 8 && f[1].level === 8 && f[2].level === 9 && f[2].champion && !f[0].champion && f[2].hpMul > f[1].hpMul, f.map(x => [x.level, x.hpMul]));
+    ok('três salas, três nomes', new Set(f.map(x => x.name.split(' ')[0])).size === 3, f.map(x => x.name));
+    ok('luta rápida de covil: lugar, sala e terra certos (o fundo da luta é a sala)', f.every((x, i) => x.quick && x.place === 'cave' && x.cave.room === i && x.biome === 'ermo' && D.item(x.weapon) && D.item(x.body)), f.map(x => [x.weapon, x.body]));
+    s.hero.level = 12; ok('subir de nível lá fora não muda quem está lá dentro', G.caveFoe(s, 'ermo', 0).level === 8);
+    const t = mk(8, 9191); G.caveEnter(t, 'ermo'); ok('outro save, outros inimigos', G.caveFoe(t, 'ermo', 0).name !== f[0].name || G.caveFoe(t, 'ermo', 1).name !== f[1].name);
+    const sexOk = [...Array(30)].every((_, i) => { const u = mk(5, 100 + i); G.caveEnter(u, 'campos'); return [0, 1, 2].every(r => { const x = G.caveFoe(u, 'campos', r); return G.outlawNames(x.origin, x.look.sex).includes(x.name.split(' ')[0]); }); });
+    ok('30 saves: o nome de cada um combina com o sexo', sexOk); }
+  // 4) vencer limpa a sala; o chefe abre o baú; o baú paga uma vez; a semana nova enche tudo de novo
+  { const s = mk(8); G.caveEnter(s, 'serra');
+    ok('baú fechado enquanto o chefe vive', G.caveChest(s, 'serra') === null);
+    const w0 = G.caveWin(s, G.caveFoe(s, 'serra', 0)); ok('vencer a sala 1: limpa, não é o fim', w0.room === 0 && !w0.cleared && G.caveState(s, 'serra').room === 1);
+    G.caveWin(s, G.caveFoe(s, 'serra', 0)); ok('vencer de novo uma sala limpa não pula sala', G.caveState(s, 'serra').room === 1);
+    G.caveWin(s, G.caveFoe(s, 'serra', 1)); const w2 = G.caveWin(s, G.caveFoe(s, 'serra', 2)); ok('chefe vencido: covil limpo', w2.cleared && G.caveOpen(s, 'serra'));
+    const x0 = s.hero.xp, l0 = s.hero.level, g0 = s.hero.gold, p = G.caveChest(s, 'serra');
+    ok('baú: ouro de 2 duelos, 25% de um nível, uma peça e uma poção', p && Math.abs(p.gold - 2 * G.duelGoldAt(8)) <= 5 && p.xp === G.sideXp(Object.assign({}, s.hero, { level: l0 }), K.CHEST.xp) && p.items.length === 2 && p.items.some(i => D.consumables[i]) && s.hero.gold === g0 + p.gold && (s.hero.xp > x0 || s.hero.level > l0), p);
+    ok('baú: só uma vez por semana', G.caveChest(s, 'serra') === null && !G.caveOpen(s, 'serra'));
+    s.world.day = G.nextWeekDay(s.world.day); ok('semana nova: covil cheio, baú fechado, nível de novo na entrada', G.caveOpen(s, 'serra') && G.caveState(s, 'serra').room === 0 && !G.caveState(s, 'serra').chest && G.caveState(s, 'serra').lv === 0); }
+  // 5) a luta: regra do lugar nos dois lados, XP sem o teto da arena, a sala fica limpa pelo resultado
+  { const bad3 = [];
+    for (const id in D.caves) { const s = mk(10), C2 = D.caves[id], RL = D.caveRules[C2.rule]; G.caveEnter(s, id); const fd = G.caveFoe(s, id, 0), hf = G.cavePrepare(G.fighterFromHero(s.hero), fd);
+      const B = C.create({ hero: hf, foe: G.fighterFromFoe(fd), seed: 3, foeDef: fd }), evs = C.begin(B) || [];
+      const st = RL.st[0][0]; if (!B.p.status[st] || !B.e.status[st]) bad3.push(`${id}: ${st} p=${!!B.p.status[st]} e=${!!B.e.status[st]}`); if (!evs.some(e => e.t === 'ench' && e.id === 'cave' && e.rule === C2.rule)) bad3.push(id + ': sem aviso'); }
+    ok('a regra de cada covil pega os dois lados no começo (e a tela é avisada)', !bad3.length, bad3);
+    const s = mk(10); G.caveEnter(s, 'costa'); const fd = G.caveFoe(s, 'costa', 0), hf = G.cavePrepare(G.fighterFromHero(s.hero), fd);
+    G.cavePrepare(hf, fd); ok('preparar duas vezes não dobra a regra', hf.d.rules.filter(r => r.id === 'cave_agua').length === 1);
+    ok('covil não é XP de arena (sem o teto da arena)', !G.isArenaXp(fd));
+    const B = C.create({ hero: hf, foe: G.fighterFromFoe(fd), seed: 3, foeDef: fd }); B.out = []; C.begin(B);
+    const rw = G.applyFightResult(s, B, fd, 'win'); ok('vencer a luta limpa a sala (resultado leva o covil)', rw.cave && rw.cave.room === 0 && G.caveState(s, 'costa').room === 1 && rw.xp > 0, rw.cave);
+    const fd1 = G.caveFoe(s, 'costa', 1), B1 = C.create({ hero: G.cavePrepare(G.fighterFromHero(s.hero), fd1), foe: G.fighterFromFoe(fd1), seed: 3, foeDef: fd1 }); B1.out = []; C.begin(B1);
+    G.applyFightResult(s, B1, fd1, 'lose'); ok('perder não limpa a sala', G.caveState(s, 'costa').room === 1); }
+  // 6) quanto rende: um covil inteiro (3 salas + baú) ≈ um nível, do começo ao fim do jogo — a fonte mais forte fora da arena
+  { const got = [];
+    for (const L of [2, 8, 16, 29]) { const s = mk(L, 500 + L); G.caveEnter(s, 'bosque'); let xp = 0; const need = G.xpToNext(L);
+      for (let r = 0; r < 3; r++) xp += G.rewardFor(s.hero, G.caveFoe(s, 'bosque', r), { result: 'win', turn: 8, log: [], p: { hp: 50, mhp: 100 }, e: { hp: 0, mhp: 100 } }).xp;
+      xp += G.sideXp(s.hero, K.CHEST.xp); got.push(+(xp / need).toFixed(2)); }
+    ok('covil inteiro: entre 0,8 e 1,3 nível em todo o jogo', got.every(v => v >= 0.8 && v <= 1.3), got); }
+  // 7) save: guarda, limpa o que não presta, não inventa baú aberto
+  { const s = mk(8); G.caveEnter(s, 'campos'); G.caveWin(s, G.caveFoe(s, 'campos', 0));
+    const back = G.sanitize(JSON.parse(JSON.stringify(s))); ok('save: o covil volta igual', JSON.stringify(back.world.caves) === JSON.stringify(s.world.caves), back.world.caves);
+    const junk = G.sanitizeCaves({ campos: { wk: 2, lv: 999, room: 9, chest: 1 }, xyz: { wk: 1 }, serra: { wk: 2, room: 1, chest: true }, ermo: null });
+    ok('save: id estranho sai, números presos, baú aberto só com chefe vencido', !junk.xyz && !('ermo' in junk) && junk.campos.lv === G.MAX_LEVEL && junk.campos.room === 3 && junk.campos.chest === true && junk.serra.chest === false, junk);
+    ok('save antigo: sem covis, sem erro', G.sanitize({ hero: s.hero, world: { day: 1, time: 9, city: 'porto' } }).world.caves === undefined); }
 });
 
 section('temas', () => {

@@ -421,6 +421,9 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .rd-map .rd-pin--tip { color: #f4efe0; background: radial-gradient(circle at 35% 30%, #6a4a9a, #2a1a40); border-color: #b9a6d6; }
 @keyframes rdPinPulse { 50% { box-shadow: 0 0 0 5px rgba(255,224,138,.22), 0 0 14px rgba(255,224,138,.5); } }
 .reduce-motion .rd-map .rd-pin--quest, .reduce-motion .rd-quests.is-pop { animation: none; }
+/* covis: a boca na estrada (pedra escura com borda de bronze); vazio na semana ou sala limpa: apagado, sem chamar o olho */
+.rd-map .rd-pin--cave { color: #e8dcc0; background: radial-gradient(circle at 35% 30%, #5a5048, #221c18); border-color: var(--bronze-3); }
+.pz-map .rd-pin.is-done { opacity: .5; filter: grayscale(.7); }
 /* janela de escolha de um encontro: cada opção é um botão largo com o que ela faz logo abaixo */
 .enc-opts { gap: .45rem; }
 .enc-opts > .btn, .enc-opt > .btn { width: 100%; justify-content: center; }
