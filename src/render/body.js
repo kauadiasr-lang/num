@@ -157,10 +157,11 @@
     const eff = (a, b, c) => { const D = Math.hypot(r[c].x - r[a].x, r[c].y - r[a].y), l1 = L(a, b), l2 = L(b, c), k = (D + 0.01) / (l1 + l2); return [l1 * k, l2 * k]; };
     r.eff = { F: eff('hipF', 'knF', 'anF'), B: eff('hipB', 'knB', 'anB') };
     // O rascunho é de FRENTE: cada quadril fica ~8,6 un. para um lado da pelve. De perfil isso prendia a perna de perto na beirada de trás
-    // da sunga, com as coxas abertas em "A" (usuário: "a perna ainda tá muito pra trás — a posição na pélvis"). De lado os dois quadris
-    // ficam praticamente no mesmo ponto: a perna de perto inteira (quadril, joelho e tornozelo juntos, mesma forma) vem para o meio da pelve.
-    // A de longe fica onde está (escondida atrás do tronco, já na frente). A base continua aberta: os pés ficam ~26 un. um do outro.
-    const inB = r.pelvis.x - r.hipB.x;
+    // da sunga (usuário: "a perna ainda tá muito pra trás — a posição na pélvis"). Levar para o meio da pelve foi demais: as duas coxas
+    // caíam uma em cima da outra e a de perto parecia jogada para a frente (usuário: "a perna tá muito pra frente agora"). Metade do
+    // caminho: a perna de perto inteira (quadril, joelho e tornozelo juntos, mesma forma) anda ~4,3 un. para a frente e fica no terço de
+    // trás da sunga, separada da outra parada e na passada. A de longe fica onde está (atrás do tronco).
+    const inB = (r.pelvis.x - r.hipB.x) * 0.5;
     for (const n of ['hipB', 'knB', 'anB']) r[n] = { x: r[n].x + inB, y: r[n].y };
     S.rest = r; S.height = H * U;
   }
