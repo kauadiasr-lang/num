@@ -320,6 +320,73 @@ const STEPS = [
     t.check('de volta à estrada na boca do covil', Math.abs(back.x - cx) < 400 && back.near === 'cave', [back, cx]);
     t.check('o covil vazio aparece apagado no mapa', await p.locator('.pz-map .rd-pin--cave.is-done').count() === 1);
   }],
+  ['jornada', async (p, t) => {
+    // Jornada da cidade: aceitar no Quadro (os 4 capítulos e o que pagam), a pista na beira da estrada, o vigia que se desafia,
+    // a emboscada que salta do mato (investida), o mandante no covil, a relíquia que não se vende.
+    await newRun(p, { level: 8, time: 10, city: 'porto' });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(700); await closeTips(p);
+    await p.evaluate(() => AoB.Panels.board()); await p.waitForTimeout(400);
+    await p.click('.tab:has-text("Jornada")'); await p.waitForTimeout(350); await t.layout('quadro/jornada'); await t.shot('quadro_jornada');
+    t.check('o Quadro mostra a jornada: 4 capítulos, o que cada um paga e a relíquia', await p.locator('.jor__step').count() === 4 && await p.locator('.jor__relic').count() === 1);
+    await p.click('button:has-text("Aceitar a jornada")'); await p.waitForTimeout(400); await t.shot('quadro_aceita');
+    t.check('aceita: capítulo 1 da vez', await p.evaluate(() => AoB.Game.journeyOf(AoB.Run.state, 'porto').ch) === 0 && await p.locator('.jor__step.is-now').count() === 1);
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);
+    await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.startRoad(st, 'gorkhal'); AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1200); await closeTips(p);
+    const J = await p.evaluate(() => AoB.Game.JOURNEY);
+    t.check('o mapa da viagem marca a parada da jornada', await p.locator('.pz-map .rd-pin--quest').count() >= 1);
+    // 1) a pista
+    await p.evaluate(x => AoB.qaRoad.tp(x + 30), J.OUT[0]); await p.waitForTimeout(1200); await closeTips(p);
+    t.check('a pista fica ao alcance (Examinar)', await p.evaluate(() => AoB.qaRoad.encNear()) === 'clue:jornada0');
+    await t.shot('pista');
+    const g0 = await p.evaluate(() => AoB.Run.state.hero.gold);
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(500); await t.layout('pista'); await t.shot('pista_janela');
+    await p.click('.panel button:has-text("Seguir a pista")'); await p.waitForTimeout(900); await t.shot('pista_paga');
+    t.check('a pista pagou e o capítulo andou', await p.evaluate(() => AoB.Game.journeyOf(AoB.Run.state, 'porto').ch) === 1 && await p.evaluate(() => AoB.Run.state.hero.gold) > g0);
+    // 2) o vigia: de pé no meio da estrada, avisa de longe e só luta se for desafiado
+    await p.evaluate(x => AoB.qaRoad.tp(x - 600), J.OUT[1]); await p.waitForTimeout(1600);
+    const v0 = await p.evaluate(() => AoB.qaRoad.jor()[0]);
+    t.check('o vigia espera de pé (não ataca sozinho)', v0 && v0.ch === 1 && v0.mode === 'stand', v0);
+    await p.evaluate(x => AoB.qaRoad.tp(x - 70), J.OUT[1]); await p.waitForTimeout(600);
+    t.check('perto do vigia: Desafiar', await p.evaluate(() => AoB.qaRoad.encNear()) === 'foe:jornada1');
+    await t.shot('vigia');
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(450); await t.layout('desafiar o vigia');
+    await p.locator('.panel button:has-text("Lutar")').first().click(); await t.scene('combat', 8000); await p.waitForTimeout(1600); await t.shot('vigia_luta');
+    await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
+    t.check('a luta do vigia termina', await fightToEnd(p));
+    await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(900); await t.layout('resultado/jornada'); await t.shot('vigia_resultado');
+    const rtxt = await p.evaluate(() => document.querySelector('.panel--result').textContent);
+    t.check('o resultado mostra o capítulo e o próximo passo', /capítulo 2 de 4/.test(rtxt) && /Próximo/.test(rtxt), rtxt.slice(0, 200));
+    t.check('o botão volta para a estrada', await p.locator('.panel--result button:has-text("Voltar à estrada")').count() === 1);
+    await p.locator('.panel--result button:has-text("Voltar à estrada")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(900);
+    t.check('capítulo 3 da vez', await p.evaluate(() => AoB.Game.journeyOf(AoB.Run.state, 'porto').ch) === 2);
+    // 3) a emboscada: escondido no mato, sai pelas costas de quem passou e vem correndo (o primeiro golpe é dele)
+    const a0 = await p.evaluate(() => AoB.qaRoad.jor()[0]); t.check('o capanga está escondido', a0 && a0.ch === 2 && a0.mode === 'hide', a0);
+    await p.evaluate(x => AoB.qaRoad.tp(x - 500), J.OUT[2]); await p.waitForTimeout(500);
+    await p.evaluate(x => AoB.qaRoad.walk(x + 3000), J.OUT[2]); await p.waitForTimeout(1500);
+    const a1 = await p.evaluate(() => AoB.qaRoad.jor()[0]); t.check('passou do mato: ele sai e vem', a1 && (a1.mode === 'alert' || a1.mode === 'charge'), a1);
+    await t.shot('emboscada');
+    await t.scene('combat', 9000); await p.waitForTimeout(2400); await t.shot('emboscada_luta');
+    const c = await p.evaluate(() => { const B = window.__aob.combat.B; return { charged: !!(B.foeDef && B.foeDef.charged), first: B.log[0] || null, j: B.foeDef.journey }; });
+    t.check('a emboscada é investida: o primeiro golpe é dele', c.charged && /^e:strike/.test(c.first || '') && c.j && c.j.ch === 2, c);
+    await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
+    t.check('a luta da emboscada termina', await fightToEnd(p));
+    await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(700);
+    await p.locator('.panel--result button:has-text("Voltar à estrada")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(900);
+    t.check('capítulo 4 da vez: sem paradas na estrada, o covil marcado', await p.evaluate(() => AoB.Game.journeyOf(AoB.Run.state, 'porto').ch) === 3 && await p.evaluate(() => AoB.qaRoad.jor().length) === 0 && await p.locator('.pz-map .rd-pin--quest').count() === 1);
+    // 4) o mandante espera no fundo do covil; vencido, a relíquia é dele — e não se vende
+    const boss = await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.caveEnter(st, 'costa'); const b = AoB.Game.caveFoe(st, 'costa', 2); return { name: b.name, v: AoB.Data.journeys.porto.villain.name }; });
+    t.check('o chefe do covil da costa é o mandante', boss.name === boss.v, boss);
+    await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.journeyWin(st, AoB.Game.caveFoe(st, 'costa', 2)); st.world.road = null; AoB.Run.save(); window.__st = st; });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(600); await closeTips(p);
+    await p.evaluate(() => AoB.Panels.shop('smith')); await p.waitForTimeout(400); await p.click('.tab:has-text("Bolsa e venda")'); await p.waitForTimeout(350);
+    await t.layout('bolsa com relíquia'); await t.shot('reliquia_bolsa');
+    t.check('a relíquia na bolsa, com "não se vende" no lugar do botão', await p.evaluate(() => AoB.Run.state.hero.bag.includes('c_garrafa')) && await p.locator('.chip:has-text("Relíquia: não se vende")').count() === 1);
+    await p.evaluate(() => AoB.UI.closeAll()); await p.evaluate(() => AoB.Panels.board()); await p.waitForTimeout(300); await p.click('.tab:has-text("Jornada")'); await p.waitForTimeout(300);
+    await t.layout('quadro/jornada feita'); await t.shot('quadro_feita');
+    t.check('o Quadro marca a jornada como feita', await p.locator('.jor.is-done').count() === 1 && await p.locator('.jor__step.is-done').count() === 4);
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);   // o próximo passo começa sem painel aberto
+  }],
   ['pecas', async (p, t) => {
     // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
     await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2'] });

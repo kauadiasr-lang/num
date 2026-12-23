@@ -128,6 +128,8 @@
     const road = Game.sanitizeRoad && Game.sanitizeRoad(w.road); if (road) { out.world.road = road; out.world.city = road.from; }
     // covis da estrada (src/game/cave.js): salas vencidas e baú aberto da semana; saves de antes chegam sem
     const caves = Game.sanitizeCaves && Game.sanitizeCaves(w.caves); if (caves) out.world.caves = caves;
+    // jornadas das cidades (src/game/journey.js): o capítulo de cada uma; saves de antes chegam sem
+    const jrn = Game.sanitizeJourneys && Game.sanitizeJourneys(w.journeys); if (jrn) out.world.journeys = jrn;
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
     // encontros: o da Floresta Ancestral de hoje e o que apareceu nas últimas viagens (para não repetir)
@@ -199,7 +201,7 @@
     if (hero.runes && hero.runes[itemId]) delete hero.runes[itemId];
   };
   Game.sell = function (hero, itemId) {
-    const i = hero.bag.indexOf(itemId), it = D.item(itemId); if (i < 0 || !it) return 0; hero.bag.splice(i, 1); hero.gold += it.sell;
+    const i = hero.bag.indexOf(itemId), it = D.item(itemId); if (i < 0 || !it || it.relic) return 0; hero.bag.splice(i, 1); hero.gold += it.sell;   // relíquia de jornada: única, não se vende
     Game.forgetItem(hero, itemId);
     return it.sell;
   };
@@ -250,7 +252,7 @@
     else if (shop === 'armorer') { take(poolOf(it => it.slot === 'body' && it.tier <= maxT), 3, tierW); take(poolOf(it => it.slot === 'head' && it.tier <= maxT), 2, tierW); take(poolOf(it => it.slot === 'offhand' && it.tier <= maxT), 3, it => tierW(it) * (city.specialty.includes(it.kind) ? 2 : 1)); }
     else if (shop === 'arcane') {
       const unknown = list => list.map(b => 'book_' + b).filter(id => !sold.has(id) && !state.hero.skills.includes(all[id].skill) && !(Game.knownSkills(state.hero).includes(all[id].skill)));
-      take(poolOf(it => it.slot === 'charm' && it.tier <= maxT + 1), 2, it => 1); take(unknown(D.skillBooks), 3, it => (city.bookSpecialty.includes(it.skill) ? 3 : 1));
+      take(poolOf(it => it.slot === 'charm' && !it.relic && it.tier <= maxT + 1), 2, it => 1); take(unknown(D.skillBooks), 3, it => (city.bookSpecialty.includes(it.skill) ? 3 : 1));
       take(unknown(D.spellBooks), 1, it => 1);          // o feitiço do dia vem depois (o sorteio dos tomos de antes não muda)
     }
     // item "raro do dia": um passo acima da liga, mais caro
@@ -356,6 +358,8 @@
       if (foeDef.enc && Game.encWin) { const ex = Game.encWin(state, foeDef); if (ex) rewards.enc = ex; }
       // covis (src/game/cave.js): a sala fica limpa até a semana virar; o chefe libera o baú
       if (foeDef.cave && Game.caveWin) { const cv = Game.caveWin(state, foeDef); if (cv) rewards.cave = cv; }
+      // jornada da cidade (src/game/journey.js): vigia, emboscada ou o mandante no covil — o capítulo fecha e paga, uma vez
+      if (foeDef.journey && Game.journeyWin) { const jv = Game.journeyWin(state, foeDef); if (jv) { rewards.journey = jv; rewards.levels = rewards.levels.concat(jv.levels); } }
       // cartaz de procurado (src/game/side.js): a recompensa do cartaz vem por cima do ouro da luta, uma vez
       if (foeDef.wanted && Game.wantedWin) { const wv = Game.wantedWin(state, foeDef); if (wv) { rewards.wanted = wv; rewards.levels = rewards.levels.concat(wv.levels); } }
       if (hero.omen && hero.omen.id === 'campos' && rewards.gold > 0) { const b = Math.round(rewards.gold * 0.25); hero.gold += b; st.goldEarned += b; rewards.gold += b; rewards.omenGold = b; }
@@ -365,6 +369,7 @@
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' && !foeDef.noPenalty ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = foeDef.noPenalty ? 0 : Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }   // prova: tentar de novo não custa nada
     if (result !== 'win' && foeDef.enc && Game.encLose) Game.encLose(state, foeDef);       // o bando leva o que quis; o viajante é roubado
+    if (result !== 'win' && foeDef.journey && Game.journeyLose) Game.journeyLose(state, foeDef);   // a emboscada perdida não se repete na mesma viagem
     // torneio da semana: vitória passa à próxima luta (a 3ª paga o prêmio); qualquer outro resultado tira você do torneio
     if (foeDef.tour && Game.tourAfter) { const tv = Game.tourAfter(state, foeDef, result); if (tv) { rewards.tour = tv; if (tv.levels) rewards.levels = rewards.levels.concat(tv.levels); } }
     if (hero.blessed > 0) hero.blessed--;                   // a Bênção da Floresta vale por luta, vencida ou não

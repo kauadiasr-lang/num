@@ -1367,6 +1367,108 @@ section('investida', () => {
   ok('aviso de primeira vez explica a investida', D.firstTips.road_charge && /primeiro golpe/.test(D.firstTips.road_charge.text));
 });
 
+section('jornada', () => {
+  // jornadas das cidades (src/game/journey.js): 4 capítulos (pista, vigia, emboscada na estrada; o mandante no covil), cada um paga
+  // uma fração de um nível uma vez; a relíquia do fim é única, tem regra própria e não se compra nem se vende
+  const J = G.JOURNEY, R = G.ROAD, cities = Object.keys(D.journeys);
+  const mk = (lv = 8, seed = 5151) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.hero.xp = 0; st.world.day = 3; st.world.time = 10; return st; };
+  ok('uma jornada por cidade, quatro capítulos cada', cities.length === D.cityOrder.length && cities.every(c => D.journeys[c].ch.length === J.CH && D.cityBiome[c] && D.caves[D.cityBiome[c]]), cities);
+  ok('cada capítulo paga de 30% a 50% de um nível', J.XP.length === J.CH && J.XP.every(f => f >= 0.3 && f <= 0.5), J.XP);
+  const relics = cities.map(c => D.item(D.journeys[c].relic));
+  ok('cada jornada tem uma relíquia: amuleto lendário marcado como relíquia', relics.every((it, i) => it && it.slot === 'charm' && it.relic === cities[i] && it.rarity === 'legend'), relics.map(r => r && r.id));
+  const rules = relics.map(it => it.rule), allRules = Object.values(D.items).filter(it => !it.relic).map(it => it.rule).filter(Boolean);
+  ok('a regra de cada relíquia existe e não está em nenhuma outra peça', rules.every(r => G.ITEM_RULES[r] && !allRules.includes(r)) && new Set(rules).size === rules.length, rules);
+  // paradas: antes do covil da cidade, na ordem em que se anda, longe de marcos, placas e covis
+  let order = true, clear = true; const bad = [];
+  for (const a of D.cityOrder) for (const b of D.cityOrder) { if (a === b) continue; const caves = G.caveSpots(a, b);
+    for (const c of [a, b]) { const xs = [0, 1, 2].map(k => G.journeyStop(a, b, c, k)), cv = caves.find(s => s.id === D.cityBiome[c]).x;
+      if (!(xs[0] < xs[1] && xs[1] < xs[2] && xs[2] < cv && xs[0] > R.START + 1500)) { order = false; bad.push([a, b, c, xs, cv]); }
+      for (const x of xs) if ([10000, 20000, 30000, 40000, 50000, 21340, 38660].some(m => Math.abs(m - x) < 600) || caves.some(s => Math.abs(s.x - x) < 1400)) { clear = false; bad.push([a, b, c, x]); } } }
+  ok('as paradas vêm na ordem dos capítulos e antes do covil, nos dois sentidos', order, bad.slice(0, 3));
+  ok('nenhuma parada em cima de marco, placa da terra ou boca de covil', clear, bad.slice(0, 3));
+  ok('estrada que não passa pela cidade não tem parada dela', G.journeyStop('porto', 'gorkhal', 'kharzum', 0) === null);
+  // os encontros deixam as paradas livres (as que faltam, todas)
+  let near = 0, plans = 0;
+  for (let s = 0; s < 60; s++) { const st = mk(8, 900 + s); G.journeyAccept(st, 'porto'); G.journeyAccept(st, 'gorkhal'); G.startRoad(st, 'gorkhal'); const ev = G.encEnsure(st), res = G.journeyReserved(st, 'porto', 'gorkhal'); plans++;
+    for (const e of ev) { if (res.some(x => Math.abs(x - e.x) < 1400)) near++; for (const k of e.k || []) if (res.some(x => Math.abs(x - k) < 1000)) near++; } }
+  ok(`${plans} planos de viagem com duas jornadas: nenhum encontro (nem o que ele espalha) em cima de uma parada`, near === 0, near);
+  // aceitar, a pista, o vigia, a emboscada, o mandante
+  const st = mk(); G.startRoad(st, 'gorkhal');
+  ok('aceitar uma vez só', G.journeyAccept(st, 'porto') === true && G.journeyAccept(st, 'porto') === false && G.journeyOf(st, 'porto').ch === 0);
+  ok('só a parada da vez existe na estrada', JSON.stringify(G.journeyStops(st, 'porto', 'gorkhal')) === JSON.stringify([{ city: 'porto', ch: 0, x: J.OUT[0] }]));
+  const f1 = G.journeyFoe(st, 'porto', 1), f2 = G.journeyFoe(st, 'porto', 2);
+  ok('vencer fora de ordem não paga', G.journeyWin(st, f1) === null && G.journeyWin(st, f2) === null && G.journeyOf(st, 'porto').ch === 0);
+  let need = G.xpToNext(st.hero.level), g0 = st.hero.gold; const p0 = G.journeyClue(st, 'porto');
+  ok('a pista paga 30% de um nível e ouro, uma vez', p0 && Math.abs(p0.xp / need - J.XP[0]) < 0.01 && st.hero.gold === g0 + p0.gold && p0.gold > 0 && G.journeyClue(st, 'porto') === null, p0 && [p0.xp, need, p0.gold]);
+  ok('depois da pista, a parada da vez é o vigia', G.journeyStops(st, 'porto', 'gorkhal')[0].ch === 1 && /Vença/.test(p0.next));
+  ok('o vigia luta de desafio; quem embosca vem com investida', !f1.charged && f2.charged === true && f1.journey.ch === 1 && f2.journey.ch === 2 && f1.id !== f2.id);
+  ok('quem embosca: o mesmo rival a cada tentativa (mesma semente)', G.journeyFoe(st, 'porto', 2).name === f2.name);
+  // o texto de depois da luta acompanha o sexo de quem lutou (a vigia, o vigia)
+  let gend = true; for (let s = 0; s < 40; s++) { const q = mk(8, 300 + s); G.startRoad(q, 'gorkhal'); const d = G.journeyFoe(q, 'porto', 1); if ((d.look.sex === 'f') !== /a vigia/.test(d.defeat)) gend = false; }
+  ok('texto do vigia no gênero de quem lutou', gend);
+  need = G.xpToNext(st.hero.level); const p1 = G.journeyWin(st, f1);
+  ok('vencer o vigia paga 35% de um nível, uma vez', p1 && Math.abs(p1.xp / need - J.XP[1]) < 0.01 && G.journeyWin(st, f1) === null, p1 && p1.xp);
+  const cs = G.caveState(st, 'costa'); cs.room = 3; cs.chest = true;
+  need = G.xpToNext(st.hero.level); const p2 = G.journeyWin(st, f2);
+  ok('vencer a emboscada paga 40% e reabre a sala do chefe (o baú aberto continua aberto)', p2 && Math.abs(p2.xp / need - J.XP[2]) < 0.01 && G.caveState(st, 'costa').room === 2 && G.caveState(st, 'costa').chest === true);
+  ok('sem paradas na estrada no capítulo do covil', G.journeyStops(st, 'porto', 'gorkhal').length === 0 && G.journeyReserved(st, 'porto', 'gorkhal').length === 0);
+  const boss = G.caveFoe(st, 'costa', 2), V = D.journeys.porto.villain;
+  ok('no covil da terra, o chefe é o mandante (nome, sexo, povo, mais duro)', boss.name === V.name && boss.look.sex === V.sex && boss.origin === V.origin && boss.journey && boss.journey.ch === 3 && boss.champion && boss.hpMul > 1.2, [boss.name, boss.origin, boss.hpMul]);
+  ok('as duas primeiras salas continuam com a gente de sempre', !G.caveFoe(st, 'costa', 0).journey && !G.caveFoe(st, 'costa', 1).journey);
+  ok('o covil de outra terra não muda', !G.caveFoe(st, 'ermo', 2).journey);
+  const wk = st.world.day; st.world.day += 7; const bossNext = G.caveFoe(st, 'costa', 2); st.world.day = wk;
+  ok('o mandante é a mesma pessoa na semana seguinte (o chefe comum muda)', bossNext.name === boss.name && JSON.stringify(bossNext.look) === JSON.stringify(boss.look) && bossNext.weapon === boss.weapon);
+  need = G.xpToNext(st.hero.level); const bag0 = st.hero.bag.length, rn0 = st.hero.renown || 0; const p3 = G.journeyWin(st, boss);
+  ok('vencer o mandante paga 50% de um nível, a relíquia e renome; a jornada termina', p3 && p3.done && Math.abs(p3.xp / need - J.XP[3]) < 0.01 && p3.items[0] === 'c_garrafa' && st.hero.bag.length === bag0 + 1 && p3.renown === 3 && G.journeyOf(st, 'porto').ch === J.CH, p3 && [p3.xp, need, p3.items]);
+  ok('terminada: não paga de novo, e o chefe do covil volta a ser o de sempre', G.journeyWin(st, boss) === null && !G.caveFoe(st, 'costa', 2).journey && st.hero.bag.filter(id => id === 'c_garrafa').length === 1);
+  ok('a relíquia não se vende', G.sell(st.hero, 'c_garrafa') === 0 && st.hero.bag.includes('c_garrafa'));
+  // a cadeia inteira: soma das frações = 1,55 de um nível (mais o que as lutas pagam), contada em níveis de verdade no nível 8
+  ok('a jornada inteira paga 1,55 de um nível em bônus (30+35+40+50%)', Math.abs(J.XP.reduce((a, b) => a + b, 0) - 1.55) < 1e-9);
+  // a relíquia não aparece em loja nenhuma, em nenhum dia e em nenhuma cidade (nem com todas as ligas abertas)
+  let inShop = 0; const sh = mk(25); sh.ladder.defeated = Object.keys(D.rivals || {});
+  for (const c of D.cityOrder) for (let d = 1; d <= 30; d++) { sh.world.city = c; sh.world.day = d; for (const shop of ['smith', 'armorer', 'arcane']) inShop += G.shopStock(sh, shop).filter(s => D.item(s.id || s) && D.item(s.id || s).relic).length; }
+  ok('relíquia nunca aparece à venda', inShop === 0, inShop);
+  // pagamento pela luta de verdade (applyFightResult): o capítulo fecha junto com a luta
+  const s2 = mk(); G.startRoad(s2, 'gorkhal'); G.journeyAccept(s2, 'porto'); G.journeyClue(s2, 'porto'); const fv = G.journeyFoe(s2, 'porto', 1);
+  const B2 = C.create({ hero: G.fighterFromHero(s2.hero), foe: G.fighterFromFoe(fv), seed: 3, foeDef: fv }); const rw2 = G.applyFightResult(s2, B2, fv, 'win');
+  ok('a luta vencida paga o capítulo (rewards.journey) e conta os níveis', rw2.journey && rw2.journey.ch === 1 && G.journeyOf(s2, 'porto').ch === 2 && Array.isArray(rw2.levels));
+  const s3 = mk(); G.startRoad(s3, 'gorkhal'); G.journeyAccept(s3, 'porto'); G.journeyClue(s3, 'porto'); const B3 = C.create({ hero: G.fighterFromHero(s3.hero), foe: G.fighterFromFoe(fv), seed: 3, foeDef: fv });
+  const rl = G.applyFightResult(s3, B3, fv, 'lose'); ok('perder não fecha o capítulo (o vigia continua lá)', !rl.journey && G.journeyOf(s3, 'porto').ch === 1);
+  // a emboscada é luta obrigatória: chega colada e golpeia primeiro
+  const hf = G.fighterFromHero(st.hero), ff = G.fighterFromFoe(f2); hf.d.at.agi = 999; const B4 = C.create({ hero: hf, foe: ff, seed: 5, foeDef: f2 }); C.begin(B4); C.advance(B4);
+  ok('a emboscada golpeia primeiro, mesmo contra agilidade 999', /^e:strike/.test(B4.log[0] || ''), B4.log.slice(0, 2));
+  // perdeu a emboscada: nesta viagem ele espera de pé (sem investida); na viagem seguinte volta a emboscar
+  { const s6 = mk(); G.startRoad(s6, 'gorkhal'); G.journeyAccept(s6, 'porto'); s6.world.journeys.porto.ch = 2; const fa = G.journeyFoe(s6, 'porto', 2);
+    const B6 = C.create({ hero: G.fighterFromHero(s6.hero), foe: G.fighterFromFoe(fa), seed: 3, foeDef: fa }); G.applyFightResult(s6, B6, fa, 'lose'); const fb = G.journeyFoe(s6, 'porto', 2);
+    ok('perdeu a emboscada: nesta viagem ele luta de frente (sem investida), mesmo rival', G.journeyOf(s6, 'porto').ch === 2 && G.journeyAmbushSpent(s6, 'porto') && !fb.charged && fb.name === fa.name && /de frente/.test(fb.intro));
+    ok('a emboscada perdida resiste a salvar e carregar no meio da viagem', JSON.stringify(G.sanitizeRoad(JSON.parse(JSON.stringify(s6.world.road))).jl) === '{"porto":1}' && G.sanitizeRoad(Object.assign({}, s6.world.road, { jl: { xyz: 1 } })).jl === undefined);
+    s6.world.road = null; s6.world.city = 'gorkhal'; G.startRoad(s6, 'porto'); ok('na viagem seguinte, a emboscada volta', !G.journeyAmbushSpent(s6, 'porto') && G.journeyFoe(s6, 'porto', 2).charged === true); }
+  // objetivos do rastreador: só o que vale na viagem em andamento
+  const s5 = mk(); G.journeyAccept(s5, 'porto'); G.journeyAccept(s5, 'kharzum'); G.startRoad(s5, 'gorkhal'); const gl = G.journeyGoals(s5);
+  ok('rastreador: a jornada desta estrada marcada "aqui", a de outra cidade não', gl.find(q => q.city === 'porto').here === true && gl.find(q => q.city === 'kharzum').here === false, gl.map(q => q.city + ':' + q.here));
+  ok('save: jornadas limpas (cidade que não existe sai, capítulo no limite)', JSON.stringify(G.sanitizeJourneys({ porto: { ch: 9, day: 3 }, atlantida: { ch: 1 }, gorkhal: { ch: '2' } })) === JSON.stringify({ porto: { ch: 4, day: 3 }, gorkhal: { ch: 2, day: 1 } }) && G.sanitizeJourneys(null) === undefined);
+  const sv = mk(); G.journeyAccept(sv, 'sylvaneth'); sv.world.journeys.sylvaneth.ch = 2; const L2 = G.sanitize(JSON.parse(JSON.stringify(sv)));
+  ok('save ida e volta guarda o capítulo', L2.world.journeys && L2.world.journeys.sylvaneth.ch === 2, L2.world.journeys);
+  // relíquias na luta: cada regra dispara do jeito que diz (luta de verdade, eventos contados)
+  const rf = (charm, tweak, seed = 11) => { const h = mk(12); G.startRoad(h, 'gorkhal'); h.hero.equipment.charm = charm; const fd = G.journeyFoe(h, 'porto', 1); const a = G.fighterFromHero(h.hero), b = G.fighterFromFoe(fd); if (tweak) tweak(a, b);
+    const B = C.create({ hero: a, foe: b, seed, foeDef: fd }), ev = []; ev.push(...(C.begin(B) || [])); if (!B.over && !B.waiting) ev.push(...C.advance(B)); return { B, ev }; };
+  const play = (r, action) => { if (r.B.over || !r.B.waiting) return; r.ev.push(...C.step(r.B, typeof action === 'function' ? action(r.B) : action)); };
+  const ench = (r, id) => r.ev.filter(e => e.t === 'ench' && e.id === id);
+  { const r = rf('c_garrafa', a => { a.bag = { pot_hp_s: 2 }; a.hp = Math.round(a.d.hpMax * 0.5); }), B = r.B, n0 = B.log.length; play(r, { type: 'item', id: 'pot_hp_s' });
+    ok('Garrafa: a primeira poção não gasta o turno (o rival não age entre a poção e a próxima ação)', B.waiting && B.p.flags.quickSip === true && B.log.length === n0 + 1 && ench(r, 'gole').length === 1, B.log.slice(n0));
+    const n1 = B.log.length; play(r, { type: 'item', id: 'pot_hp_s' });
+    ok('Garrafa: a segunda poção gasta o turno como sempre', B.over || B.log.slice(n1 + 1).some(x => /^e:/.test(x)) && ench(r, 'gole').length === 1, B.log.slice(n1)); }
+  { let fired = 0, twice = 0; for (let s = 1; s <= 12; s++) { const r = rf('c_chifre', null, s); for (let i = 0; i < 10; i++) play(r, B => (C.strikeLegal(B, B.p).ok ? { type: 'strike' } : C.canAdvance(B, B.p) ? { type: 'advance' } : { type: 'hold' }));
+      const n = ench(r, 'chifre').length; if (n >= 1) fired++; if (n > 1) twice++; }
+    ok('Chifre: o golpe de oportunidade sai (12 lutas) e nunca duas vezes na mesma luta', fired >= 9 && twice === 0, [fired, twice]); }
+  { const r = rf('c_semente', a => { a.hp = Math.round(a.d.hpMax * 0.4); }); for (let i = 0; i < 4; i++) play(r, { type: 'hold' }); const rz = ench(r, 'raiz');
+    ok('Semente: ficar no lugar cria raiz e cura um pouco mais a cada turno', rz.length >= 2 && r.B.p.flags.root >= 2, [rz.length, r.B.p.flags.root]); }
+  { let broke = 0, stray = 0; for (let s = 1; s <= 40; s++) { const r = rf('c_picareta', null, s);
+      for (let i = 0; i < 14; i++) play(r, B => (C.strikeLegal(B, B.p).ok ? { type: 'strike' } : C.canAdvance(B, B.p) ? { type: 'advance' } : { type: 'hold' }));
+      for (const e of ench(r, 'lasca')) { const k = r.ev.indexOf(e); if (r.ev.slice(k, k + 3).some(x => x.t === 'charge_broken')) broke++; else stray++; } }
+    ok('Picareta: o golpe em quem carrega um golpe pesado desmonta a carga (charge_broken)', broke > 0 && stray === 0, [broke, stray]); }
+});
+
 section('temas', () => {
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), css = read('css/themes.css'), ui = read('src/core/ui.js'), panels = read('src/ui/panels.js');
   const block = s => (/\{([^}]*)\}/.exec(s) || [])[1] || '';

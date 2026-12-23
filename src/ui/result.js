@@ -122,7 +122,7 @@
   };
 
   // para onde o botão principal leva: quem lutou na estrada, na floresta ou num covil volta para lá (o botão dizia "praça" sempre)
-  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : foe.enc && foe.enc.place === 'road' ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
+  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
   AoB.ResultUI = {
     /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action) recebe 'plaza' | 'rematch' | 'next' (torneio) */
     show(r) {
@@ -175,6 +175,14 @@
       // cartaz de procurado: a recompensa do cartaz, por cima do que a luta pagou (src/game/side.js)
       if (rw.wanted) body.append(el('div', { class: 'res__drop rar--rare' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('scroll', 26) }), el('div', { class: 'grow' },
         el('div', { class: 'item__name' }, `Recompensa do cartaz: +${AoB.fmt(rw.wanted.gold)} de ouro`), el('div', { class: 'item__meta' }, `+${rw.wanted.xp} de experiência. O cartaz da cidade fica carimbado até a semana que vem.`))));
+      // jornada da cidade (src/game/journey.js): o capítulo que fechou, o que pagou e o próximo; no fim, a relíquia
+      if (rw.journey && D.journeys[rw.journey.city]) { const jv = rw.journey, JD = D.journeys[jv.city], rel = jv.items && jv.items[0] ? D.item(jv.items[0]) : null;
+        body.append(el('div', { class: `res__drop ${jv.done ? 'rar--legend' : 'rar--rare'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(JD.icon, 26) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, jv.done ? `${JD.name}: jornada completa` : `${JD.name}: capítulo ${jv.ch + 1} de ${AoB.Game.JOURNEY.CH}`),
+          el('div', { class: 'item__meta' }, `+${AoB.fmt(jv.gold)} de ouro e +${AoB.fmt(jv.xp)} de experiência.${jv.done && jv.story ? ' ' + jv.story : ''}`),   // o texto da derrota já está no topo; só o fim da jornada é novo
+          jv.next ? el('div', { class: 'item__meta' }, el('b', null, 'Próximo: '), jv.next) : null)));
+        if (rel) body.append(el('div', { class: 'res__drop rar--legend' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('charm', 28) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, `Relíquia: ${rel.name}`), el('div', { class: 'item__meta' }, `${rel.blurb} Única: não se compra nem se vende. Está na Bolsa.`)))); }
       // torneio da semana: o passo em que você está, o prêmio no fim ou a saída
       if (rw.tour) { const t = rw.tour, steps = el('span', { class: 'res__tour' });
         for (let k = 0; k < t.of; k++) steps.append(el('i', { class: k < t.round ? 'on' : t.out && k === t.round ? 'out' : '' }));
@@ -213,7 +221,7 @@
       let t = 350; counters.forEach(c => { g.setTimeout(() => UI.countUp(c.s.b, 0, c.val, 700, { fmt: c.o.fmt || (n => String(Math.round(n))) }), t); t += 420; });
       if (rw.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 1 }); UI.banner(`Nível ${rw.levels[rw.levels.length - 1]}`, 'Você ficou mais forte', { kind: 'gold', ms: 1800 }); }, t + 100);
       if (tierUp) g.setTimeout(() => { AoB.Audio.play('fanfare_boss', { vol: 0.7 }); UI.banner(`Agora você é ${tierUp.name}`, 'O nome corre pelas cidades', { kind: 'gold', ms: 2000 }); }, t + (rw.levels.length ? 2000 : 100));
-      if (rw.trial) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
+      if (rw.trial || (rw.journey && rw.journey.done)) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
       else if (rw.lineage) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
       else if (rw.drop) g.setTimeout(() => AoB.Audio.play(({ uncommon: 'reveal_uncommon', rare: 'reveal_rare', epic: 'reveal_rare', legend: 'reveal_legend' })[(D.item(rw.drop) || {}).rarity] || 'pickup'), t + 300);
       else if (rw.runesGrown && rw.runesGrown.length) g.setTimeout(() => AoB.Audio.play('reveal_rare'), t + 300);

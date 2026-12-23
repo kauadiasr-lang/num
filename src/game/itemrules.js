@@ -5,6 +5,12 @@
   'use strict';
   const AoB = g.AoB, Game = AoB.Game = AoB.Game || {};
 
+  // Chifre de Guerra (relíquia de Gorkhal): o golpe de oportunidade — vale para o passo de qualquer um dos dois
+  function hornStrike(B, f) {
+    const t = B.p === f ? B.e : B.p, d = Math.abs(B.p.pos - B.e.pos), rg = f.d.range || [1, 1];
+    if (f.flags.chifre || B.over || d < rg[0] || d > rg[1] || t.hp <= 0 || f.hp <= 0) return;
+    f.flags.chifre = true; B.emit({ t: 'ench', id: 'chifre', side: f.side, dst: t.side }); B.freeStrike(f, t, 0.7, 'chifre');
+  }
   const R = {
     // ----- armas -----
     sangrante:  { name: 'Sangrante', desc: t => `25% de causar sangramento em cada golpe.`, onHit(c) { if (c.dmg > 0 && c.B.rng.chance(0.25)) c.B.addStatus(c.t, 'bleed', 3, { power: 0.07 + 0.01 * c.rt, src: c.f }); } },
@@ -37,6 +43,22 @@
     sorte_de_dado: { name: 'Dado Marcado', desc: t => `Críticos causam +25% de dano.`, mods: { critDmg: 0.25 } },
     vinganca:   { name: 'Vingança', desc: t => `Depois de sofrer um golpe telegrafado, seu próximo golpe causa +40% de dano.`, onHurt(c) { if (c.heavy) c.f.flags.vengeance = true; }, modDamage(c) { if (c.f.flags.vengeance) { c.f.flags.vengeance = false; return 1.4; } return 1; } },
     imperial:   { name: 'Imperial', desc: t => `+15% de ouro e de experiência por vitória.`, mods: { goldMul: 0.15, xpMul: 0.15 } },
+    // ----- relíquias das jornadas (src/game/journey.js): um verbo que nenhuma outra peça tem -----
+    // Garrafa: o primeiro item de cada luta não gasta o turno (desde a parte A, beber custa o turno inteiro: aqui custa nada)
+    gole_rapido: { name: 'Gole Rápido', desc: t => `O primeiro item de cada luta (poção, tônico) não gasta o turno: bebe e ainda age.`, mods: { quickSip: 1 } },
+    // Chifre: quem pisa no alcance da sua arma leva o golpe na hora — você avançando ou o rival chegando (uma vez por luta)
+    chifre: { name: 'Chifre de Guerra', desc: t => `Uma vez por luta, no primeiro passo à frente (seu ou do rival) que deixa o rival no alcance da sua arma, você golpeia na hora, com 70% da força.`,
+      onAdvance(c) { hornStrike(c.B, c.f); }, onFoeAdvance(c) { hornStrike(c.B, c.f); } },
+    // Semente: ficar no lugar cria raiz (a cura cresce a cada turno parado); qualquer mudança de casa — andar, ser empurrado — arranca
+    raiz: { name: 'Raiz', desc: t => `Turno que começa na mesma casa do anterior cura 2% da vida, depois 4%, depois 6% por turno; sair do lugar (ou ser movido) arranca a raiz.`,
+      onTurn(c) { const f = c.f, fl = f.flags;
+        if (fl.rootPos === f.pos) { fl.root = Math.min(3, (fl.root || 0) + 1); if (f.hp < f.d.hpMax) { c.B.emit({ t: 'ench', id: 'raiz', side: f.side, n: fl.root }); c.B.heal(f, Math.max(1, Math.round(f.d.hpMax * 0.02 * fl.root)), 'raiz'); } }
+        else fl.root = 0;
+        fl.rootPos = f.pos; } },
+    // Picareta: o golpe de arma que acerta quem está carregando um golpe pesado (o avisado) desmonta a carga — sem precisar atordoar
+    lasca: { name: 'Desmonte', desc: t => `Golpe de arma que acerta quem está carregando um golpe pesado desmonta a carga: o golpe avisado não sai.`,
+      onHit(c) { const sk = c.skill, t = c.t; if (!t.charging || t.hp <= 0 || sk.id === 'throw' || !(sk.id === 'strike' || sk.range === 'weapon')) return;
+        t.charging = null; c.B.emit({ t: 'ench', id: 'lasca', side: c.f.side, dst: t.side }); c.B.emit({ t: 'charge_broken', side: t.side }); if (t.side === 'e') c.B.stats.counters++; } },
 
     // ----- luvas: a pegada (mods pode ser uma função do nível: a regra cresce com a peça) -----
     na_brecha:       { name: 'Na Brecha', desc: t => `Golpe comum em quem está carregando um golpe pesado ou Exposto: não erra e causa +${25 + 5 * t}% de dano.`, mods: t => ({ breach: 0.25 + 0.05 * t }) },

@@ -101,6 +101,41 @@
     box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, act));
     return box;
   };
+  // ---------- jornada da cidade (aba do Quadro; a regra mora em src/game/journey.js) ----------
+  /** A carta da jornada desta cidade: o pedido, os quatro capítulos (feito, da vez, por vir), o que cada um paga e a relíquia do fim. */
+  P.journeyBox = function (redraw) {
+    const state = Run.state, city = state.world.city, JD = D.journeys[city], J = Game.JOURNEY, box = el('div', { class: 'stack' });
+    if (!JD) { box.append(el('p', { class: 'prose muted' }, 'Esta cidade não tem jornada.')); return box; }
+    const j = Game.journeyOf(state, city), cur = j ? j.ch : -1, hero = state.hero, relic = D.item(JD.relic);
+    const gold = k => Math.max(5, Math.round(Game.duelGoldAt(hero.level) * J.GOLD[k] / 5) * 5);
+    box.append(el('p', { class: 'prose muted' }, 'Uma história por cidade, em quatro capítulos: três na estrada que sai daqui (ou chega aqui) e o último no covil desta terra. Sem prazo; só a parada da vez aparece no caminho.'));
+    const steps = el('ol', { class: 'jor__steps' });
+    JD.ch.forEach((C, k) => {
+      const st = cur > k ? 'done' : cur === k ? 'now' : 'next';
+      steps.append(el('li', { class: `jor__step is-${st}` },
+        el('span', { class: 'jor__n', html: st === 'done' ? I().svg('check', 16) : String(k + 1) }),
+        el('div', { class: 'grow' }, el('div', { class: 'jor__name' }, C.name), el('div', { class: 'jor__goal' }, C.goal)),
+        el('div', { class: 'jor__pay' }, UI.chip('star', `${Math.round(J.XP[k] * 100)}% de nível`), UI.chip('coin', AoB.fmt(gold(k)), 'chip--gold'))));
+    });
+    const done = cur >= J.CH;
+    box.append(el('div', { class: `jor${done ? ' is-done' : ''}` },
+      el('div', { class: 'jor__h' }, el('span', { html: I().svg(JD.icon, 22) }), JD.name),
+      el('p', { class: 'jor__pitch' }, el('b', null, JD.giver + ': '), JD.pitch), steps,
+      relic ? el('div', { class: 'jor__relic rar--legend' }, el('span', { class: 'item__ico', html: I().svg('charm', 24) }),
+        el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Relíquia: ${relic.name}`), el('div', { class: 'item__meta' }, relic.blurb))) : null,
+      done ? el('div', { class: 'wanted__stamp' }, 'Feita') : cur >= 0 ? el('div', { class: 'wanted__stamp wanted__stamp--hunt' }, 'Aceita') : null));
+    let act;
+    if (!j) act = UI.btn('Aceitar a jornada', { variant: 'primary', icon: 'scroll', sfx: 'none', onClick: () => {
+      if (!Game.journeyAccept(state, city)) return; Run.save(); AoB.Audio.play('shuffle', { vol: 0.6 }); AoB.Audio.play('latch', { vol: 0.4, delay: 0.2 });
+      UI.toast(`${JD.name}: a primeira pista fica na estrada que sai daqui.`, { icon: JD.icon }); if (AoB.Tips) AoB.Tips.first('journey'); redraw(); } });
+    else if (done) act = el('span', { class: 'muted' }, JD.end);
+    else act = el('span', { class: 'muted' }, cur < J.ROAD_CH ? 'Na estrada que sai daqui (para qualquer cidade) ou que chega aqui: a parada fica antes do covil desta terra.' : `No fundo do ${D.caves[D.cityBiome[city]].name}.`);
+    box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, act));
+    // as outras jornadas, em uma linha: onde cada uma parou
+    const others = D.cityOrder.filter(c => c !== city && D.journeys[c]).map(c => { const o = Game.journeyOf(state, c); return UI.chip(o && o.ch >= J.CH ? 'check' : D.journeys[c].icon, `${D.cities[c].name}: ${!o ? 'não aceita' : o.ch >= J.CH ? 'feita' : `capítulo ${o.ch + 1} de ${J.CH}`}`, o && o.ch >= J.CH ? 'chip--gold' : ''); });
+    if (others.length) box.append(el('div', { class: 'row', style: { gap: '.35rem', flexWrap: 'wrap' } }, ...others));
+    return box;
+  };
   /** O cartão do procurado dentro do beco (só com o cartaz aceito). */
   P.wantedStreet = function (h) {
     const state = Run.state, here = Game.wantedHere(state); if (!here) return null;

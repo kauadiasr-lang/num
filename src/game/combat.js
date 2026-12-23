@@ -463,8 +463,10 @@
   // "Age de novo!" (Agilidade) só depois de golpe, arremesso, movimento, guarda ou segurar: poção, item e habilidade sempre
   // encerram o turno, para os dois lados. Antes qualquer ação podia ganhar a segunda, e beber e bater no mesmo turno acontecia
   const ENDS_TURN = { item: 1, skill: 1 };
-  function afterAction(B, f, noExtra) {
+  function afterAction(B, f, noExtra, type) {
     if (B.over) return;
+    // Garrafa do Contrabandista (relíquia): o primeiro item da luta não gasta o turno — bebe e age de novo, como o "Age de novo!"
+    if (type === 'item' && f.d.m.quickSip && !f.flags.quickSip && !has(f, 'stun')) { f.flags.quickSip = true; emit(B, { t: 'ench', id: 'gole', side: f.side }); return; }
     const o = other(B, f);
     if (!noExtra && !B.extraUsed[f.side]) {
       const ch = clamp((f.d.at.agi - o.d.at.agi) * 1.2 + f.d.m.extraAct, 0, 30);
@@ -675,7 +677,7 @@
       // a investida: a primeira ação de quem veio para cima é o golpe (a IA poderia guardar ou beber antes)
       const a = B.charged === 1 && f.side === 'e' && strikeLegal(B, f).ok ? { type: 'strike', id: 'strike' } : Game.AI.choose(B, f);
       if (f.side === 'e') B.charged = B.charged && 2; perform(B, f, a); if (B.over) break;
-      afterAction(B, f, !!ENDS_TURN[a.type]);
+      afterAction(B, f, !!ENDS_TURN[a.type], a.type);
     }
     B.out = null; return out;
   }
@@ -683,7 +685,7 @@
     if (B.over) throw new Error('luta encerrada'); if (!B.waiting) throw new Error('não é a vez do jogador');
     B.waiting = false; B.out = [];
     perform(B, B.p, action);
-    if (!B.over) afterAction(B, B.p, !!ENDS_TURN[action.type]);
+    if (!B.over) afterAction(B, B.p, !!ENDS_TURN[action.type], action.type);
     const o = B.out; B.out = null; return o;
   }
   /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */

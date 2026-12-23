@@ -27,6 +27,7 @@
     arena_cap: { icon: 'lock', text: 'Teto da liga: aqui a arena não leva além do nível {n}. A experiência que passar fica guardada e entra quando você abrir a próxima liga. Treino, bicos, cartaz e estrada não têm teto.', page: 'arena' },
     // fontes de experiência fora da escada (src/game/side.js)
     discovery: { icon: 'flag', text: 'Lugar novo dá experiência na primeira vez: cada cidade, cada terra da estrada e a Floresta Ancestral.', page: 'fora' },
+    journey: { icon: 'scroll', text: 'Jornada aceita. A primeira pista fica na estrada que sai desta cidade (para qualquer lado), antes do covil desta terra: o alfinete dourado no mapa da viagem mostra onde.', page: 'jornadas' },
     wanted: { icon: 'skull', text: 'Cartaz aceito. Depois das 20h, a pessoa do cartaz espera no Beco, no fim da rua. A recompensa vem por cima do que a luta paga.', page: 'fora' },
     tour: { icon: 'trophy', text: 'Torneio: três lutas seguidas e a vida não volta entre elas. Guarde as poções para a última.', page: 'fora' },
     // primeira chegada em cada cidade (vinda da estrada): o que só ela tem

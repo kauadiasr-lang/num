@@ -904,6 +904,67 @@ sempre do oponente e não de quem possui a maior agilidade".
   correndo > bando); bando que alcança com investida; portão/covil/saída bloqueados; revanche limpa; aviso. Caminhada (`walk.mjs`,
   passo "investida"): ele vem andando, grita, alcança quem foge, a luta abre sozinha colada, o primeiro golpe é dele, legenda e aviso.
 
+### 4.37 Revisão das mecânicas, parte 2D: jornadas das cidades
+
+Pedido (parte D2): missões de viagem em capítulos, de 3 a 4 por cidade, que podem terminar no covil e dão uma peça única no fim;
+cada parte paga de 30% a 50% de um nível.
+
+- **Regra** (`src/game/journey.js`, puro). Uma jornada por cidade, aceita no Quadro (aba "Jornada"), sem prazo. Quatro capítulos:
+  (1) a **pista**, uma peça parada na beira da estrada (carroça, acampamento frio, marco derrubado, baú arrombado), que se examina;
+  (2) o **vigia**, de pé no meio da estrada com a fogueira atrás, que só luta se for desafiado; (3) a **emboscada**, um capanga
+  escondido no mato que sai pelas costas de quem passou e vem correndo (luta obrigatória, investida da 4.36); (4) o **mandante**,
+  que toma o lugar do chefe no covil da terra da cidade. Só a parada da vez existe no mundo; ela fica na estrada que sai da cidade
+  ou chega nela (para qualquer lado), antes do covil dela (3.600/6.400/8.800 do portão de saída; 23.200/18.800/15.200 antes do
+  portão de chegada), longe de marcos, placas e covis. O plano de encontros reserva esses pontos (±1.400). Fechar a emboscada
+  reabre a sala do chefe se o covil já estava limpo na semana (o baú aberto continua aberto).
+- **Pagamento** (uma vez por capítulo, `encPay`): 30%, 35%, 40% e 50% de um nível (soma 1,55; medido 1,58–1,69 nível do 4 ao 26)
+  e 1, 1,5, 2 e 3 duelos de ouro do nível. Por cima vem o que a luta paga. No fim, a relíquia e +3 de renome.
+- **Quem luta.** Vigia e capanga saem de uma semente fixa por jogo e cidade (a mesma pessoa a cada tentativa); o capanga tem vida
+  ×0,85 e dano ×0,9, como o salteador, porque golpeia primeiro. O mandante tem nome, povo e sexo fixos (Orsa Maré-Negra, Grokk
+  Sem-Clã, Vaelis Casca-Seca, Brunna Mão-de-Pedra) e é o chefe do covil com +6% de vida. Com +12% de vida e +5% de dano, o bot
+  médio no nível 6 caía de 12% (chefe comum) para 1%; com +6% fica na faixa do chefe comum (nível 14: 63% contra 58%; nível 24:
+  26% contra 23%). Bots (`tests/bots.js`, 4 estilos × 30 sementes): vigia hábil 82–100%, médio 51–61%, descuidado 38–53%;
+  emboscada hábil 84–93%, médio 58–68%, descuidado 44–53%; um pouco mais duras que o salteador comum (médio 66–79%).
+  Perder a emboscada vale para o resto da viagem: o capanga espera de pé e luta de frente (sem isso, quem perde voltava ao mesmo
+  ponto e a luta obrigatória recomeçava com a vida baixa). Na viagem seguinte a emboscada volta.
+- **Relíquias** (amuleto lendário, `relic`: não se compra, não se vende, não aparece em loja). Cada uma tem um verbo que nenhuma
+  outra peça tem:
+  - Garrafa do Contrabandista (Porto): o primeiro item da luta não gasta o turno.
+  - Chifre de Guerra (Gorkhal): uma vez por luta, no primeiro passo à frente (seu ou do rival) que deixa o rival no alcance da sua
+    arma, golpe na hora com 70% da força.
+  - Semente da Raiz-Mãe (Sylvaneth): turno que começa na mesma casa cria raiz e cura 2%, 4% e depois 6% da vida por turno.
+    Sair do lugar arranca a raiz.
+  - Picareta do Capataz (Kharzum): golpe de arma em quem carrega um golpe pesado desmonta a carga.
+
+  Primeiras versões que não serviram, medidas antes de mudar:
+  - Garrafa: roubar metade da cura do rival disparava 0 vezes, porque rival de estrada e de covil não carrega poção.
+  - Chifre: golpe só no seu próprio avanço disparava em 0,3 luta.
+  - Picareta: lascar a armadura dava 0 a +3 pontos de vitória; quebrar a guarda disparava 0 vezes, porque o salteador nunca guarda.
+
+  Medida final (bot médio, 200 lutas por nível, rival vigia, níveis 6/14/24): sem amuleto 54/57/55%, Garrafa 56/64/60%, Chifre
+  60/64/62%, Semente 57/62/61%, Picareta 60/67/62%. A Gota de Sangue Frio (amuleto comum de grau 2) fica em 57/60/55%.
+- **Tela.**
+  - Quadro: a folha da jornada com os 4 capítulos numerados (feito com visto e riscado, o da vez com moldura e seta, os que faltam
+    apagados), o que cada um paga, a relíquia e o carimbo "Aceita"/"Feita".
+  - Estrada: losango dourado com "!" sobre a pista e o vigia (forma e cor diferentes do "!" vermelho de perigo), brilho na pista,
+    alfinete no mapa (e no covil, no capítulo final). O rastreador mostra "O Sal Roubado · 2/4" e o objetivo.
+  - Resultado: cartão do capítulo com o que pagou e o próximo passo; no fim, a relíquia.
+  - Bolsa: "Relíquia: não se vende" no lugar do botão.
+  - Luta: efeito e fala de cada relíquia (gole, chifre, raiz, desmonte).
+
+  O controlador da estrada (`src/scenes/journey.js`) tem o mesmo contrato do de encontros e entra junto com ele
+  (`AoB.Journey.join`).
+- **Testes.** `verify.js`, seção "jornada" (42 verificações): tabelas; paradas em ordem e antes do covil nos 12 sentidos, longe de
+  marcos e placas; 60 planos de encontro sem nada em cima de uma parada; aceitar uma vez; capítulo fora de ordem não paga; cada
+  fração paga uma vez; texto no gênero de quem lutou; reabrir a sala; o mandante (o mesmo na semana seguinte; os outros covis não
+  mudam); a relíquia uma vez, sem venda e fora de todas as lojas em 30 dias × 4 cidades; pagamento pela luta de verdade
+  (`applyFightResult`); perder não fecha; emboscada perdida vira luta de frente, sobrevive ao salvar e volta na viagem seguinte;
+  rastreador; save; cada relíquia disparando numa luta de verdade. Caminhada (`walk.mjs`, passo "jornada", 1280×720 e 844×390):
+  aceitar no Quadro, pista, vigia desafiado, resultado com o capítulo, emboscada com o primeiro golpe dele, o mandante no covil,
+  a relíquia na bolsa e o Quadro marcado como feito.
+- **Também mudou.** Amuleto com regra não repete mais o texto da peça na linha de status. A regra já diz tudo, e em seis amuletos
+  os dois textos discordavam ("+8% de precisão" contra "+6").
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

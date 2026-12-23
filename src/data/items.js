@@ -149,8 +149,13 @@
     { id: 'c_ampulheta', name: 'Ampulheta Quebrada', tier: 3, rule: 'veloz', desc: '+10% de chance de agir duas vezes.' },
     { id: 'c_cadeia', name: 'Elo de Corrente Partida', tier: 3, rule: 'vinganca', desc: 'Ao sofrer um golpe pesado telegrafado, o próximo golpe seu causa +40% de dano.' },
     { id: 'c_anel', name: 'Anel do Imperador', tier: 4, rule: 'imperial', desc: 'Vitórias dão +15% de ouro e +15% de experiência; golpes finais têm brilho dourado.' },
+    // relíquias das jornadas (src/game/journey.js): uma por cidade, só no fim da jornada; não se compram nem se vendem
+    { id: 'c_garrafa', name: 'Garrafa do Contrabandista', tier: 3, rule: 'gole_rapido', relic: 'porto', desc: 'O primeiro item de cada luta (poção, tônico) não gasta o turno: bebe e ainda age.' },
+    { id: 'c_chifre', name: 'Chifre de Guerra', tier: 3, rule: 'chifre', relic: 'gorkhal', desc: 'Uma vez por luta, no primeiro passo à frente (seu ou do rival) que deixa o rival no alcance da sua arma, você golpeia na hora (70% da força).' },
+    { id: 'c_semente', name: 'Semente da Raiz-Mãe', tier: 3, rule: 'raiz', relic: 'sylvaneth', desc: 'Turno que começa na mesma casa do anterior cria raiz: cura 2% da vida, depois 4%, depois 6% por turno. Sair do lugar arranca.' },
+    { id: 'c_picareta', name: 'Picareta do Capataz', tier: 3, rule: 'lasca', relic: 'kharzum', desc: 'Golpe de arma que acerta quem está carregando um golpe pesado desmonta a carga: o golpe avisado não sai.' },
   ];
-  for (const c of charms) add({ id: c.id, slot: 'charm', tier: c.tier, name: c.name, icon: 'charm', rule: c.rule, blurb: c.desc, pm: 1.4, rarity: c.tier >= 4 ? 'legend' : c.tier === 3 ? 'epic' : 'rare' });
+  for (const c of charms) add({ id: c.id, slot: 'charm', tier: c.tier, name: c.name, icon: 'charm', rule: c.rule, blurb: c.desc, pm: 1.4, rarity: c.relic ? 'legend' : c.tier >= 4 ? 'legend' : c.tier === 3 ? 'epic' : 'rare', relic: c.relic });
 
   // ----- consumíveis -----
   const consumables = {

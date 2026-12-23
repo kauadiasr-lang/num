@@ -251,6 +251,16 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Salteador: sai do mato pelas costas | `shuffle` (0.6) + `step_grass` (0.5, +0,1 s) | as folhas mexendo e o pé no capim |
 | Salteador: vê você e parte para cima | `telegraph` (0.55) + `swing_heavy` (0.3, tom 0.8, +0,12 s) e a faixa vermelha "Atacado!" | o aviso de golpe e a arma sendo erguida |
 | Investida: portão, covil ou saída da mata na fuga | `ui_deny` | não dá tempo |
+| Jornada: aceitar no Quadro | `shuffle` (0.6) + `latch` (0.4, +0,2 s) | o papel e o prego do quadro, como o cartaz de procurado |
+| Jornada: examinar a pista | `shuffle` (0.5) + `reveal_uncommon` (0.35, +0,1 s) | mexer na peça e achar algo |
+| Jornada: capítulo pago | `coin_big` (0.55) + `reveal_uncommon` (0.4, +0,12 s); subiu de nível, `levelup` (0.7) | as moedas e o brilho do achado |
+| Jornada: o vigia avista você / desafiar | `equip` (0.45, tom 0.9) + `step_dirt` (0.35) / `equip` (0.5) | ele firma o pé e mostra a arma; não é o aviso de golpe (ele não ataca sozinho) |
+| Jornada: a emboscada sai do mato | `shuffle` (0.6) + `step_grass` (0.5) + `telegraph` (0.55) + `swing_heavy` (0.3, tom 0.8) e a faixa "Emboscada!" | o mesmo do salteador: é a mesma luta obrigatória |
+| Jornada: fim (relíquia no resultado) | `reveal_legend` | o mesmo som de peça lendária |
+| Relíquia Garrafa: gole rápido | `whiff` (0.5, tom 1.3) + anel verde-mar | o gole rápido, já de pé |
+| Relíquia Chifre: golpe de oportunidade | `drum_deep` (0.6, tom 1.1) + tremida 0.25 | o toque grave do chifre |
+| Relíquia Semente: raiz | `step_grass` (0.5, tom 0.8) + raízes verdes no pé | o capim mexendo sob o pé parado |
+| Relíquia Picareta: desmonte | `block` (0.45, tom 1.25) + `rubble` (0.25, tom 1.4) + lascas cinza; "Interrompido!" do `stun` | metal batendo e lascas caindo |
 | Abrir a Armaria e a Ficha | `equip` (0.5 / 0.35) | couro e metal da armadura |
 | Abrir o Mercado Arcano | `star` (0.4) | o brilho de feitiço |
 | Abrir o Mestre de Estilos | `swing_light` (0.35) | um golpe de treino no ar |

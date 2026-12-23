@@ -148,8 +148,9 @@
     const R = Game.ROAD, L = Game.roadLayout(trip.from, trip.to), rng = AoB.makeRng(((trip.seed ^ 0x51ed27) >>> 0) || 1);
     const seen = state.world.encSeen || [], used = [], ev = [], xs = [];
     // seis paradas no máximo, com trechos quietos entre elas (~30 a 50 s andando); a primeira depois de ~20 s
-    // as bocas dos covis (src/game/cave.js) ficam livres: um encontro na porta de um covil taparia a entrada
-    const caveXs = Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : [], nearCave = p => caveXs.some(cx => Math.abs(cx - p) < 1400);
+    // as bocas dos covis (src/game/cave.js) ficam livres: um encontro na porta de um covil taparia a entrada; as paradas das
+    // jornadas aceitas (src/game/journey.js) também — todas as que faltam, para o plano não depender do capítulo da vez
+    const caveXs = (Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []).concat(Game.journeyReserved ? Game.journeyReserved(state, trip.from, trip.to) : []), nearCave = p => caveXs.some(cx => Math.abs(cx - p) < 1400);
     let x = Math.max(trip.x, R.START) + rng.int(3600, 5200);
     while (x < R.LEN - R.GATE - 2600 && xs.length < 6) { while (nearCave(x)) x += 1500; if (x >= R.LEN - R.GATE - 2600) break; xs.push(x); x += rng.int(6400, 10400); }
     let fights = 0, quests = 0, prev = null;

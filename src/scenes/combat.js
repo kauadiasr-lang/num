@@ -375,7 +375,7 @@
         }
         case 'trap_set': { AoB.Audio.play('trap_set', { vol: 0.8 }); fx.dust(cellX(ev.cell), L.gy + 10, 6); wait = 0.25; break; }
         case 'trap_trigger': { AoB.Audio.play('trap_trigger', { vol: 1 }); fx.spark(cellX(ev.cell), L.gy, { n: 14, color: '#d6c8a8', dir: -1.57, speed: 300 }); AoB.Engine.shake(0.3); fx.text(cellX(ev.cell), L.gy - 90, 'Armadilha!', { color: '#ffb36a', size: 26 }); wait = 0.3; break; }
-        case 'counter': { if (ev.src === 'anjo') break; fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }     // o golpe do Anjo já tem o próprio efeito
+        case 'counter': { if (ev.src === 'anjo' || ev.src === 'chifre') break; fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }     // o golpe do Anjo já tem o próprio efeito
         case 'thorns': { disp[ev.dst].hp = ev.hp; syncSide(ev.dst); fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: '#ffb36a', size: 22 }); break; }
         case 'phase': { setTelegraph(false); UI.banner(ev.banner, ev.sub, { kind: 'crimson', ms: 2400, sound: 'drum_deep' }); fx.flash('#ff3a2a', 0.2, 260); AoB.Engine.shake(0.6); AoB.Engine.punchZoom(1); arena.roar(1); AoB.Audio.play('gasp', { vol: 0.8 }); wait = 1.1; break; }
         case 'lowhp': { AoB.Audio.play('heartbeat', { vol: 0.9 }); UI.caption('Vida baixa'); break; }
@@ -530,6 +530,24 @@
       emboscada(ev) {        // pego de surpresa: o rival ainda vira quando o golpe chega
         const c = chestOf(ev.dst); fx.flash('#fff1c0', 0.12, 110); fx.ring(c.x, c.y, { r1: 70, color: '#ffd36b', life: 0.3, width: 3 });
         say(ev.dst, 'Surpreso!', '#ffd36b', 56); AoB.Audio.play('telegraph', { vol: 0.5, rate: 1.2 }); puppetOf(ev.dst).setState('stun'); wait = Math.max(wait, 0.45);
+      },
+      // relíquias das jornadas (src/game/journey.js): cada uma com a sua cor e o seu som (reusados: ver AUDIO.md)
+      gole(ev) {             // Garrafa do Contrabandista: o gole foi rápido — anel verde-mar e o lutador já de pé para agir de novo
+        const b = chestOf(ev.side); fx.ring(b.x, b.y, { r0: 20, r1: 80, color: '#6fd6c0', life: 0.3, width: 3 }); fx.spark(b.x, b.y, { n: 10, color: '#9ff0dc', spread: 6.28, speed: 160 });
+        say(ev.side, 'Gole rápido: age de novo', '#6fd6c0'); AoB.Audio.play('whiff', { vol: 0.5, rate: 1.3 }); wait = Math.max(wait, 0.3);
+      },
+      chifre(ev) {           // Chifre de Guerra: o toque grave do chifre e a poeira do passo que já vira golpe
+        const p = puppetOf(ev.side); fx.dust(p.anchor('feet', 1).x - p.facing * 30, p.y, 12); say(ev.side, 'Chifre de guerra!', '#ff9a5c');
+        AoB.Audio.play('drum_deep', { vol: 0.6, rate: 1.1 }); AoB.Engine.shake(0.25);
+      },
+      raiz(ev) {             // Semente da Raiz-Mãe: raízes finas sobem do chão sob o pé (mais a cada turno parado)
+        const p = puppetOf(ev.side), x = p.anchor('feet', 1).x; for (let i = 0; i < ev.n + 1; i++) fx.spark(x + (i - ev.n / 2) * 16, p.y, { n: 4, color: '#8bd06a', spread: 0.8, speed: 120, gravity: -60 });
+        if (ev.n >= 3) say(ev.side, 'Raiz funda', '#8bd06a'); AoB.Audio.play('step_grass', { vol: 0.5, rate: 0.8 });
+      },
+      lasca(ev) {            // Picareta do Capataz: o golpe desmonta a carga do rival — lascas de metal saltam do peito dele
+        // ("Interrompido!" em cima da cabeça dele vem do charge_broken logo depois; aqui só o nome da peça, do lado de quem bateu)
+        const c = chestOf(ev.dst); fx.spark(c.x, c.y - 6, { n: 12, color: '#c9ced6', spread: 1.8, speed: 300, gravity: 520 });
+        say(ev.side, 'Desmonte!', '#c9ced6'); AoB.Audio.play('block', { vol: 0.45, rate: 1.25 }); AoB.Audio.play('rubble', { vol: 0.25, delay: 0.06, rate: 1.4 });
       },
       cave(ev) {             // a regra do covil pega os dois ao mesmo tempo: o nome dela em cima de cada um, na cor da pedra do lugar
         const RL = D.caveRules[ev.rule], C2 = D.caves[P.foe.biome], col = C2 ? C2.tone.accent : '#c8d8ff'; if (!RL) return;

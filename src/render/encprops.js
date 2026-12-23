@@ -169,8 +169,14 @@
   }
   /** Halo colorido (altar aceso, cogumelo, erva): col em rgba(). */
   function halo(c, x, y, r, col, a) { if (a <= 0.01) return; c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.min(1, a); c.drawImage(glowOf(col), x - r, y - r, r * 2, r * 2); c.restore(); }
-  /** Balão de alerta sobre a cabeça: "!" (viu você), "?" (desconfiado, com a fração cheia) ou "Zz" (dormindo). */
+  /** Balão de alerta sobre a cabeça: "!" (viu você), "?" (desconfiado, com a fração cheia), "Zz" (dormindo) ou "quest" (parada de
+   *  jornada: losango dourado com "!" escuro — forma e cor diferentes do perigo, para não depender só da cor). */
   function alert(c, x, y, kind, fill, t) {
+    if (kind === 'quest') {
+      c.save(); c.translate(x, y - 16); c.beginPath(); c.moveTo(0, -19); c.lineTo(17, 0); c.lineTo(0, 19); c.lineTo(-17, 0); c.closePath();
+      c.fillStyle = '#e9b949'; c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();
+      c.fillStyle = INK; c.font = '700 22px Oswald, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('!', 0, 1); c.restore(); return;
+    }
     c.save(); c.translate(x, y); const s = kind === '!' ? 1 + Math.max(0, Math.sin(t * 10)) * 0.08 : 1; c.scale(s, s);
     if (kind === 'z') { c.globalAlpha = 0.85; c.fillStyle = '#f4efe0'; c.strokeStyle = INK; c.lineWidth = 3; c.font = '700 22px Oswald, sans-serif'; const o = Math.sin(t * 2) * 3; c.strokeText('z', 4, -6 + o); c.fillText('z', 4, -6 + o); c.font = '700 16px Oswald, sans-serif'; c.strokeText('z', 18, -22 - o); c.fillText('z', 18, -22 - o); c.restore(); return; }
     c.beginPath(); c.arc(0, -16, 16, 0, 6.283); c.fillStyle = '#f4efe0'; c.fill(); c.lineWidth = 3; c.strokeStyle = INK; c.stroke();

@@ -46,7 +46,9 @@
     if (it.slot === 'body') return `Armadura ${it.armor} · esquiva ${it.dodge >= 0 ? '+' : ''}${it.dodge}`;
     if (it.slot === 'head') return `Armadura ${it.armor}`;
     if (it.slot === 'offhand') return it.kind === 'shield' ? `Armadura ${it.armor} · guarda +${Math.round(it.guardBonus * 100)}%` : `Inteligência +${it.attrs.int} · mana +${it.mp}`;
-    if (it.slot === 'charm') return it.blurb || '';
+    // amuleto com regra: a linha da regra (ITEM_RULES, a que vale na luta) já diz tudo — o texto da peça repetia, e em seis
+    // deles discordava da regra ("+8% de precisão" contra "+6"); só o amuleto sem regra mostra o texto da peça
+    if (it.slot === 'charm') return it.rule && Game.ITEM_RULES[it.rule] ? '' : it.blurb || '';
     if (it.slot === 'hands' || it.slot === 'legs' || it.slot === 'feet') {   // peça de verbo: metal segura um pouco (e pesa nas pernas/pés); couro não segura nada
       const bits = [it.look === 'metal' ? 'Metal' : 'Couro']; if (it.armor) bits.push(`armadura ${it.armor}`); if (it.dodge) bits.push(`esquiva ${it.dodge}`); return bits.join(' · ');
     }
@@ -99,7 +101,7 @@
     hero.bag.forEach(id => {
       const it = D.item(id), row = el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(id, { compare: true })),
         UI.btn('Equipar', { variant: 'ghost', cls: 'btn--sm', onClick: () => { if (Game.equip(hero, id)) { AoB.Audio.play('equip'); Run.save(); redraw(); } } }),
-        UI.btn('Vender ' + it.sell, { variant: 'quiet', cls: 'btn--sm', icon: 'coin', sfx: 'none', onClick: async () => {
+        it.relic ? UI.chip('lock', 'Relíquia: não se vende') : UI.btn('Vender ' + it.sell, { variant: 'quiet', cls: 'btn--sm', icon: 'coin', sfx: 'none', onClick: async () => {
           if (it.rarity !== 'common' && it.rarity !== 'uncommon' && !(await UI.confirm({ title: 'Vender item raro?', text: `${it.name} vale ${it.sell} de ouro. Vender é definitivo.`, yes: 'Vender', danger: true }))) return;
           Game.sell(hero, id); AoB.Audio.play('coin'); Run.save(); redraw(); } }));
       box.append(row);
@@ -231,10 +233,11 @@
   // ---------- quadro de contratos ----------
   P.board = function () {
     const state = Run.state, h = UI.open({ id: 'board', title: 'Quadro da Cidade', icon: 'scroll', width: '40rem', body: el('div'), cls: 'panel--tall' });
-    // três abas: contratos (de sempre), o cartaz de procurado da semana e os bicos da cidade (src/ui/side.js)
+    // quatro abas: contratos (de sempre), o cartaz de procurado da semana, os bicos e a jornada da cidade (src/ui/side.js)
     const draw = () => {
       const tabs = UI.tabs([{ id: 'contracts', label: 'Contratos', icon: 'scroll', render: contracts }, { id: 'wanted', label: 'Procurado', icon: 'skull', render: () => P.wantedBox(draw) },
-        { id: 'jobs', label: 'Bicos', icon: (D.jobs[state.world.city] || {}).icon || 'hammer', render: () => P.jobsBox(draw) }], { initial: h._cur || 'contracts', onChange: id => { h._cur = id; } });
+        { id: 'jobs', label: 'Bicos', icon: (D.jobs[state.world.city] || {}).icon || 'hammer', render: () => P.jobsBox(draw) }]
+        .concat(P.journeyBox && D.journeys && D.journeys[state.world.city] ? [{ id: 'journey', label: 'Jornada', icon: D.journeys[state.world.city].icon, render: () => P.journeyBox(draw) }] : []), { initial: h._cur || 'contracts', onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; h.body.append(tabs);
     };
     const contracts = () => {

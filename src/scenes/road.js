@@ -289,8 +289,11 @@
       cam.x = cam.px = hero.x; zone = Game.biomeAt(L, hero.x); shownHour = Math.floor(state.world.time);
       makeGuards(); makeCast();
       if (Game.encEnsure) Game.encEnsure(state);
-      enc = AoB.Enc && Game.encList ? AoB.Enc.make({ state, place: 'road', hero, G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
-        refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, body: castBody, isNight, after }) : null;
+      const encO = { state, place: 'road', hero, G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
+        refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, body: castBody, isNight, after };
+      enc = AoB.Enc && Game.encList ? AoB.Enc.make(encO) : null;
+      // jornadas das cidades (src/scenes/journey.js): as paradas da vez entram junto com os encontros, no mesmo controlador
+      if (enc && AoB.Journey && Game.journeyStops) enc = AoB.Journey.join(enc, AoB.Journey.make(encO));
       rebuildAll(); buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       music = null; syncWorld();
@@ -303,7 +306,8 @@
       { const disc = Game.discover && Game.discover(state, 'biome:' + zone); if (disc && AoB.SideUI) AoB.SideUI.discovered(disc, params.arrive ? 2500 : 600); }   // a terra da saída também conta
       Run.save();
       if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, LEN - EDGE); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
-        counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + near.n.gr.t : null) };
+        counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + (near.n.j ? 'jornada' + near.n.gr.ch : near.n.gr.t) : null),
+        jor: () => (enc && enc.jr ? enc.jr.groups.map(gr => ({ city: gr.city, ch: gr.ch, x: gr.x, mode: gr.mode, fx: gr.foe ? Math.round(gr.foe.pup.x) : null })) : []) };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }

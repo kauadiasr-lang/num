@@ -96,6 +96,8 @@
     const n = (v, d, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
     const out = { from: r.from, to: r.to, x: Math.round(n(r.x, START, EDGE, LEN - EDGE)), seed: (Math.round(n(r.seed, 1, 1, 4294967295)) >>> 0) || 1,
       day: Math.round(n(r.day, 1, 1, 1e6)), walked: Math.round(n(r.walked, 0, 0, 1e8)), acc: 0 };
+    // emboscadas de jornada já perdidas nesta viagem (src/game/journey.js): recarregar não faz o capanga se esconder de novo
+    if (r.jl && typeof r.jl === 'object') { const jl = {}; for (const c in r.jl) if (D.cities[c] && r.jl[c]) jl[c] = 1; if (Object.keys(jl).length) out.jl = jl; }
     // encontros e pedidos da viagem (uma viagem salva antes deles chega sem: a cena planeja do ponto onde o herói está)
     return Game.sanitizeEnc ? Game.sanitizeEnc(out, r) : out;
   };
