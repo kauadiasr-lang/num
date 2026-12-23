@@ -154,15 +154,6 @@
     { id: 'ranged', name: 'Mão no Gatilho', text: 'Acerte {n} ataques de longe (3 casas ou mais).', icon: 'bow', n: [4, 6], metric: 'ranged' },
   ];
 
-  // ---------- dicas de tutorial: aparecem uma vez, no momento em que importam ----------
-  D.tips = {
-    move: 'Use as setas ou WASD para andar. Segure Shift para correr.',
-    npc: 'Chegue perto de alguém e aperte E para conversar ou entrar.',
-    arena: 'A Arena fica no centro da praça. Ela leva ao Quadro de Duelos.',
-    range: 'Cada arma tem alcance. Se o inimigo estiver fora dele, avance ou recue para ajustar a distância.',
-    telegraph: 'O inimigo está CARREGANDO um golpe pesado. Você tem um turno: Guardar, sair do alcance ou atordoar.',
-    guard: 'Guardar reduz o dano e anula críticos. Ótimo contra golpes telegrafados.',
-    resource: 'Seu estilo tem um recurso próprio. Veja a barra abaixo da vida — gaste na habilidade de assinatura.',
-    exposed: 'O inimigo errou um golpe grande e está EXPOSTO: dano extra neste turno.',
-  };
+  // as dicas de primeira vez moram em src/data/tips.js (D.firstTips)
+
 })(typeof window !== 'undefined' ? window : globalThis);

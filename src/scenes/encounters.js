@@ -121,6 +121,7 @@
     }
     function hostileStep(b, dt, vx, running) {
       const lead = b[0].pup, dx = hero.x - lead.x, d = Math.abs(dx), moving = Math.abs(vx) > 1;
+      if (d < 900 && b.mode === 'calm' && AoB.Tips) AoB.Tips.first('road_ambush');     // aviso de primeira vez: dá para chegar de surpresa
       if (b.mode === 'alert') {
         // um respiro entre o "!" e a corrida: dá para ver, decidir e fugir (correndo, o herói é mais rápido que eles)
         if (b.react > 0) { b.react -= dt; for (const f of b) { f.pup.facing = Math.sign(hero.x - f.pup.x) || f.pup.facing; } return; }

@@ -19,6 +19,7 @@
     item: ['KeyI'], sheet: ['Tab'], throw: ['KeyR'],
     skill1: ['Digit1'], skill2: ['Digit2'], skill3: ['Digit3'], skill4: ['Digit4'], skill5: ['Digit5'], skill6: ['Digit6'],
   };
+  const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 8: 'Select', 9: 'Start', 12: '↑', 13: '↓', 14: '←', 15: '→' };
   const PAD_MAP = { 0: 'confirm', 1: 'cancel', 2: 'interact', 3: 'item', 9: 'cancel', 8: 'sheet', 5: 'throw', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
   const DEADZONE = 0.18;
 
@@ -196,7 +197,8 @@
       return code;
     },
     label(action) {
-      if (this.mode === 'pad') { const i = Object.keys(PAD_MAP).find(k => PAD_MAP[k] === action); return i !== undefined ? ['A', 'B', 'X', 'Y'][i] || `B${i}` : ''; }
+      // no controle: o nome do botão como vem impresso nele (antes o direcional saía "B14" e Correr saía vazio)
+      if (this.mode === 'pad') { if (action === 'run') return 'LB'; const i = Object.keys(PAD_MAP).find(k => PAD_MAP[k] === action); return i !== undefined ? PAD_NAMES[i] || `B${i}` : ''; }
       const b = this.bindings[action]; return b && b[0] ? this.keyLabel(b[0]) : '';
     },
     startRebind(action, slot, done) { this._rebind = { action, slot, done }; },

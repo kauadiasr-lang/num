@@ -95,6 +95,7 @@
       plaza.shades = vamps.map(v => ({ x: v.pup.x, y: v.pup.y, h: v.pup.height, eye: null, pup: v.pup }));
     }
     async function challenge(v) {
+      if (AoB.Tips) AoB.Tips.done('night');
       if (UI.stack.length || AoB.Engine.busy) return;
       target = null; hero.setState('idle'); hero.facing = v.pup.x >= hero.x ? 1 : -1; v.pup.facing = -hero.facing;
       const d = v.def, weak = (D.weakness.vampiro || []).map(e => D.enchants[e].name).join(' e ');
@@ -153,7 +154,7 @@
     }
 
     // ---------- ações ----------
-    function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(tab); afterPanel(hd, null); }
+    function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; if (AoB.Tips) AoB.Tips.done('points'); const hd = P.sheet(tab); afterPanel(hd, null); }
     function afterPanel(hd, place) {
       if (!hd) return; const prev = hd.onClose;
       hd.onClose = () => {
@@ -169,12 +170,13 @@
       if (UI.stack.length || AoB.Engine.busy) return;
       target = null; hero.setState('idle'); hero.facing = p.x >= hero.x ? 1 : -1; Run.plazaX = hero.x;     // o rito (Mercado Arcano) volta para cá
       AoB.Audio.play(p.id === 'board' || p.id === 'beco' ? 'shuffle' : 'door_open', { vol: 0.5, rate: 1 + AoB.cosmetic.float(-0.05, 0.05) });
-      if (AoB.Tips) AoB.Tips.hide();
+      if (AoB.Tips) AoB.Tips.done('npc');
       afterPanel(OPEN[p.id](), p);
     }
     // fama (src/game/renown.js): a primeira conversa com cada passante, a partir de Conhecido, é de reconhecimento — pelo seu nome
     function talk(n) {
       const lines = n.def.lines || []; if (!lines.length) return;
+      if (AoB.Tips) AoB.Tips.done('npc');
       const fame = !n.famed && Game.fameLine && Game.fameLine(state, a => AoB.cosmetic.pick(a));
       if (fame) { n.famed = true; showSay(n.pup, n.def.name, fame); n.pup.facing = hero.x >= n.pup.x ? 1 : -1; n.wait = Math.max(n.wait || 0, 3.5); AoB.Audio.play('ui_click', { vol: 0.35, rate: 0.9 }); return; }
       n.line = ((n.line === undefined ? -1 : n.line) + 1) % lines.length;
@@ -213,6 +215,7 @@
     function syncWorld() {
       const wd = state.world; plaza.setTime(wd.time, wd.weather); if (hero) syncVamps();
       const night = isNight();
+      if (night && vamps.length && AoB.Tips) AoB.Tips.first('night');
       if (night !== nightMusic) { nightMusic = night; AoB.Music.play(night ? 'hub_night' : (city.music || 'hub_day')); AoB.Music.prefetch('combat'); }   // a próxima luta já tem a trilha baixada
       const amb = {}; for (const a of city.ambience || []) amb[a] = a === 'amb_crowd' ? (night ? 0.08 : 0.22) : 0.32;
       if (night) amb.amb_crickets = 0.3; else if (city.arch === 'wood') amb.amb_birds = Math.max(amb.amb_birds || 0, 0.25);
@@ -241,9 +244,18 @@
       if (params.arrive) {
         g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza') { UI.banner(city.name, `Dia ${state.world.day}`, { kind: 'gold', ms: 1800 }); AoB.Audio.play('title_hit', { vol: 0.45 }); } }, 380);
       }
-      if (params.first) g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza' && !moved && AoB.Tips) AoB.Tips.maybe('move', AoB.Input.mode === 'touch' ? 'Arraste o direcional para andar, ou toque num lugar do mapa lá embaixo.' : D.tips.move, { icon: 'advance', ms: 60000 }); }, 2300);
+      if (params.first) g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza' && !moved && AoB.Tips) AoB.Tips.first('move'); }, 2300);
       if (!params.first) Run.save();
       g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza') P.vitalsNews(state); }, params.arrive ? 2300 : 700);      // juros do banco, noites em claro
+      // avisos de primeira vez do que o herói tem agora (src/data/tips.js); a fila mostra um por vez e guarda o resto para a próxima praça
+      g.setTimeout(() => {
+        if (AoB.Engine.sceneId !== 'plaza' || !AoB.Tips || params.first) return;
+        const hr = state.hero, T = AoB.Tips;
+        if (params.arrive) T.first('city_' + city.id, { weapons: (city.specialty || []).map(k => (D.weaponClasses[k] ? D.weaponClasses[k].name : 'Escudo').toLowerCase() + 's').join(' e ') });
+        if (hr.unspent > 0) T.first('points', { n: hr.unspent });
+        if (Game.fatigue && Game.fatigue(hr) > 0) T.first('fatigue', { n: Game.fatigue(hr) });
+        if (Game.hpf && Game.hpf(hr) < 0.5) T.first('wounded');
+      }, params.arrive ? 3200 : 1500);
       // QA (?qa=1): onde estão os vampiros e o herói, e um atalho para andar até um ponto
       if (AoB.qa) AoB.qaPlaza = { vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; } };
     };
@@ -284,7 +296,7 @@
       }
       hero.update(dt);
       if (vx) {
-        if (!moved) { moved = true; if (AoB.Tips) AoB.Tips.hide(); }
+        if (!moved) { moved = true; if (AoB.Tips) AoB.Tips.done('move'); }
         hero.x = clamp(hero.x + vx * dt, 90, WORLD_W - 60); hero.tx = hero.x;
         const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
         if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
@@ -330,7 +342,10 @@
       for (const p of PL) { const d = Math.abs(hero.x - p.x), r = Math.max(84, p.w * 0.34); if (d < r && d < best) { best = d; near = { kind: 'place', p }; } }
       for (const n of walkers) { const d = Math.abs(hero.x - n.pup.x); if (d < 64 && d < best * 0.8) { best = d; near = { kind: 'talk', n }; } }
       for (const v of vamps) { const d = Math.abs(hero.x - v.pup.x); if (d < 80 && d < best * 0.9) { best = d; near = { kind: 'vamp', v }; } }
-      if (near && near.kind === 'place' && AoB.Tips && moved) AoB.Tips.maybe('npc', AoB.Input.mode === 'touch' ? 'Toque em Usar para entrar ou conversar.' : D.tips.npc, { icon: 'hand', ms: 60000 });
+      if (near && near.kind === 'place' && AoB.Tips && moved && !UI.stack.length) {
+        AoB.Tips.first('npc');
+        if (near.p.id === 'gate' || near.p.id === 'beco' || near.p.id === 'bank') AoB.Tips.first(near.p.id);
+      }
       if ((In.pressed('interact') || In.pressed('confirm')) && near) { if (near.kind === 'place') openPlace(near.p); else if (near.kind === 'vamp') challenge(near.v); else talk(near.n); }
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('item')) openSheet('gear');

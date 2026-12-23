@@ -5,27 +5,99 @@
   'use strict';
   const AoB = g.AoB, UI = AoB.UI, el = AoB.el, D = AoB.Data, doc = g.document;
 
-  // ---------- dicas de primeira vez (uma vez por jogador; ficam guardadas junto das configurações) ----------
+  // ---------- avisos de primeira vez (uma vez por jogador; ficam guardados junto das configurações) ----------
+  // A tabela é D.firstTips (src/data/tips.js). O que mudou em relação às quatro dicas soltas de antes:
+  // - FILA: duas dicas no mesmo instante esperam a vez (antes a segunda apagava a primeira, que já estava marcada como vista e se perdia);
+  //   a fila também espera os painéis fecharem, e a dica pedida numa cena e não mostrada fica para a próxima vez (não é marcada).
+  // - SAI QUANDO SE FAZ: Tips.done(id) tira a dica da tela quando o jogador faz o que ela pede, e marca como vista se ele fez antes de ver.
+  // - O tempo na tela depende do tamanho do texto e PARA enquanto há um painel aberto (a dica some por baixo e volta depois).
+  // - Tecla de verdade num keycap (segue o remapeamento); no toque, o texto próprio, sem tecla; botão "Guia" quando há página.
   const Tips = AoB.Tips = {
-    _el: null, _q: [],
-    /** Mostra a dica uma única vez. Some sozinha em ~9 s ou ao clicar, e nunca bloqueia o jogo. */
-    maybe(id, text, o = {}) {
-      if (AoB.Settings.get('tips') === false || AoB.Settings.seen(id)) return false;
-      AoB.Settings.markSeen(id); this.show(text, o); return true;
+    _el: null, _cur: null, _q: [], _left: 0, _iv: 0, _pumpT: 0,
+    on() { return AoB.Settings.get('tips') !== false; },
+    /** Aviso da tabela, uma vez por jogador. vars preenche {n}, {city}… Volta true se entrou na fila. */
+    first(id, vars, o) {
+      const T = D.firstTips && D.firstTips[id];
+      if (!T || !this.on() || AoB.Settings.seen(id) || (this._cur && this._cur.id === id) || this._q.some(q => q.id === id)) return false;
+      const q = { id, T, vars: vars || {}, scene: o && o.any ? null : AoB.Engine.sceneId };    // any: vale em qualquer cena
+      if (T.now) {     // urgente: fura a fila; o aviso na tela sai logo (fica pelo menos 2,5 s)
+        const i = this._q.findIndex(x => !x.T.now); this._q.splice(i < 0 ? this._q.length : i, 0, q);
+        const c = this._cur;
+        if (c) {
+          // um aviso geral volta depois deste; um urgente antigo não (era sobre o que já passou: o encontro de trás, o golpe de antes)
+          if (!c.T.now && !c.bumped) { c.bumped = true; this._q.splice(this._q.indexOf(q) + 1, 0, c); }
+          this._left = Math.min(this._left, Math.max(0, 2500 - (Date.now() - c.at)));
+        }
+      } else this._q.push(q);
+      this._pump(); return true;
     },
-    show(text, o = {}) {
-      this.hide(true);
-      const ok = UI.btn('Entendi', { variant: 'ghost', cls: 'btn--sm', sfx: 'back', onClick: () => this.hide() });
-      const c = el('div', { class: 'coach', role: 'status' }, el('span', { html: AoB.Icons.svg(o.icon || 'info', 22) }), el('p', null, text), ok);
+    /** Dica de texto livre (fora da tabela), com as mesmas regras. */
+    maybe(id, text, o = {}) {
+      if (!this.on() || AoB.Settings.seen(id) || (this._cur && this._cur.id === id) || this._q.some(q => q.id === id)) return false;
+      this._q.push({ id, T: { icon: o.icon, text, page: o.page }, vars: {}, scene: AoB.Engine.sceneId }); this._pump(); return true;
+    },
+    /** O jogador fez o que a dica pede: ela sai da tela (ou da fila) e não aparece mais. */
+    done(id) {
+      if (this._cur && this._cur.id === id) this.hide();
+      const i = this._q.findIndex(q => q.id === id); if (i >= 0) this._q.splice(i, 1);
+      if (D.firstTips && D.firstTips[id] && !AoB.Settings.seen(id)) AoB.Settings.markSeen(id);
+    },
+    /** Texto pronto: {ação} vira keycap com a tecla ligada; {n}/{city}… vêm de vars. Exposto para os testes. */
+    render(T, vars) {
+      const touch = AoB.Input && AoB.Input.mode === 'touch', src = touch && T.touch ? T.touch : T.text, out = [];
+      let last = 0; const re = /\{(\w+)\}/g; let m;
+      while ((m = re.exec(src))) {
+        if (m.index > last) out.push(src.slice(last, m.index));
+        const k = m[1];
+        if (vars && vars[k] != null) out.push(String(vars[k]));
+        else {     // tecla sem ligação (ou ação que o controle não tem): o nome da ação, para nunca sair "{run}" cru
+          const I = AoB.Input, lab = (I && I.label && I.label(k)) || (I && I.LABELS && I.LABELS[k] ? I.LABELS[k].split(' / ')[0] : k);
+          out.push({ key: lab });
+        }
+        last = re.lastIndex;
+      }
+      if (last < src.length) out.push(src.slice(last));
+      return out;
+    },
+    _pump() {
+      g.clearTimeout(this._pumpT);
+      if (this._el || !this._q.length) return;
+      const scene = AoB.Engine.sceneId;
+      // pedidas noutra cena: ficam para a próxima vez (não foram vistas); a que um urgente cortou no meio também volta a valer
+      this._q = this._q.filter(q => { const keep = q.scene === null || q.scene === scene; if (!keep && q.bumped && AoB.Settings.data.seenTips[q.id]) { delete AoB.Settings.data.seenTips[q.id]; AoB.Settings.save(); } return keep; });
+      if (!this._q.length) return;
+      // espera painel, troca de cena e balão de fala (no celular o balão e a dica disputam o mesmo alto da tela); o urgente não espera o balão
+      const talking = !this._q[0].T.now && doc.querySelector('.pz-say.is-on');
+      if (UI.stack.length || AoB.Engine.busy || talking) { this._pumpT = g.setTimeout(() => this._pump(), 500); return; }
+      const q = this._q.shift(); AoB.Settings.markSeen(q.id); q.at = Date.now(); this._show(q);
+    },
+    _show(q) {
+      this.hide(true); this._cur = q;
+      const parts = this.render(q.T, q.vars), p = el('p', null);
+      for (const x of parts) p.append(typeof x === 'string' ? x : el('kbd', { class: 'keycap' }, x.key));
+      const btns = el('div', { class: 'coach__btns' });
+      if (q.T.page && AoB.Guide) btns.append(UI.btn('Guia', { variant: 'quiet', icon: 'book', cls: 'btn--sm', onClick: () => { this.hide(); AoB.Guide.open(q.T.page); } }));
+      btns.append(UI.btn('Entendi', { variant: 'ghost', cls: 'btn--sm', sfx: 'back', onClick: () => this.hide() }));
+      const c = el('div', { class: 'coach', role: 'status', 'data-coach': q.id }, el('span', { html: AoB.Icons.svg(q.T.icon || 'info', 22) }), p, btns);
       (doc.getElementById('hud') || doc.body).append(c); this._el = c;
       requestAnimationFrame(() => c.classList.add('is-in'));
       AoB.Audio.play('ui_toast', { vol: 0.6 });
-      g.clearTimeout(this._t); this._t = g.setTimeout(() => this.hide(), o.ms || 9000);
+      // ~55 ms por letra, entre 7 e 15 s; o relógio só anda com a tela livre (sem painel aberto e com a aba visível)
+      this._left = AoB.clamp(3500 + p.textContent.length * 55, 7000, 15000);
+      g.clearInterval(this._iv);
+      this._iv = g.setInterval(() => {
+        const held = UI.stack.length > 0; c.classList.toggle('is-held', held);
+        if (!held && !doc.hidden) { this._left -= 250; if (this._left <= 0) this.hide(); }
+      }, 250);
     },
+    /** now: some na hora (troca de cena). A próxima da fila vem depois de uma pausa curta. */
     hide(now) {
-      const c = this._el; if (!c) return; this._el = null; g.clearTimeout(this._t);
-      c.classList.remove('is-in'); g.setTimeout(() => c.remove(), now ? 0 : 260);
+      g.clearInterval(this._iv); const c = this._el; this._cur = null;
+      if (c) { this._el = null; c.classList.remove('is-in'); g.setTimeout(() => c.remove(), now ? 0 : 260); }
+      g.clearTimeout(this._pumpT); if (this._q.length) this._pumpT = g.setTimeout(() => this._pump(), now ? 900 : 700);
     },
+    /** Esvazia a fila (testes e "Rever dicas"). */
+    reset() { this._q = []; this.hide(true); g.clearTimeout(this._pumpT); },
   };
 
   // ---------- dica de derrota: a causa mais provável, medida pela própria luta ----------
@@ -88,6 +160,7 @@
       for (const lv of rw.levels) body.append(el('div', { class: 'res__lvl' }, el('span', { html: AoB.Icons.svg('sparkle', 24) }), el('div', null, el('b', null, `Nível ${lv}!`), el('div', { class: 'item__meta' }, '+3 pontos de atributo e +1 ponto de estilo para gastar na Ficha.'))));
       if (rw.drop) {
         const it = D.item(rw.drop) || { name: rw.drop, rarity: 'common', icon: 'bag' };
+        if (it.slot && it.slot !== 'consumable' && it.slot !== 'material') Tips.first('loot', null, { any: true });     // aparece depois do resultado, na praça
         body.append(el('div', { class: `res__drop rar--${it.rarity || 'common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'bag', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, `${(D.rarityNames && D.rarityNames[it.rarity]) || it.rarity || ''} · novo no seu baú`))));
       }
       // linhagem despertada (rito vencido): o cartão maior da tela, na cor da linhagem

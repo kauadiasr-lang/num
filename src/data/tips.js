@@ -1,0 +1,46 @@
+/* Avisos de primeira vez: uma tabela só, lida por AoB.Tips (src/ui/result.js).
+ * Cada aviso aparece UMA vez por jogador, no momento em que a coisa aparece pela primeira vez (não tudo no começo), e sai quando o
+ * jogador faz o que ele pede (Tips.done), não só por tempo. Regras do texto:
+ * - {acao} vira a tecla ligada àquela ação (left, right, run, interact, sheet, item, up, down…) num keycap; troca sozinha se o jogador
+ *   remapear. No toque, vale o texto `touch` (sem tecla nenhuma). {n}, {city}… vêm de quem chamou.
+ * - uma ideia por aviso, curto; `page` abre a página do guia que conta o resto.
+ * - now: vale para AGORA (o bando à frente, o golpe carregado): passa na frente da fila e encurta o aviso que estiver na tela, que volta
+ *   depois dele. Sem isso, um aviso urgente esperava atrás de um longo e se perdia quando a luta começava.
+ * Usuário: "Avisos na primeira vez" (ideia 43). O jogo antigo não tinha tutorial; aqui ficavam só quatro dicas soltas pelo código. */
+(function (g) {
+  'use strict';
+  const D = g.AoB.Data;
+
+  D.firstTips = {
+    // ---------- praça ----------
+    move: { icon: 'advance', text: 'Ande com {left} e {right}. Segure {run} para correr.', touch: 'Arraste o direcional para andar, ou toque num lugar do mapa lá embaixo.' },
+    npc: { icon: 'hand', text: 'Perto de uma porta ou de alguém, aperte {interact} para entrar ou conversar.', touch: 'Perto de uma porta ou de alguém, toque em Usar para entrar ou conversar.' },
+    points: { icon: 'star', text: 'Você tem {n} pontos de atributo para gastar. Abra a Ficha ({sheet}).', touch: 'Você tem {n} pontos de atributo para gastar. Toque em Ficha, no alto da tela.', page: 'inicio' },
+    wounded: { icon: 'heart', text: 'A vida não volta cheia entre as lutas. Durma (quarto da taverna ou beco) ou beba uma poção pela Bolsa ({item}).', touch: 'A vida não volta cheia entre as lutas. Durma (quarto da taverna ou beco) ou beba uma poção pela Bolsa.', page: 'vida' },
+    fatigue: { icon: 'hourglass', text: 'Cansaço {n}: cada nível tira 8% da força e da esquiva. Dormir tira o cansaço.', page: 'vida' },
+    night: { icon: 'moon', text: 'Anoiteceu. Dois vampiros esperam no escuro entre as casas: chegue perto e aperte {interact} para desafiar. De dia eles somem.', touch: 'Anoiteceu. Dois vampiros esperam no escuro entre as casas: chegue perto e toque em Usar para desafiar. De dia eles somem.', page: 'vampiros' },
+    gate: { icon: 'gate', text: 'O Portão leva às outras cidades, a pé (6 horas de estrada), e à trilha da Floresta Ancestral (1 hora).', page: 'estrada' },
+    beco: { icon: 'sleep', text: 'O beco é cama de graça, mas um ladrão pode levar ouro e uma peça. O quarto da taverna é seguro.', page: 'vida' },
+    bank: { icon: 'coin', text: 'O ouro guardado no banco não vai para ladrão nem para a multa de derrota, e rende juros por dia.', page: 'vida' },
+    // primeira chegada em cada cidade (vinda da estrada): o que só ela tem
+    city_porto: { icon: 'gate', text: 'Porto: {weapons} custam 10% menos aqui e aparecem mais na Ferraria.' },
+    city_gorkhal: { icon: 'skull', text: 'Gorkhal: {weapons} custam 10% menos aqui. No Mestre de Estilos, a aba Provas do Fosso.', page: 'provas' },
+    city_sylvaneth: { icon: 'leaf', text: 'Sylvaneth: {weapons} custam 10% menos aqui. O Mercado Arcano tem o Ateliê, que faz brotar runas.', page: 'runas' },
+    city_kharzum: { icon: 'anvil', text: 'Kharzum: {weapons} custam 10% menos aqui, e a Ferraria tem a Forja rúnica.', page: 'runas' },
+
+    // ---------- estrada e floresta ----------
+    road: { icon: 'advance', text: 'Siga para a direita: {city} fica no fim do caminho. A linha embaixo é o caminho inteiro: clique num ponto dela para ir até lá.', touch: 'Siga para a direita: {city} fica no fim do caminho. A linha embaixo é o caminho inteiro: toque num ponto dela para ir até lá.', page: 'estrada' },
+    road_enc: { now: 1, icon: 'hand', text: 'Algo na beira do caminho. Aperte {interact} para ver; se não quiser, é só seguir andando.', touch: 'Algo na beira do caminho. Toque em Usar para ver; se não quiser, é só seguir andando.', page: 'encontros' },
+    road_ambush: { now: 1, icon: 'sword', text: 'Gente armada à frente. Andando devagar e por trás, dá para atacar de surpresa ({interact}); correndo, eles notam antes. Se o "?" virar "!", vêm atrás: lute ou fuja.', touch: 'Gente armada à frente. Andando devagar e por trás, dá para atacar de surpresa (Usar); correndo, eles notam antes. Se o "?" virar "!", vêm atrás: lute ou fuja.', page: 'encontros' },
+    road_night: { icon: 'moon', text: 'De noite a estrada muda: menos gente, bandos dormindo em volta do fogo e outros perigos. Uma fogueira conta como noite dormida.', page: 'encontros' },
+    forest: { icon: 'tree', text: 'Três das sete Árvores Anciãs têm seiva hoje: o oco brilha dourado. O Coração Corrompido fica no fim da trilha.', page: 'floresta' },
+
+    // ---------- luta ----------
+    combat_range: { icon: 'sword', text: 'Cada arma tem um alcance (as casas douradas). Avance ({right}) ou recue ({left}) até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', touch: 'Cada arma tem um alcance (as casas douradas). Avance ou recue até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', page: 'combate' },
+    combat_telegraph: { now: 1, icon: 'bolt', text: 'O rival está carregando um golpe pesado. Guarde ({down}), recue para fora do alcance ou atordoe: quem erra um golpe grande fica Exposto.', touch: 'O rival está carregando um golpe pesado. Guarde, recue para fora do alcance ou atordoe: quem erra um golpe grande fica Exposto.', page: 'combate' },
+    combat_exposed: { now: 1, icon: 'eye', text: 'O rival está Exposto: seu golpe dá 25% a mais neste turno. Ataque agora.', page: 'combate' },
+    combat_resource: { icon: 'flame', text: '{res} no máximo (a barra embaixo da vida). {how}', page: 'estilos' },
+    combat_potion: { now: 1, icon: 'potion', text: 'Vida baixa e poção na bolsa: abra os itens ({item}). Gastar um turno bebendo vale mais que cair.', touch: 'Vida baixa e poção na bolsa: toque em Itens. Gastar um turno bebendo vale mais que cair.', page: 'vida' },
+    loot: { icon: 'bag', text: 'Peça nova na bolsa. Vista na Ficha ({sheet}), aba Inventário: o que você veste aparece no herói.', touch: 'Peça nova na bolsa. Vista na Ficha, aba Inventário: o que você veste aparece no herói.', page: 'equipamento' },
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

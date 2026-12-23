@@ -986,5 +986,43 @@ section('save durável', () => {
   } finally { if (hadLS) Object.defineProperty(globalThis, 'localStorage', hadLS); else delete globalThis.localStorage; }
 });
 
+// ======================================================================================================================
+// avisos de primeira vez (src/data/tips.js): cada um bem formado, com tecla de verdade, sem tecla no toque, usado em algum lugar
+section('avisos primeira vez', () => {
+  const T = D.firstTips, ids = Object.keys(T || {});
+  ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js'].map(read).join('\n');
+  const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
+  const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
+  const VARS = new Set(['n', 'city', 'weapons', 'res', 'how']);       // o que quem chama preenche (o resto vira tecla)
+  const holes = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+  const badShape = [], badKey = [], touchKey = [], noTouch = [], badIcon = [], badPage = [], unused = [], long = [];
+  for (const id of ids) {
+    const t = T[id];
+    if (!t || typeof t.text !== 'string' || !t.text.trim() || (t.touch !== undefined && typeof t.touch !== 'string')) { badShape.push(id); continue; }
+    for (const h of holes(t.text)) if (!VARS.has(h) && !actions.has(h)) badKey.push(`${id}:{${h}}`);
+    if (t.touch) for (const h of holes(t.touch)) if (!VARS.has(h)) touchKey.push(`${id}:{${h}}`);
+    if (!t.touch && holes(t.text).some(h => actions.has(h))) noTouch.push(id);       // tem tecla e nenhum texto para o toque
+    if (!iconNames.has(t.icon)) badIcon.push(`${id}:${t.icon}`);
+    if (t.page && !pages.has(t.page)) badPage.push(`${id}:${t.page}`);
+    const used = id.startsWith('city_') ? /first\('city_' \+ city\.id/.test(allSrc) && D.cities[id.slice(5)] : new RegExp(`first\\('${id}'|first\\(near\\.p\\.id\\)`).test(allSrc) && (allSrc.includes(`'${id}'`) || ['gate', 'beco', 'bank'].includes(id));
+    if (!used) unused.push(id);
+    if ((t.touch || t.text).length > 240 || t.text.length > 240) long.push(id);
+  }
+  ok('todo aviso tem texto (e o do toque é texto)', !badShape.length, badShape);
+  ok('{…} no texto é tecla de uma ação ou valor que quem chama preenche', !badKey.length, badKey);
+  ok('no toque nenhuma tecla', !touchKey.length, touchKey);
+  ok('aviso com tecla tem texto próprio para o toque', !noTouch.length, noTouch);
+  ok('ícones existem', !badIcon.length, badIcon);
+  ok('página do guia existe', !badPage.length, badPage);
+  ok('todo aviso é chamado em algum lugar', !unused.length, unused);
+  ok('curtos (até 240 letras: uma ideia por aviso)', !long.length, long);
+  ok('cada cidade tem o seu aviso de chegada', D.cityOrder.every(c => T['city_' + c]), D.cityOrder.filter(c => !T['city_' + c]));
+  ok('a tabela antiga D.tips saiu (uma fonte só)', D.tips === undefined);
+  ok('o texto do recurso vem do próprio estilo (nenhuma habilidade gasta o recurso)', D.styleOrder.every(id => D.styles[id].res && D.styles[id].res.desc && D.styles[id].res.name) && !Object.values(D.skills).some(sk => sk.resCost || sk.spendRes));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

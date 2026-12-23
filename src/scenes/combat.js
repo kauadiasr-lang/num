@@ -183,6 +183,7 @@
       }
     }
     function openItems() {
+      if (AoB.Tips) AoB.Tips.done('combat_potion');
       const inv = Object.keys(B.p.bag).filter(id => B.p.bag[id] > 0 && D.consumables[id]); const body = el('div', { class: 'stack' });
       if (!inv.length) body.append(el('p', { class: 'prose muted' }, 'Você não leva nenhum item. Compre poções na taverna da cidade.'));
       const opts = C().options(B, B.p);
@@ -201,6 +202,7 @@
       submit(a);
     }
     function submit(a) {
+      if (AoB.Tips) { if (a.type === 'advance' || a.type === 'retreat') AoB.Tips.done('combat_range'); if (a.type === 'guard') AoB.Tips.done('combat_telegraph'); }   // fez o que a dica pedia
       phase = 'anim'; hud.bar.classList.add('is-busy'); preview = null;
       const evs = C().step(B, a); enqueue(evs);
     }
@@ -603,9 +605,16 @@
       }
     };
     function onTurnReady() {
-      // dica de primeira vez: a distância e o aviso são o coração do jogo
-      AoB.Tips && AoB.Tips.maybe('combat_range', 'Cada arma tem um alcance. Avance ou recue para que seu golpe alcance o rival — e fique fora do alcance dele quando ele carregar um golpe pesado.');
-      if (B.e.charging) AoB.Tips && AoB.Tips.maybe('combat_telegraph', 'O rival está carregando um golpe pesado. Guarde, recue para fora do alcance ou atordoe-o: quem erra um golpe grande fica Exposto.');
+      // avisos de primeira vez (src/data/tips.js), só quando o jogador pode agir; a fila mostra um por vez
+      const T = AoB.Tips;
+      if (T) {
+        T.first('combat_range');
+        if (B.e.charging) T.first('combat_telegraph');
+        if (B.e.status && B.e.status.exposed) T.first('combat_exposed');
+        const st = B.p.style && D.styles[B.p.style]; if (st && st.res && st.res.max && B.p.res >= st.res.max) T.first('combat_resource', { res: st.res.name, how: st.res.desc });
+        const bag = B.p.bag || {};
+        if (B.p.hp / B.p.d.hpMax < 0.4 && Object.keys(bag).some(id => bag[id] > 0 && D.consumables[id] && D.consumables[id].use && D.consumables[id].use.heal)) T.first('combat_potion');
+      }
       refreshBar();
       if (AoB.Input.mode !== 'touch') { const hb = hud.bar.querySelector('.act--hero'); if (hb && !doc.activeElement.closest('.cb-bar')) UI.focusQuiet(hb); }
     }

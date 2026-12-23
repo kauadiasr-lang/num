@@ -514,9 +514,32 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
   as duas e sem corte reto nos picos). Faixas de 8 px de tela, sem máscara nem tela extra. O céu mistura numa janela larga (±7000) e a cor da
   noite acompanha o céu (antes pulava na divisa).
 - **Desempenho**: as camadas do longe e do meio agora são desenhadas só da primeira linha com desenho para baixo (`contentTop`, lida uma vez
-  numa cópia 8× menor); antes pintavam também o céu transparente acima dos morros. Celular simulado (844×390, dpr 3, CPU 4×), andando pela
+  por peça, uma linha de pixels a cada 4, de cima até achar desenho); antes pintavam também o céu transparente acima dos morros. Celular simulado (844×390, dpr 3, CPU 4×), andando pela
   divisa Costa → Campos: antes quadro mediano 117–133 ms e pior 167–183 ms; agora mediano 67–117 ms e pior 100–233 ms (rodadas com muito
   ruído; ~235 chamadas de desenho por quadro contra ~45). A estrada continua sendo a cena mais pesada no celular simulado.
+
+### 4.29 Avisos de primeira vez
+- **Pedido** (usuário, ideia 43): "avisos na primeira vez". Antes eram quatro dicas soltas pelo código (andar, entrar, alcance e golpe
+  carregado), e duas ao mesmo tempo se perdiam: a segunda apagava a primeira, que já estava marcada como vista.
+- **Uma tabela** (`src/data/tips.js`, `D.firstTips`, 24 avisos): praça (andar, entrar/conversar, pontos de atributo, vida baixa,
+  cansaço, noite com vampiros, portão, beco, banco, chegada em cada cidade com o que só ela tem), estrada (o caminho, encontro na beira,
+  bando à frente, noite), floresta, luta (alcance, golpe carregado, rival exposto, recurso do estilo no máximo, poção com vida baixa) e
+  peça nova na bolsa. Cada aviso aparece no momento em que a coisa aparece pela primeira vez, não tudo no começo.
+- **Fila** (`AoB.Tips` em `src/ui/result.js`): um por vez; espera painel aberto, troca de cena e balão de fala. O que foi pedido numa
+  cena e não chegou a aparecer não é marcado e volta na próxima vez. Avisos urgentes (`now`: encontro, bando, golpe carregado, exposto,
+  poção) furam a fila e encurtam o da tela, que fica pelo menos 2,5 s; o geral cortado volta depois do urgente (e volta a valer se a
+  cena trocar antes).
+- **Sai quando se faz**: `Tips.done(id)` tira o aviso quando o jogador anda, entra, abre a Ficha, avança ou recua, guarda, abre os
+  itens, usa o encontro ou desafia o vampiro. Também há "Entendi" e, quando existe página, "Guia", que abre a página certa.
+- **Tempo** pelo tamanho do texto (7 a 15 s), e o relógio para com painel aberto ou aba escondida (o aviso some por baixo do painel e
+  volta).
+- **Teclas de verdade**: `{right}`, `{interact}` etc. viram keycap com a tecla ligada (segue o remapeamento). No controle saem os nomes
+  impressos (←, →, LB, A, X…; antes o direcional saía "B14" e Correr vazio). No toque, um texto próprio, sem tecla nenhuma.
+- **De carona**: no celular, a luta mostrava o direcional e os botões Usar/Correr por cima de Recuar e Render. O jogo marcava
+  `data-layout="none"`, mas nenhuma regra de estilo lia a marca.
+- **Testes**: `verify.js` seção "avisos primeira vez" (12: tecla existe, nenhuma tecla no toque, ícone e página do guia existem, todo
+  aviso é chamado, curto). No navegador, de um perfil vazio, em 1280×720 e 844×390 (toque): cada aviso mostrado uma vez, nenhum repetido
+  ao pedir de novo; a fila espera o painel (relógio parado); "Guia" abre Estrada; a Ficha cumpre o de pontos; o urgente fura a fila.
 
 ## 5. Arquitetura técnica
 

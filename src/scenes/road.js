@@ -227,7 +227,7 @@
       else if (n.kind === 'guard') talk(n.g.pup, n.g.def.name, n.g.home ? `Bem-vindo a ${D.cities[n.g.city].name}. O portão está aberto.` : n.g.def.lines[1] || n.g.def.lines[0]);
       else if (n.kind === 'walker') { n.n.pause = 3.5; n.n.pup.setState('idle'); talk(n.n.pup, 'Viajante', n.n.line); }
       else if (n.kind === 'cart') talk(n.n.pup, 'Caravaneiro', n.n.line);
-      else if (n.kind === 'enc' && enc) enc.use(n.n);
+      else if (n.kind === 'enc' && enc) { if (AoB.Tips) AoB.Tips.done('road_enc'); enc.use(n.n); }
     }
     function openPause() {
       if (UI.stack.length) return; stop(); Run.save();
@@ -277,6 +277,8 @@
       const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'road') openPause(); });
       const offW = AoB.bus.on('world-changed', () => { refreshHud(true); syncWorld(); });
       cleanups.push(offP, offW);
+      // avisos de primeira vez: a estrada em si (só na saída da cidade) e a noite nela
+      g.setTimeout(() => { if (AoB.Engine.sceneId !== 'road' || !AoB.Tips) return; if (params.arrive) AoB.Tips.first('road', { city: D.cities[trip.to].name }); if (isNight()) AoB.Tips.first('road_night'); }, params.arrive ? 2600 : 1200);
       if (params.arrive) g.setTimeout(() => { if (AoB.Engine.sceneId === 'road') { UI.banner(D.biomes[zone].name, `${D.cities[trip.from].name} → ${D.cities[trip.to].name}`, { kind: 'gold', ms: 1900 }); AoB.Audio.play('title_hit', { vol: 0.4, rate: 0.9 }); } }, 500);
       Run.save();
       if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, LEN - EDGE); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
@@ -335,7 +337,7 @@
         if (rolled) { refreshHud(true); syncWorld(); }
         if (saveT > 8) { saveT = 0; Run.save(); }
       }
-      const hr = Math.floor(state.world.time); if (hr !== shownHour) { shownHour = hr; syncWorld(); refreshHud(true); }
+      const hr = Math.floor(state.world.time); if (hr !== shownHour) { shownHour = hr; syncWorld(); refreshHud(true); if (isNight() && AoB.Tips) AoB.Tips.first('road_night'); }
       road.setTime(state.world.time, state.world.weather);
       // mudou de terra: faixa com o nome (uma vez por divisa; ida e volta com folga para não piscar)
       const z = Game.biomeAt(L, hero.x); zoneT -= dt;
@@ -384,6 +386,7 @@
       for (const n of walkers) { const d = Math.abs(hero.x - n.pup.x); if (d < 80 && d < best) { best = d; near = { kind: 'walker', n }; } }
       for (const c of carts) { const d = Math.abs(hero.x - c.pup.x); if (d < 90 && d < best) { best = d; near = { kind: 'cart', n: c }; } }
       if (enc) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }       // um encontro ganha de quem só está passando
+      if (near && near.kind === 'enc' && near.n.kind !== 'ambush' && AoB.Tips && !UI.stack.length) AoB.Tips.first('road_enc');
       for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();

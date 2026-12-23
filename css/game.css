@@ -68,11 +68,15 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 /* ---------- Dicas de primeira vez ---------- */
 .coach { position: absolute; left: 50%; top: 4.6rem; transform: translateX(-50%) translateY(10px); width: min(28rem, calc(100vw - 2rem)); padding: .7rem .9rem; border-radius: 8px; display: flex; gap: .65rem; align-items: flex-start; z-index: 60; opacity: 0; transition: opacity .25s, transform .25s var(--ease-out); color: var(--marble); background: linear-gradient(180deg, rgba(48,37,27,.97), rgba(26,20,14,.97)); border: 1px solid var(--bronze-3); box-shadow: var(--shadow-1), 0 0 0 3px rgba(224,180,92,.12); pointer-events: auto; }
 .coach.is-in { opacity: 1; transform: translateX(-50%); } .coach svg { flex: none; color: var(--bronze-3); margin-top: .1rem; }
-.coach p { margin: 0; font-size: .98rem; flex: 1; } .coach .btn { align-self: center; flex: none; }
+.coach p { margin: 0; font-size: .98rem; flex: 1; } .coach .btn { flex: none; }
+.coach__btns { display: flex; flex-direction: column; gap: .3rem; align-self: center; flex: none; }
+.coach p .keycap { margin: 0 .12em; vertical-align: .08em; }
+/* painel aberto por cima: a dica sai da frente (o relógio dela também para, em AoB.Tips) e volta quando o painel fecha */
+.coach.is-held { opacity: 0 !important; pointer-events: none; }
 /* luta de prova: a regra (pílula vermelha no topo) não pode ficar debaixo da dica de primeira vez */
 .cb--trial ~ .coach { top: 6.4rem; } @media (max-width: 760px) { .cb--trial ~ .coach { top: 5.6rem; } }
 @media (max-height: 460px) {
-  .coach { top: 27%; width: min(30rem, calc(100vw - 2rem)); padding: .35rem .6rem; gap: .5rem; } .coach p { font-size: .82rem; line-height: 1.25; } .coach svg { width: 18px; height: 18px; }
+  .coach { top: 29%; width: min(30rem, calc(100vw - 2rem)); padding: .35rem .6rem; gap: .5rem; } .coach p { font-size: .82rem; line-height: 1.25; } .coach svg { width: 18px; height: 18px; } .coach__btns { flex-direction: row; }
   .res { gap: .5rem; } .res__title { font-size: 1.35rem; } .res__sub { font-size: .85rem; margin: 0; } .res__grid { grid-template-columns: repeat(4, 1fr); gap: .4rem; } .res__stat { padding: .3rem .25rem; } .res__stat svg { display: none; }
   .res__stat b { font-size: 1.15rem; } .res__stat small { font-size: .6rem; } .res__tip, .res__lvl, .res__drop { padding: .4rem .6rem; font-size: .85rem; }
 }

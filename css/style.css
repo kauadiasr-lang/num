@@ -202,6 +202,8 @@ input:focus-visible + .switch { outline: 2px solid var(--marble); outline-offset
 #touch-controls { position: absolute; inset: 0; z-index: 20; pointer-events: none; display: none; }
 body[data-input='touch'] #touch-controls { display: block; }
 body[data-input='touch'].has-modal #touch-controls, body[data-scene='title'] #touch-controls, body[data-scene='creation'] #touch-controls { display: none; }
+/* a cena diz que não anda (luta): sem direcional nem Usar/Correr — antes a marca existia mas nada a lia, e no celular eles cobriam Recuar e Render */
+body[data-input='touch'] #touch-controls[data-layout='none'] { display: none; }
 #stick-zone { position: absolute; left: calc(var(--gutter) + 1.2rem); bottom: 1.4rem; width: 8rem; height: 8rem; border-radius: 50%; pointer-events: auto; touch-action: none; border: 2px solid rgba(224,180,92,.4); background: radial-gradient(circle, rgba(14,11,9,.25), rgba(14,11,9,.55)); }
 #stick-zone::before { content: ''; position: absolute; inset: -2.2rem; border-radius: 50%; }
 #stick-knob { position: absolute; left: 50%; top: 50%; width: 3.4rem; height: 3.4rem; margin: -1.7rem 0 0 -1.7rem; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 30%, var(--bronze-4), var(--bronze-1)); border: 2px solid var(--bronze-0); box-shadow: 0 3px 8px rgba(0,0,0,.6); }
