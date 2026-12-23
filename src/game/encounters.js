@@ -64,6 +64,9 @@
     perdido:    { name: 'Viajante perdido', icon: 'flag', kind: 'quest', nv: 2, w: 0.8, places: ['road', 'forest'], ahead: 8000 },
     ferido:     { name: 'Gladiador ferido', icon: 'heart', kind: 'quest', nv: 1, w: 0.8, places: ['road', 'forest'] },
     atacado:    { name: 'Viajante em apuros', icon: 'sword', kind: 'fight', nv: 2, w: 1, places: ['road', 'forest'] },
+    // luta obrigatória: vem pela estrada direto para você (v0) ou sai do mato depois que você passa (v1); corre mais que você e não
+    // desiste — quando chega, a luta começa com o golpe dele (foeDef.charged, src/game/combat.js)
+    salteador:  { name: 'Salteador', icon: 'sword', kind: 'fight', nv: 2, w: 0.9, places: ['road', 'forest'] },
   };
   const QUEST_OF = { carroca: v => (v === 1 ? 'buscar' : null), herbalista: () => 'coleta', mensageiro: () => 'entrega', perdido: () => 'escolta', patrulha: v => (v === 1 ? 'cacada' : null), ferido: () => 'aliado' };
   // os pedidos: nome, ícone e o texto curto do rastreador (o {n}/{need} vem do encontro)
@@ -84,7 +87,7 @@
     fogueira: 'Descansar 1 hora deixa descansado. De noite, quem está na fogueira conta onde há um achado.',
     ruinas: 'Procurar: um baú, uma inscrição (experiência) ou um saqueador que acorda.',
     tesouro: 'Um brilho no mato: moedas, um frasco — ou uma isca de ladrão.',
-    bandidos: 'Um acampamento. De costas ou dormindo eles não veem: chegue andando e ataque de surpresa (o rival começa Exposto). Correndo, eles veem de longe e vêm atrás.',
+    bandidos: 'Um acampamento. De costas ou dormindo eles não veem: chegue andando e ataque de surpresa (o rival começa Exposto). Correndo, eles veem de longe e vêm atrás; quem alcança golpeia primeiro.',
     duelo: 'Um gladiador que treina na beira da estrada aceita um duelo. Perder não custa ouro.',
     animal: 'Um bicho raro da terra. Chegue andando: dá a bênção da terra. Correndo, ele foge para sempre.',
     patrulha: 'Guardas contam onde está a próxima luta, ou pedem para caçar um procurado (paga no portão).',
@@ -93,6 +96,7 @@
     perdido: 'Leve o viajante até o portão. Ele segue você; às vezes há uma emboscada no caminho.',
     ferido: 'Uma poção (ou ouro para o curandeiro) e ele luta do seu lado nas 2 próximas lutas.',
     atacado: 'Alguém sendo assaltado. Defender é uma luta; ir embora encerra o encontro.',
+    salteador: 'Alguém vem direto para você, de arma na mão (ou sai do mato depois que você passa). Corre mais que você: a luta é obrigatória e o primeiro golpe é dele.',
   };
 
   // ---------- o lugar (estrada ou floresta) ----------
@@ -203,6 +207,9 @@
     ladrao:    { lv: -1, hp: 0.94, dm: 1.0, gold: 0.8, xp: 0.8 },
     procurado: { lv: 2, hp: 1.14, dm: 1.05, gold: 1.0, xp: 1.3 },
     vulto:     { lv: 0, hp: 1.0, dm: 1.0, gold: 1.1, xp: 0.9 },
+    // luta sem fuga e com o golpe de graça dele: um pouco mais fraco que o bandido, para custar sem ser injusto. Medido com os bots
+    // (tests/bots.js, níveis 4/12/24): com 1,0/1,0 vencia 15–25 pontos a menos que o bandido opcional; com 0,85/0,9 fica 0–11 abaixo
+    salteador: { lv: 0, hp: 0.85, dm: 0.9, gold: 1.1, xp: 1.0 },
   };
   const SKILLS = { sword: ['power_strike', 'h_cleave'], axe: ['power_strike', 'h_cleave'], hammer: ['power_strike', 'h_crush'], dagger: ['deep_cut', 'h_knives'], spear: ['power_strike', 'h_pierce'], bow: ['precise_shot', 'set_trap', 'h_volley'], staff: ['fireball', 'arcane_shield'], fist: ['power_strike', 'h_cleave'] };
   const AI_OF = { sword: 'duelista', axe: 'bruto', hammer: 'bruto', dagger: 'tatico', spear: 'cauteloso', bow: 'cacador', staff: 'mago', fist: 'bruto' };
@@ -237,6 +244,8 @@
       title = G(O.title);
       if (role === 'procurado') { title = G('Procurado: |Procurada: ') + title; intro = `O cartaz era fiel: a mesma cicatriz, o mesmo sorriso. ${ele} já sabe por que você veio.`; defeat = 'Cai de joelhos. A recompensa espera no portão.'; }
       else if (role === 'ladrao') { title = G('Ladrão de Estrada|Ladra de Estrada'); line = 'Essa carta vale mais que você imagina. Me dá e segue viagem.'; intro = `${ele} puxa a lâmina devagar, sem tirar os olhos da carta.`; defeat = 'Foge mancando para o mato, de mãos vazias.'; }
+      else if (role === 'salteador') { title = G('Salteador|Salteadora'); line = r.pick(['Passa a bolsa. Ou não passa — melhor ainda.', 'Estrada vazia, ninguém pra ouvir. Sorte minha.', 'Corre, se quiser. Eu corro mais.']);
+        intro = ev.v === 1 ? `${ele} sai do mato pelas suas costas e golpeia antes de você virar.` : `${ele} chega correndo e golpeia antes de você firmar o pé.`; defeat = 'Cai no pó da estrada. A bolsa que levava fica para trás.'; }
       else if (role === 'guardiao') { title = G('Saqueador de Ruínas|Saqueadora de Ruínas'); line = 'Achado é meu. Ruína é minha. Some.'; intro = `${ele} sai de trás da coluna caída, ainda com pó de tumba nas mãos.`; defeat = 'Desaba sobre o que roubou. O baú fica para você.'; }
       else if (ev.t === 'atacado') { intro = `${ele} larga a vítima e vem para cima de você.`; defeat = 'Foge para o mato, largando o que tinha roubado.'; }
       else if (ev.t === 'perdido') { line = 'Quem você está levando deve dinheiro pra gente. Sai da frente.'; intro = 'O bando sai do mato e cerca quem você escolta.'; defeat = 'O bando se dispersa. Quem você escolta respira de novo.'; }
@@ -249,7 +258,7 @@
     return { id: `enc_${st.seed}_${i}_${role}`, quick: true, enc: { place, i, role }, place: place === 'forest' || B === 'bosque' ? 'forest' : 'road', biome: B, league: tier, level, name, title, origin, creature,   // no bosque, a luta é na clareira da mata
       weapon: `w_${cls}_${tier}`, body: `b_${body}_${tier}`, offhand: null, head: role === 'procurado' && tier > 0 ? `h_${tier - 1}` : null,
       profile: PROFILE[cls], skills: SKILLS[cls].slice(), ai: creature ? 'bruto' : AI_OF[cls], hpMul: +(P.hp * (1 + 0.08 * ramp)).toFixed(2), dmgMul: +(P.dm * (1 + 0.05 * ramp)).toFixed(2),
-      look, quickGold: P.gold, quickXp: P.xp, line, intro, defeat, noPenalty: role === 'duelista' };
+      look, quickGold: P.gold, quickXp: P.xp, line, intro, defeat, noPenalty: role === 'duelista', charged: role === 'salteador' || undefined };
   };
   /** Quem do encontro luta (o papel do rival), ou null se ninguém luta aqui agora. */
   Game.encFoeRole = function (state, place, i) {
@@ -259,6 +268,7 @@
     if (ev.t === 'atacado') return place === 'forest' ? (nightAt(state.world.time) ? 'vulto' : 'bandido') : ev.v === 1 && nightAt(state.world.time) ? 'vulto' : 'bandido';
     if (ev.t === 'ruinas' && ev.v === 1) return 'guardiao';
     if (ev.t === 'tesouro' && ev.v === 2) return 'bandido';
+    if (ev.t === 'salteador') return 'salteador';
     return null;
   };
 
@@ -428,6 +438,7 @@
     if (e.t === 'atacado') { done(e, DONE); return Game.encPay(state, Object.assign(scale(Game.encReward(state, 1), 0.7), { items: [potFor(state)], renown: 3 })); }
     if (e.t === 'bandidos') { done(e, DONE); return r.chance(0.35) ? Game.encPay(state, { items: [r.pick(['smoke', 'bomb', 'antidote', potFor(state)])] }) : null; }
     if (e.t === 'tesouro') { done(e, DONE); return Game.encPay(state, scale(Game.encReward(state, 1), 0.35)); }
+    if (e.t === 'salteador') { if (e.s >= DONE) return null; done(e, DONE); return Game.encPay(state, Object.assign(scale(Game.encReward(state, 1), 0.3), r.chance(0.4) ? { items: [potFor(state)] } : {})); }   // a bolsa que ele levava
     done(e, DONE); return null;
   };
   /** Derrota ou desistência contra um rival de encontro: o bando leva o que quiser e vai embora; o viajante é roubado. */
@@ -543,7 +554,7 @@
     return [
       { title: 'Na estrada', intro: 'Cada viagem tem de 4 a 6 encontros espaçados, nunca dois parecidos seguidos, e quase nunca os mesmos da viagem anterior. A Floresta Ancestral tem um por dia.' },
       { title: 'Pedidos', icon: 'scroll', intro: 'Aceitos na conversa; aparecem no canto da tela e no mapa. Os que se entregam na cidade pagam no portão, uma vez só.', entries: byKind('quest') },
-      { title: 'Lutas', icon: 'sword', entries: byKind('fight') },
+      { title: 'Lutas', icon: 'sword', intro: 'Quem vem correndo para cima de você chega golpeando: a luta começa colada e o primeiro golpe é dele, seja qual for a agilidade (nem a Marca da Caça muda). Já quem é pego de surpresa começa Exposto.', entries: byKind('fight') },
       { title: 'Achados e paradas', icon: 'search', entries: byKind('find').concat(byKind('meet')) },
       { title: 'Presságios', icon: 'sun', intro: 'Do altar ou do bicho raro de cada terra. Duram 2 lutas.', entries: Object.keys(D.omens).map(id => ({ icon: D.omens[id].icon, name: D.omens[id].name, tags: [['pin', D.biomes[id] ? D.biomes[id].name : id]], text: D.omens[id].text })) },
     ];

@@ -692,7 +692,7 @@ section('encontros', () => {
     G.arriveRoad(st); G.advanceTime(st, 6 + (n % 4));        // a viagem leva horas: a próxima sai em outra hora (às vezes de noite)
   }
   ok('60 viagens: 4–6 encontros, ≤2 lutas e ≤2 pedidos, espaçados, nada colado', !bad.length, bad.slice(0, 5));
-  ok('todos os 15 tipos de encontro aparecem', Object.keys(D.encounters).every(t => seenT[t] > 0), seenT);
+  ok(`todos os ${Object.keys(D.encounters).length} tipos de encontro aparecem`, Object.keys(D.encounters).every(t => seenT[t] > 0), seenT);
   // sem repetição: uma viagem divide com a anterior menos de 1,6 tipo em média (o sorteio puro dividiria ~2,2 de 6 entre 15)
   ok('viagens seguidas quase não repetem encontros', overlap / (nTrips - 1) < 1.6, (overlap / (nTrips - 1)).toFixed(2));
   // cada viagem tem 6 de 15 tipos (40% das viagens por tipo, em média); as lutas são só 3 tipos para até 2 vagas, então cada uma
@@ -705,7 +705,7 @@ section('encontros', () => {
   let fdiff = 0; for (let d = 0; d < 12; d++) { const before = fs0.world.fenc.ev[0].t; fs0.world.day++; G.encForest(fs0); if (fs0.world.fenc.ev[0].t !== before) fdiff++; }
   ok('floresta: dias seguidos trocam de encontro (≥ 8 de 12)', fdiff >= 8, fdiff);
   fs0.world.fenc.ev[0].s = E.ACTIVE; const keep = JSON.stringify(fs0.world.fenc.ev); fs0.world.day++; G.encForest(fs0); ok('floresta: pedido em andamento atravessa o dia', JSON.stringify(fs0.world.fenc.ev) === keep);
-  ok('floresta: só encontros que existem na mata', Object.keys(D.encounters).filter(t => D.encounters[t].places.includes('forest')).every(t => ['tesouro', 'animal', 'herbalista', 'perdido', 'ferido', 'atacado'].includes(t)));
+  ok('floresta: só encontros que existem na mata', Object.keys(D.encounters).filter(t => D.encounters[t].places.includes('forest')).every(t => ['tesouro', 'animal', 'herbalista', 'perdido', 'ferido', 'atacado', 'salteador'].includes(t)));
   // 4) um encontro forçado de cada tipo: os pedidos de ponta a ponta
   const force = (list, lv = 8) => { const s = trip(99, lv); s.world.road.ev = list.map((t, n) => { const [id, v] = t.split(':'), x = 6000 + n * 7000; return { t: id, v: +(v || 0), x, b: 'campos', s: 0, n: 0, m: 0, k: id === 'herbalista' ? [x + 1500, x + 2500, x + 3500] : id === 'carroca' ? [x - 2600] : ['mensageiro', 'patrulha', 'perdido'].includes(id) ? [x + 3500] : [] }; }); s.hero.gold = 500; s.hero.inventory.pot_hp_s = 1; return s; };
   let s = force(['carroca:1']); const g0 = s.hero.gold;
@@ -1325,6 +1325,46 @@ section('covis', () => {
     const junk = G.sanitizeCaves({ campos: { wk: 2, lv: 999, room: 9, chest: 1 }, xyz: { wk: 1 }, serra: { wk: 2, room: 1, chest: true }, ermo: null });
     ok('save: id estranho sai, números presos, baú aberto só com chefe vencido', !junk.xyz && !('ermo' in junk) && junk.campos.lv === G.MAX_LEVEL && junk.campos.room === 3 && junk.campos.chest === true && junk.serra.chest === false, junk);
     ok('save antigo: sem covis, sem erro', G.sanitize({ hero: s.hero, world: { day: 1, time: 9, city: 'porto' } }).world.caves === undefined); }
+});
+
+section('investida', () => {
+  // luta obrigatória (foeDef.charged, src/game/combat.js): quem vem para cima chega colado e o primeiro golpe é dele,
+  // seja qual for a agilidade — nem a Marca da Caça (firstMove) muda. O salteador da estrada é sempre assim; o bando que alcança também
+  const mk = (lv = 8, seed = 4242) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.world.day = 3; st.world.time = 10; return st; };
+  const st = mk(); G.startRoad(st, 'gorkhal'); const foe = G.encFoe(st, 'road', 0, 'salteador');
+  ok('o salteador vem com a investida marcada', foe.charged === true && /Salteador|Salteadora/.test(foe.title) && foe.enc.role === 'salteador', foe.title);
+  const fight = (def, tweak, seed) => { const hf = G.fighterFromHero(st.hero), ff = G.fighterFromFoe(def); if (tweak) tweak(hf, ff); const B = C.create({ hero: hf, foe: ff, seed: seed || 9, foeDef: def }); const ev = C.begin(B); const pos = [B.p.pos, B.e.pos]; const out = C.advance(B); return { B, ev, pos, out }; };
+  const fast = hf => { hf.d.at.agi = 999; };
+  const mark = hf => { hf.d.at.agi = 999; hf.d.m.firstMove = 1; };
+  const r0 = fight(Object.assign({}, foe, { charged: false }), fast), r1 = fight(foe, fast), r2 = fight(foe, mark);
+  ok('sem investida: o mais ágil começa (o herói, com agilidade 999)', r0.B.turnOf === 'p' && r0.B.log.length === 0, r0.B.log.slice(0, 2));
+  ok('com investida: o rival golpeia primeiro, mesmo contra agilidade 999', /^e:strike/.test(r1.B.log[0] || ''), r1.B.log.slice(0, 3));
+  ok('nem a Marca da Caça tira o primeiro golpe de quem veio para cima', /^e:strike/.test(r2.B.log[0] || ''), r2.B.log.slice(0, 3));
+  ok('a luta começa colada, dentro do alcance da arma dele', r1.pos[1] - r1.pos[0] >= 1 && r1.pos[1] - r1.pos[0] <= 3 && r1.ev.some(e => e.t === 'text' && e.text === 'Investida!'), r1.pos);
+  // armas de todo alcance: o primeiro golpe é legal (nada de "golpe ilegal" com arco ou lança)
+  const cls = ['fist', 'dagger', 'sword', 'axe', 'hammer', 'spear', 'staff', 'bow'], bad = [];
+  for (const c of cls) { const def = Object.assign({}, foe, { weapon: `w_${c}_1` }); if (!D.item(def.weapon)) continue; try { const r = fight(def, fast, 3); if (!/^e:(strike|throw)/.test(r.B.log[0] || '')) bad.push(c + ':' + r.B.log[0]); } catch (e) { bad.push(c + ' ' + e.message); } }
+  ok('investida com qualquer arma: primeiro golpe dele, sem erro', !bad.length, bad);
+  // a vez volta ao herói depois do golpe (a investida é UM golpe de graça, não dois)
+  ok('depois do golpe de graça, a vez é do herói', r1.B.over || r1.B.waiting === true, r1.B.log);
+  // encontro: aparece, paga uma vez e some — ganhando ou perdendo (não volta a atacar em laço)
+  const E = D.encounters.salteador; ok('salteador: luta, estrada e floresta, 2 jeitos de chegar', E && E.kind === 'fight' && E.places.includes('road') && E.places.includes('forest') && E.nv === 2 && D.encText.salteador);
+  let seen = 0, other = 0; for (let n = 0; n < 60; n++) { const s2 = mk(8, 900 + n); G.startRoad(s2, 'gorkhal'); const ev = s2.world.road.ev; seen += ev.some(e => e.t === 'salteador'); other += ev.filter(e => D.encounters[e.t].kind === 'fight').length > 2; }
+  ok('em 60 viagens o salteador aparece (de 15% a 70%) e nunca passa de 2 lutas por viagem', seen >= 9 && seen <= 42 && !other, { seen, other });
+  { const s3 = mk(8, 777); let i = -1, tries = 0; while (i < 0 && tries++ < 40) { s3.seed = 777 + tries; G.startRoad(s3, 'gorkhal'); i = s3.world.road.ev.findIndex(e => e.t === 'salteador'); }
+    const f3 = G.encFoe(s3, 'road', i, G.encFoeRole(s3, 'road', i)), g0 = s3.hero.gold;
+    ok('papel do rival no encontro: salteador', G.encFoeRole(s3, 'road', i) === 'salteador' && f3.charged);
+    const rw = G.encWin(s3, f3); ok('vencer o salteador paga uma vez (ouro e experiência) e encerra', rw && rw.gold > 0 && s3.world.road.ev[i].s === G.ENC.DONE && G.encWin(s3, f3) === null, rw);
+    const s4 = mk(8, s3.seed); G.startRoad(s4, 'gorkhal'); G.encLose(s4, f3); ok('perder para o salteador também encerra: ele não volta a atacar', s4.world.road.ev[i].s === G.ENC.GONE && G.encFoeRole(s4, 'road', i) === 'salteador');
+    void g0; }
+  // a cena: ele corre mais que o herói correndo (sem fuga) e o bando que alcança também chega golpeando
+  const fs = require('fs'), src = fs.readFileSync(__dirname + '/../src/scenes/encounters.js', 'utf8'), road = fs.readFileSync(__dirname + '/../src/scenes/road.js', 'utf8');
+  const num = (re, t) => +((t.match(re) || [])[1] || 0);
+  ok('o salteador corre mais que o herói correndo; o bando não (dá para fugir dele)', num(/CHARGE_SPD = (\d+)/, src) > num(/RUN_SPD = (\d+)/, road) && num(/CHASE_SPD = (\d+)/, src) < num(/RUN_SPD = (\d+)/, road), [num(/CHARGE_SPD = (\d+)/, src), num(/RUN_SPD = (\d+)/, road), num(/CHASE_SPD = (\d+)/, src)]);
+  ok('o bando que alcança o herói começa a luta com investida', /startFight\(b\[0\]\.def, false, true\)/.test(src));
+  ok('em investida, portão, covil e saída da mata esperam a luta', /charging\(\)/.test(road) && /charging\(\)/.test(fs.readFileSync(__dirname + '/../src/scenes/forest.js', 'utf8')));
+  ok('revanche não repete a investida', /charged: false/.test(road));
+  ok('aviso de primeira vez explica a investida', D.firstTips.road_charge && /primeiro golpe/.test(D.firstTips.road_charge.text));
 });
 
 section('temas', () => {

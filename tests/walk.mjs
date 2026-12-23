@@ -224,6 +224,8 @@ const STEPS = [
     await newRun(p, { level: 6, time: 10 });
     await p.evaluate(() => { const st = AoB.Run.state, to = AoB.Data.cityOrder.find(c => c !== st.world.city); AoB.Game.startRoad(st, to); AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
     await t.scene('road', 8000); await p.waitForTimeout(1500);
+    // o salteador é luta obrigatória (vem para cima ao chegar perto): tem passo próprio ("investida"); aqui ele vai embora
+    await p.evaluate(() => { const E = AoB.qaRoad.enc(), st = AoB.Run.state; for (const g of E.groups.slice()) if (g.t === 'salteador') { AoB.Game.encDecline(st, 'road', g.i); E.rebuild(g.i); } });
     const list = await p.evaluate(() => AoB.qaRoad.enc().groups.map(g => ({ i: g.i, t: g.t, kind: AoB.Data.encounters[g.t].kind, x: Math.round(g.npc ? g.npc.pup.x : g.e.x) })));
     t.check('a viagem tem de 4 a 6 encontros', list.length >= 4 && list.length <= 6, list.map(e => e.t));
     let opened = 0;
@@ -236,6 +238,37 @@ const STEPS = [
     }
     t.check('as conversas dos encontros abrem', opened >= 1, list.map(e => e.t + ':' + e.kind));
     t.check('sem pop-up: nenhum painel aberto ao andar entre eles', await p.evaluate(() => AoB.UI.stack.length) === 0);
+  }],
+  ['investida', async (p, t) => {
+    // Luta obrigatória: o salteador vem andando pela estrada, vê o herói, grita e corre mais que ele; fugir não adianta (nem o
+    // portão nem a boca do covil deixam passar) e, quando ele chega, a luta começa colada e com o golpe DELE, seja qual for a agilidade.
+    await newRun(p, { level: 6, time: 10, city: 'porto' });
+    await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.startRoad(st, 'gorkhal'); const e = st.world.road.ev[1]; e.t = 'salteador'; e.v = 0; e.s = 0; e.k = []; AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1200); await closeTips(p);
+    const ex = await p.evaluate(() => AoB.Run.state.world.road.ev[1].x);
+    const band = () => p.evaluate(() => { const g = AoB.qaRoad.enc().groups.find(g => g.t === 'salteador'); return g && g.band ? { mode: g.band.mode, x: Math.round(g.band[0].pup.x), hx: Math.round(AoB.qaRoad.x()) } : null; });
+    await p.evaluate(x => AoB.qaRoad.tp(x - 1150), ex); await p.waitForTimeout(1600);
+    const b0 = await band();
+    t.check('de longe, ele vem andando pela estrada na sua direção', b0 && b0.mode === 'come' && b0.x < ex - 20, b0);
+    await t.shot('salteador_vem');
+    // fugir correndo para trás: ele grita, corre mais e alcança
+    await p.evaluate(x => AoB.qaRoad.tp(x - 520), b0.x); await p.waitForTimeout(250);
+    const b1 = await band(); t.check('perto, ele grita e parte para cima', b1 && (b1.mode === 'alert' || b1.mode === 'charge'), b1);
+    await t.shot('salteador_grita');
+    // o susto dá meio segundo de vantagem a quem foge; depois ele ganha 150 por segundo (520 contra 370)
+    await p.evaluate(() => AoB.qaRoad.walk(AoB.qaRoad.x() - 4000)); await p.waitForTimeout(900);
+    const b2 = await band(); await p.waitForTimeout(1500); const b3 = await band();
+    t.check('fugindo, a distância diminui (ele corre mais que você)', b2 && b3 && b3.mode === 'charge' && Math.abs(b3.x - b3.hx) < Math.abs(b2.x - b2.hx) - 120, { b2, b3 });
+    await t.scene('combat', 9000); await p.waitForTimeout(400);
+    const cap = await p.evaluate(() => (document.getElementById('caption') || {}).textContent || '');
+    const c = await p.evaluate(() => { const B = window.__aob.combat.B; return { charged: !!(B.foeDef && B.foeDef.charged), first: B.log[0] || null, dist: B.e.pos - B.p.pos, agiP: B.p.d.at.agi, agiE: B.e.d.at.agi }; });
+    t.check('alcançou: a luta começa sozinha, marcada como investida', c.charged, c);
+    t.check('a luta começa colada (dentro do alcance da arma dele)', c.dist >= 1 && c.dist <= 3, c);
+    await p.waitForTimeout(2600); await t.shot('investida_luta');
+    const tip = await p.evaluate(() => (document.querySelector('.coach[data-coach="road_charge"]') || {}).textContent || '');
+    const c2 = await p.evaluate(() => window.__aob.combat.B.log.slice(0, 2));
+    t.check('o primeiro golpe é dele', /^e:strike/.test(c2[0] || ''), c2);
+    t.check('a tela diz por quê: legenda da investida e o aviso de primeira vez', /golpeia antes/.test(cap) && /primeiro golpe/.test(tip), { cap, tip });
   }],
   ['covil', async (p, t) => {
     // Covil da estrada: a boca na beira do caminho, entrar (a regra do lugar antes), quem guarda não deixa passar, a luta na sala

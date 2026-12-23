@@ -248,6 +248,9 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Covil: abrir o baú | `chest_open` (0.7) + `coin_big` (0.6, +0,45 s) + `reveal_uncommon` (0.45, +0,6 s) | tampa, moedas, o brilho da peça |
 | Covil: baú com o chefe vivo | `ui_deny` | não dá |
 | Covil: a regra do lugar no começo da luta | `debuff` (0.45, tom 0.85) + anel nos dois | o mesmo som de estado ruim, porque pega os dois |
+| Salteador: sai do mato pelas costas | `shuffle` (0.6) + `step_grass` (0.5, +0,1 s) | as folhas mexendo e o pé no capim |
+| Salteador: vê você e parte para cima | `telegraph` (0.55) + `swing_heavy` (0.3, tom 0.8, +0,12 s) e a faixa vermelha "Atacado!" | o aviso de golpe e a arma sendo erguida |
+| Investida: portão, covil ou saída da mata na fuga | `ui_deny` | não dá tempo |
 | Abrir a Armaria e a Ficha | `equip` (0.5 / 0.35) | couro e metal da armadura |
 | Abrir o Mercado Arcano | `star` (0.4) | o brilho de feitiço |
 | Abrir o Mestre de Estilos | `swing_light` (0.35) | um golpe de treino no ar |

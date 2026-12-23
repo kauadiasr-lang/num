@@ -879,6 +879,31 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
   cai, baú aberto só com chefe vencido). Caminhada (`walk.mjs`, passo "covil"): boca ao alcance, 3 alfinetes, janela da regra,
   guarda segura, três lutas com volta ao covil, baú paga uma vez, saída na mesma boca, alfinete apagado.
 
+### 4.36 Lutas obrigatórias: quem vem atacando golpeia primeiro
+
+Pedido: "algumas batalhas devem ser obrigatórias, por exemplo o NPC vir na sua direção te atacando; nesse caso o primeiro golpe é
+sempre do oponente e não de quem possui a maior agilidade".
+
+- **Regra no motor** (`src/game/combat.js`, `create`). Rival com `foeDef.charged`: a luta começa colada (o rival a 1–3 casas, no
+  começo do alcance da arma dele), a vez é dele e a primeira ação é o golpe (a IA poderia guardar ou beber). Vale contra qualquer
+  agilidade e também contra a Marca da Caça (`firstMove`): ele já chegou batendo. Depois do golpe a vez é do herói (é UM golpe de
+  graça, não um turno a mais). O motor solta o evento `text` "Investida!" no começo; a tela de luta põe a legenda "Fulano chega
+  correndo e golpeia antes de você firmar o pé" e o aviso de primeira vez `road_charge`.
+- **Quem chega com investida.** (1) O **salteador**, encontro novo de luta (estrada e floresta, peso 0,9, 2 jeitos): vem andando
+  pela estrada na sua direção (v0) ou sai do mato logo depois que você passa (v1, só se você está a 150–700 à frente). A 560 ele
+  grita, faixa vermelha "Atacado!", e corre a 520 (o herói corre a 370): fugir não adianta, ele não desiste e portão, boca de covil
+  e saída da mata dizem "não dá tempo" enquanto ele vem. (2) O **bando** que alcança o herói na perseguição (antes começava pela
+  agilidade). O ataque de surpresa do herói continua como era (o rival começa Exposto); a revanche não repete nenhum dos dois.
+- **Equilíbrio.** O golpe de graça tira em média um quarto da vida. Com o salteador igual ao bandido, os bots (`tests/bots.js`,
+  níveis 4/12/24, 120 lutas cada) venciam 15–25 pontos a menos que contra o bandido opcional; como a luta não tem fuga, o salteador
+  ficou com vida ×0,85 e dano ×0,9: vence 0–11 pontos abaixo (hábil 84/96/96%, médio 63/81/77%, descuidado 55/60/63%). Paga
+  0,3 da recompensa da viagem e às vezes uma poção; ganhando ou perdendo, o encontro acaba (não volta a atacar em laço).
+- **Testes.** `verify.js`, seção "investida" (17): marca no salteador; sem investida o mais ágil começa; com investida o rival
+  golpeia primeiro contra agilidade 999 e contra a Marca da Caça; começa colado com o texto; todas as armas sem golpe ilegal; a vez
+  volta ao herói; aparece em 15–70% das viagens sem passar de 2 lutas; paga uma vez; perder encerra; velocidades (salteador > herói
+  correndo > bando); bando que alcança com investida; portão/covil/saída bloqueados; revanche limpa; aviso. Caminhada (`walk.mjs`,
+  passo "investida"): ele vem andando, grita, alcança quem foge, a luta abre sozinha colada, o primeiro golpe é dele, legenda e aviso.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

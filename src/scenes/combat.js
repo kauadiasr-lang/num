@@ -77,7 +77,9 @@
       pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;
       // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
       phase = 'intro'; introT = 0; arena.roar(0.6);
-      const intro = AoB.Engine.sceneParams && P.foe.intro; if (intro) UI.caption(intro);
+      // investida (foeDef.charged): a legenda diz por que ele bate primeiro, mesmo quando quem cria a luta não escreveu intro
+      const intro = AoB.Engine.sceneParams && (P.foe.intro || (P.foe.charged ? `${P.foe.name} chega correndo e golpeia antes de você firmar o pé.` : '')); if (intro) UI.caption(intro);
+      if (P.foe.charged && AoB.Tips) AoB.Tips.first('road_charge', null, { any: true });
       // escada (src/game/arena.js): a diferença de nível pesa no dano dos dois, e o título do rival já diz quanto
       const edgeSub = B.edge ? ` · ${B.edge > 0 ? 'ele' : 'você'} +${Math.round(Math.abs(B.edge) * 100)}% de dano (nível)` : '';
       UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });

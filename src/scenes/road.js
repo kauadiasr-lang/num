@@ -105,7 +105,7 @@
     // luta de encontro: volta para o mesmo ponto da estrada (a revanche não repete a emboscada)
     function fight(def) {
       const at = hero.x; Run.save();
-      const go = (f, first) => AoB.Engine.go('combat', { state, foe: first ? f : Object.assign({}, f, { ambushed: false }), slot: Run.slot, assist: !!AoB.Settings.get('assist'),
+      const go = (f, first) => AoB.Engine.go('combat', { state, foe: first ? f : Object.assign({}, f, { ambushed: false, charged: false }), slot: Run.slot, assist: !!AoB.Settings.get('assist'),
         ret: what => { if (what === 'rematch') go(f, false); else AoB.Engine.go('road', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
       go(def, true);
     }
@@ -241,6 +241,7 @@
     }
     function use(n) {
       if (!n) return;
+      if ((n.kind === 'gate' || n.kind === 'cave') && enc && enc.charging()) { AoB.Audio.play('ui_deny'); UI.toast('Não dá tempo: ele já vem para cima de você.', { icon: 'sword' }); return; }
       if (n.kind === 'gate') { if (n.id === 'to') arrive(); else goBack(); }
       else if (n.kind === 'cave') enterCave(n.cv);
       else if (n.kind === 'guard') talk(n.g.pup, n.g.def.name, n.g.home ? `Bem-vindo a ${D.cities[n.g.city].name}. O portão está aberto.` : n.g.def.lines[1] || n.g.def.lines[0]);

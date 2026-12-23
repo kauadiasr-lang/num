@@ -645,10 +645,14 @@
     // quem começa: maior agilidade (empate: o jogador). A Marca da Caça (src/game/trials.js) faz começar sempre — se os dois têm, volta à agilidade.
     const fp = B.p.d.m.firstMove > 0, fe = B.e.d.m.firstMove > 0;
     B.turnOf = fp && !fe ? 'p' : fe && !fp ? 'e' : B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
+    // quem veio para cima (foeDef.charged: o bando que alcançou o herói, o salteador da estrada) chega colado, no alcance da própria
+    // arma, e o primeiro golpe é dele — seja qual for a agilidade, e nem a Marca da Caça muda (ele já chegou batendo)
+    if (B.foeDef && B.foeDef.charged) { B.e.pos = clamp(B.p.pos + clamp(weaponRange(B.e)[0], 1, 3), 0, LANE - 1); B.turnOf = 'e'; B.charged = 1; }
     return B;
   }
   function begin(B) {
     B.out = []; emit(B, { t: 'start' });
+    if (B.charged) emit(B, { t: 'text', side: 'e', text: 'Investida!', icon: 'sword' });
     for (const f of [B.p, B.e]) {
       f.throws = f.d.thr ? f.d.thr.uses : 0;                 // os arremessos voltam cheios a cada luta (nada de comprar munição)
       const pass = f.d.pass; if (pass.startBarrier) addBarrier(B, f, pass.startBarrier);
@@ -668,7 +672,9 @@
         if (r === 'release') { releaseCharge(B, f); if (B.over) break; afterAction(B, f, true); continue; }
       }
       if (f.side === 'p') { B.waiting = true; break; }
-      const a = Game.AI.choose(B, f); perform(B, f, a); if (B.over) break;
+      // a investida: a primeira ação de quem veio para cima é o golpe (a IA poderia guardar ou beber antes)
+      const a = B.charged === 1 && f.side === 'e' && strikeLegal(B, f).ok ? { type: 'strike', id: 'strike' } : Game.AI.choose(B, f);
+      if (f.side === 'e') B.charged = B.charged && 2; perform(B, f, a); if (B.over) break;
       afterAction(B, f, !!ENDS_TURN[a.type]);
     }
     B.out = null; return out;

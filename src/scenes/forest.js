@@ -141,8 +141,9 @@
     }
     function fight(def) {
       const at = hero.x; Run.save();
+      // a revanche não repete a surpresa de nenhum dos lados (emboscada do herói, investida do rival), como na estrada
       const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'),
-        ret: what => { if (what === 'rematch') go(f); else AoB.Engine.go('forest', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
+        ret: what => { if (what === 'rematch') go(Object.assign({}, f, { ambushed: false, charged: false })); else AoB.Engine.go('forest', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
       go(def);
     }
     async function challenge(f) {
@@ -231,6 +232,7 @@
     }
     function use(n) {
       if (!n) return;
+      if (n.kind === 'place' && n.p.id === 'exit' && enc && enc.charging()) { AoB.Audio.play('ui_deny'); UI.toast('Não dá tempo: ele já vem para cima de você.', { icon: 'sword' }); return; }
       if (n.kind === 'place') { if (n.p.id === 'exit') leave(); else if (n.p.id === 'altar') talkSpirit(); else if (n.p.id === 'heart') faceHeart(); }
       else if (n.kind === 'enc' && enc) enc.use(n.n);
       else if (n.kind === 'sap') takeSap(n.s); else if (n.kind === 'foe') challenge(n.f); else if (n.kind === 'spirit') talkSpirit(); else if (n.kind === 'guard') faceHeart();
