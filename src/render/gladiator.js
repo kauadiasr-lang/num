@@ -91,6 +91,8 @@
     hurt: (t) => { const k = 1 - clamp(t / 0.34, 0, 1); return { lean: -0.38 * k, ox: -7 * k, fx: 6, fy: 11, wa: -0.2, tilt: -0.3 * k, flash: k, crouch: 2 * k }; },
     dodge: (t) => { const k = Math.sin(clamp(t / 0.4, 0, 1) * Math.PI); return { lean: -0.32 * k, ox: -13 * k, oy: -7 * k, fx: 8, fy: 4, wa: -0.4, crouch: -1 * k, tilt: -0.1 * k }; },
     stun: (t) => ({ lean: 0.2, tilt: Math.sin(t * 9) * 0.22, fx: 6, fy: 16, bx: 3, by: 17, wa: 0.4, crouch: 2 }),
+    // curvado sobre o chão, as mãos lá embaixo, a cabeça subindo e descendo (o carniçal comendo na estrada: src/scenes/prowl.js)
+    feed: (t) => { const b = Math.sin(t * 5); return { lean: 0.46, crouch: 6, fx: 18, fy: 24 + b * 2, bx: 12, by: 26 - b * 2, wa: 0.9, tilt: 0.22 + b * 0.07 }; },
     charge: (t) => { const s = Math.sin(t * 38) * 0.9; return { lean: -0.2, crouch: 4, fx: -9 + s * 0.3, fy: -26, wa: -2.35, bx: -3, by: -22, glow: 0.7 + Math.sin(t * 12) * 0.3, shake: 1.2, stance: 16 }; },
     cast: (t) => { const k = clamp(t / 0.55, 0, 1), s = Math.sin(k * Math.PI); return { lean: -0.05 + 0.15 * k, fx: 15 + 6 * k, fy: -24 * s + 4 * k, bx: 9 + 5 * k, by: -26 * s + 6 * k, wa: -1.2 + 1.1 * k, glow: s, crouch: 1.5 * (1 - k) }; },
     victory: (t) => { const b = Math.abs(Math.sin(t * 4)); return { lean: -0.06, fx: 8, fy: -34, bx: 4, by: -30, wa: -1.4, oy: -b * 2.5, tilt: -0.08 }; },

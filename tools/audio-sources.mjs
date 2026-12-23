@@ -1,6 +1,7 @@
 // Lista de sons do jogo: cada EVENTO tem 2–5 variações reais (de mais de uma biblioteca), com recorte e nível próprios.
 // Fontes: mk:<id> = Mixkit (licença Mixkit Sound Effects, uso comercial sem crédito);
 //         k:rpg|impact|ui/<arquivo> = Kenney (CC0).
+//         fs:<id> = Freesound, só os marcados CC0 (o baixador recusa os outros).
 // `build-audio.mjs` baixa/copia, processa (aparar, fade, normalizar, mono 44,1 kHz, MP3) e gera o manifesto.
 const out = {};
 /** v(evento, [fontes...], params) → evento_1, evento_2, ... */
@@ -102,6 +103,8 @@ v('heartbeat', ['mk:490'], { ...C, max: 1.0, fade: 0.3, peak: -4 });
 // covis da estrada (parte D): gota d'água na pedra (o ambiente da caverna: uma gota a cada poucos segundos, com tom sorteado),
 // o baú do fundo (rangido de madeira velha) e as pedras que caem quando o chefe do covil cai
 v('cave_drip', ['mk:3179'], { ...W, max: 1.1, fade: 0.4, peak: -6 });
+// morcegos do teto do covil soltando quando o herói chega perto: asas de couro batendo rápido (3 variações, tom sorteado na cena)
+v('bat_flap', [{ src: 'fs:546823', start: 6.2, max: 2.4, fade: 0.7, peak: -4 }, { src: 'mk:2694', max: 1.6, peak: -4 }, { src: 'fs:561009', max: 1.4, peak: -5 }], { ...W, fade: 0.5, highpass: 280 });
 v('chest_open', [{ src: 'mk:190', start: 0.05 }], { ...W, max: 1.7, fade: 0.5, peak: -5 });
 v('rubble', [{ src: 'mk:403', start: 1.6 }], { ...C, max: 2.6, fade: 0.9, peak: -4, lowpass: 5000 });
 

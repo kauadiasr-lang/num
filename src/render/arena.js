@@ -322,13 +322,22 @@
       const A = R.CaveArt, C = AoB.Data.caves[this.cave], T = C.tone, s = h / 540, by = gy - h * 0.03, rr = () => r.next();
       let gr = x.createLinearGradient(0, 0, 0, by); gr.addColorStop(0, A.mixc(T.wall2, '#000000', 0.6)); gr.addColorStop(1, T.wall2); x.fillStyle = gr; x.fillRect(0, 0, w, by + 2);
       x.save(); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round';
-      const W = w / s, BY = by / s;
+      const W = w / s, BY = by / s, K = R.CaveKinds && R.CaveKinds[C.kind];
+      if (K) {
+        // o fundo da luta é o mesmo covil por dentro: a parede, a sala e o teto de cada um (src/render/cavekinds.js)
+        K.far(x, W, BY + 4, T, rr); x.save(); x.translate(W / 2, BY + 8); A.paintRoom(x, C.kind, this.caveRoom, rr); x.restore(); K.near(x, W, BY + 2, T, rr);
+        for (const tx of [W * 0.15, W * 0.85]) A.sconce(x, tx, BY - 150, false);
+        K.ground(x, W, BY, h / s + 2, T, rr); x.restore();
+        this._caveTorch = [w * 0.15, w * 0.85].map(tx => ({ x: tx, y: by - 150 * s }));
+        this._caveAcc = ((A.ACCENT[C.kind] || [])[this.caveRoom] || []).filter(a => a[2]).map(a => ({ x: w / 2 + a[0] * s, y: by + 8 * s - a[1] * s, r: a[2] * s, fire: a[3] === 'fire' }));
+        return;
+      }
       for (let i = 0; i < 8; i++) A.rock(x, rr, (i + rr() * 0.6) * W / 7, BY + 4, 170 + rr() * 200, 170 + rr() * 190, A.sh(T.wall2, -0.1 + rr() * 0.12), 2.4);
       x.save(); x.translate(W / 2, BY + 8); A.paintRoom(x, C.kind, this.caveRoom, rr); x.restore();
       x.fillStyle = A.sh(T.wall, -0.35); x.beginPath(); x.moveTo(0, 0); for (let xx = 0; xx <= W + 30; xx += 30) x.lineTo(xx, 34 + Math.sin(xx * 0.02) * 10 + rr() * 14); x.lineTo(W + 30, 0); x.closePath(); x.fill();
       for (let i = 0; i < 16; i++) A.stalactite(x, (i + rr() * 0.6) * W / 15, 30, 14 + rr() * 20, 30 + rr() * 60, A.sh(T.wall, -0.15 + rr() * 0.1));
       A.rock(x, rr, 20, BY + 12, 190, BY * 0.9, A.sh(T.wall, -0.12)); A.rock(x, rr, W - 20, BY + 12, 190, BY * 0.86, A.sh(T.wall, -0.16));
-      for (const tx of [W * 0.15, W * 0.85]) { x.strokeStyle = '#1f170f'; x.lineWidth = 5; x.beginPath(); x.moveTo(tx - 10, BY - 110); x.lineTo(tx, BY - 146); x.stroke(); x.strokeStyle = '#5a4030'; x.lineWidth = 3; x.stroke(); }
+      for (const tx of [W * 0.15, W * 0.85]) A.sconce(x, tx, BY - 150, false);       // tocha chumbada na pedra (antes: um pau solto no ar)
       x.restore();
       gr = x.createLinearGradient(0, by, 0, h); gr.addColorStop(0, A.sh(T.floor, -0.25)); gr.addColorStop(0.35, T.floor); gr.addColorStop(1, A.sh(T.floor, -0.5)); x.fillStyle = gr; x.fillRect(0, by, w, h - by);
       x.fillStyle = 'rgba(0,0,0,.32)'; x.fillRect(0, by, w, 5 * s);

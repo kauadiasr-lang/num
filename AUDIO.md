@@ -3,6 +3,7 @@
 Todos os efeitos são **gravações reais** de bibliotecas gratuitas para uso comercial sem crédito obrigatório; cada evento do jogo usa 2 a 5 variações (sorteadas com leve variação de tom) e mais de uma biblioteca, para o jogo não soar igual a todos que usam uma só.
 
 - **Mixkit** — Mixkit Sound Effects Free License (uso comercial, sem crédito).
+- **Freesound** — só sons CC0 1.0.
 - **Kenney** — CC0 1.0.
 
 ## Processamento
@@ -191,10 +192,13 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `amb_fire_1.mp3` | Mixkit | Campfire crackles (mk:1330) | Mixkit SFX Free | 926,321 | 120,442 |
 | `amb_sea_1.mp3` | Mixkit | Sea waves with birds loop (mk:1185) | Mixkit SFX Free | 1,179,599 | 180,472 |
 | `cave_drip_1.mp3` | Mixkit | Water drop splashes in cave — [página](https://mixkit.co/free-sound-effects/discover/cave/) (mk:3179) | Mixkit SFX Free | 62,144 | 9,448 |
+| `bat_flap_1.mp3` | Freesound | Bat wings (Gammelsmurfen778) — [página](https://freesound.org/people/Gammelsmurfen778/sounds/546823/) (fs:546823; corte 6,2–8,6 s, passa-alta 280 Hz) | CC0 | 564,711 | 19,688 |
+| `bat_flap_2.mp3` | Mixkit | Small bird flutter — [página](https://mixkit.co/free-sound-effects/discover/flutter/) (mk:2694; passa-alta 280 Hz) | Mixkit SFX Free | 66,677 | 13,418 |
+| `bat_flap_3.mp3` | Freesound | Light Wing Flap (TurboFool) — [página](https://freesound.org/people/TurboFool/sounds/561009/) (fs:561009; passa-alta 280 Hz) | CC0 | 51,658 | 11,746 |
 | `chest_open_1.mp3` | Mixkit | Scary wooden door opening — [página](https://mixkit.co/free-sound-effects/discover/wooden/) (mk:190) | Mixkit SFX Free | 112,637 | 14,254 |
 | `rubble_1.mp3` | Mixkit | Stone debris falling — [página](https://mixkit.co/free-sound-effects/discover/stone/) (mk:403) | Mixkit SFX Free | 194,424 | 21,359 |
 
-**Total:** 25,758,692 → 2,874,982 bytes (88.8% menor).
+**Total:** 26,441,738 → 2,919,834 bytes (89.0% menor).
 
 ## Sons reaproveitados (sem arquivo novo)
 Eventos que usam sons já registrados acima, com outro tom/volume, porque o som novo seria o mesmo tipo de gravação:
@@ -242,6 +246,7 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Covil: entrar / sair | `step_stone` (0.5 / 0.4) e a faixa com `title_hit` (0.35, tom 0.75) | o passo na pedra |
 | Covil: andar lá dentro | `step_stone` (0.18–0.28, tom 0.84–1.0) | o mesmo passo da estrada, mais grave |
 | Covil: ambiente | `amb_fire` (0.16) + `amb_wind` (0.07), na gruta `amb_sea` (0.14); gotas `cave_drip` soltas a cada 2,2–5,5 s, tom 0.8–1.25 | tochas, corrente de ar, mar lá fora; a gota nunca em laço |
+| Covil: morcegos do teto soltando | `bat_flap` (arquivo novo, ver Fontes; 0.45–0.6, tom 0.92–1.12), uma vez por bando, quando o herói chega a ~230 un. | asas de couro batendo rápido; os morcegos da noite na estrada e na floresta ficam calados (longe, no céu) |
 | Covil: música | `forest_night` andando, `combat_crypt` na luta, `boss` no chefe | as faixas CC0 que já existem (nenhuma nova) |
 | Covil: encostar em quem guarda / desafiar | `telegraph` (0.35, tom 0.7) / `telegraph` (0.5, tom 0.8), chefe `drum_deep` (0.5) | o aviso de golpe que vem |
 | Covil: sala limpa / chefe vencido | `door_open` (0.35, tom 0.8) / `fanfare_boss` + `rubble` (0.75) e tremida | a passagem abre / o teto cede |

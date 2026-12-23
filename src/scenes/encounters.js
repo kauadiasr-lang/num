@@ -444,7 +444,7 @@
         }
         if (gr.animal && gr.animal.x > vl - 100 && gr.animal.x < vr + 100) {
           const a = gr.animal; if (a.run <= 0) EP.halo(c, a.x, G.NPC_Y - 40, 90, 'rgba(255,240,180,.9)', 0.22 + 0.1 * Math.sin(t * 2));
-          R.Road.drawAnimal(c, a.kind, a.x, G.NPC_Y - 6, a.kind === 'cervo' || a.kind === 'cabra' ? 1.2 : 1.7, a.facing, a.t, a.run > 0);     // bicho raro: maior que os da paisagem
+          R.Road.drawAnimal(c, a.kind, a.x, G.NPC_Y - 6, a.kind === 'cervo' || a.kind === 'cabra' ? 1.2 : 1.7, a.facing, a.t, a.run > 0, true);     // bicho raro: maior que os da paisagem e com a pelagem do nome (Lebre Dourada, Cervo Branco...)
           if (a.run <= 0) EP.sparkle(c, a.x + a.facing * 10, G.NPC_Y - (a.kind === 'cervo' || a.kind === 'cabra' ? 120 : 52), t * 0.8 + a.x, '#fff6cf', 0.6);
         }
       }

@@ -27,7 +27,8 @@
     f: { bravo: [[9, 16.5], [17, 18]], medo: [[8, 4.5], [15, 5]], dor: [[11, 4.5], [22, 5]], tonto: [[22, 6.5], [29, 7.5]] },
   };
   const FANG_LEN = 10, FANG_W = 3.2;
-  const EYE_COL = { vamp: ['rgba(255,40,60,.30)', '#ff2a3a', '#8a0a18'], leaf: ['rgba(120,255,140,.3)', '#6dff7a', '#1e6a2a'], shade: ['rgba(170,110,255,.32)', '#b77aff', '#4a2a7a'] };
+  const EYE_COL = { vamp: ['rgba(255,40,60,.30)', '#ff2a3a', '#8a0a18'], leaf: ['rgba(120,255,140,.3)', '#6dff7a', '#1e6a2a'], shade: ['rgba(170,110,255,.32)', '#b77aff', '#4a2a7a'],
+    ghoul: ['rgba(230,210,80,.30)', '#e8d24a', '#6a5a10'], drown: ['rgba(110,230,210,.30)', '#7af0dc', '#1a5a50'] };       // criaturas da noite (src/game/prowl.js): carniçal, afogado
   const EYE_CACHE = new WeakMap();          // atlas → Map(chave → { cv, dots }) — some sozinho quando o atlas sai do cache de corpos
   /** O rosto (célula do atlas, no nível lvl) com a cor das pupilas trocada, pintado uma vez e guardado.
    *  Cada olho = um grupo de branco (pedaços do mesmo olho cortados pela pupila se juntam) na faixa dos olhos (acima da boca,
@@ -574,7 +575,7 @@
       const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
       const fk = this._faceKey(), key = cells[fk] ? fk : 'bravo', p = cells[key]; if (!p) return; const f = 1 / (1 << lvl);
       // olhos de linhagem: a pupila do desenho vira uma brasa (vermelha no vampiro, verde na Natureza, violeta nas Sombras)
-      const lk = this.look, eid = lk.vamp ? 'vamp' : lk.leaf ? 'leaf' : lk.shade ? 'shade' : null;
+      const lk = this.look, eid = lk.vamp ? 'vamp' : lk.leaf ? 'leaf' : lk.shade ? 'shade' : EYE_COL[lk.eyes] ? lk.eyes : null;
       // faixa dos olhos: até 34 unidades abaixo do centro do crânio (a boca e os dentes começam em ~36; ver tools/rostos.py EYE_Z)
       const eyeY = S.meta.parts.head.oy + SKULL[lk.sex === 'f' ? 'f' : 'm'][1] + 34 - p.oy;      // (mesmo espaço do _headFrame)
       const pf = eid ? pupilFace(atlas, p, lvl, EYE_COL[eid], `${kind}|${key}|${eid}`, eyeY) : null;

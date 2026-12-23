@@ -29,7 +29,7 @@
   AoB.Scenes.road = function () {
     const S = { id: 'road' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels;
     const RR = R.Road, LEN = Game.ROAD.LEN, GATE = Game.ROAD.GATE, EDGE = Game.ROAD.EDGE;
-    let state, trip, L, road, hero, guards = [], walkers = [], animals = [], carts = [], all = [], lights = [], cast = [], driver = null;
+    let state, trip, L, road, hero, guards = [], walkers = [], animals = [], carts = [], all = [], lights = [], cast = [], driver = null, prowl = null, prowlT = 2;
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0, music = null, zone = null, zoneT = 0, saveT = 0, spawnT = { walker: 2, cart: 14, animal: 3 };
     let hud = {}, cleanups = [], say = null, shownHour = -1, enc = null, drawList = [];
     const C = () => AoB.cosmetic;
@@ -91,11 +91,12 @@
       pup.look.plume = cityCol; pup.look.hair = C().pick(D.looks.hair); pup.facing = dir; pup.y = RR.WALK + 6; pup.setState('walk', { dir: 1 });
       carts.push({ x, dir, spd: 52, col: cityCol, pup, y: RR.WALK - 2, greeted: false, line: C().pick(['Mercadoria para a feira. Abra caminho, por favor!', 'Esse boi anda no tempo dele.', 'Viu bandidos por aí? Pago bem por uma escolta... um dia.']) });
     }
+    // fileira da frente logo abaixo da estrada (512–520 de 540): mais baixo que isso o bicho saía cortado pela borda da tela
     function makeAnimal() {
       const vw = viewW(), x = cam.x + (C().float(0, 1) < 0.7 ? hero.facing : -hero.facing) * C().float(vw * 0.55, vw * 0.95);
       if (x < GATE + 900 || x > LEN - GATE - 900) return;
       const B = D.biomes[Game.biomeAt(L, x)], back = C().float(0, 1) < 0.6, kind = B.animal;
-      animals.push({ kind, x, y: back ? RR.BASE + 22 + C().float(0, 10) : RR.ROAD_B + 12 + C().float(0, 14), facing: C().float(0, 1) < 0.5 ? 1 : -1, t: C().float(0, 9), run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: C().float(1, 4) });
+      animals.push({ kind, x, y: back ? RR.BASE + 22 + C().float(0, 10) : RR.ROAD_B + 4 + C().float(0, 8), facing: C().float(0, 1) < 0.5 ? 1 : -1, t: C().float(0, 9), run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: C().float(1, 4) });
     }
     // gente comum dos encontros (mercador, herbalista, ferido...) usa um corpo do elenco já pintado: povo da terra, se houver
     function castBody(i) {
@@ -248,6 +249,7 @@
       else if (n.kind === 'walker') { n.n.pause = 3.5; n.n.pup.setState('idle'); talk(n.n.pup, 'Viajante', n.n.line); }
       else if (n.kind === 'cart') talk(n.n.pup, 'Caravaneiro', n.n.line);
       else if (n.kind === 'enc' && enc) { if (AoB.Tips) AoB.Tips.done('road_enc'); enc.use(n.n); }
+      else if (n.kind === 'prowl' && prowl) prowl.use(n.n);
     }
     function openPause() {
       if (UI.stack.length) return; stop(); Run.save();
@@ -295,6 +297,8 @@
       enc = AoB.Enc && Game.encList ? AoB.Enc.make(encO) : null;
       // jornadas das cidades (src/scenes/journey.js): as paradas da vez entram junto com os encontros, no mesmo controlador
       if (enc && AoB.Journey && Game.journeyStops) enc = AoB.Journey.join(enc, AoB.Journey.make(encO));
+      // criaturas da noite (src/scenes/prowl.js): aparecem andando pela estrada, cada uma acha o herói de um jeito
+      prowl = AoB.Prowl ? AoB.Prowl.make({ state, hero, G: { NPC_Y: RR.NPC_Y }, fight, say: showSay, place: 'road' }) : null; prowlT = 2;
       rebuildAll(); buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       music = null; syncWorld();
@@ -307,6 +311,9 @@
       { const disc = Game.discover && Game.discover(state, 'biome:' + zone); if (disc && AoB.SideUI) AoB.SideUI.discovered(disc, params.arrive ? 2500 : 600); }   // a terra da saída também conta
       Run.save();
       if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, LEN - EDGE); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
+        prowls: () => (prowl ? prowl.list().map(m => ({ kind: m.kind, x: Math.round(m.pup.x), mode: m.mode, sus: +m.sus.toFixed(2) })) : []), trip: () => trip,
+        prowlAdd: (kind, dx) => { const at = hero.x + dx, b = Game.biomeAt(L, at); return prowl.add(kind, at, Game.prowlFoe(state, kind, 90 + prowl.list().length, b)).mode; },      // QA: uma criatura num ponto conhecido
+        animal: (kind, dx, back) => { animals.push({ kind, x: hero.x + dx, y: back ? RR.BASE + 26 : RR.ROAD_B + 8, facing: -Math.sign(dx) || 1, t: 0, run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: 3 }); },      // QA: um bicho num ponto conhecido (foto dos bichos no jogo)
         counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + (near.n.j ? 'jornada' + near.n.gr.ch : near.n.gr.t) : null),
         jor: () => (enc && enc.jr ? enc.jr.groups.map(gr => ({ city: gr.city, ch: gr.ch, x: gr.x, mode: gr.mode, fx: gr.foe ? Math.round(gr.foe.pup.x) : null })) : []) };
     };
@@ -315,7 +322,7 @@
       if (hud.root) hud.root.remove(); hud = {}; say = null;
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
-      if (enc) enc.exit(); enc = null; drawList = [];
+      if (enc) enc.exit(); enc = null; prowl = null; drawList = [];
       road = null; hero = null; guards = []; walkers = []; animals = []; carts = []; all = []; cast = []; driver = null;
     };
     S.resize = function (W, H) { w = W; h = H; k = h / RR.H0; if (road) road.resize(w, h, AoB.Engine.dpr); };
@@ -407,6 +414,17 @@
       if (walkers.length !== nW || carts.length !== nC) rebuildAll();
       lights.length = 0; if (isNight() || state.world.weather === 'rain') for (const c of carts) lights.push({ x: c.x + c.dir * 72, y: RR.WALK - 120, r: 170, a: 0.8 });
       if (enc) { enc.update(dt, vx, Math.abs(vx) > WALK_SPD + 1); enc.lights(lights); }
+      if (prowl) {
+        // de noite, uma criatura por trecho: nasce à frente, fora da tela, na terra de onde ela é (a regra decide quando e onde)
+        if ((prowlT -= dt) <= 0) {
+          prowlT = 1.5; const dir = vx ? Math.sign(vx) : hero.facing;
+          if (Game.prowlDue(state, hero.x)) {
+            const at = Game.prowlSpot(state, hero.x, dir, vw / 2 + C().float(700, 1100)), b = at != null ? Game.biomeAt(L, at) : null, kind = b ? Game.prowlKind(b) : null;
+            if (kind) { const n = Game.prowlMark(state, hero.x); prowl.add(kind, at, Game.prowlFoe(state, kind, n, b)); }
+          }
+        }
+        prowl.update(dt, vx, Math.abs(vx) > WALK_SPD + 1); prowl.cull(cam.x, far + 1500);
+      }
 
       // o que dá para usar agora (o mais perto ganha)
       near = null; let best = 1e9;
@@ -414,6 +432,7 @@
       for (const n of walkers) { const d = Math.abs(hero.x - n.pup.x); if (d < 80 && d < best) { best = d; near = { kind: 'walker', n }; } }
       for (const c of carts) { const d = Math.abs(hero.x - c.pup.x); if (d < 90 && d < best) { best = d; near = { kind: 'cart', n: c }; } }
       if (enc) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }       // um encontro ganha de quem só está passando
+      if (prowl) { const pn = prowl.near(); if (pn) near = { kind: 'prowl', n: pn }; }
       if (near && near.kind === 'enc' && near.n.kind !== 'ambush' && AoB.Tips && !UI.stack.length) AoB.Tips.first('road_enc');
       for (const cv of road.caves) if (Math.abs(hero.x - (cv.x + 40)) < 150) { near = { kind: 'cave', cv }; if (AoB.Tips && !UI.stack.length) AoB.Tips.first('road_cave'); }
       // pisou na Terra do Meio pela primeira vez: a hora de mostrar que existe um mapa com ela no centro
@@ -443,11 +462,13 @@
       // bichos da beira de trás antes de todo mundo; carroças e gente em ordem de profundidade; bichos da beira da frente por último
       for (const a of animals) if (a.y < RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
       if (enc) enc.drawBack(c, vl, vr);
+      if (prowl) prowl.drawBack(c, vl, vr);
       for (const cr of carts) if (cr.x > vl - 200 && cr.x < vr + 200) RR.drawCart(c, cr.x, cr.y, time, cr.dir, cr.col, true);
-      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList);
+      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList); if (prowl) prowl.pups(drawList);
       drawList.sort((a, b) => a.y - b.y);
       for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
       if (enc) enc.drawFront(c, vl, vr);
+      if (prowl) prowl.drawFront(c, vl, vr);
       for (const a of animals) if (a.y >= RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
       c.restore();
       road.drawFront(c, cx, hero, lights);
@@ -457,7 +478,7 @@
     function placeDom(cx) {
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
-        const E2 = near.kind === 'enc' ? near.n : null;
+        const E2 = near.kind === 'enc' || near.kind === 'prowl' ? near.n : null;
         const lab = E2 ? E2.lab : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : near.kind === 'cave' ? (Game.caveOpen(state, near.cv.id) ? 'Entrar' : 'Olhar') : 'Conversar';
         const name = E2 ? E2.name : near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'cave' ? D.caves[near.cv.id].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
         const key = near.kind + lab + name;

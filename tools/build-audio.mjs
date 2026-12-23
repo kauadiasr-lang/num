@@ -34,10 +34,10 @@ for (const [key, s] of Object.entries(sources)) {
   kenneyMeta[key] = { site: 'Kenney', pack: PACKS[pack], file: `${file}.ogg`, licence: 'CC0 1.0 (public domain)', url: 'https://kenney.nl/assets' };
 }
 
-// 1b) Mixkit: um download por id, copiado para as demais chaves que usam o mesmo som
+// 1b) Mixkit e Freesound (CC0): um download por id, copiado para as demais chaves que usam o mesmo som
 const byId = new Map();
 for (const [key, s] of Object.entries(sources)) {
-  if (!s.src.startsWith('mk:')) continue;
+  if (!/^(mk|fs):/.test(s.src)) continue;
   if (!byId.has(s.src)) byId.set(s.src, []);
   byId.get(s.src).push(key);
 }
@@ -45,7 +45,7 @@ const findRaw = (key) => ['.mp3', '.wav', '.ogg', '.m4a'].map(e => join(RAW, key
 if (!skipDownload) {
   const pending = [];
   for (const [id, keys] of byId) if (!findRaw(keys[0])) pending.push(`${keys[0]}=${id}`);
-  console.log(`Mixkit: ${byId.size} sons, ${pending.length} a baixar`);
+  console.log(`Mixkit/Freesound: ${byId.size} sons, ${pending.length} a baixar`);
   for (let i = 0; i < pending.length; i += 12) {
     const chunk = pending.slice(i, i + 12);
     const r = spawnSync('node', [join(SKILL, 'scripts', 'free_sfx.mjs'), 'get', RAW, ...chunk], { stdio: 'inherit', env: { ...process.env, PLAYWRIGHT_PATH: process.env.PLAYWRIGHT_PATH || '/opt/node22/lib/node_modules/playwright' } });
@@ -87,7 +87,7 @@ writeFileSync(join(root, 'src', 'data', 'audio-manifest.js'), manifest);
 
 let md = '# AUDIO.md — registro dos sons\n\nTodos os efeitos são **gravações reais** de bibliotecas gratuitas para uso comercial sem crédito obrigatório; ' +
   'cada evento do jogo usa 2 a 5 variações (sorteadas com leve variação de tom) e mais de uma biblioteca, para o jogo não soar igual a todos que usam uma só.\n\n' +
-  '- **Mixkit** — Mixkit Sound Effects Free License (uso comercial, sem crédito).\n- **Kenney** — CC0 1.0.\n\n' +
+  '- **Mixkit** — Mixkit Sound Effects Free License (uso comercial, sem crédito).\n- **Freesound** — só sons CC0 1.0.\n- **Kenney** — CC0 1.0.\n\n' +
   '## Processamento\nAparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saída, mono 44,1 kHz, normalizar o pico por som, MP3 64 kb/s (ambiências 48 kb/s, em laço com fade de 30 ms na emenda).\n\n' +
   '## Fontes\n\n| Arquivo de runtime | Biblioteca | Título / arquivo | Licença | Bytes originais | Bytes runtime |\n| --- | --- | --- | --- | ---: | ---: |\n';
 let rawTotal = 0, outTotal = 0;
@@ -100,7 +100,8 @@ for (const [key, s] of Object.entries(sources)) {
   else {
     const jf = join(RAW, `${key}-source.json`); let j = {};
     if (existsSync(jf)) j = JSON.parse(readFileSync(jf, 'utf8'));
-    site = 'Mixkit'; title = `${j.title || s.src}${j.url ? ` — [página](${j.url})` : ` (${s.src})`}`; lic = 'Mixkit SFX Free';
+    const fsd = s.src.startsWith('fs:');
+    site = fsd ? 'Freesound' : 'Mixkit'; title = `${j.title || s.src}${j.author && fsd ? ` (${j.author})` : ''}${j.url ? ` — [página](${j.url})` : ` (${s.src})`}`; lic = fsd ? 'CC0' : 'Mixkit SFX Free';
   }
   md += `| \`${key}.mp3\` | ${site} | ${title} | ${lic} | ${rb.toLocaleString('en-US')} | ${ob.toLocaleString('en-US')} |\n`;
 }

@@ -174,7 +174,8 @@
         else { UI.banner(`Sala ${params.cleared + 1} de 3`, 'A passagem está livre', { kind: 'gold', ms: 1600 }); AoB.Audio.play('door_open', { vol: 0.35, rate: 0.8 }); }
       }, 500);
       Run.save();
-      if (AoB.qa) AoB.qaCave = { x: () => hero && hero.x, wall: () => wall(), tp: x => { hero.x = hero.px = hero.tx = clamp(x, 110, wall()); cam.x = cam.px = hero.x; }, walk: x => { target = { x: clamp(x, 110, wall()), run: true }; }, near: () => near && near.kind, use: () => use(near), guards: () => guards.map(gd => ({ i: gd.i, x: gd.pup.x, name: gd.def.name })), state: () => Object.assign({}, cs), chest: () => cave.chest };
+      if (AoB.qa) AoB.qaCave = { x: () => hero && hero.x, wall: () => wall(), tp: x => { hero.x = hero.px = hero.tx = clamp(x, 110, wall()); cam.x = cam.px = hero.x; }, walk: x => { target = { x: clamp(x, 110, wall()), run: true }; }, near: () => near && near.kind, use: () => use(near), guards: () => guards.map(gd => ({ i: gd.i, x: gd.pup.x, name: gd.def.name })), state: () => Object.assign({}, cs), chest: () => cave.chest,
+        bats: () => cave.roosts.map(r => ({ x: r.x, state: r.state, n: r.bats.length })) };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
@@ -200,7 +201,9 @@
 
     S.update = function (dt) {
       if (!hero) return;
-      time += dt; cave.update(dt);
+      time += dt;
+      // o bando do teto acordou com o herói chegando perto: bater de asas (um dos três, com tom sorteado)
+      if (cave.update(dt, hero.x)) AoB.Audio.play('bat_flap', { vol: AoB.cosmetic.float(0.45, 0.6), rate: AoB.cosmetic.float(0.92, 1.12) });
       const In = AoB.Input, ax = In.axis().x, run = In.down('run'), lim = wall();
       let vx = 0;
       if (Math.abs(ax) > 0.15) { target = null; vx = ax * (run ? RUN_SPD : WALK_SPD); }

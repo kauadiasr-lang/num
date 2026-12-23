@@ -27,7 +27,7 @@
   const HEART_C = { x: F.heart + 10, y: BASE - 200 };
 
   // ---------- cor ----------
-  const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const rgb = h => { if (h[0] !== "#") { const m = h.match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]]; } const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };   // aceita rgb() também (sh de sh)
   const css = a => `rgb(${a[0] | 0},${a[1] | 0},${a[2] | 0})`;
   const mixc = (a, b, t) => { const A = rgb(a), B = rgb(b); return css([lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t)]); };
   const sh = (hex, k) => { const c = rgb(hex); return css(k < 0 ? c.map(v => v * (1 + k)) : c.map(v => v + (255 - v) * k)); };
@@ -262,7 +262,11 @@
       const bx = w * (0.12 + f * 0.76), by = gy * (0.7 - Math.sin(f * Math.PI) * 0.5), br = h * 0.045;
       if (!cloudy || !isDay) { x.fillStyle = isDay ? 'rgba(255,240,190,.35)' : 'rgba(220,230,255,.18)'; x.beginPath(); x.arc(bx, by, br * 2.1, 0, 6.283); x.fill(); x.fillStyle = isDay ? '#fff3c8' : '#e8ecf4'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill(); if (!isDay) { x.fillStyle = sc[0]; x.beginPath(); x.arc(bx + br * 0.4, by - br * 0.2, br * 0.85, 0, 6.283); x.fill(); } }
     }
-    update(dt) { this.t += dt; this.wx.update(dt); }
+    update(dt) {
+      this.t += dt; this.wx.update(dt);
+      // morcegos cruzando a copa à noite (o desenho mora em road.js, que carrega depois deste arquivo: cria na primeira atualização)
+      if (R.Road && R.Road.BatSky && this.w) (this.batSky || (this.batSky = new R.Road.BatSky())).update(dt, this.w, this.h * BASE / H0, this.light.night > 0.45 && this.weather !== 'rain');
+    }
     _stamp(c, key, x, y, s = 1, flip = false) {
       const C = this.caches[key]; if (!C) return;
       if (flip) { c.save(); c.translate(x, y); c.scale(-s, s); c.drawImage(C.cv, -C.ax, -C.ay, C.wu, C.hu); c.restore(); }
@@ -341,6 +345,7 @@
       if (corrupt > 0.01) { c.fillStyle = `rgba(60,18,84,${corrupt.toFixed(3)})`; c.fillRect(0, 0, w, h); }
       if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.1).toFixed(3)})`; c.fillRect(0, 0, w, h); }
       if (rain) { c.fillStyle = 'rgba(30,46,52,.16)'; c.fillRect(0, 0, w, h); }
+      if (this.batSky) this.batSky.draw(c, k);
       // brilhos por cima da escuridão (carimbos prontos, modo 'lighter')
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k); c.globalCompositeOperation = 'lighter';
       const glow = (img, x, y, r, a) => { if (a <= 0.01 || x + r < vl || x - r > vr) return; c.globalAlpha = Math.min(1, a); c.drawImage(img, x - r, y - r, r * 2, r * 2); };

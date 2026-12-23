@@ -994,7 +994,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -1533,6 +1533,41 @@ section('mapa', () => {
     const used = Object.entries(keys).filter(([a]) => a !== 'map').flatMap(([, ks]) => ks);
     ok('ação Mapa: tecla M (livre), botão LT no controle (LB e RB são Correr)', acts.includes('map') && keys.map[0] === 'KeyM' && !used.includes('KeyM') && pad[6] === 'map' && !pad[4] && Object.values(pad).filter(a => a === 'map').length === 1);
     ok('com painel aberto a tecla do mapa ainda chega (para fechar o mapa)', /a !== 'cancel' && a !== 'map'/.test(src)); }
+});
+
+section('criaturas', () => {
+  // as criaturas da noite na estrada (src/game/prowl.js): quem mora onde, o medidor de cada uma, o ritmo e a luta
+  const R = G.ROAD, PR = G.PROWL;
+  const mk = (time = 22) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = 777; st.world.city = 'porto'; st.world.day = 2; st.world.time = time; G.startRoad(st, 'gorkhal'); st.world.road.ev = []; return st; };
+  ok('cada terra tem a sua criatura (campos e ermo: carniçal; costa: afogado; bosque e serra: vulto)',
+    G.prowlKind('campos') === 'carnical' && G.prowlKind('ermo') === 'carnical' && G.prowlKind('costa') === 'afogado' && G.prowlKind('bosque') === 'vulto' && G.prowlKind('serra') === 'vulto' && G.prowlKind('nada') === null);
+  // carniçal: ouve, não vê — andando perto enche devagar (passa em ~4 s), correndo enche em menos de meio segundo; fora do raio esfria
+  const walkSus = G.prowlSus('carnical', { d: 200, moving: true }), runSus = G.prowlSus('carnical', { d: 200, moving: true, running: true });
+  ok('carniçal: andando enche devagar, correndo enche logo, longe esfria', walkSus > 0 && 1 / walkSus > 3 && 1 / runSus < 0.5 && G.prowlSus('carnical', { d: 900, running: true }) === -PR.COOL, [walkSus, runSus]);
+  ok('carniçal desconfiado (já acordou uma vez) ouve melhor', G.prowlSus('carnical', { d: 200, moving: true, mode: 'wary' }) > walkSus);
+  // vulto: enxerga para a frente; pelas costas o raio é curto (110) e enche mais devagar
+  ok('vulto: de frente enxerga de longe; pelas costas só de pertinho e devagar',
+    G.prowlSus('vulto', { d: 300, moving: true }) > 0 && G.prowlSus('vulto', { d: 300, moving: true, behind: true }) < 0 && G.prowlSus('vulto', { d: 80, moving: true, behind: true }) < G.prowlSus('vulto', { d: 80, moving: true }));
+  ok('afogado não tem medidor (sobe quando alguém pisa perto)', G.prowlSus('afogado', { d: 10, running: true }) === 0 && D.prowlers.afogado.rise > 0);
+  // perseguição: carniçal mais lento que o herói correndo (370) e o vulto mais rápido, mas desiste antes
+  ok('carniçal persegue mais devagar que o herói correndo; vulto mais rápido e desiste mais cedo', D.prowlers.carnical.chase < 370 && D.prowlers.vulto.chase > 370 && D.prowlers.vulto.giveUp < D.prowlers.carnical.giveUp);
+  // ritmo: só de noite, nunca nas pontas, uma a cada GAP, no máximo MAX por viagem
+  { const day = mk(12), st = mk(22), mid = R.LEN / 2;
+    ok('de dia não aparece; de noite sim (no meio da estrada)', !G.prowlDue(day, mid) && G.prowlDue(st, mid));
+    ok('nunca perto dos portões', !G.prowlDue(st, R.START + 100) && !G.prowlDue(st, R.LEN - R.GATE - 100));
+    G.prowlMark(st, mid); ok('depois de uma, a próxima só depois de GAP andado', !G.prowlDue(st, mid + PR.GAP - 10) && G.prowlDue(st, mid + PR.GAP + 10));
+    for (let i = 1; i < PR.MAX; i++) G.prowlMark(st, mid + i * PR.GAP * 2);
+    ok('no máximo MAX por viagem', st.world.road.prowl.n === PR.MAX && !G.prowlDue(st, R.LEN * 0.2));
+    const sp = G.prowlSpot(mk(22), mid, 1, 900), busy = G.encList(st, 'road').map(e => e.x).concat(G.caveSpots(st.world.road.from, st.world.road.to).map(s => s.x));
+    ok('o lugar dela fica longe de encontros e de bocas de covil', sp === null || busy.every(b => Math.abs(b - sp) >= PR.CLEAR), [sp]);
+    ok('a criatura que aparece fica no save da viagem', !!G.sanitizeRoad(JSON.parse(JSON.stringify(st.world.road))));
+  }
+  // a mesma viagem e o mesmo número → a mesma criatura; e na luta ela golpeia primeiro quando vem correndo
+  { const a = G.prowlFoe(mk(22), 'carnical', 1, 'campos'), b = G.prowlFoe(mk(22), 'carnical', 1, 'campos'), c = G.prowlFoe(mk(22), 'carnical', 2, 'campos');
+    ok('mesma viagem e mesmo número: a mesma criatura', JSON.stringify(a) === JSON.stringify(b) && a.id !== c.id);
+    ok('criatura com olhos próprios e fundo certo', a.look.eyes === 'ghoul' && G.prowlFoe(mk(22), 'afogado', 1, 'costa').look.eyes === 'drown' && G.prowlFoe(mk(22), 'vulto', 1, 'bosque').place === 'forest');
+  }
+  ok('regras de luta do carniçal e do afogado existem', !!G.ITEM_RULES.cr_carnical && !!G.ITEM_RULES.cr_afogado && typeof G.ITEM_RULES.cr_carnical.onHit === 'function');
 });
 
 section('temas', () => {
