@@ -175,6 +175,40 @@ function manage(state, style, botName) {
 }
 
 // ---------- campanha completa ----------
+// ---------- fontes fora da arena (src/game/side.js), com --side: o que uma pessoa faria entre uma luta e outra ----------
+// O bot treina com o mestre se sobra ouro, faz os bicos do dia (acertos pela habilidade), caça o procurado da semana de noite e
+// entra no torneio da semana com a vida cheia. A experiência de cada fonte vai para log.side.xp, para a conta de quanto cada uma rende.
+const JOB_HITS = { skilled: [4, 5], average: [2, 4], careless: [0, 2] };
+const totalXp = h => { let n = h.xp; for (let l = 1; l < h.level; l++) n += Game.xpToNext(l); return n; };
+function sideWork(state, botName, log, opt) {
+  const h = state.hero, sd = log.side, r = AoB.makeRng(AoB.hashStr(`${state.seed}|${state.world.day}|${log.fights}|side`) >>> 0 || 1);
+  const count = (k, fn) => { const x0 = totalXp(h), out = fn(); sd.xp[k] += totalXp(h) - x0; if (out) sd.n[k]++; return out; };
+  const reserve = Game.roomCost(h) * 2 + (botName === 'careless' ? 0 : 3 * D.consumables.pot_hp_s.price);
+  // torneio: uma vez por semana, com a vida cheia; entre as lutas, uma poção se estiver baixo (quem não é descuidado)
+  const tc = Game.tourCheck(state);
+  if (tc.ok && !tc.resume && h.gold >= tc.T.fee + reserve && botName !== 'careless') {
+    rest(state, botName, true);
+    count('tour', () => { let f = Game.tourStart(state), won = false;
+      while (f) { const B = fight(state, f, botName, opt.assist), rw = Game.applyFightResult(state, B, f, B.result, opt.assist); log.fights++; log.side.fights++;
+        if (!rw.tour || !rw.tour.next) { won = !!(rw.tour && rw.tour.won); break; }
+        if (Game.hpf(h) < 0.6 && (h.inventory.pot_hp_m || h.inventory.pot_hp_s)) Game.drinkOutside(state, h.inventory.pot_hp_m ? 'pot_hp_m' : 'pot_hp_s');
+        f = rw.tour.next; }
+      return won; });
+  }
+  // cartaz: aceita e caça de noite (2 níveis acima: o descuidado não arrisca)
+  const W = Game.wantedOf(state);
+  if (botName !== 'careless' && W.st !== 'done') {
+    if (W.st === 'open') Game.wantedAccept(state);
+    rest(state, botName, true);
+    const t = state.world.time; if (t >= 6 && t < 20) Game.advanceTime(state, 20 - t);
+    count('wanted', () => { const f = Game.wantedOf(state).foe, B = fight(state, f, botName, opt.assist), rw = Game.applyFightResult(state, B, f, B.result, opt.assist); log.fights++; log.side.fights++; return !!rw.wanted; });
+  }
+  // treino: se o ouro sobra depois da reserva
+  if (Game.trainCheck(state).ok && h.gold >= Game.SIDE.trainCost(h.level) + reserve) count('train', () => !!Game.train(state));
+  // bicos: de dia, até 2
+  for (let k = 0; k < 2; k++) { if (!Game.jobCheck(state).ok) break; const [lo, hi] = JOB_HITS[botName] || JOB_HITS.average; count('job', () => !!Game.jobDone(state, r.int(lo, hi))); }
+}
+
 function campaign(style, botName, seed, opt = {}) {
   const origin = ORIGIN_OF[style], state = Game.newHero({ name: 'Bot', origin, alloc: BUILD[style].alloc, styleId: style, seed });
   if (style === 'colosso') { state.hero.equipment.weapon = null; }
@@ -195,6 +229,7 @@ function campaign(style, botName, seed, opt = {}) {
       // duelo do dia: quem não é descuidado desce para o Fácil depois de 2 derrotas nos últimos 3 (uma pessoa faria isso; sempre no
       // Normal, a Muralha com o equipamento inicial perdia 77% no nível 8, não juntava ouro para comprar e nunca saía do lugar)
       const rec = log.recent || (log.recent = []), easy = botName !== 'careless' && rec.slice(-3).filter(x => !x).length >= 2;
+      if (opt.side) { log.side = log.side || { fights: 0, xp: { train: 0, job: 0, wanted: 0, tour: 0 }, n: { train: 0, job: 0, wanted: 0, tour: 0 } }; sideWork(state, botName, log, opt); }
       rest(state, botName, false); const duel = Game.quickDuels(state)[easy ? 0 : 1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; rec.push(B.result === 'win'); if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
     }
     rest(state, botName, true);
@@ -256,11 +291,15 @@ if (require.main === module && process.argv.includes('--parity')) {
 }
 if (require.main === module) {
   const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-  const runs = +arg('runs', 6), botsSel = arg('bot', 'all'), stylesSel = arg('style', 'all'), assist = process.argv.includes('--assist');
+  const runs = +arg('runs', 6), botsSel = arg('bot', 'all'), stylesSel = arg('style', 'all'), assist = process.argv.includes('--assist'), side = process.argv.includes('--side');
   const bots = botsSel === 'all' ? Object.keys(BOTS) : [botsSel], styles = stylesSel === 'all' ? Object.keys(BUILD) : [stylesSel];
   console.log(`runs=${runs} assist=${assist}\n${'bot'.padEnd(9)}${'estilo'.padEnd(10)}${'campanha'.padEnd(9)}${'lutas'.padEnd(8)}${'turnos'.padEnd(8)}${'derrotas'.padEnd(9)}${'1ª vez'.padEnd(8)}${'nível'.padEnd(7)}dias`);
   for (const b of bots) for (const s of styles) {
-    const res = []; for (let i = 0; i < runs; i++) res.push(campaign(s, b, 1000 + i * 77, { assist }));
+    const res = []; for (let i = 0; i < runs; i++) res.push(campaign(s, b, 1000 + i * 77, { assist, side }));
     const m = summarize(res); console.log(`${b.padEnd(9)}${s.padEnd(10)}${(m.finished * 100).toFixed(0).padStart(3)}%     ${m.fights.toFixed(0).padEnd(8)}${m.turns.toFixed(1).padEnd(8)}${m.losses.toFixed(1).padEnd(9)}${(m.firstTryRate * 100).toFixed(0).padStart(3)}%    ${m.level.toFixed(1).padEnd(7)}${m.days.toFixed(0)}`);
+    // --side: quanto da experiência da campanha veio de fora da arena, e de onde
+    if (side) { const tot = res.reduce((n, r) => n + totalXp(r.state.hero), 0), sx = k => res.reduce((n, r) => n + (r.log.side ? r.log.side.xp[k] : 0), 0), sn = k => res.reduce((n, r) => n + (r.log.side ? r.log.side.n[k] : 0), 0) / runs;
+      const parts = ['train', 'job', 'wanted', 'tour'].map(k => `${{ train: 'treino', job: 'bicos', wanted: 'cartaz', tour: 'torneio' }[k]} ${(sx(k) / tot * 100).toFixed(1)}% (${sn(k).toFixed(0)}×)`);
+      console.log(`${''.padEnd(19)}fora da arena ${(['train', 'job', 'wanted', 'tour'].reduce((n, k) => n + sx(k), 0) / tot * 100).toFixed(0)}% da experiência: ${parts.join(' · ')}`); }
   }
 }

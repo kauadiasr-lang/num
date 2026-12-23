@@ -122,7 +122,7 @@
   };
 
   AoB.ResultUI = {
-    /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action) recebe 'plaza' | 'rematch' */
+    /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action) recebe 'plaza' | 'rematch' | 'next' (torneio) */
     show(r) {
       const { state, foe, B, rewards: rw, result } = r, win = result === 'win', [title, sub] = RESULT_TEXT[result] || RESULT_TEXT.lose;
       const hero = state.hero, body = el('div', { class: `res res--${win ? 'win' : 'lose'}` });
@@ -163,6 +163,15 @@
         if (it.slot && it.slot !== 'consumable' && it.slot !== 'material') Tips.first('loot', null, { any: true });     // aparece depois do resultado, na praça
         body.append(el('div', { class: `res__drop rar--${it.rarity || 'common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'bag', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, `${(D.rarityNames && D.rarityNames[it.rarity]) || it.rarity || ''} · novo no seu baú`))));
       }
+      // cartaz de procurado: a recompensa do cartaz, por cima do que a luta pagou (src/game/side.js)
+      if (rw.wanted) body.append(el('div', { class: 'res__drop rar--rare' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('scroll', 26) }), el('div', { class: 'grow' },
+        el('div', { class: 'item__name' }, `Recompensa do cartaz: +${AoB.fmt(rw.wanted.gold)} de ouro`), el('div', { class: 'item__meta' }, `+${rw.wanted.xp} de experiência. O cartaz da cidade fica carimbado até a semana que vem.`))));
+      // torneio da semana: o passo em que você está, o prêmio no fim ou a saída
+      if (rw.tour) { const t = rw.tour, steps = el('span', { class: 'res__tour' });
+        for (let k = 0; k < t.of; k++) steps.append(el('i', { class: k < t.round ? 'on' : t.out && k === t.round ? 'out' : '' }));
+        body.append(el('div', { class: `res__drop ${t.won ? 'rar--legend' : 'rar--common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(t.won ? 'crown' : t.out ? 'flag' : 'trophy', 26) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, t.won ? `Campeão do torneio: +${AoB.fmt(t.gold)} de ouro` : t.out ? 'Fora do torneio' : `Torneio: ${t.round} de ${t.of} vencidas`, ' ', steps),
+          el('div', { class: 'item__meta' }, t.won ? `+${t.xp} de experiência. O próximo torneio abre na semana que vem.` : t.out ? 'Sem multa: a inscrição fica com a arena. O próximo abre na semana que vem.' : `Próximo: ${t.next.name}, nível ${t.next.level}. A vida não volta entre as lutas.`)))); }
       // espólio: a poção que o rival não chegou a beber (Game.applyFightResult)
       if (rw.loot && D.consumables[rw.loot]) { const it = D.consumables[rw.loot];
         body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'potion', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Espólio: ${it.name}`), el('div', { class: 'item__meta' }, 'O rival não chegou a beber. Foi para a sua bolsa.')))); }
@@ -177,13 +186,15 @@
       for (const gr of rw.runesGrown || []) { const R = D.runes[gr.id], C = R && D.runeCultures[R.culture], it = D.item(gr.itemId); if (!R) continue;
         body.append(el('div', { class: 'res__drop rar--epic', style: { '--rc': C.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(R.icon, 26), style: { color: C.color } }),
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${R.name} cresceu: grau ${D.runeGrades[gr.g]}`), el('div', { class: 'item__meta' }, `${it ? it.name + ' · ' : ''}${R.desc(gr.g)}`)))); }
-      for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro de Contratos.')))); }
+      for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro da Cidade.')))); }
       if (!win && r.foe && r.foe.grant) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('drop', 20) }), el('div', null, 'O rito falhou, mas as Essências continuam com você. Tente de novo quando quiser.')));
       if (!win) { const tip = defeatTip(B, state, foe, rw); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
       if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
 
       const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); };
-      const foot = [UI.btn('Voltar à praça', { variant: 'primary', onClick: () => done('plaza') })];
+      // torneio no meio: a próxima luta é o botão principal; voltar à praça tira você do torneio
+      const foot = rw.tour && rw.tour.next ? [UI.btn('Próxima luta', { variant: 'primary', icon: 'sword', onClick: () => done('next') }), UI.btn('Sair do torneio', { variant: 'ghost', onClick: () => done('plaza') })]
+        : [UI.btn('Voltar à praça', { variant: 'primary', onClick: () => done('plaza') })];
       if ((!foe.quick || foe.trial) && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', onClick: () => done('rematch') }));
       const h = UI.open({ id: 'result', title: win ? 'Fim da luta' : 'Fim da luta', icon: win ? 'trophy' : 'skull', width: '34rem', body, footer: foot, closable: false, cls: 'panel--result', silent: true });
       AoB.Audio.play(win ? (foe.champion ? 'fanfare_boss' : 'fanfare_win') : 'defeat', { vol: 0.9 });

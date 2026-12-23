@@ -22,6 +22,10 @@
     gate: { icon: 'gate', text: 'O Portão leva às outras cidades, a pé (6 horas de estrada), e à trilha da Floresta Ancestral (1 hora).', page: 'estrada' },
     beco: { icon: 'sleep', text: 'O beco é cama de graça, mas um ladrão pode levar ouro e uma peça. O quarto da taverna é seguro.', page: 'vida' },
     bank: { icon: 'coin', text: 'O ouro guardado no banco não vai para ladrão nem para a multa de derrota, e rende juros por dia.', page: 'vida' },
+    // fontes de experiência fora da escada (src/game/side.js)
+    discovery: { icon: 'flag', text: 'Lugar novo dá experiência na primeira vez: cada cidade, cada terra da estrada e a Floresta Ancestral.', page: 'fora' },
+    wanted: { icon: 'skull', text: 'Cartaz aceito. Depois das 20h, a pessoa do cartaz espera no Beco, no fim da rua. A recompensa vem por cima do que a luta paga.', page: 'fora' },
+    tour: { icon: 'trophy', text: 'Torneio: três lutas seguidas e a vida não volta entre elas. Guarde as poções para a última.', page: 'fora' },
     // primeira chegada em cada cidade (vinda da estrada): o que só ela tem
     city_porto: { icon: 'gate', text: 'Porto: {weapons} custam 10% menos aqui e aparecem mais na Ferraria.' },
     city_gorkhal: { icon: 'skull', text: 'Gorkhal: {weapons} custam 10% menos aqui. No Mestre de Estilos, a aba Provas do Fosso.', page: 'provas' },

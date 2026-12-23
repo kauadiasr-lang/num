@@ -220,6 +220,18 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Empurrão (na borda, uma vez por luta) | `guard` (0.8, vol 0.9) + `whiff` (0.9, vol 0.5) | baque surdo do escudo/braço no peito e o ar deslocado; o empurrado desliza com pó (reaproveitados: nenhum som de empurrão gravado ainda) |
 | Rival bebe poção | `potion` (0.9) + `heal` (0.9), as bolinhas do nome apagam com um pulo | os mesmos do herói: o rival usa a mesma poção (reaproveitados) |
 | Espólio: poção que o rival não bebeu | `potion` (0.7, rate 1.1) na tela de resultado | o vidro tilintando na bolsa (reaproveitado, um pouco mais agudo) |
+| Treino com o mestre | `swing_heavy` (0.6) + `clash` (0.45, +0,25 s) + `coin` (0.5, +0,5 s) | um golpe, o mestre apara, o ouro pago (reaproveitados) |
+| Bico em Porto (amarrar carga): acerto / erro | `knock` (0.7, sobe 4% a cada acerto) / `whiff` (0.5, rate 0.9) | o nó batendo na madeira do fardo / a corda que escapa |
+| Bico em Gorkhal (quebrar pedra): acerto / erro | `slam` / `hit_blunt` | a marreta no veio / a pancada seca que não racha |
+| Bico em Sylvaneth (encordoar arcos): acerto / erro | `arrow_shot` / `whiff` | a corda que canta / a corda frouxa |
+| Bico em Kharzum (malhar na forja): acerto / erro | `forge` / `hit_blunt` | o martelo no ferro no ponto / ferro frio |
+| Bico: acerto paga | `coin` (0.35, +0,08 s) junto do som do ofício | moeda a cada acerto |
+| Bico: fim | `coin_big` (0.6); sem nenhum acerto, `ui_deny` (0.6) | o patrão paga / não paga |
+| Cartaz aceito | `shuffle` (0.6) + `latch` (0.4, +0,2 s) | o papel arrancado do quadro e dobrado |
+| Descoberta (lugar novo) | `reveal_uncommon` (0.55) com o aviso | o mesmo brilho de peça incomum: achado (reaproveitado) |
+| Inscrição no torneio | `coin` (0.6) | a taxa paga |
+| Campeão do torneio | `fanfare_boss` (a 3ª luta é "campeão") | a fanfarra de chefe que já existe |
+| Nível vindo de fora da luta | `levelup` (1.0) + a faixa dourada | o mesmo da tela de resultado |
 | Ancorado / Falange | `guard` (0.7 / 0.85) | pé firme, escudo erguido |
 | Chão Firme (botas cravadas) | `step_dirt` (0.7) | os cravos mordendo a areia |
 | Eco / Maré / Juramento (anéis) | `cast` (1.5) / `heal` (1.3) / `barrier` (1.2) | magia sem custo, mana voltando, promessa cumprida |

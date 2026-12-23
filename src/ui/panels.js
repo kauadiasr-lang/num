@@ -230,9 +230,15 @@
 
   // ---------- quadro de contratos ----------
   P.board = function () {
-    const state = Run.state, h = UI.open({ id: 'board', title: 'Quadro de Contratos', icon: 'scroll', width: '40rem', body: el('div', { class: 'stack' }) });
+    const state = Run.state, h = UI.open({ id: 'board', title: 'Quadro da Cidade', icon: 'scroll', width: '40rem', body: el('div'), cls: 'panel--tall' });
+    // três abas: contratos (de sempre), o cartaz de procurado da semana e os bicos da cidade (src/ui/side.js)
     const draw = () => {
-      const box = h.body; box.innerHTML = '';
+      const tabs = UI.tabs([{ id: 'contracts', label: 'Contratos', icon: 'scroll', render: contracts }, { id: 'wanted', label: 'Procurado', icon: 'skull', render: () => P.wantedBox(draw) },
+        { id: 'jobs', label: 'Bicos', icon: (D.jobs[state.world.city] || {}).icon || 'hammer', render: () => P.jobsBox(draw) }], { initial: h._cur || 'contracts', onChange: id => { h._cur = id; } });
+      h.body.innerHTML = ''; h.body.append(tabs);
+    };
+    const contracts = () => {
+      const box = el('div', { class: 'stack' });
       box.append(el('p', { class: 'prose muted' }, 'Três contratos por dia. Aceite os que combinam com seu jeito de lutar; o progresso conta em qualquer luta, na arena ou nos duelos rápidos.'));
       state.world.contracts.list.forEach((c, i) => {
         const t = D.contractTemplates.find(x => x.id === c.tpl), st = c.state;
@@ -245,6 +251,7 @@
           st === 'accepted' || st === 'done' ? el('div', { style: { marginTop: '.5rem' } }, bar) : null,
           el('div', { class: 'row', style: { marginTop: '.4rem' } }, coin(c.gold), UI.chip('star', c.xp + ' XP'))));
       });
+      return box;
     };
     draw(); return h;
   };
@@ -272,8 +279,9 @@
         if (!Game.startRoad(state, id)) return; Run.save(); AoB.Engine.go('road', { state, slot: Run.slot, arrive: true }); } });
       const btn = here ? UI.chip('pin', 'Você está aqui') : UI.btn('Caravana', { variant: 'ghost', cls: 'btn--sm', icon: 'coin', disabled: hero.gold < cost, why: `Faltam ${cost - hero.gold} de ouro.`, tip: `6 horas, ${cost} de ouro`, onClick: async () => {
         hero.gold -= cost; AoB.Audio.play('coin'); h.close();
-        await AoB.Engine.fade(1.1, () => { state.world.city = id; if (!state.world.visited.includes(id)) state.world.visited.push(id); Game.advanceTime(state, 6); Game.refreshWorld(state); });
-        Run.save(); AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true }, { instant: true }); } });
+        let disc = null;          // primeira vez na cidade: experiência de descoberta (src/game/side.js), avisada depois da faixa da cidade
+        await AoB.Engine.fade(1.1, () => { state.world.city = id; if (!state.world.visited.includes(id)) state.world.visited.push(id); disc = Game.discover && Game.discover(state, 'city:' + id); Game.advanceTime(state, 6); Game.refreshWorld(state); });
+        Run.save(); AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true }, { instant: true }); if (AoB.SideUI) AoB.SideUI.discovered(disc, 2500); } });
       box.append(el('div', { class: `card row${here ? ' is-selected' : ''}`, style: { borderLeft: `6px solid ${pal.accent}` } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, c.name, ' ', UI.chip(D.origins[c.origin].icon, D.origins[c.origin].name)), el('div', { class: 'item__meta' }, c.blurb), el('div', { class: 'item__meta' }, `Especialidade: ${c.specialty.map(s => (D.weaponClasses && D.weaponClasses[s] && D.weaponClasses[s].name) || (s === 'shield' ? 'Escudos' : s)).join(', ')}${seen ? '' : ' · nunca visitada'}`),
         // o ofício rúnico da cidade (Forja de Kharzum, Ateliê de Sylvaneth): o motivo de ir até lá
         ...Object.values(D.runeCultures || {}).filter(C => C.city === id).map(C => el('div', { class: 'item__meta', style: { color: C.color } }, el('span', { html: I().svg(C.icon, 13) }), ` ${C.place}: ${C.name.toLowerCase()}`))), el('div', { class: 'row gate-go', style: { gap: '.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' } }, foot, btn)));

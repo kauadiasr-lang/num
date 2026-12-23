@@ -668,6 +668,60 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
 - **Fica em aberto**: Muralha × Baldur (53 turnos) e Predador × Baldur (15% do hábil); Nyx vence mais o bot médio (58%) que o hábil
   (40%), como já acontecia antes (64% × 71%); o descuidado que não se recupera.
 
+### 4.32 Revisão das mecânicas, parte 2B: experiência fora da arena
+- **Pedido** (usuário): "a arena deve ser mais devagar de upar nela [...] mas devem existir mais formas secundárias de upar".
+  Ideias 12 a 16 da lista de 17. A parte C (arena mais lenta, limite diário só na liga) vem depois e recalibra tudo com os bots
+  que já usam estas fontes.
+- **Regras puras em `src/game/side.js`**, tela em `src/ui/side.js`, estado no save em `state.side` (saneado; saves de antes chegam
+  sem e funcionam). Experiência sempre como fração de **um nível** (`xpToNext` do nível atual), para valer o mesmo no nível 3 e
+  no 28. Ouro sempre como múltiplo do **ouro de um duelo Normal do mesmo nível** (`Game.duelGoldAt`): em linha reta (40 + 14 por
+  nível, a primeira versão), o treino saía de graça no nível 25 e o bico não pagava nada.
+
+| Fonte | Onde | Limite | Custo | Experiência | Ouro |
+|---|---|---|---|---|---|
+| Treino com o mestre | Mestre de Estilos, aba Treino | 1 por dia | 1,5 duelo de ouro e 6 horas | 30% de um nível | — |
+| Bicos (minijogo) | Quadro da Cidade, aba Bicos | 2 por dia, 6h às 20h | 3 horas | 2% de um nível por acerto (5 tentativas) | 0,2 duelo por acerto |
+| Cartaz de procurado | Quadro, aba Procurado; luta no Beco depois das 20h | 1 por semana em cada cidade | a luta (nível +2) | 50% de um nível + a luta | 2,5 duelos + a luta |
+| Torneio da semana | Arena, aba Torneio | 1 por semana | inscrição de 0,5 duelo | 80% de um nível no fim + as 3 lutas | 4 duelos + as lutas |
+| Descobertas | estrada, caravana, floresta | 1 vez cada | — | cidade 50%, terra da estrada 20%, floresta 30% | — |
+
+- **Bico**: um minijogo de ritmo, o mesmo em toda cidade com o ofício e os sons de lá (amarrar carga no Porto, quebrar pedra em
+  Gorkhal, encordoar arcos em Sylvaneth, malhar na forja em Kharzum). Parar o ponteiro na faixa dourada (com colchetes: forma, não
+  só cor); a faixa encolhe e o ponteiro acelera a cada tentativa; semente do dia (recarregar não muda). Modo assistido: faixa 50%
+  mais larga. Paga por acerto; zero acerto gasta as horas e não paga.
+- **Cartaz**: o retrato do procurado é o mesmo boneco da luta, pintado uma vez no cartaz (só cabeça e ombros). O nível fica o do
+  dia em que aceitou. O nome nunca é o do herói (no teste o cartaz saiu com o nome do próprio jogador; o sorteio agora evita).
+- **Torneio**: a vida não volta entre as lutas (as poções valem); perder ou voltar à praça no meio tira do torneio sem multa nem
+  fadiga (a inscrição fica). A semana que vira no meio não apaga o torneio em andamento. A tela de resultado troca "Voltar à praça"
+  por "Próxima luta" / "Sair do torneio".
+- **Quadro de Contratos** virou **Quadro da Cidade** (contratos, procurado, bicos). Textos antigos do Guia que ainda falavam em
+  "Quadro de Duelos" corrigidos. Página nova no Guia: "Fora da arena", com a lista de descobertas (as que faltam aparecem como ???).
+- **Testes** (`verify.js`, seção "fora da arena", 42 verificações): treino (custo, horas, 1 por dia, recusa sem ouro e no nível
+  máximo); bicos (rodadas mais difíceis, semente estável, acerto na faixa, pagamento, 3º do dia e noite recusados, todo ofício com
+  ícone); descobertas (uma vez, origem não paga, save antigo não paga cidades já vistas); cartaz (nível +2, um por cidade, beco só
+  de noite e só aceito, recompensa uma vez, semana nova); torneio (níveis 0/+1/+2, inscrição uma vez, vida que não volta, prêmio uma
+  vez, derrota sem multa, sair no meio, virada de semana); save (vai e volta, lixo cai, save antigo sem o campo).
+- **Bots** (`tests/bots.js --side`): antes de cada duelo de treino o bot usa o mestre se sobra ouro, faz os bicos do dia (acertos:
+  hábil 4–5, médio 2–4, descuidado 0–2), caça o procurado da semana de noite e entra no torneio com a vida cheia (o descuidado não
+  arrisca cartaz nem torneio). 6 sementes, sem → com:
+
+| bot · estilo | lutas | dias | fora da arena (parte da experiência) |
+|---|---|---|---|
+| hábil Colosso | 139 → 75 | 122 → 77 | 57% (treino 13, bicos 4, cartaz 19, torneio 20) |
+| hábil Dança | 251 → 107 | 380 → 162 | 54% |
+| hábil Muralha | 354 → 162 | 534 → 280 | 58% |
+| hábil Predador | 223 → 135 | 195 → 146 | 66% |
+| médio Colosso | 212 → 121 | 262 → 162 | 58% |
+| médio Dança | 283 → 198 | 454 → 359 | 59% |
+| médio Muralha | 310 → 185 | 485 → 327 | 59% |
+| médio Predador | 351 → 210 | 491 → 335 | 64% |
+| descuidado C/D/M/P (campanha) | 67/17/0/0% → 100/100/50/17% | | 37–64% (quase tudo treino e bicos) |
+
+- **Em aberto (parte C)**: com a arena ainda rápida, as fontes novas já respondem por mais da metade da experiência dos bots, e o
+  cartaz é a maior (os bots ficam numa cidade só: quem viaja pega até 4 por semana). A parte C desacelera a arena (limite de lutas
+  da liga por dia, duelo rápido sem limite mas pagando menos, teto por liga) e recalibra os valores desta tabela juntos, com estes
+  mesmos bots.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

@@ -40,7 +40,7 @@
       { title: 'O ciclo de um gladiador', intro: 'Cada volta deixa o seu herói mais forte e abre a próxima liga. No topo da Liga Lendária, o Imperador espera.',
         steps: [
           { icon: 'gate', name: 'Praça', text: 'Ande pela cidade, fale com os moradores, compre armas, armaduras, poções e tomos.' },
-          { icon: 'sword', name: 'Arena', text: 'No Quadro de Duelos: lutas rápidas, contratos do dia e a Escada da liga com os campeões.' },
+          { icon: 'sword', name: 'Arena', text: 'A Escada da liga com os campeões, os duelos rápidos e o torneio da semana. Contratos, cartaz de procurado e bicos ficam no Quadro da Cidade.' },
           { icon: 'coin', name: 'Recompensa', text: 'Vencer dá ouro e experiência. Contratos cumpridos pagam a mais. Campeões deixam peças raras.' },
           { icon: 'star', name: 'Evolução', text: 'Cada nível dá 3 pontos de atributo e 1 de estilo. Vença o campeão da liga para subir.' }] },
       { title: 'Controles', intro: touch ? 'No toque: o direcional anda, o botão Usar entra e conversa, e cada ação da luta tem o seu botão.' : 'Todas as teclas podem ser trocadas em Configurações → Controles.',
@@ -172,7 +172,7 @@
         entries: d.cityOrder.map(id => { const c = d.cities[id]; return { icon: d.origins[c.origin] ? d.origins[c.origin].icon : 'gate', name: c.name, tags: [['sword', c.arena]].concat((c.specialty || []).map(s => [d.weaponClasses[s] ? d.weaponClasses[s].icon : 'shield', d.weaponClasses[s] ? d.weaponClasses[s].name : 'Escudos'])), text: c.blurb }; }) },
       { title: 'Ligas', intro: 'Vencer o campeão da liga abre a próxima. A Escada mostra quem falta.',
         steps: d.leagues.map(l => ({ icon: 'crown', name: `${l.name} · níveis ${l.levels[0]}–${l.levels[1]}`, text: l.intro })) },
-      { title: 'Contratos do dia', intro: 'Três por dia no Quadro de Duelos. Cumprir paga ouro e experiência extra.',
+      { title: 'Contratos do dia', intro: 'Três por dia no Quadro da Cidade. Cumprir paga ouro e experiência extra.',
         entries: d.contractTemplates.map(t => ({ icon: t.icon, name: t.name, text: t.text.replace('{n}', t.n.join('/')) })) },
     ];
   } });

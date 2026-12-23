@@ -68,7 +68,8 @@ async function fightToEnd(p, max = 500) {
   }
   return false;
 }
-const closeTips = p => p.evaluate(() => { for (const t of document.querySelectorAll('.tip-card button, .coach button')) t.click(); });
+// fecha as dicas pelo "Entendi" (o botão "Guia" da mesma dica abre o Guia por cima da cena e segura a luta)
+const closeTips = p => p.evaluate(() => { for (const t of document.querySelectorAll('.tip-card button, .coach button')) if (!/Guia/.test(t.textContent)) t.click(); });
 const newRun = (p, o) => p.evaluate(o => {
   const G = AoB.Game, st = G.newHero({ name: 'Lia', origin: o.origin || 'humano', styleId: o.style || 'danca', look: { sex: 'f' } }), h = st.hero;
   h.level = o.level || 10; h.attrs = G.statsFromProfile(o.prof || { for: 3, agi: 4, int: 2, def: 3, pre: 3, sor: 1 }, h.level, h.origin); h.equipment.weapon = 'w_sword_2';

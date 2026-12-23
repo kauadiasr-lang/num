@@ -79,7 +79,7 @@
     tavern:    { name: 'Taverneiro',        icon: 'mug',     building: 'tavern', verb: 'Entrar' },
     arcanist:  { name: 'Arcanista',         icon: 'sparkle', building: 'arcane', verb: 'Ver o mercado' },
     trainer:   { name: 'Mestre de Estilos', icon: 'book',    building: 'school', verb: 'Treinar' },
-    board:     { name: 'Quadro de Contratos', icon: 'scroll', building: 'board', verb: 'Ver contratos' },
+    board:     { name: 'Quadro da Cidade', icon: 'scroll', building: 'board', verb: 'Contratos, procurado e bicos' },
     gate:      { name: 'Guarda do Portão',  icon: 'gate',    building: 'gate',   verb: 'Viajar' },
     arena:     { name: 'Mestre da Arena',   icon: 'trophy',  building: 'arena',  verb: 'Entrar na arena' },
     banker:    { name: 'Banqueiro',         icon: 'coin',    building: 'bank',   verb: 'Entrar no banco' },

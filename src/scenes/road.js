@@ -191,7 +191,9 @@
       // a cidade nova é montada com a tela fechada (transição do motor), e a viagem só conta depois que a troca foi aceita
       AoB.Audio.play('door_open', { vol: 0.5 });
       const gate = R.Plaza.PLACES.find(p => p.id === 'gate'), ok = AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true, at: gate.x + 170 }, { cx: 0.62, cy: 0.62 });
-      Game.arriveRoad(state); Run.save(); await ok;
+      Game.arriveRoad(state);
+      const disc = Game.discover && Game.discover(state, 'city:' + state.world.city);      // primeira vez na cidade: avisa depois da faixa dela
+      Run.save(); if (AoB.SideUI) AoB.SideUI.discovered(disc, 2500); await ok;
     }
     // "Pedidos cumpridos": cada pedido entregue no portão, com o que pagou (paga uma vez só: o pedido vira resolvido)
     function payDue() {
@@ -280,6 +282,7 @@
       // avisos de primeira vez: a estrada em si (só na saída da cidade) e a noite nela
       g.setTimeout(() => { if (AoB.Engine.sceneId !== 'road' || !AoB.Tips) return; if (params.arrive) AoB.Tips.first('road', { city: D.cities[trip.to].name }); if (isNight()) AoB.Tips.first('road_night'); }, params.arrive ? 2600 : 1200);
       if (params.arrive) g.setTimeout(() => { if (AoB.Engine.sceneId === 'road') { UI.banner(D.biomes[zone].name, `${D.cities[trip.from].name} → ${D.cities[trip.to].name}`, { kind: 'gold', ms: 1900 }); AoB.Audio.play('title_hit', { vol: 0.4, rate: 0.9 }); } }, 500);
+      { const disc = Game.discover && Game.discover(state, 'biome:' + zone); if (disc && AoB.SideUI) AoB.SideUI.discovered(disc, params.arrive ? 2500 : 600); }   // a terra da saída também conta
       Run.save();
       if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, LEN - EDGE); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
         counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + near.n.gr.t : null) };
@@ -341,7 +344,9 @@
       road.setTime(state.world.time, state.world.weather);
       // mudou de terra: faixa com o nome (uma vez por divisa; ida e volta com folga para não piscar)
       const z = Game.biomeAt(L, hero.x); zoneT -= dt;
-      if (z !== zone && zoneT <= 0) { zone = z; zoneT = 6; const B = D.biomes[z]; if (!UI.stack.length) UI.banner(B.name, B.lines[0], { kind: 'gold', ms: 2200 }); AoB.Audio.play('title_hit', { vol: 0.3, rate: 1.1 }); refreshHud(true); syncWorld(); }
+      if (z !== zone && zoneT <= 0) { zone = z; zoneT = 6; const B = D.biomes[z]; if (!UI.stack.length) UI.banner(B.name, B.lines[0], { kind: 'gold', ms: 2200 }); AoB.Audio.play('title_hit', { vol: 0.3, rate: 1.1 }); refreshHud(true); syncWorld();
+        // primeira vez nesta terra: experiência de descoberta, avisada quando a faixa sai (uma faixa por vez)
+        const disc = Game.discover && Game.discover(state, 'biome:' + z); if (disc) { Run.save(); AoB.SideUI.discovered(disc, 2300); } }
       ambience(false);
 
       // quem passa

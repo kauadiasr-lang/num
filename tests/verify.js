@@ -994,7 +994,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how']);       // o que quem chama preenche (o resto vira tecla)
@@ -1126,6 +1126,79 @@ section('pocoes e turno', () => {
     const B = C.create({ hero: G.fighterFromHero(hs.hero), foe: G.fighterFromFoe(rv), seed: 3, foeDef: rv }); B.out = []; C.begin(B); C.advance(B); B.e.hp = 0; B.over = true; B.result = 'win';
     const rw = G.applyFightResult(hs, B, rv, 'win', false);
     ok('vitória com poção sobrando: Espólio na bolsa', rw.loot === 'pot_hp_s' && hs.hero.inventory.pot_hp_s === 1, { loot: rw.loot, inv: hs.hero.inventory }); }
+});
+
+section('fora da arena', () => {
+  const X = G.SIDE, fresh = (level = 5, gold = 2000) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca', seed: 21 }); st.hero.level = level; st.hero.gold = gold; return st; };
+  const lvl = (st, f) => Math.max(1, Math.round(G.xpToNext(st.hero.level) * f));
+  // treino: paga, passa 6 horas, 30% de um nível, uma vez por dia; nível máximo não treina
+  { const s = fresh(8), g0 = s.hero.gold, t0 = s.world.time, r = G.train(s);
+    ok('treino: cobra 1,5 duelo de ouro, passa 6 h e dá 30% de um nível', r && r.cost === X.trainCost(8) && Math.abs(r.cost - 1.5 * G.duelGoldAt(8)) <= 3 && s.hero.gold === g0 - r.cost && s.world.time === t0 + 6 && r.xp === lvl(s, 0.3) && s.hero.xp === r.xp, r);
+    ok('preços acompanham o ouro do duelo (o treino do nível 25 custa >10× o do 5)', X.trainCost(25) > 10 * X.trainCost(5) && X.jobGold(25) > 10 * X.jobGold(5) && X.tourGold(25) > X.tourGold(12), [X.trainCost(5), X.trainCost(25), X.jobGold(5), X.jobGold(25)]);
+    ok('treino: só uma vez por dia', G.train(s) === null && /hoje/.test(G.trainCheck(s).why));
+    G.sleepUntilMorning(s, 'room'); ok('treino: no dia seguinte, de novo', G.trainCheck(s).ok);
+    const p = fresh(8, 10); ok('treino: sem ouro, diz quanto falta', !G.trainCheck(p).ok && /Faltam \d+ de ouro/.test(G.trainCheck(p).why));
+    const m = fresh(G.MAX_LEVEL); ok('treino: no nível máximo o mestre recusa', !G.trainCheck(m).ok && G.train(m) === null); }
+  // bicos: 2 por dia, só de dia; paga por acerto; o minijogo é o mesmo ao recarregar
+  { const s = fresh(10); s.world.time = 8; const rr = G.jobRounds(s);
+    ok('bico: 5 tentativas, faixa encolhe e ponteiro acelera', rr.length === X.JOB_TRIES && rr.every((r, i) => i === 0 || (r.w < rr[i - 1].w && r.speed > rr[i - 1].speed)) && rr.every(r => r.c - r.w / 2 >= 0 && r.c + r.w / 2 <= 1), rr);
+    ok('bico: mesma semente, mesmo minijogo', JSON.stringify(G.jobRounds(s)) === JSON.stringify(rr));
+    ok('bico: acerto é dentro da faixa', G.jobHit(rr[0], rr[0].c) && G.jobHit(rr[0], rr[0].c + rr[0].w / 2 - 1e-6) && !G.jobHit(rr[0], rr[0].c + rr[0].w / 2 + 0.01));
+    const g0 = s.hero.gold, r = G.jobDone(s, 5);
+    ok('bico: 5 acertos pagam 5× o ouro e 10% de um nível, em 3 horas', r.gold === 5 * X.jobGold(10) && s.hero.gold === g0 + r.gold && r.xp === lvl(s, 0.1) && s.world.time === 11, r);
+    ok('bico: o segundo do dia muda o minijogo', JSON.stringify(G.jobRounds(s)) !== JSON.stringify(rr));
+    const z = G.jobDone(s, 0); ok('bico: 0 acerto não paga nada, mas gasta o horário', z.gold === 0 && z.xp === 0 && s.world.time === 14, z);
+    ok('bico: o terceiro do dia é recusado', G.jobDone(s, 5) === null && /2 bicos/.test(G.jobCheck(s).why));
+    const n = fresh(10); n.world.time = 21; ok('bico: de noite ninguém contrata', !G.jobCheck(n).ok && G.jobCheck(n).night && G.jobDone(n, 5) === null);
+    ok('bico: toda cidade tem o seu ofício (com ícone e sons que existem)', D.cityOrder.every(c => D.jobs[c] && iconNames.has(D.jobs[c].icon)), D.cityOrder.filter(c => !D.jobs[c])); }
+  // descobertas: uma vez cada, a cidade de origem já conta
+  { const s = fresh(6), o = s.world.city, other = D.cityOrder.find(c => c !== o);
+    ok('descoberta: a cidade de origem não paga de novo', G.discover(s, 'city:' + o) === null);
+    const d = G.discover(s, 'city:' + other); ok('descoberta: cidade nova vale 50% de um nível, uma vez', d && d.xp === lvl(s, 0.5) - 0 && G.discover(s, 'city:' + other) === null, d);
+    const b = G.discover(s, 'biome:serra'), f = G.discover(s, 'forest');
+    ok('descoberta: terra da estrada 20%, floresta 30%', b && f && b.xp > 0 && f.xp > 0 && G.discover(s, 'biome:serra') === null && G.discover(s, 'forest') === null, { b, f });
+    ok('descoberta: lixo não conta', G.discover(s, 'biome:lua') === null && G.discover(s, 'x') === null);
+    const L = G.discList(s); ok('descoberta: a lista tem 4 cidades, as terras e a floresta', L.length === D.cityOrder.length + Object.keys(D.biomes).length + 1 && L.filter(x => x.found).length === 4, L.filter(x => x.found).map(x => x.key));
+    const old = fresh(6); old.world.visited = D.cityOrder.slice(); delete old.side;
+    ok('descoberta: save antigo com as cidades já vistas não paga por elas', D.cityOrder.every(c => G.discover(old, 'city:' + c) === null)); }
+  // cartaz: um por semana e por cidade, 2 níveis acima; paga uma vez
+  { const s = fresh(9), W = G.wantedOf(s);
+    ok('cartaz: aberto, 2 níveis acima, mesma pessoa a semana toda', W.st === 'open' && W.lv === 11 && W.foe.level === 11 && (s.world.time = 22, G.wantedOf(s).foe.name === W.foe.name), W.foe.name);
+    ok('cartaz: cada cidade tem o seu', D.cityOrder.map(c => G.wantedOf(s, c).foe.name).filter((n, i, a) => a.indexOf(n) === i).length >= 3);
+    { const nm = W.foe.name.split(' ')[0], t = fresh(9); t.hero.name = nm; ok('cartaz: o procurado nunca tem o nome do herói', G.wantedOf(t).foe.name.split(' ')[0] !== nm && G.tourOf(t).foes.every(f => f.name.split(' ')[0] !== nm), nm); }
+    ok('cartaz: no beco só depois de aceitar', G.wantedHere(s) === null);
+    G.wantedAccept(s); s.world.time = 14; const day = G.wantedHere(s); s.world.time = 22; const night = G.wantedHere(s);
+    ok('cartaz aceito: de dia não está, de noite está', day && !day.night && night && night.night);
+    s.hero.level = 14; ok('cartaz: o nível fica o do dia em que aceitou', G.wantedOf(s).lv === 11);
+    const f = G.wantedOf(s).foe, B = C.create({ hero: G.fighterFromHero(s.hero), foe: G.fighterFromFoe(f), seed: 5, foeDef: f }); B.out = []; C.begin(B); B.e.hp = 0; B.over = true; B.result = 'win';
+    const g0 = s.hero.gold, rw = G.applyFightResult(s, B, f, 'win', false);
+    ok('cartaz: vencer paga a recompensa por cima da luta, uma vez', rw.wanted && rw.wanted.gold === X.wantedGold(11) && s.hero.gold === g0 + rw.gold + rw.wanted.gold && G.wantedOf(s).st === 'done' && G.wantedWin(s, f) === null, rw.wanted);
+    ok('cartaz: não mexe na escada nem nos duelos do dia', !s.ladder.defeated.length);
+    s.world.day += 7; ok('cartaz: semana nova, cartaz novo', G.wantedOf(s).st === 'open' && G.wantedOf(s).foe.name !== f.name); }
+  // torneio: taxa, 3 lutas seguidas, vida não volta, perder encerra sem multa, prêmio uma vez
+  { const s = fresh(12, 3000), T0 = G.tourOf(s);
+    ok('torneio: 3 lutas, do seu nível ao +2, a última é o campeão', T0.foes.length === 3 && T0.foes.map(f => f.level).join() === '12,13,14' && T0.foes[2].champion && !T0.foes[0].champion);
+    const g0 = s.hero.gold, f1 = G.tourStart(s); ok('torneio: inscrição cobrada uma vez', f1 && s.hero.gold === g0 - T0.fee && G.tourStart(s).id === f1.id && s.hero.gold === g0 - T0.fee);
+    const win = (f, hpLeft) => { const B = C.create({ hero: G.fighterFromHero(s.hero), foe: G.fighterFromFoe(f), seed: 9, foeDef: f }); B.out = []; C.begin(B); B.p.hp = Math.round(B.p.d.hpMax * hpLeft); B.e.hp = 0; B.over = true; B.result = 'win'; return G.applyFightResult(s, B, f, 'win', false); };
+    const r1 = win(f1, 0.6); ok('torneio: vencer a 1ª leva à 2ª, sem prêmio ainda', r1.tour && r1.tour.round === 1 && r1.tour.next && !r1.tour.won && G.tourOf(s).st === 'on', r1.tour);
+    ok('torneio: a vida não volta entre as lutas', Math.abs(G.hpf(s.hero) - 0.6) < 0.01, G.hpf(s.hero));
+    const r2 = win(r1.tour.next, 0.4), gb = s.hero.gold, r3 = win(r2.tour.next, 0.3);
+    ok('torneio: a 3ª paga o prêmio e 80% de um nível, uma vez', r3.tour.won && r3.tour.gold === X.tourGold(12) && s.hero.gold === gb + r3.gold + r3.tour.gold && G.tourOf(s).st === 'won' && G.tourStart(s) === null, r3.tour);
+    const q = fresh(12, 3000), qf = G.tourStart(q), B = C.create({ hero: G.fighterFromHero(q.hero), foe: G.fighterFromFoe(qf), seed: 9, foeDef: qf }); B.out = []; C.begin(B); B.p.hp = 0; B.over = true; B.result = 'lose';
+    const gq = q.hero.gold, rq = G.applyFightResult(q, B, qf, 'lose', false);
+    ok('torneio: perder encerra, sem multa e sem fadiga', rq.tour && rq.tour.out && G.tourOf(q).st === 'out' && q.hero.gold === gq && G.fatigue(q.hero) === 0 && rq.penalty === 0, rq.tour);
+    const z = fresh(12, 3000); G.tourStart(z); ok('torneio: sair no meio encerra (a taxa fica)', G.tourQuit(z) && G.tourOf(z).st === 'out' && !G.tourCheck(z).ok);
+    const w = fresh(12, 3000); w.world.day = 7; w.world.time = 23; G.tourStart(w); w.world.day = 8;
+    ok('torneio: semana que vira no meio não apaga o torneio', G.tourOf(w).st === 'on' && G.tourOf(w).round === 0);
+    const poor = fresh(12, 5); ok('torneio: sem ouro para a inscrição, diz quanto falta', !G.tourCheck(poor).ok && /Faltam/.test(G.tourCheck(poor).why)); }
+  // save: estado novo vai e volta; lixo cai
+  { const s = fresh(10); s.world.time = 9; G.train(s); G.jobDone(s, 3); G.wantedAccept(s); G.tourStart(s); G.discover(s, 'biome:costa');
+    const back = G.sanitize(JSON.parse(JSON.stringify(s)));
+    ok('save: treino, bicos, cartaz, torneio e descobertas voltam iguais', JSON.stringify(back.side) === JSON.stringify(s.side), back.side);
+    const junk = G.sanitize(Object.assign(JSON.parse(JSON.stringify(s)), { side: { train: 'x', jobs: { day: -4, n: 99 }, disc: ['city:atlantida', 'forest', 'forest', 7], wanted: { lua: { wk: 1, st: 'hunt', lv: 3 }, porto: { st: 'roubado' } }, tour: { st: 'hack', round: 9 } } }));
+    ok('save: lixo no estado novo cai', junk.side.train === 0 && junk.side.jobs.n === 9 && junk.side.disc.join() === 'forest' && !Object.keys(junk.side.wanted).length && junk.side.tour === null, junk.side);
+    const old = JSON.parse(JSON.stringify(fresh(4))); delete old.side; const ld = G.sanitize(old);
+    ok('save: save de antes chega sem e funciona', !ld.side && G.trainCheck(ld).ok && G.side(ld).disc.length === 1); }
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

@@ -69,10 +69,11 @@
     const state = Run.state, hero = state.hero, h = UI.open({ id: 'school', title: 'Mestre de Estilos', icon: 'book', width: '48rem', body: el('div'), cls: 'panel--tall' });
     const npc = (D.npcs[state.world.city] || {}).trainer;
     // Gorkhal: as Provas do Fosso ficam numa aba ao lado dos estilos (o mestre orc ensina pela luta, não pela venda)
+    // o treino pago (src/ui/side.js) fica numa aba em toda cidade; em Gorkhal, as Provas do Fosso também
     const draw = () => {
-      if (state.world.city !== 'gorkhal') { h.body.innerHTML = ''; h.body.append(stylesBox()); return; }
-      const tabs = UI.tabs([{ id: 'styles', label: 'Estilos', icon: 'book', render: stylesBox }, { id: 'trials', label: 'Provas do Fosso', icon: 'skull', render: () => P.trialsBox(draw) }],
-        { initial: h._cur || tab || 'trials', onChange: id => { h._cur = id; } });
+      const defs = [{ id: 'styles', label: 'Estilos', icon: 'book', render: stylesBox }, { id: 'train', label: 'Treino', icon: 'star', render: () => P.trainBox(draw) }];
+      if (state.world.city === 'gorkhal') defs.push({ id: 'trials', label: 'Provas do Fosso', icon: 'skull', render: () => P.trialsBox(draw) });
+      const tabs = UI.tabs(defs, { initial: h._cur || tab || (state.world.city === 'gorkhal' ? 'trials' : 'styles'), onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; h.body.append(tabs);
     };
     const stylesBox = () => {
@@ -230,7 +231,8 @@
             box.append(el('div', { class: 'card row' }, el('span', { class: 'item__ico', html: I().svg(cls ? cls.icon : 'sword', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `${f.title} · nível ${f.level} · ${cls ? cls.name : ''}`), el('div', { class: 'row wrap', style: { marginTop: '.25rem' } }, UI.chip('coin', '~' + est.gold, 'chip--gold'), UI.chip('star', '~' + est.xp + ' XP'), potChip(f))), UI.chip(hicon, hint),
               UI.btn('Lutar', { variant: 'primary', cls: 'btn--sm', icon: 'sword', onClick: () => startFight(f) })));
           }
-          return box; } }], { initial: h._cur || 'ladder', onChange: id => { h._cur = id; } });
+          return box; } },
+        { id: 'tour', label: 'Torneio', icon: 'crown', render: () => P.tourBox() }], { initial: h._cur || 'ladder', onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; const warn = P.vitalsWarn && P.vitalsWarn(state); if (warn) h.body.append(warn);      // ferido ou cansado: avisa ANTES de escolher a luta
       h.body.append(tabs);
     };

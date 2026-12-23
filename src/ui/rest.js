@@ -98,6 +98,8 @@
       el('p', { class: 'prose muted' }, hero.gold > 0 ? 'Quanto mais ouro na bolsa, mais chance de ladrão. O que está no banco ninguém leva.' : 'Bolsa vazia: o ladrão ainda pode aparecer, mas não há o que levar.'));
     const h = UI.open({ id: 'beco', title: 'Beco', icon: 'moon', width: '30rem', cls: 'panel--small', body,
       footer: [UI.btn('Dormir na rua', { variant: 'primary', icon: 'moon', sfx: 'none', onClick: () => sleep(state, 'street', h) }), UI.btn('Voltar', { variant: 'ghost', sfx: 'back', onClick: () => h.close() })] });
+    // cartaz de procurado aceito (src/ui/side.js): de noite ele espera aqui; de dia, o aviso de voltar depois das 20h
+    const wanted = P.wantedStreet && P.wantedStreet(h); if (wanted) body.prepend(wanted);
     return h;
   };
 
@@ -173,7 +175,7 @@
         { icon: 'skull', name: 'Derrota', text: `Você sai carregado com ${Math.round(VV.LOSE_HP * 100)}% da vida e +1 de fadiga. Desistir não dá fadiga e guarda a vida que sobrou. Provas dos Mestres não ferem nem cansam.` },
         { icon: 'hourglass', name: 'Noites em claro', text: `${VV.AWAKE} noites seguidas sem dormir também somam 1 nível.` },
         { icon: 'sleep', name: 'Como tirar', text: 'Dormir: o quarto zera; uma noite tranquila no beco também; a fogueira tira 1.' }] },
-      { title: 'Banco', intro: 'No fim da rua de toda cidade, depois do Quadro de Contratos. Uma conta só, em todas as cidades.', entries: [
+      { title: 'Banco', intro: 'No fim da rua de toda cidade, depois do Quadro da Cidade. Uma conta só, em todas as cidades.', entries: [
         { icon: 'lock', name: 'Ninguém leva', text: 'O ouro guardado não entra na multa de derrota (5% do ouro da bolsa) nem no que o ladrão do beco leva.' },
         { icon: 'coin', name: 'Juros', text: `${Math.round(BK.RATE * 100)}% ao dia sobre o que ficou guardado o dia todo, até ${Math.round(BK.CAP_OF_REST * 100)}% do preço do quarto por dia. O que você guarda hoje rende a partir de amanhã.` },
         { icon: 'bag', name: 'Cofre', text: `${BK.VAULT} lugares para peças que você quer manter sem ocupar a bolsa. Encantamentos e runas ficam nelas.` }] },

@@ -134,6 +134,8 @@
     if (w.vamps && typeof w.vamps === 'object') out.world.vamps = { night: Math.round(num(w.vamps.night, 0, -1, 1e6)), beaten: Array.isArray(w.vamps.beaten) ? w.vamps.beaten.filter(x => typeof x === 'string' && /^vamp_/.test(x)).slice(0, 12) : [] };
     const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
     const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns', 'trips']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
+    // fontes de experiência fora da escada (src/game/side.js): treino, bicos, descobertas, cartaz, torneio. Saves de antes chegam sem
+    const side = Game.sanitizeSide && Game.sanitizeSide(s.side); if (side) out.side = side;
     const fl = s.flags || {}; out.flags = { finished: !!fl.finished, assistUsed: !!fl.assistUsed, imported: !!fl.imported };
     const cx = s.codex || {}; out.codex = { rivals: Array.isArray(cx.rivals) ? cx.rivals.filter(valid.rival) : [], items: Array.isArray(cx.items) ? cx.items.filter(valid.item) : [], styles: Array.isArray(cx.styles) ? cx.styles.filter(valid.style) : [] };
     const rc = s.records || {}; const rec = r => ({ fewestTurns: Math.round(num(r && r.fewestTurns, 0, 0, 999)), flawless: Math.round(num(r && r.flawless, 0, 0, 9999)) }); out.records = { normal: rec(rc.normal), assist: rec(rc.assist) };
@@ -340,6 +342,8 @@
       if (foeDef.trial && Game.winTrial) rewards.trial = Game.winTrial(state, foeDef.trial);                // Provas de Gorkhal: pontos + Marca (uma vez)
       // encontros de viagem (src/game/encounters.js): o encontro se resolve e paga o que guardava (baú, presente do viajante)
       if (foeDef.enc && Game.encWin) { const ex = Game.encWin(state, foeDef); if (ex) rewards.enc = ex; }
+      // cartaz de procurado (src/game/side.js): a recompensa do cartaz vem por cima do ouro da luta, uma vez
+      if (foeDef.wanted && Game.wantedWin) { const wv = Game.wantedWin(state, foeDef); if (wv) { rewards.wanted = wv; rewards.levels = rewards.levels.concat(wv.levels); } }
       if (hero.omen && hero.omen.id === 'campos' && rewards.gold > 0) { const b = Math.round(rewards.gold * 0.25); hero.gold += b; st.goldEarned += b; rewards.gold += b; rewards.omenGold = b; }
       // renome (src/game/renown.js): só sobe; a cidade onde você está aplaude os feitos que ela admira
       if (Game.renownFor) { const rn = Game.renownFor(state, B, foeDef, rematch, level0); hero.renown += rn.total; rewards.renown = rn; }
@@ -347,6 +351,8 @@
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' && !foeDef.noPenalty ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = foeDef.noPenalty ? 0 : Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }   // prova: tentar de novo não custa nada
     if (result !== 'win' && foeDef.enc && Game.encLose) Game.encLose(state, foeDef);       // o bando leva o que quis; o viajante é roubado
+    // torneio da semana: vitória passa à próxima luta (a 3ª paga o prêmio); qualquer outro resultado tira você do torneio
+    if (foeDef.tour && Game.tourAfter) { const tv = Game.tourAfter(state, foeDef, result); if (tv) { rewards.tour = tv; if (tv.levels) rewards.levels = rewards.levels.concat(tv.levels); } }
     if (hero.blessed > 0) hero.blessed--;                   // a Bênção da Floresta vale por luta, vencida ou não
     if (Game.encAfterFight) Game.encAfterFight(state);      // o aliado e o presságio também valem por luta
     // a vida que sobrou fica para a próxima luta; derrota sai carregado e cansado (src/game/vitals.js)

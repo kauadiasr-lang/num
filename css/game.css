@@ -486,3 +486,48 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
   .bank__cols { grid-template-columns: 1fr; } .odds__row b { font-size: 1.2rem; } .odds__row { grid-template-columns: 3.4rem 1fr; padding: .35rem .55rem; }
   .res__vit { grid-template-columns: 1fr auto; } .res__vit-l { grid-column: 1 / -1; }
 }
+
+/* ---------- fontes de experiência fora da arena (src/ui/side.js) ---------- */
+/* cartaz de procurado: papel envelhecido com o retrato pintado do procurado; o carimbo cai quando aceito ou pago */
+.wanted { position: relative; display: grid; justify-items: center; gap: .35rem; padding: 1rem 1rem 1.1rem; max-width: 19rem; margin: 0 auto; color: #3a2614;
+  background: linear-gradient(170deg, #ead6ad, #d7bb87 60%, #c9a86e); border-radius: 3px; box-shadow: 0 10px 22px rgba(0,0,0,.45), inset 0 0 28px rgba(110,70,30,.35); transform: rotate(-1.2deg); }
+.wanted::before { content: ''; position: absolute; top: -.45rem; left: 50%; width: .8rem; height: .8rem; margin-left: -.4rem; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #d8d0c0, #6b6255); box-shadow: 0 2px 3px rgba(0,0,0,.5); }
+.wanted__h { font-family: var(--font-title); font-weight: 700; font-size: 1.6rem; letter-spacing: .12em; text-transform: uppercase; color: #5b1f14; line-height: 1; }
+.wanted__face { width: 11rem; height: 9.5rem; border: 2px solid #6b4522; border-radius: 2px; background: #d9c29a; filter: sepia(.35) contrast(1.05); }
+.wanted__name { font-family: var(--font-title); font-weight: 700; font-size: 1.1rem; text-align: center; }
+.wanted__crime { font-size: .85rem; text-align: center; color: #5a3d22; }
+.wanted__pay { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .3rem; font-family: var(--font-num); font-size: 1.2rem; font-weight: 700; color: #5b1f14; }
+.wanted__pay small { flex-basis: 100%; text-align: center; font-family: var(--font-body); font-size: .78rem; font-weight: 400; color: #5a3d22; }
+.wanted__stamp { position: absolute; right: .6rem; top: 42%; padding: .15rem .6rem; border: 3px solid #9b2d2a; border-radius: 4px; color: #9b2d2a; font-family: var(--font-title); font-weight: 700;
+  font-size: 1.15rem; letter-spacing: .1em; text-transform: uppercase; transform: rotate(-14deg); opacity: .85; mix-blend-mode: multiply; animation: stamp-in .35s var(--ease-pop) both; }
+.wanted__stamp--hunt { border-color: #5b3a12; color: #5b3a12; }
+.wanted.is-done .wanted__face { filter: sepia(.6) grayscale(.4); }
+@keyframes stamp-in { from { transform: rotate(-14deg) scale(1.8); opacity: 0; } to { transform: rotate(-14deg) scale(1); opacity: .85; } }
+.wanted-here { border-left: 6px solid var(--crimson-2); }
+
+/* bico: trilho com a faixa dourada (com colchetes: forma, não só cor) e o ponteiro */
+.job__track { position: relative; height: 3.2rem; border-radius: 6px; background: linear-gradient(var(--ink-3), var(--ink-2)); border: 1px solid var(--bronze-1); overflow: hidden; }
+.job__zone { position: absolute; top: 0; bottom: 0; background: rgba(230,191,90,.28); border-left: 3px solid var(--gold); border-right: 3px solid var(--gold); transition: background-color .2s; }
+.job__zone::before, .job__zone::after { content: ''; position: absolute; left: 0; right: 0; height: 4px; background: var(--gold); }
+.job__zone::before { top: 0; } .job__zone::after { bottom: 0; }
+.job__zone.is-hit { background: rgba(109,187,138,.55); } .job__zone.is-miss { background: rgba(214,72,63,.35); }
+.job__needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: var(--marble); box-shadow: 0 0 8px rgba(241,232,214,.8); left: 0; }
+.job__pips { display: flex; justify-content: center; gap: .5rem; }
+.job__pips i { width: .9rem; height: .9rem; border-radius: 50%; border: 2px solid var(--marble-faint); }
+.job__pips i.is-hit { background: var(--laurel); border-color: var(--laurel-2); animation: pots-bump .3s ease-out; }
+.job__pips i.is-miss { border-color: var(--crimson-2); background: transparent; position: relative; }
+.job__pips i.is-miss::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--crimson-2); transform: rotate(45deg); }
+.job__note { text-align: center; margin: 0; min-height: 1.4em; }
+
+/* torneio: as três lutas numa trilha (vencida, a da vez, a perdida) */
+.tour { display: grid; gap: .45rem; }
+.tour__step { display: flex; align-items: center; gap: .7rem; padding: .55rem .7rem; border-radius: 8px; background: rgba(255,255,255,.03); border: 1px solid var(--ink-4); }
+.tour__n { display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid var(--marble-faint); font-family: var(--font-num); font-weight: 700; }
+.tour__step.is-now { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(230,191,90,.35) inset; }
+.tour__step.is-now .tour__n { border-color: var(--gold); color: var(--gold); }
+.tour__step.is-won .tour__n { border-color: var(--laurel); color: var(--laurel-2); background: rgba(109,187,138,.15); }
+.tour__step.is-lost { opacity: .6; } .tour__step.is-lost .tour__n { border-color: var(--crimson-2); color: var(--crimson-3); }
+.res__tour { display: inline-flex; gap: 4px; vertical-align: middle; }
+.res__tour i { width: .6rem; height: .6rem; border-radius: 50%; border: 1.5px solid var(--marble-faint); }
+.res__tour i.on { background: var(--gold); border-color: var(--gold); } .res__tour i.out { border-color: var(--crimson-2); background: var(--crimson-1); }
+@media (prefers-reduced-motion: reduce) { .wanted__stamp, .job__pips i.is-hit { animation: none; } }

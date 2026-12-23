@@ -282,6 +282,7 @@
       // voltou da luta com o Corrompido vencido: a escolha abre sozinha (e fica no altar/coração se fechar)
       if (params.from === 'combat' && state.hero.heartWon) g.setTimeout(() => { if (AoB.Engine.sceneId === 'forest') choose(); }, 700);
       if (params.arrive) g.setTimeout(() => { if (AoB.Engine.sceneId === 'forest' && AoB.Tips) AoB.Tips.first('forest'); }, 2600);     // aviso de primeira vez
+      if (params.arrive && Game.discover && AoB.SideUI) AoB.SideUI.discovered(Game.discover(state, 'forest'), 2300);                    // primeira vez na mata: experiência
       Run.save();
       if (AoB.qa) AoB.qaForest = { heroX: () => hero && hero.x, walk: x => { target = { x, run: true }; }, foes: () => foes.map(f => ({ id: f.def.id, x: f.pup.x, name: f.def.name })), sap: () => forest.sapOn.slice(), near: () => near && near.kind, use: () => use(near), heart: () => forest.heart, tp: x => { hero.x = hero.px = hero.tx = x; cam.x = cam.px = x; }, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + near.n.gr.t : null) };
     };

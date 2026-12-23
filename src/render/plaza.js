@@ -24,7 +24,7 @@
     { id: 'arena', role: 'arena', x: 1980, w: 620, h: 400, name: 'Arena', icon: 'trophy', verb: 'Entrar na arena' },
     { id: 'arcane', role: 'arcanist', x: 2520, w: 260, h: 370, name: 'Mercado Arcano', icon: 'sparkle', verb: 'Ver o mercado' },
     { id: 'school', role: 'trainer', x: 2915, w: 330, h: 320, name: 'Mestre de Estilos', icon: 'book', verb: 'Treinar' },
-    { id: 'board', role: null, x: 3265, w: 190, h: 240, name: 'Quadro de Contratos', icon: 'scroll', verb: 'Ver contratos' },
+    { id: 'board', role: null, x: 3265, w: 190, h: 240, name: 'Quadro da Cidade', icon: 'scroll', verb: 'Contratos, procurado e bicos' },
     // depois do quadro, no fim da rua (sempre ACRESCENTAR no fim: PLACES[2], [4] e [5] são lidos pela posição): o banco, para guardar
     // o ouro antes de dormir na rua ou de arriscar uma luta (src/game/bank.js), e o beco onde se dorme de graça (src/game/vitals.js)
     { id: 'bank', role: 'banker', x: 3600, w: 300, h: 300, name: 'Banco', icon: 'coin', verb: 'Entrar no banco' },
