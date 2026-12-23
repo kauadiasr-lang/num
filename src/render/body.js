@@ -156,6 +156,12 @@
     // Solução: comprimentos efetivos cuja soma é a distância de repouso (perna reta no repouso; as peças giram ~5° para endireitar).
     const eff = (a, b, c) => { const D = Math.hypot(r[c].x - r[a].x, r[c].y - r[a].y), l1 = L(a, b), l2 = L(b, c), k = (D + 0.01) / (l1 + l2); return [l1 * k, l2 * k]; };
     r.eff = { F: eff('hipF', 'knF', 'anF'), B: eff('hipB', 'knB', 'anB') };
+    // O rascunho é de FRENTE: cada quadril fica ~8,6 un. para um lado da pelve. De perfil isso prendia a perna de perto na beirada de trás
+    // da sunga, com as coxas abertas em "A" (usuário: "a perna ainda tá muito pra trás — a posição na pélvis"). De lado os dois quadris
+    // ficam praticamente no mesmo ponto: a perna de perto inteira (quadril, joelho e tornozelo juntos, mesma forma) vem para o meio da pelve.
+    // A de longe fica onde está (escondida atrás do tronco, já na frente). A base continua aberta: os pés ficam ~26 un. um do outro.
+    const inB = r.pelvis.x - r.hipB.x;
+    for (const n of ['hipB', 'knB', 'anB']) r[n] = { x: r[n].x + inB, y: r[n].y };
     S.rest = r; S.height = H * U;
   }
 
@@ -213,20 +219,25 @@
     const S = Body.sets[sx], r = S.rest, eq = pup.equip, rig = pup._rig || (pup._rig = { T: {} }), T = rig.T, dbg = Body.debugRest;
     const lean = dbg ? 0 : (P.lean - 0.05) * 0.85;
     // As pernas do desenho são retas: qualquer encurtamento vira um joelho bem dobrado. Por isso o "respirar" do idle (crouch ~0,6±0,5) só mexe no tronco;
-    // agachar de verdade (guarda, carga) só conta acima de 1,0 e é reduzido.
-    let drop = dbg ? 0 : Math.max(0, P.crouch - 1.0) * 0.55;
+    // agachar de verdade (guarda, carga) só conta acima de 1,0. O fator (1,1) é o dobro do antigo 0,55 porque antes o quadril das pernas descia
+    // essa conta DUAS vezes (ver abaixo): assim o joelho da guarda dobra igual a antes, e agora o tronco desce junto com ele.
+    let drop = dbg ? 0 : Math.max(0, P.crouch - 1.0) * 1.1;
     const bob = dbg ? 0 : clamp(P.crouch, 0, 1.2) * 0.5 - 0.3;
     const st = dbg ? 0 : P.stance - 15, sp = dbg ? 0 : Math.sin(P.phase), cp = dbg ? 1 : Math.cos(P.phase), mv = !dbg && P.stride > 0 ? 1 : 0, sd = dbg ? 0 : P.stride * PS;
     const ankF = { x: r.anF.x + st * 0.8 + sp * sd, y: r.anF.y - Math.max(0, cp) * 5 * mv }, ankB = { x: r.anB.x - st * 0.8 - sp * sd, y: r.anB.y - Math.max(0, -cp) * 5 * mv };
-    // se a passada não alcança, o quadril desce (o pé fica plantado em vez de sair do chão com a perna esticada)
     const eF = r.eff.F, eB = r.eff.B, reachF = eF[0] + eF[1], reachB = eB[0] + eB[1];
-    const need = (hip, a, reach) => a.y - Math.sqrt(Math.max(0, reach * reach - (a.x - hip.x) * (a.x - hip.x))) - (hip.y + drop);
-    drop += Math.max(0, need(r.hipF, ankF, reachF), need(r.hipB, ankB, reachB));
     // Respirar: o tronco estica um pouco a partir da pelve (ombros e cabeça sobem juntos) e o peito alarga. Passar o peso de um pé ao outro:
     // a pelve anda de lado com os pés plantados (a IK das pernas acompanha). Os dois são pequenos de propósito — lidos de relance, não como mola.
     const br = dbg ? 0 : clamp(P.breath || 0, 0, 1.2), syT = 1 + br * 0.03, sxT = 1 + br * 0.018, sway = dbg ? 0 : (P.sway || 0);
     const Pv = { x: r.pelvis.x + sway, y: r.pelvis.y + drop + bob };
     const rot = (n, k) => { const a = lean * k, cs = Math.cos(a), sn = Math.sin(a), g = k === 1, dx = (r[n].x - r.pelvis.x) * (g ? sxT : 1), dy = (r[n].y - r.pelvis.y) * (g ? syT : 1); return { x: Pv.x + dx * cs - dy * sn, y: Pv.y + dx * sn + dy * cs }; };       // tronco e quadril giram em torno da pelve
+    // Se a passada não alcança, o quadril desce SÓ o que falta (o pé fica plantado em vez de sair do chão com a perna esticada).
+    // Corrigido (usuário: "a perna traseira parece quebrada na movimentação, joga a panturrilha pra frente"): antes o quadril das pernas era
+    // Pv + drop, mas Pv já tinha o drop — descia em dobro. Com a perna curta demais, a IK empurrava o joelho de trás para a frente enquanto o pé
+    // ia para trás. A conta agora parte do quadril de verdade (já inclinado, com o sobe-e-desce): a perna que limita a passada fica reta.
+    const need = (hip, a, reach) => a.y - Math.sqrt(Math.max(0, reach * reach - (a.x - hip.x) * (a.x - hip.x))) - hip.y;
+    const ext = dbg ? 0 : Math.max(0, need(rot('hipF', 0.5), ankF, reachF), need(rot('hipB', 0.5), ankB, reachB));
+    drop += ext; Pv.y += ext;
     const SF = rot('shF', 1), SB = rot('shB', 1), NK = rot('neck', 1), hipF = rot('hipF', 0.5), hipB = rot('hipB', 0.5);
     // Lutador destro olhando para a direita: o braço direito dele (lado ESQUERDO da tela, peças "B") é o de PERTO — segura a arma e passa
     // na frente do tronco; o esquerdo (lado para onde ele olha, peças "F") é o de LONGE — fica atrás do tronco, com escudo/arco ou pendurado.
@@ -244,13 +255,13 @@
     const gp = dbg || eq.shield || eq.cls === 'bow' || eq.cls === 'fist' ? 0 : clamp(P.grip || 0, 0, 1);
     if (gp > 0) { const d = 13, gx = fh.x + Math.cos(P.wa) * d / (WX[pup.origin] || 1), gy = fh.y + Math.sin(P.wa) * d; bh = { x: bh.x + (gx - bh.x) * gp, y: bh.y + (gy - bh.y) * gp }; }
     const jO = ik2(SF.x, SF.y, bh.x, bh.y, r.len.uaF, r.len.laF, 1);
-    const lF = ik2(hipF.x, hipF.y + drop, ankF.x, ankF.y, eF[0], eF[1], -1), lB = ik2(hipB.x, hipB.y + drop, ankB.x, ankB.y, eB[0], eB[1], -1);
+    const lF = ik2(hipF.x, hipF.y, ankF.x, ankF.y, eF[0], eF[1], -1), lB = ik2(hipB.x, hipB.y, ankB.x, ankB.y, eB[0], eB[1], -1);
     const set = (n, x, y, a) => { const t = T[n] || (T[n] = {}); t.x = x; t.y = y; t.a = a; };
     set('torso', Pv.x, Pv.y, lean); T.torso.sx = sxT; T.torso.sy = syT; set('head', NK.x, NK.y, dbg ? 0 : lean * 0.7 + P.tilt);
     set('armB_up', SB.x, SB.y, ang(SB.x, SB.y, jW.kx, jW.ky) - r.ang.uaB); set('armB_lo', jW.kx, jW.ky, ang(jW.kx, jW.ky, jW.x, jW.y) - r.ang.laB);
     set('armF_up', SF.x, SF.y, ang(SF.x, SF.y, jO.kx, jO.ky) - r.ang.uaF); set('armF_lo', jO.kx, jO.ky, ang(jO.kx, jO.ky, jO.x, jO.y) - r.ang.laF);
-    set('legF_up', hipF.x, hipF.y + drop, ang(hipF.x, hipF.y + drop, lF.kx, lF.ky) - r.ang.ulF); set('legF_lo', lF.kx, lF.ky, ang(lF.kx, lF.ky, lF.x, lF.y) - r.ang.llF);
-    set('legB_up', hipB.x, hipB.y + drop, ang(hipB.x, hipB.y + drop, lB.kx, lB.ky) - r.ang.ulB); set('legB_lo', lB.kx, lB.ky, ang(lB.kx, lB.ky, lB.x, lB.y) - r.ang.llB);
+    set('legF_up', hipF.x, hipF.y, ang(hipF.x, hipF.y, lF.kx, lF.ky) - r.ang.ulF); set('legF_lo', lF.kx, lF.ky, ang(lF.kx, lF.ky, lF.x, lF.y) - r.ang.llF);
+    set('legB_up', hipB.x, hipB.y, ang(hipB.x, hipB.y, lB.kx, lB.ky) - r.ang.ulB); set('legB_lo', lB.kx, lB.ky, ang(lB.kx, lB.ky, lB.x, lB.y) - r.ang.llB);
     rig.hand = jW; rig.bhand = jO; rig.legF = lF; rig.legB = lB; rig.lean = lean; rig.drop = drop; rig.sh = SB; rig.shB = SF; rig.neck = NK;
     return rig;
   };
