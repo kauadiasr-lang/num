@@ -21,7 +21,7 @@
 
   D.vampNames = { first: ['Lucan', 'Morwen', 'Vesper', 'Isadora', 'Corvin', 'Elsbeth', 'Draven', 'Selka', 'Mireille', 'Astor'],
     epithet: ['da Taça Vazia', 'Sem Sombra', 'das Vielas', 'do Sino Partido', 'de Lábios Frios', 'da Última Vela', 'de Pele de Cera', 'que Não Dorme'] };
-  D.vampFem = ['Morwen', 'Isadora', 'Elsbeth', 'Selka', 'Mireille'];
+  D.vampFem = ['Morwen', 'Isadora', 'Elsbeth', 'Selka', 'Mireille', 'Vesper'];      // Vesper é nome de mulher (também no quadro de duelos)
   D.vampLines = ['A noite é longa, gladiador. Quer gastar um pouco dela comigo?', 'Sinto o cheiro da arena em você. Sangue bom.',
     'Os guardas dormem. Eu não.', 'Uma dança antes do amanhecer? Prometo ser rápido.', 'Você brilha demais para andar sozinho a esta hora.'];
 

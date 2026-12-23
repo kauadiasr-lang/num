@@ -150,7 +150,7 @@
       [['m', 'Masculino'], ['f', 'Feminino']].forEach(([id, nm]) => {
         const on = (m.look.sex || 'm') === id;
         row.append(el('button', { type: 'button', class: 'choice' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => {
-          m.look.sex = id; touched.sex = true;
+          m.look.sex = id; touched.sex = true; nameForSex();
           if (id === 'f') { m.look.beard = 0; touched.beard = true; if (!touched.hairStyle) m.look.hairStyle = 2; }          // sem barba; cabelo longo como ponto de partida
           AoB.Audio.play('ui_click', { rate: id === 'f' ? 1.06 : 1 }); refresh({ swing: true }); tabs.select('look', true);
         } }, nm));
@@ -165,10 +165,16 @@
         swatches('skin', D.looks.skin, 'Pele'), swatches('hair', D.looks.hair, 'Cabelo'), swatches('tint', D.looks.tint, 'Saiote e faixas'), swatches('plume', D.looks.plume, 'Crista do elmo'));
       return box;
     }
+    /** Trocou o corpo: um nome que veio do sorteio (da lista do outro sexo) é trocado por um do sexo novo; o que o jogador digitou fica. */
+    function nameForSex() {
+      if (!nameIn) return; const sx = m.look.sex === 'f' ? 'f' : 'm', other = D.duelNames[sx === 'f' ? 'm' : 'f'];
+      if (other.includes(nameIn.value.trim())) { nameIn.value = AoB.cosmetic.pick(D.duelNames[sx]); refreshStart(); }
+    }
     function randomLook() {
       const r = AoB.cosmetic;
       Object.assign(m.look, { sex: r.chance(0.5) ? 'f' : 'm', skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), hairStyle: r.int(0, 5), beard: r.int(0, 2), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume) });
       if (m.look.sex === 'f') m.look.beard = 0;
+      nameForSex();
       for (const k of ['sex', 'skin', 'hair', 'hairStyle', 'beard', 'tint', 'plume']) touched[k] = true;
       AoB.Audio.play('reveal_rare', { vol: 0.5 }); refresh({ swing: true }); tabs.select('look', true);
     }
@@ -188,11 +194,11 @@
     S.enter = function (params) {
       slot = params.slot || 1; touched = {}; AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = true; AoB.Music.play('title');
       const o0 = AoB.cosmetic.pick(D.originOrder), c0 = AoB.cosmetic.pick(D.cultureOrder), st0 = (D.cultureOf(o0, c0) || D.origins[o0]).suggest;
-      m = { name: AoB.cosmetic.pick(D.duelNames.first), origin: o0, culture: c0, styleId: st0, alloc: Object.assign({}, ALLOC[st0]), look: { sex: 'm' } }; applyOriginDefaults();
+      m = { name: AoB.cosmetic.pick(D.duelNames.m), origin: o0, culture: c0, styleId: st0, alloc: Object.assign({}, ALLOC[st0]), look: { sex: 'm' } }; applyOriginDefaults();
       root = el('div', { class: 'cr' });
       nameIn = el('input', { class: 'input', type: 'text', maxlength: 18, value: m.name, 'aria-label': 'Nome do gladiador', placeholder: 'Nome do gladiador', autocomplete: 'off', spellcheck: 'false' });
       nameIn.addEventListener('input', refreshStart); nameIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!startBtn.hasAttribute('aria-disabled')) begin(); } });
-      const dice = UI.iconBtn('sparkle', 'Sortear um nome', () => { nameIn.value = AoB.cosmetic.pick(D.duelNames.first); AoB.Audio.play('ui_click'); refreshStart(); }, { size: 18 });
+      const dice = UI.iconBtn('sparkle', 'Sortear um nome', () => { nameIn.value = AoB.cosmetic.pick(D.duelNames[m.look.sex === 'f' ? 'f' : 'm']); AoB.Audio.play('ui_click'); refreshStart(); }, { size: 18 });
       tabs = UI.tabs([{ id: 'origin', label: 'Origem', icon: 'crown', render: tabOrigin }, { id: 'style', label: 'Estilo', icon: 'sword', render: tabStyle }, { id: 'attrs', label: 'Atributos', icon: 'bolt', render: tabAttrs }, { id: 'look', label: 'Aparência', icon: 'sparkle', render: tabLook }], { initial: 'origin' });
       startBtn = UI.btn('Começar a jornada', { variant: 'primary', icon: 'sword', onClick: () => { if (startBtn.hasAttribute('aria-disabled')) return; begin(); } });
       const back = UI.btn('Voltar', { variant: 'ghost', icon: 'chevron', cls: 'btn--sm cr__back', onClick: () => AoB.Engine.go('title', {}, { cx: 0.2, cy: 0.5 }) });

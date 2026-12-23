@@ -172,7 +172,7 @@
         if (gr.band && gr.band.mode === 'threat') {
           const th = gr.band[0].pup; th.facing = -1; if ((gr.actT -= dt) <= 0 && th.state === 'idle') { gr.actT = C.float(2, 3.4); th.attack(th.nextSwing(), {}); AoB.Audio.play('whiff', { vol: 0.25, caption: false }); }
           if (d < 700 && !gr.seen) { gr.seen = true; shout(gr.npc.pup, gr.npc.name, pick(LINES.atacado.victim)); setTimeout(() => { if (gr.band && groups.includes(gr)) shout(th, gr.band[0].def.name, pick(LINES.atacado.thug)); }, 1700); }
-          if (gr.seen && Math.abs(hx - e.x) > 1100 && !UI.stack.length) { Game.encDecline(state, place, gr.i); o.save(); UI.toast('O viajante foi roubado: o bandido sumiu no mato.', { icon: 'debuff' }); rebuild(gr.i); continue; }
+          if (gr.seen && Math.abs(hx - e.x) > 1100 && !UI.stack.length) { Game.encDecline(state, place, gr.i); o.save(); UI.toast('A vítima foi roubada. Quem atacou sumiu no mato.', { icon: 'debuff' }); rebuild(gr.i); continue; }
         }
         if (gr.band && gr.band.mode === 'train') { const p = gr.band[0].pup; if ((gr.actT -= dt) <= 0 && p.state === 'idle') { gr.actT = C.float(2.6, 4.5); p.attack(p.nextSwing(), {}); AoB.Audio.play('swing_light', { vol: 0.25, caption: false }); } const dd = Math.abs(hx - p.x); if (dd < 520 && dd > 14) p.facing = Math.sign(hx - p.x); if (dd < 260 && !gr.greeted) { gr.greeted = true; shout(p, gr.band[0].def.name, pick(LINES.duelo.hi)); } }
         if (gr.band && gr.band.mode === 'stand') { const p = gr.band[0].pup; p.facing = Math.sign(hx - p.x) || -1; }

@@ -109,8 +109,13 @@
   const RIVAL_CULTURE = { marcus: 'tebas', vex: 'porto', selene: 'creta', nyx: 'atenas', zara: 'creta', cassius: 'esparta', morgana: 'porto', valerius: 'atenas' };
   for (const id in RIVAL_CULTURE) if (D.rivals[id] && D.rivals[id].origin === 'humano') D.rivals[id].culture = RIVAL_CULTURE[id];
 
+  // Nomes do quadro de duelos separados por sexo: o corpo segue o nome. Antes o sexo era sorteado à parte e saía "Petra" de barba
+  // ou "Hektor" com corpo de mulher. Apelido com "|" tem as duas formas (masculina|feminina); sem "|", serve aos dois.
   D.duelNames = {
-    first: ['Aurelio', 'Brasidas', 'Cato', 'Drusa', 'Evander', 'Fausta', 'Gaio', 'Hektor', 'Ignatia', 'Jovan', 'Kyra', 'Lucan', 'Maren', 'Nerio', 'Olwen', 'Petra', 'Quirino', 'Rhea', 'Silvio', 'Thessa', 'Ulmo', 'Vesper', 'Xanthe', 'Yorick', 'Zeno'],
-    epithet: ['o Cinzento', 'Sem-Medo', 'da Cicatriz', 'Mão-de-Pedra', 'o Veloz', 'Corvo-Negro', 'Língua-de-Faca', 'o Tímido', 'Pé-de-Cabra', 'da Areia Fria', 'o Teimoso', 'Cabeça-Dura'],
+    m: ['Aurelio', 'Brasidas', 'Cato', 'Evander', 'Gaio', 'Hektor', 'Jovan', 'Lucan', 'Nerio', 'Quirino', 'Silvio', 'Ulmo', 'Yorick', 'Zeno'],
+    f: ['Drusa', 'Fausta', 'Ignatia', 'Kyra', 'Maren', 'Olwen', 'Petra', 'Rhea', 'Thessa', 'Xanthe', 'Lívia', 'Cássia', 'Nerea', 'Dione'],
+    epithet: ['o Cinzento|a Cinzenta', 'Sem-Medo', 'da Cicatriz', 'Mão-de-Pedra', 'o Veloz|a Veloz', 'Corvo-Negro', 'Língua-de-Faca', 'o Tímido|a Tímida', 'Pé-de-Cabra', 'da Areia Fria', 'o Teimoso|a Teimosa', 'Cabeça-Dura'],
   };
+  /** Palavra no gênero de quem fala ou de quem é: "o Manco|a Manca" → a forma do sexo; sem "|", volta igual. */
+  D.forSex = function (text, sex) { const k = text.indexOf('|'); return k < 0 ? text : sex === 'f' ? text.slice(k + 1) : text.slice(0, k); };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -48,8 +48,8 @@
 
     // ---------- moradores ----------
     function npcLook(base, name) {
-      const hsh = AoB.hashStr(name), first = name.split(' ')[0].replace(/[^a-zà-ú]/gi, '');
-      const fem = /a$/i.test(first) && !/^Zugga$/i.test(first);
+      // o sexo vem do dado (D.npcs: look.sex); o palpite pelo nome só fica para um morador novo que ainda não tenha
+      const hsh = AoB.hashStr(name), first = name.split(' ')[0].replace(/[^a-zà-ú]/gi, ''), fem = base.sex ? base.sex === 'f' : /a$/i.test(first);
       return Object.assign({ sex: fem ? 'f' : 'm', hairStyle: [0, 2, 3, 0, 1, 5][hsh % 6], beard: fem ? 0 : (hsh >> 3) % 3, plume: base.tint }, base);
     }
     function makeNpcs() {

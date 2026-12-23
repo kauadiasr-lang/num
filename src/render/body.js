@@ -19,6 +19,14 @@
   // uma a mais que fica parada mesmo mudando de expressão"): antes um ponto era pintado em coordenadas medidas uma vez, então a
   // pupila preta do desenho continuava ali e o ponto ficava parado quando a expressão mudava. Agora a PRÓPRIA pupila de cada rosto
   // troca de cor (os pixels de traço cercados pelo branco do olho; ver pupilFace), e acompanha qualquer expressão sozinha.
+  // Presas de vampiro (o jogo antigo tinha "hasFangs"; o novo só tinha pele pálida e olhos de brasa). Duas por boca, penduradas no lábio
+  // de cima de cada expressão desenhada pelo usuário: [x, y] em px da célula "fronts" (a boca), medidos no atlas. Comprimento e meia
+  // largura em unidades da cabeça. Na boca aberta (dor, tonto) elas descem de dentro e passam do lábio de baixo.
+  const FANGS = {
+    m: { bravo: [[11, 6.5], [22, 8.8]], medo: [[9, 4.5], [17, 5]], dor: [[12, 4.5], [23, 5.5]], tonto: [[28, 18.5], [34, 14]] },
+    f: { bravo: [[9, 16.5], [17, 18]], medo: [[8, 4.5], [15, 5]], dor: [[11, 4.5], [22, 5]], tonto: [[22, 6.5], [29, 7.5]] },
+  };
+  const FANG_LEN = 10, FANG_W = 3.2;
   const EYE_COL = { vamp: ['rgba(255,40,60,.30)', '#ff2a3a', '#8a0a18'], leaf: ['rgba(120,255,140,.3)', '#6dff7a', '#1e6a2a'], shade: ['rgba(170,110,255,.32)', '#b77aff', '#4a2a7a'] };
   const EYE_CACHE = new WeakMap();          // atlas → Map(chave → { cv, dots }) — some sozinho quando o atlas sai do cache de corpos
   /** O rosto (célula do atlas, no nível lvl) com a cor das pupilas trocada, pintado uma vez e guardado.
@@ -531,7 +539,17 @@
           c.drawImage(pf.cv, 0, 0, pf.cv.width, pf.cv.height, p.ox, p.oy, p.w, p.h);
           if (kind === 'faces') { c.fillStyle = EYE_COL[eid][0]; for (const [dx, dy, r] of pf.dots) { c.beginPath(); c.arc(p.ox + dx, p.oy + dy, r * 1.25 + 3, 0, 6.283); c.fill(); } }   // brilho em volta, um por pupila
         } else c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h);
+        if (lk.vamp && !lk.snout) this._fangs(c, S, key);         // também na volta da boca por cima da barba ('fronts')
       });
+    },
+    /** Duas presas brancas com contorno, no lábio de cima da boca atual (ver FANGS). Desenhadas no espaço da cabeça, dentro do frame dela. */
+    _fangs(c, S, key) {
+      const sx = this.look.sex === 'f' ? 'f' : 'm', pts = FANGS[sx][key], fr = S.meta.fronts && S.meta.fronts[key]; if (!pts || !fr) return;
+      c.fillStyle = '#fbf7f2'; c.strokeStyle = '#1a1014'; c.lineWidth = 1.6; c.lineJoin = 'round';
+      for (const [x, y] of pts) {
+        const hx = fr.ox + x, hy = fr.oy + y;
+        c.beginPath(); c.moveTo(hx - FANG_W, hy); c.lineTo(hx + FANG_W, hy); c.lineTo(hx + 0.6, hy + FANG_LEN); c.closePath(); c.fill(); c.stroke();
+      }
     },
 
     /** Coroa de folhas (Natureza): um ramo na testa com folhas alternadas, no traço do rascunho (chapado + contorno). */

@@ -280,11 +280,13 @@
       const prof = { for: r.int(1, 4), agi: r.int(1, 4), def: r.int(1, 4), pre: r.int(1, 3), int: cls === 'staff' ? 5 : 0, sor: r.int(0, 2) };
       const skills = []; if (cls === 'staff') skills.push('fireball', 'arcane_shield'); else if (cls === 'bow') skills.push('volley'); else if (cls === 'dagger') skills.push('deep_cut'); else skills.push('power_strike');
       const heavies = { sword: 'h_cleave', axe: 'h_cleave', hammer: 'h_crush', dagger: 'h_knives', spear: 'h_pierce', bow: 'h_volley', staff: 'h_inferno', fist: 'h_cleave' }; skills.push(heavies[cls]);
-      out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames.first)} ${r.pick(D.duelNames.epithet)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
+      // o sexo sai primeiro e o nome e o apelido vêm da lista desse sexo (antes eram sorteados à parte e não combinavam)
+      const sex = r.chance(0.4) ? 'f' : 'm';
+      out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames[sex])} ${D.forSex(r.pick(D.duelNames.epithet), sex)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
         body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: +(1 + (df.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (df.dm - 1) * ramp).toFixed(2),
-        look: { sex: r.chance(0.4) ? 'f' : 'm', skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: r.int(0, 2), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+        look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : r.int(0, 2), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
       // humano: ganha uma cultura (e o nome de lá), sorteada à parte — o resto do duelo fica idêntico ao de antes
-      if (originId === 'humano') { const dd = out[out.length - 1], C = D.cultures[rc.pick(D.cultureOrder)]; dd.culture = C.id; if (C.names) dd.name = `${rc.pick(C.names)} ${dd.name.split(' ').slice(1).join(' ')}`; }
+      if (originId === 'humano') { const dd = out[out.length - 1], C = D.cultures[rc.pick(D.cultureOrder)]; dd.culture = C.id; if (C.names) dd.name = `${rc.pick(C.names[sex])} ${dd.name.split(' ').slice(1).join(' ')}`; }
     }
     return out;
   };

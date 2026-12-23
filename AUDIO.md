@@ -250,6 +250,7 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Beco: entrar | `shuffle` (0.5) | palha e pano mexidos (sem porta) |
 | Dormir: quarto / rua tranquila / roubado | `door_open` / `shuffle` + `heal` / `gasp` + `coin` grave (0.8) | porta de manhã / espreguiçar / susto e moedas indo embora |
 | Fadiga: ganhou um nível, 3 noites em claro | `heartbeat` (0.35–0.45) | coração pesado |
+| Fundos das cidades: mar do Porto, vulcão de Gorkhal, braseiros | — (sem som próprio ainda) | **falta**: ondas e gaivotas no Porto, ronco do vulcão e estalo dos braseiros entram com a #26; as presas de vampiro e a troca de nomes não fazem som |
 | Poção bebida fora da luta | `potion` (0.7) + `heal` (0.5) 180 ms depois | os mesmos da luta |
 
 **Músicas gravadas** (`assets/audio/music/`, lista por cena em `src/data/music-manifest.js`, tocador em `src/core/music.js`). Todas **CC0**

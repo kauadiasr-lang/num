@@ -886,6 +886,52 @@ section('banco', () => {
   G.bankDeposit(s, 321); sv = G.sanitize(JSON.parse(JSON.stringify(s))); ok('ida e volta no save', sv.hero.bank.gold === 321);
 });
 
+section('nome e sexo', () => {
+  // o corpo combina com o nome (usuário: "Tem mulher com nome no masculino e vice versa"): duelos, culturas, estrada, moradores, vampiros
+  const fem = D.duelNames.f, mal = D.duelNames.m, MASC = /^(o |Ele )|\b(Salteador|Saqueador|Caçador|Desertor|Ladrão|Procurado|Mercador|Mensageiro|Peregrino|Perdido|Gladiador|ferido)\b|O chefe/;
+  const FEMW = /^(a |Ela )|\b(Salteadora|Saqueadora|Caçadora|Desertora|Ladra|Procurada|Mercadora|Mensageira|Peregrina|Perdida|Gladiadora|ferida)\b|A chefe/;
+  ok('listas de duelo sem nome repetido entre os sexos', !fem.some(n => mal.includes(n)) && fem.length >= 10 && mal.length >= 10);
+  ok('forSex: masculino, feminino e palavra neutra', D.forSex('o Manco|a Manca', 'm') === 'o Manco' && D.forSex('o Manco|a Manca', 'f') === 'a Manca' && D.forSex('Sem-Medo', 'f') === 'Sem-Medo');
+  ok('culturas com nomes dos dois sexos', D.cultureOrder.every(c => !D.cultures[c].names || (D.cultures[c].names.m.length && D.cultures[c].names.f.length)));
+  // 1) quadro de duelos: 40 dias × níveis × origens — o primeiro nome é da lista do sexo do corpo, e o apelido está no gênero dele
+  let bad = [], nf = 0, nd = 0;
+  for (let d = 0; d < 40; d++) for (const lv of [3, 12]) {
+    const hs = bots.heroAt('danca', lv, 9000 + d * 7); hs.world.day = d + 1;
+    for (const f of G.quickDuels(hs)) {
+      const sx = f.look.sex, first = f.name.split(' ')[0], rest = f.name.split(' ').slice(1).join(' '), C = f.culture && D.cultures[f.culture];
+      const list = C && C.names ? C.names[sx] : D.duelNames[sx]; nd++; if (sx === 'f') nf++;
+      if (!list.includes(first)) bad.push(`${f.name} (${sx})`);
+      if (!D.duelNames.epithet.some(e => D.forSex(e, sx) === rest)) bad.push(`apelido ${f.name} (${sx})`);
+      if (sx === 'f' && f.look.beard) bad.push(`barba em ${f.name}`);
+    }
+  }
+  ok(`duelos: nome e apelido no sexo do corpo (${nd} duelos, ${nf} mulheres)`, !bad.length && nf > nd * 0.25 && nf < nd * 0.55, bad.slice(0, 4).join(', '));
+  // 2) estrada: 30 viagens, todo papel de rival e todo viajante — nada de "|" cru, nada de palavra do outro gênero
+  bad = []; let foesF = 0, npcF = 0;
+  for (let n = 0; n < 30; n++) {
+    const st = G.newHero({ name: 'S', origin: 'humano', styleId: 'danca' }); st.seed = 5100 + n; st.world.city = D.cityOrder[n % 4]; st.hero.level = 8; st.world.time = 9; G.startRoad(st, D.cityOrder[(n + 1) % 4]);
+    st.world.road.ev.forEach((e, i) => {
+      for (const role of ['bandido', 'guardiao', 'ladrao', 'procurado', 'duelista']) {
+        const f = G.encFoe(st, 'road', i, role), sx = f.look.sex, txt = [f.name, f.title, f.intro, f.defeat].join(' · ');
+        if (sx === 'f') foesF++;
+        if (/\|/.test(txt)) bad.push(`"|" em ${txt}`);
+        if (sx === 'f' && MASC.test(f.title + ' · ' + f.intro + ' · ' + f.defeat + ' · ' + f.name.split(' ').slice(1).join(' '))) bad.push(`mulher no masculino: ${txt}`);
+        if (sx === 'm' && FEMW.test(f.title + ' · ' + f.intro + ' · ' + f.defeat + ' · ' + f.name.split(' ').slice(1).join(' '))) bad.push(`homem no feminino: ${txt}`);
+      }
+      const v = G.encNpc(st, 'road', i); if (v.sex === 'f') npcF++;
+      if (/\|/.test(v.role) || (v.sex === 'f' ? MASC : FEMW).test(v.role) || v.look.sex !== v.sex) bad.push(`viajante ${v.name} (${v.sex}): ${v.role}`);
+    });
+  }
+  ok(`estrada: nomes, títulos e textos no gênero de quem luta (${foesF} rivais e ${npcF} viajantes mulheres)`, !bad.length && foesF > 20 && npcF > 5, bad.slice(0, 3).join(' / '));
+  // 3) moradores com sexo explícito; os que tinham título na frente do nome (Vigia, Sentinela) são homens
+  const npcs = []; for (const c in D.npcs) for (const k in D.npcs[c]) { const v = D.npcs[c][k]; (Array.isArray(v) ? v : [v]).forEach(n => n && n.name && npcs.push(n)); }
+  ok(`moradores: todo mundo com look.sex (${npcs.length})`, npcs.length >= 40 && npcs.every(n => n.look && (n.look.sex === 'm' || n.look.sex === 'f')));
+  ok('Vigia Ruk, Vigia Dolgrim e Sentinela Faelar são homens', ['Vigia Ruk', 'Vigia Dolgrim', 'Sentinela Faelar'].every(nm => npcs.find(n => n.name === nm).look.sex === 'm'));
+  // 4) vampiros da noite: o sexo vem do nome
+  bad = []; for (let d = 1; d <= 30; d++) { const st = bots.heroAt('danca', 8, 300 + d); st.world.day = d; st.world.time = 22; for (const v of G.nightVampires(st)) if (D.vampFem.includes(v.name.split(' ')[0]) !== (v.look.sex === 'f')) bad.push(v.name); }
+  ok('vampiros: sexo do corpo combina com o nome', !bad.length, bad.slice(0, 3).join(', '));
+});
+
 section('save', () => {
   // dados estranhos são limpos sem perder o resto (jogadores editam saves)
   const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' });

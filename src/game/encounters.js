@@ -23,13 +23,14 @@
     anao: { m: ['Borin', 'Durgan', 'Thrar', 'Gimrik', 'Balgar'], f: ['Hilda', 'Dagna', 'Brunna', 'Thora'] },
   };
   const SKIN = { humano: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638'], orc: ['#6a8a4a', '#7a9a52', '#5a7a40'], elfo: ['#f0d2b0', '#e8cdb0', '#e0bd9b'], anao: ['#e0bd9b', '#c99a73', '#a77550'] };
-  // fora-da-lei de cada terra: título, gente, armas e o que gritam (o bando da costa não é o do ermo)
+  // fora-da-lei de cada terra: título, gente, armas e o que gritam (o bando da costa não é o do ermo).
+  // Título com "|" = masculino|feminino (D.forSex): quase um terço dos salteadores é mulher.
   D.outlaws = {
-    costa:  { title: 'Salteador da Costa', origins: ['humano'], weapons: ['dagger', 'sword'], tint: ['#3a4a5e', '#5a3a3a'], line: ['A bolsa ou o mar. Escolha rápido.', 'Turista? Que sorte a nossa.'] },
-    campos: { title: 'Salteador dos Campos', origins: ['humano', 'orc'], weapons: ['axe', 'spear'], tint: ['#5a4a2e', '#4a3a2a'], line: ['Pedágio dos campos. Preço: tudo.', 'Ninguém passa sem pagar o Bando do Trigo.'] },
-    ermo:   { title: 'Saqueador do Ermo', origins: ['orc'], weapons: ['axe', 'hammer'], tint: ['#5a2a1e', '#3a2a22'], line: ['Água, ouro ou sangue. Gorkhal aceita os três.', 'Fraco não atravessa o ermo.'] },
-    bosque: { title: 'Caçador Clandestino', origins: ['elfo', 'humano'], weapons: ['bow', 'dagger'], tint: ['#2e3e2a', '#3a3a2a'], line: ['Esta trilha é nossa. As árvores não reclamam.', 'Um passo a mais e a flecha decide.'] },
-    serra:  { title: 'Desertor de Kharzum', origins: ['anao'], weapons: ['hammer', 'axe'], tint: ['#3e3e46', '#4a3a2e'], line: ['Kharzum me expulsou. Você paga a conta.', 'Pedra, martelo e a sua bolsa.'] },
+    costa:  { title: 'Salteador da Costa|Salteadora da Costa', origins: ['humano'], weapons: ['dagger', 'sword'], tint: ['#3a4a5e', '#5a3a3a'], line: ['A bolsa ou o mar. Escolha rápido.', 'Turista? Que sorte a nossa.'] },
+    campos: { title: 'Salteador dos Campos|Salteadora dos Campos', origins: ['humano', 'orc'], weapons: ['axe', 'spear'], tint: ['#5a4a2e', '#4a3a2a'], line: ['Pedágio dos campos. Preço: tudo.', 'Ninguém passa sem pagar o Bando do Trigo.'] },
+    ermo:   { title: 'Saqueador do Ermo|Saqueadora do Ermo', origins: ['orc'], weapons: ['axe', 'hammer'], tint: ['#5a2a1e', '#3a2a22'], line: ['Água, ouro ou sangue. Gorkhal aceita os três.', 'Fraco não atravessa o ermo.'] },
+    bosque: { title: 'Caçador Clandestino|Caçadora Clandestina', origins: ['elfo', 'humano'], weapons: ['bow', 'dagger'], tint: ['#2e3e2a', '#3a3a2a'], line: ['Esta trilha é nossa. As árvores não reclamam.', 'Um passo a mais e a flecha decide.'] },
+    serra:  { title: 'Desertor de Kharzum|Desertora de Kharzum', origins: ['anao'], weapons: ['hammer', 'axe'], tint: ['#3e3e46', '#4a3a2e'], line: ['Kharzum me expulsou. Você paga a conta.', 'Pedra, martelo e a sua bolsa.'] },
   };
   // altares de cada terra: a quem se oferece e o que o deus dá (um presságio que vale nas 2 próximas lutas)
   D.omens = {
@@ -186,7 +187,8 @@
     if (body && NAMES[body.origin]) { origin = body.origin; sex = body.sex === 'f' ? 'f' : 'm'; }
     const name = r.pick(NAMES[origin][sex]);
     const look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : origin === 'anao' ? 2 : r.int(0, 2), scale: r.float(0.92, 1) };
-    const role = { carroca: 'Mercador', mercador: 'Mercador', herbalista: 'Herbalista', mensageiro: 'Mensageiro', perdido: place === 'forest' ? 'Perdido na mata' : 'Peregrino', ferido: place === 'forest' ? 'Caçador ferido' : 'Gladiador ferido', atacado: 'Viajante', fogueira: 'Viajante', patrulha: 'Guarda' }[ev.t] || 'Viajante';
+    const role = D.forSex({ carroca: 'Mercador|Mercadora', mercador: 'Mercador|Mercadora', herbalista: 'Herbalista', mensageiro: 'Mensageiro|Mensageira', perdido: place === 'forest' ? 'Perdido na mata|Perdida na mata' : 'Peregrino|Peregrina',
+      ferido: place === 'forest' ? 'Caçador ferido|Caçadora ferida' : 'Gladiador ferido|Gladiadora ferida', atacado: 'Viajante', fogueira: 'Viajante', patrulha: 'Guarda' }[ev.t] || 'Viajante', sex);   // o papel no gênero de quem está ali
     return { name, origin, sex, look, role };
   };
 
@@ -211,7 +213,7 @@
     const st = store(state, place), ev = st.ev[i], r = rngOf(st, i, 'foe:' + role), hero = state.hero, P = ROLE[role] || ROLE.bandido;
     const O = D.outlaws[ev.b] || D.outlaws.campos, B = ev.b;
     const level = clamp(hero.level + P.lv, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
-    let origin = r.pick(O.origins), cls = r.pick(O.weapons), title = O.title, name, intro, defeat, line = r.pick(O.line), creature = null, look;
+    let origin = r.pick(O.origins), cls = r.pick(O.weapons), title = D.forSex(O.title, 'm'), name, intro, defeat, line = r.pick(O.line), creature = null, look;
     let sex = r.chance(0.3) ? 'f' : 'm';
     if (role === 'duelista') {
       const G = DUELISTS[(AoB.hashStr(st.seed + '|' + i) >>> 0) % DUELISTS.length]; name = G.n; sex = G.s; origin = G.o; cls = G.w; title = G.s === 'f' ? 'Gladiadora viajante' : 'Gladiador viajante';
@@ -219,14 +221,17 @@
     }
     else if (role === 'vulto') { origin = r.pick(['humano', 'elfo', 'orc']); cls = r.pick(['dagger', 'fist', 'axe']); title = 'Vulto da Estrada'; creature = 'corrompido'; name = r.pick(['Vulto de Musgo', 'Vulto Sem Rosto', 'Vulto de Cinzas']); line = '...calor... me dê o seu calor...'; intro = 'O vulto solta a vítima e vira para você. Os olhos são dois carvões violeta.'; defeat = 'Desmancha em folhas podres.'; }
     else {
-      name = r.pick(NAMES[origin][sex]) + ' ' + r.pick(role === 'procurado' ? ['o Procurado', 'Cara-Cortada', 'Mão-Leve', 'o Rubro'] : ['Faca-Cega', 'Dedo-Torto', 'o Manco', 'Olho-de-Vidro', 'Sem-Dente', 'Pé-de-Lama']);
-      if (role === 'procurado') { title = 'Procurado: ' + O.title; intro = 'O cartaz era fiel: a mesma cicatriz, o mesmo sorriso. Ele já sabe por que você veio.'; defeat = 'Cai de joelhos. A recompensa espera no portão.'; }
-      else if (role === 'ladrao') { title = 'Ladrão de Estrada'; line = 'Essa carta vale mais que você imagina. Me dá e segue viagem.'; intro = 'Ele puxa a lâmina devagar, sem tirar os olhos da carta.'; defeat = 'Foge mancando para o mato, de mãos vazias.'; }
-      else if (role === 'guardiao') { title = 'Saqueador de Ruínas'; line = 'Achado é meu. Ruína é minha. Some.'; intro = 'Ele sai de trás da coluna caída, ainda com pó de tumba nas mãos.'; defeat = 'Desaba sobre o que roubou. O baú fica para você.'; }
-      else if (ev.t === 'atacado') { title = O.title; intro = 'Ele larga o viajante e vem para cima de você.'; defeat = 'Foge para o mato, largando o que tinha roubado.'; }
-      else if (ev.t === 'perdido') { title = O.title; line = 'Esse peregrino deve dinheiro pra gente. Sai da frente.'; intro = 'O bando sai do mato e cerca o peregrino.'; defeat = 'O bando se dispersa. O peregrino respira de novo.'; }
-      else if (ev.t === 'tesouro') { title = O.title; line = 'Gostou do brilho? Era isca.'; intro = 'Do mato sai quem deixou a moeda ali de isca.'; defeat = 'Cai por cima da própria isca.'; }
-      else { intro = 'O bando se espalha pela estrada. O chefe aponta para você com a arma.'; defeat = 'O chefe cai. O resto do bando some no mato.'; }
+      // nome, apelido, título e texto no gênero de quem luta (antes "Helena o Manco" e "Ele puxa a lâmina" saíam para mulheres)
+      const G = t => D.forSex(t, sex), ele = G('Ele|Ela');
+      name = r.pick(NAMES[origin][sex]) + ' ' + G(r.pick(role === 'procurado' ? ['o Procurado|a Procurada', 'Cara-Cortada', 'Mão-Leve', 'o Rubro|a Rubra'] : ['Faca-Cega', 'Dedo-Torto', 'o Manco|a Manca', 'Olho-de-Vidro', 'Sem-Dente', 'Pé-de-Lama']));
+      title = G(O.title);
+      if (role === 'procurado') { title = G('Procurado: |Procurada: ') + title; intro = `O cartaz era fiel: a mesma cicatriz, o mesmo sorriso. ${ele} já sabe por que você veio.`; defeat = 'Cai de joelhos. A recompensa espera no portão.'; }
+      else if (role === 'ladrao') { title = G('Ladrão de Estrada|Ladra de Estrada'); line = 'Essa carta vale mais que você imagina. Me dá e segue viagem.'; intro = `${ele} puxa a lâmina devagar, sem tirar os olhos da carta.`; defeat = 'Foge mancando para o mato, de mãos vazias.'; }
+      else if (role === 'guardiao') { title = G('Saqueador de Ruínas|Saqueadora de Ruínas'); line = 'Achado é meu. Ruína é minha. Some.'; intro = `${ele} sai de trás da coluna caída, ainda com pó de tumba nas mãos.`; defeat = 'Desaba sobre o que roubou. O baú fica para você.'; }
+      else if (ev.t === 'atacado') { intro = `${ele} larga a vítima e vem para cima de você.`; defeat = 'Foge para o mato, largando o que tinha roubado.'; }
+      else if (ev.t === 'perdido') { line = 'Quem você está levando deve dinheiro pra gente. Sai da frente.'; intro = 'O bando sai do mato e cerca quem você escolta.'; defeat = 'O bando se dispersa. Quem você escolta respira de novo.'; }
+      else if (ev.t === 'tesouro') { line = 'Gostou do brilho? Era isca.'; intro = 'Do mato sai quem deixou a moeda ali de isca.'; defeat = 'Cai por cima da própria isca.'; }
+      else { intro = `O bando se espalha pela estrada. ${G('O chefe|A chefe')} aponta para você com a arma.`; defeat = `${G('O chefe|A chefe')} cai. O resto do bando some no mato.`; }
     }
     if (role !== 'vulto') look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: role === 'duelista' ? r.pick(D.looks.tint) : r.pick(O.tint), plume: role === 'duelista' ? r.pick(D.looks.plume) : '#3a2a22', hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : origin === 'anao' ? 2 : r.int(0, 2), scale: r.float(0.98, 1.08) };
     else look = { sex: r.pick(['m', 'f']), skin: r.pick(['#6e6478', '#5e5868', '#746a7c']), hair: '#1a1420', tint: '#2a2234', plume: '#6a3aa0', hairStyle: r.int(0, 5), beard: 0, scale: r.float(1, 1.06), shade: true };

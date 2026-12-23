@@ -467,6 +467,35 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
 - **Prédio novo** no fim de cada praça, depois do Quadro de Contratos: colunas, janelas gradeadas, sacos de moedas, placa de moeda;
   um banqueiro por cidade com o jeito do povo. O ouro do banco fica fora da multa de derrota (5% do ouro da bolsa) e do ladrão do beco.
 
+### 4.25 Fundos das cidades
+**Antes**: a mesma serra genérica com casinhas ao longe atrás das quatro praças; a cidade da costa sem praia, e nenhuma com muralha.
+**O que muda** (`src/render/plaza.js`, `paintFar` + `paintWall`, tudo desenhado por código no traço chapado dos prédios):
+- **Duas camadas com paralaxe**: o longe (0,3) e a muralha (0,55). A muralha leva uma névoa da cor do céu (30%) e o longe 20%, para as torres
+  não parecerem coladas nas fachadas.
+- **Porto Helênico**: mar em faixas até o horizonte, ilhas, barcos, um cabo com casas brancas de cúpula azul e farol; praia com areia molhada,
+  espuma, barcos na areia e postes de rede; muralha de mármore com ameias, torres de telhado de terracota, flâmula e estandarte.
+- **Gorkhal**: vulcão com lava, brilho na cratera e fumaça; fortes nos picos; muralha de pedra bruta com paliçada de troncos (sem frestas),
+  caveiras e torres de vigia sobre estacas com chifres, estandarte, presa e braseiro.
+- **Sylvaneth**: colinas, quatro árvores gigantes com casas nas copas e pontes de corda; cerca viva, arcos com trepadeira e torres-agulha.
+- **Kharzum**: picos nevados e um maciço com fachada esculpida (porta, duas estátuas de anão, janelas acesas, chaminés); muralha alta de
+  blocos com faixa de runas e torres de coroa escalonada com braseiros.
+- **À noite**: janelas, farol, braseiros e lanternas do fundo acendem (brilho aditivo, com tremor nas chamas).
+- **Custo**: as camadas são pintadas uma vez por tamanho de tela. O longe é cortado onde a muralha começa e a muralha é carimbada como faixa +
+  retângulos das torres (antes eram camadas enormes quase vazias). Celular simulado (844×390, 3×, CPU 4×), mediana do quadro:
+  Porto 50 → 50,1 / 33,4 ms, Kharzum 33,4 → 33,3 / 33,4 ms (duas medições). O pior quadro subiu (100 → 167/183 ms no Porto): é a pintura
+  única das camadas ao entrar na praça (11,6 → 12,9–25,8 ms).
+
+### 4.26 Nome e sexo combinando; presas de vampiro
+- **Problema**: o quadro de duelos sorteava o sexo à parte do nome ("Petra" de barba, "Hektor" com corpo de mulher); os apelidos e os textos
+  da estrada eram só masculinos ("Helena o Manco", "Ele puxa a lâmina"); a praça adivinhava o sexo pelo "a" no fim da primeira palavra, e
+  "Vigia Ruk", "Vigia Dolgrim" e "Sentinela Faelar" saíam mulheres.
+- **Agora**: o sexo sai primeiro e o nome vem da lista desse sexo (`D.duelNames.m/f`, nomes de cultura `{ m, f }`); apelidos, títulos e
+  textos com "|" têm as duas formas (`D.forSex`, ex.: "o Manco|a Manca", "Salteador da Costa|Salteadora da Costa"); todo morador tem
+  `look.sex` no dado; na criação, o nome sorteado acompanha a troca de corpo (o nome digitado fica). `tests/verify.js` confere 40 dias de
+  duelos e 30 viagens.
+- **Presas**: o jogo antigo dava presas ao vampiro; o novo só tinha a pele pálida e os olhos de brasa. Agora duas presas brancas ficam no lábio
+  de cima de cada expressão desenhada (bravo, medo, dor, tonto, nos dois corpos), nos vampiros da noite e em quem tem Sangue Antigo.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
