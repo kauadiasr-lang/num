@@ -147,6 +147,7 @@
   };
   /** Esqueleto de repouso em unidades de mundo (pés em y=0, pelve em x=0) e comprimentos/ângulos dos ossos. */
   function prep(sx) {
+    const twin = twinLegs(Body.sets[sx]);
     const S = Body.sets[sx], J = S.meta.joints, x0 = J.pelvis[0], H = S.meta.h, r = {};
     for (const n in J) r[n] = { x: (J[n][0] - x0) * U, y: (J[n][1] - H) * U };
     const L = (a, b) => Math.hypot(r[b].x - r[a].x, r[b].y - r[a].y), A = (a, b) => Math.atan2(r[b].y - r[a].y, r[b].x - r[a].x);
@@ -157,13 +158,44 @@
     const eff = (a, b, c) => { const D = Math.hypot(r[c].x - r[a].x, r[c].y - r[a].y), l1 = L(a, b), l2 = L(b, c), k = (D + 0.01) / (l1 + l2); return [l1 * k, l2 * k]; };
     r.eff = { F: eff('hipF', 'knF', 'anF'), B: eff('hipB', 'knB', 'anB') };
     // O rascunho é de FRENTE: cada quadril fica ~8,6 un. para um lado da pelve. De perfil isso prendia a perna de perto na beirada de trás
-    // da sunga (usuário: "a perna ainda tá muito pra trás — a posição na pélvis"). Levar para o meio da pelve foi demais: as duas coxas
-    // caíam uma em cima da outra e a de perto parecia jogada para a frente (usuário: "a perna tá muito pra frente agora"). Metade do
-    // caminho: a perna de perto inteira (quadril, joelho e tornozelo juntos, mesma forma) anda ~4,3 un. para a frente e fica no terço de
-    // trás da sunga, separada da outra parada e na passada. A de longe fica onde está (atrás do tronco).
+    // da sunga (usuário: "a perna ainda tá muito pra trás — a posição na pélvis"); no meio da pelve ficou "muito pra frente". Fica na metade
+    // do caminho: a perna de perto inteira anda ~4,3 un. para a frente, no terço de trás da sunga. A de longe fica onde está.
     const inB = (r.pelvis.x - r.hipB.x) * 0.5;
     for (const n of ['hipB', 'knB', 'anB']) r[n] = { x: r[n].x + inB, y: r[n].y };
+    // Pernas gêmeas (ver twinLegs): o desenho da de perto é o da de longe, com o mesmo comprimento e o mesmo joelho. No repouso o pé de
+    // longe fica um pouco à frente do quadril; o de perto fica o mesmo tanto ATRÁS do seu (espelho do ângulo, mesma distância). Assim a
+    // base fica equilibrada sob a pelve e a perna continua reta, sem esticar (a primeira tentativa mantinha o pé onde o desenho de frente
+    // o punha, longe demais: a perna esticava, o pé ficava na ponta e o joelho da outra dobrava).
+    if (twin) r.anB = { x: r.hipB.x - (r.anF.x - r.hipF.x), y: r.anF.y };
     S.rest = r; S.height = H * U;
+  }
+  /** As duas pernas iguais (pedido do usuário: "deixe as duas pernas iguais"). O rascunho é de frente: a perna "B" (a de perto) tem o pé
+   *  virado para a câmera e a barriga da panturrilha para a frente do corpo — de perfil lia como perna torta. A "F" já é de perfil (pé
+   *  apontando para onde ele olha, panturrilha atrás). Copia as células da coxa e da canela "F" para o lugar das "B" nas três camadas (traço,
+   *  pele, pano) e aponta as peças "B" para a cópia: o quadril "B" fica na mesma altura do "F" (pernas do mesmo tamanho, os dois pés no chão)
+   *  e o joelho e o tornozelo vêm da "F". O equipamento é pintado a partir dessas juntas, então segue a cópia (a de longe continua mais
+   *  escura e, no médio, a ocrea só na de perto). Devolve false se as células não couberem (aí fica o desenho antigo). */
+  function twinLegs(S) {
+    const M = S.meta, P = M.parts, J = M.joints, fu = P.legF_up, fl = P.legF_lo, bu = P.legB_up, bl = P.legB_lo, gap = 5;
+    const X0 = Math.min(bu.x, bl.x), Y0 = Math.min(bu.y, bl.y), X1 = Math.max(bu.x + bu.w, bl.x + bl.w), Y1 = Math.max(bu.y + bu.h, bl.y + bl.h);
+    const nu = { x: X0, y: Y0, w: fu.w, h: fu.h }, nl = { x: X0 + fu.w + gap, y: Y0, w: fl.w, h: fl.h };
+    if (nl.x + nl.w > X1 || Math.max(nu.h, nl.h) > Y1 - Y0) return false;
+    // nenhuma outra célula (peças, rostos) pode cair na área que vai ser limpa (só a área exata: no corpo masculino a coxa "F" começa 4 px
+    // depois dela, e uma margem a mais fazia o teste recusar e deixar o desenho antigo só no homem)
+    const hit = c => c.x < X1 && c.x + c.w > X0 && c.y < Y1 && c.y + c.h > Y0, cells = [];
+    for (const n in P) if (n !== 'legB_up' && n !== 'legB_lo') cells.push(P[n]);
+    for (const k of ['faces', 'fronts']) for (const n in (M[k] || {})) cells.push(M[k][n]);
+    if (cells.some(hit)) return false;
+    const [w, h] = M.atlas;
+    for (const k of ['ink', 'skin', 'cloth']) {
+      const cv = AoB.canvas(w, h), q = cv.getContext('2d'); q.drawImage(S[k], 0, 0); q.clearRect(X0, Y0, X1 - X0, Y1 - Y0);
+      q.drawImage(S[k], fu.x, fu.y, fu.w, fu.h, nu.x, nu.y, fu.w, fu.h); q.drawImage(S[k], fl.x, fl.y, fl.w, fl.h, nl.x, nl.y, fl.w, fl.h); S[k] = cv;
+    }
+    const dx = J.hipB[0] - J.hipF[0];
+    nu.ox = fu.ox + dx; nu.oy = fu.oy; nl.ox = fl.ox + dx; nl.oy = fl.oy;
+    S.meta = Object.assign({}, M, { parts: Object.assign({}, P, { legB_up: nu, legB_lo: nl }),
+      joints: Object.assign({}, J, { hipB: [J.hipB[0], J.hipF[1]], knB: [J.knF[0] + dx, J.knF[1]], anB: [J.anF[0] + dx, J.anF[1]] }) });
+    return true;
   }
 
   // ---------- pintura por herói: pele × sombreado, pano × sombreado, traço por cima ----------
