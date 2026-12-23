@@ -9,9 +9,11 @@ const fs = require('fs'), path = require('path');
 const bots = require('./bots.js'), AoB = require('./load.js'), { Game, Data: D } = AoB;
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const runs = +arg('runs', 60);
-// metas de vitória do bot médio por rival: rampa suave de 92% (Marcus) a 40% (Imperador); campeões ~15 pontos abaixo dos vizinhos
-const TARGET = { marcus: .92, dagna: .84, kael: .76, brutus: .50, lyra: .74, thorin: .72, vex: .70, selene: .46, orgrim: .70, isolde: .68, nyx: .66, ragnar: .44, eldrin: .66, baldur: .64, zara: .62, mithras: .42, cassius: .62, morgana: .60, titan: .58, valerius: .38 };
-function rate(rv) { let w = 0, n = 0; for (const style of Object.keys(bots.BUILD)) for (let i = 0; i < runs; i++) { const st = bots.heroAt(style, rv.level, 900 + i, undefined, true), B = bots.fight(st, rv, 'average', false); if (B.result === 'win') w++; n++; } return w / n; }
+// metas de vitória do bot médio por rival, no nível dele (revisão das mecânicas, parte C): ~60% no nível recomendado, para o rival
+// seguinte ser um salto claro (no nível em que se venceu o anterior, uns 20%). Marcus é a primeira luta do jogo e fica mais
+// fácil; os campeões são a muralha da liga (~45%). Antes: rampa de 92% (Marcus) a 40% (Imperador), com os rivais 1 nível apart
+const TARGET = { marcus: .85, dagna: .66, kael: .62, brutus: .45, lyra: .62, thorin: .60, vex: .60, selene: .45, orgrim: .62, isolde: .60, nyx: .60, ragnar: .44, eldrin: .62, baldur: .60, zara: .60, mithras: .43, cassius: .60, morgana: .58, titan: .58, valerius: .38 };
+function rate(rv, L = rv.level) { let w = 0, n = 0; for (const style of Object.keys(bots.BUILD)) for (let i = 0; i < runs; i++) { const st = bots.heroAt(style, L, 900 + i, undefined, true), B = bots.fight(st, rv, 'average', false); if (B.result === 'win') w++; n++; } return w / n; }
 // tamanho da luta: média de turnos do bot hábil (o que mais estica a luta) nos 4 estilos; campeões (com fase) podem durar um pouco mais
 const TURNS = 20, TURNS_CHAMP = 24;
 // personalidade de cada rival (vida ÷ dano) como foi desenhada; a inclinação parte SEMPRE daqui. Antes ela partia do valor atual do
@@ -30,7 +32,9 @@ for (const id of D.rivalOrder.filter(id => !only || only.includes(id))) {
   let best = fit(1);
   for (let q = 0.9; best.t > maxT && q >= +(process.env.TILT_MIN || 0.72) - 1e-9; q = +(q - 0.07).toFixed(2)) { const r = fit(q); if (r.t < best.t) best = r; }
   out[id] = { hpMul: +(h0 * best.p * best.q).toFixed(2), dmgMul: +(d0 * best.p / best.q).toFixed(2) }; rv.hpMul = out[id].hpMul; rv.dmgMul = out[id].dmgMul;
-  console.log(id.padEnd(9), `hp ${out[id].hpMul}  dmg ${out[id].dmgMul}  → média ${(rate(rv) * 100).toFixed(0)}% (meta ${(TARGET[id] * 100).toFixed(0)}%)  turnos ${turns(rv).toFixed(1)} (teto ${maxT})`);
+  // no nível do rival anterior da escada: a meta da parte C é ~20% (o salto de um rival para o outro)
+  const pi = D.rivalOrder.indexOf(id), pl = pi > 0 ? D.rivals[D.rivalOrder[pi - 1]].level : null;
+  console.log(id.padEnd(9), `hp ${out[id].hpMul}  dmg ${out[id].dmgMul}  → média ${(rate(rv) * 100).toFixed(0)}% (meta ${(TARGET[id] * 100).toFixed(0)}%)`, pl ? `no nível ${pl} do anterior ${(rate(rv, pl) * 100).toFixed(0)}%` : '', ` turnos ${turns(rv).toFixed(1)} (teto ${maxT})`);
 }
 if (process.argv.includes('--apply')) {
   const file = path.join(__dirname, '../src/data/rivals.js'); let s = fs.readFileSync(file, 'utf8');

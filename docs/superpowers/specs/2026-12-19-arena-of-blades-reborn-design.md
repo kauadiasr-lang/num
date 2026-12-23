@@ -759,6 +759,70 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
 - **Testes**: 6 verificações novas (todo tema pedido existe com todas as cores; contraste; som de cada tema existe no
   manifesto; painel sem tema igual; o CSS está no index.html).
 
+### 4.34 Revisão das mecânicas, parte 2C: arena mais lenta, rivais mais distantes
+- **Pedido** (usuário): "a arena deve ser mais devagar de upar nela, a distância da força de um oponente para outro nas ligas deve
+  ser maior" e, ao aprovar as ideias 6 a 11, "é importante que os delays para duelo sejam apenas para liga, e não funcionem assim
+  para duelos rápidos". Regras puras em `src/game/arena.js`; estado no save em `state.ladder.today` e `state.hero.xpBank`
+  (saneados; saves de antes chegam sem e começam do zero).
+
+| Regra | Vale para | Número |
+|---|---|---|
+| Lutas por dia (ideia 6) | só a escada (rival novo e revanche), qualquer resultado | 3; o dia vira dormindo |
+| O público cansa (ideia 8) | só a escada | 1ª 100%, 2ª 70%, 3ª 40% do ouro e da experiência |
+| Duelo rápido (ideia 7) | duelos do quadro da arena | sem limite; `quickXp` 0,55 → 0,28 (um quarto de um rival do mesmo nível); ouro igual |
+| Teto (ideia 9) | escada + duelos rápidos | até o último nível da liga aberta (6, 12, 18, 24); a barra para em `xpToNext − 1`; o resto vai para `xpBank` e entra quando a liga seguinte abre, até o teto dela. Fora da arena não tem teto |
+| Diferença de nível (ideia 10) | só a escada | por nível de diferença, quem está acima ganha e quem está abaixo perde: Bronze 3%, Ferro 5%, Aço 7%, Mithril 9%, Lendária 10% do dano (até 4 níveis) |
+| Caveiras (ideia 11) | cartões da escada e dos duelos | 1 parelho/folgado, 2 um acima, 3 dois ou mais; campeão conta +1 nível, duelo rápido −1 (não tem o peso do nível) |
+
+- **Rivais mais distantes.** Níveis novos: 1, 3, 5, 6 · 8, 10, 11, 12 · 14, 16, 17, 18 · 20, 22, 23, 24 · 26, 28, 29, 30 (o primeiro
+  de cada liga 2 acima do campeão anterior). Metas do bot médio no nível do rival: ~60% (Marcus 85%, primeira luta; campeões
+  ~45%); antes eram de 92% a 38%. `tests/tune.js` recalibrou `hpMul`/`dmgMul` (Baldur com inclinação até 0,62 para a luta caber
+  no teto de turnos do `verify.js`) e agora imprime a vitória no nível do rival anterior.
+- **Por que a diferença de nível pesa.** Só afastar os níveis não bastou: no fim do jogo um nível é ~3% dos pontos de atributo, e no
+  nível do rival anterior o bot médio ainda vencia 45–57% (Baldur, Zara, Morgana, Titã). Medido (bot médio, 4 estilos × 30 lutas):
+
+| | antes da parte C | só níveis novos | níveis novos + diferença de nível |
+|---|---|---|---|
+| vitória no nível do rival (média) | 61% | 57% | 56% (campeões 38–46%) |
+| vitória no nível do rival anterior (média) | ~40% | ~29% | **21%** (Lyra 1%, Eldrin 3% … Nyx 39%, Titã 50%) |
+
+  Os que ficam acima de 30% são os de +1 nível (Vex, Nyx, Titã): a liga tem 6 níveis para 4 rivais, então dois saltos por liga
+  são de 1 nível.
+- **Fontes de fora recalibradas** (parte B): treino 30% → 22% de um nível, bico 2% → 1,5% por acerto, cartaz 50% → 35%, torneio
+  80% → 55%. Os preços não mudaram.
+- **Bots** (`tests/bots.js`; antes com 3 sementes, depois com 6). Política nova: quem não é descuidado treina até ficar "Parelho" (nível do rival), o
+  descuidado até 2 abaixo; no teto, com `--side`, faz o que há fora da arena e luta; sem, luta direto; sem ouro para poções no
+  teto, duela pelo ouro; 3 lutas da liga no dia, dorme.
+
+| bot · estilo | lutas com fontes de fora (antes → depois) | dias | fora da arena | lutas só na arena (antes → depois) |
+|---|---|---|---|---|
+| hábil Colosso | 70 → 96 | 63 → 69 | 59% | 147 → 263 |
+| hábil Dança | 98 → 124 | 144 → 145 | 58% | 232 → 330 |
+| hábil Muralha | 160 → 142 | 281 → 171 | 63% | 379 → 638 (2 de 3 terminam) |
+| hábil Predador | 156 → 128 | 177 → 105 | 65% | 224 → 340 |
+| médio Colosso | 136 → 129 | 191 → 142 | 61% | 208 → 355 |
+| médio Dança | 161 → 233 | 278 → 393 | 58% | 237 → 661 (2 de 3 terminam) |
+| médio Muralha | 178 → 179 | 309 → 259 | 60% | 308 → 568 |
+| médio Predador | 247 → 234 | 393 → 336 | 64% | 344 → 498 |
+
+  Só na arena, a campanha leva 1,5 a 2,8 vezes mais lutas, e o campeão no teto pode travar um estilo que não combina com ele
+  (Muralha contra Vex/Mithras, Predador contra Eldrin/Baldur/Titã ficam em 0–10% no nível deles): o teto foi feito para isso, e
+  passar do nível da liga é pelas fontes de fora. Com elas, todas as campanhas hábeis e médias terminam. A parte de fora ficou em
+  58–65% para os bots, que fazem tudo o que o dia oferece; a meta de "metade" não fecha porque, quanto mais longa a campanha, mais
+  dias de treino e bicos ela tem.
+- **Tela.** Escada: faixa do dia com 3 marcas (cheia = luta que resta), quanto a próxima paga, teto e experiência guardada quando
+  pesam; botões "Lutar"/"Revanche" desligados com o motivo quando o dia acaba (o "Tentar de novo" do resultado também); cartão com
+  "nível recomendado", o peso do nível ("ele +6% de dano") e as caveiras (número e cor; a dica diz o número do peso). Duelos
+  rápidos: o texto diz que são sem limite e pagam um quarto da experiência; no teto, que ela fica guardada. Resultado: o público
+  cansado, a experiência que ficou guardada e o cartão da reserva liberada. Ficha: o teto e a reserva no rótulo da barra de
+  experiência (o cabeçalho do celular é uma linha só; com fichas a mais ele rolava de lado, pego pela caminhada). Luta: o título do rival diz o peso do nível. Guia: página nova "Arena e ligas". Avisos de primeira vez: `league` (ao abrir
+  a arena) e `arena_cap` (primeira experiência guardada). Nenhum som novo.
+- **Testes** (`verify.js`, seção "arena mais lenta", 24 verificações): 3 por dia e o motivo; público 100/70/40 no ouro; derrota
+  conta; dia novo zera; duelo rápido sem limite e com 0,28; teto (barra cheia − 1, reserva sem perda, treino passa do teto, acima do
+  teto tudo guardado, campeão solta a reserva, reserva enorme só até o teto novo, `gainXp` comum sem teto); diferença de nível (só
+  escada, vantagem acima, limite de 4, cresce com a liga, entra no `dmgMul` dos dois); caveiras; níveis dos rivais; salto medido com
+  o bot médio (no nível ~55%, no anterior ≤ 32%); save (vai e volta, lixo cai).
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

@@ -15,11 +15,11 @@
   const by5 = n => Math.max(5, Math.round(n / 5) * 5);
   Game.duelGoldAt = duelGold;
   const S = Game.SIDE = {
-    TRAIN_XP: 0.3, TRAIN_HOURS: 6, trainCost: L => by5(1.5 * duelGold(L)),                  // 1,5 duelo de ouro por 1,5 duelo de experiência
-    JOB_HOURS: 3, JOBS_PER_DAY: 2, JOB_TRIES: 5, JOB_XP: 0.02, jobGold: L => Math.max(5, Math.round(0.2 * duelGold(L))),   // por acerto (5 acertos: um duelo de ouro e 10% de um nível)
-    WANTED_XP: 0.5, wantedGold: L => by5(2.5 * duelGold(L)),
+    TRAIN_XP: 0.22, TRAIN_HOURS: 6, trainCost: L => by5(1.5 * duelGold(L)),                  // 1,5 duelo de ouro por 1,5 duelo de experiência
+    JOB_HOURS: 3, JOBS_PER_DAY: 2, JOB_TRIES: 5, JOB_XP: 0.015, jobGold: L => Math.max(5, Math.round(0.2 * duelGold(L))),   // por acerto (5 acertos: um duelo de ouro e 10% de um nível)
+    WANTED_XP: 0.35, wantedGold: L => by5(2.5 * duelGold(L)),
     DISC: { city: 0.5, biome: 0.2, forest: 0.3 },
-    TOUR_XP: 0.8, tourFee: L => by5(0.5 * duelGold(L)), tourGold: L => by5(4 * duelGold(L)),
+    TOUR_XP: 0.55, tourFee: L => by5(0.5 * duelGold(L)), tourGold: L => by5(4 * duelGold(L)),
   };
   const lvlXp = (hero, f) => (hero.level >= Game.MAX_LEVEL ? 0 : Math.max(1, Math.round(Game.xpToNext(hero.level) * f)));
   Game.sideXp = lvlXp;

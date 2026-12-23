@@ -211,7 +211,7 @@
   AoB.guidePage({ id: 'fora', label: 'Fora da arena', icon: 'star', order: 62, build() {
     const X = S(), pct = f => Math.round(f * 100) + '%';
     return [
-      { title: 'Experiência fora da arena', intro: 'A arena não tem limite; estes têm (por dia ou por semana), mas pagam bem pelo tempo que tomam. Os valores são uma fração de um nível, então valem o mesmo no começo e no fim.', entries: [
+      { title: 'Experiência fora da arena', intro: 'Os duelos rápidos não têm limite; estes têm (por dia ou por semana), mas pagam bem pelo tempo que tomam e não têm o teto da liga: é por aqui que se passa do nível dela. Os valores são uma fração de um nível, então valem o mesmo no começo e no fim.', entries: [
         { icon: 'star', name: 'Treino com o mestre', tags: [['hourglass', `${X.TRAIN_HOURS} h`], ['star', pct(X.TRAIN_XP) + ' de um nível']], text: 'Mestre de Estilos, aba Treino. Uma vez por dia. Custa uma vez e meia o ouro de um duelo Normal do seu nível.' },
         { icon: 'hammer', name: 'Bicos', tags: [['hourglass', `${X.JOB_HOURS} h`], ['check', `${X.JOBS_PER_DAY} por dia`]], text: `Quadro da Cidade, aba Bicos. Pare o ponteiro na faixa dourada ${X.JOB_TRIES} vezes: cada acerto paga ouro e ${pct(X.JOB_XP)} de um nível. Só de dia (6h às 20h). Cada cidade tem o seu ofício.` },
         { icon: 'skull', name: 'Cartaz de procurado', tags: [['scroll', 'um por semana em cada cidade'], ['star', pct(X.WANTED_XP) + ' de um nível']], text: 'Quadro da Cidade, aba Procurado. Aceite e procure no Beco depois das 20h. A pessoa do cartaz é 2 níveis acima de você. A recompensa vem por cima do que a luta paga.' },

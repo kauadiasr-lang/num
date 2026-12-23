@@ -157,6 +157,13 @@
       if (rw.trial && D.marks[rw.trial.mark]) { const K = D.marks[rw.trial.mark];
         body.append(el('div', { class: 'res__drop rar--epic', style: { '--rc': K.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(K.icon, 28), style: { color: K.color } }),
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${K.name}: ${K.verb}`), el('div', { class: 'item__meta' }, K.desc), el('div', { class: 'item__meta' }, `+${rw.trial.pts} pontos de atributo (Ficha). Troque as marcas em uso no Mestre de Gorkhal ou na Ficha, aba Fama.`)))); }
+      // arena (src/game/arena.js): o público cansado, a experiência que bateu no teto e a que voltou com a liga nova
+      if (win && rw.crowd != null && rw.crowd < 1) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('trophy', 20) }), el('div', null, `O público já viu ${rw.crowd > 0.5 ? 'uma luta' : 'duas lutas'} da liga hoje: esta pagou ${Math.round(rw.crowd * 100)}% do ouro e da experiência.`)));
+      if (rw.banked) { const lg = D.leagues[AoB.Game.unlockedLeague(state)];
+        body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('lock', 20) }), el('div', null, `${AoB.fmt(rw.banked.xp)} de experiência ficou guardada: na Liga ${lg.name} a arena não leva além do nível ${rw.banked.cap}. Ela entra quando você abrir a próxima liga (guardado: ${AoB.fmt(rw.banked.bank)}).`)));
+        Tips.first('arena_cap', { n: rw.banked.cap }, { any: true }); }
+      if (rw.bankOut) body.append(el('div', { class: 'res__drop rar--rare' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('hourglass', 26) }), el('div', { class: 'grow' },
+        el('div', { class: 'item__name' }, `Experiência guardada: +${AoB.fmt(rw.bankOut.xp)}`), el('div', { class: 'item__meta' }, `A liga nova abriu o teto. ${state.hero.xpBank ? `Ainda guardado: ${AoB.fmt(state.hero.xpBank)}.` : 'Nada mais guardado.'}`))));
       for (const lv of rw.levels) body.append(el('div', { class: 'res__lvl' }, el('span', { html: AoB.Icons.svg('sparkle', 24) }), el('div', null, el('b', null, `Nível ${lv}!`), el('div', { class: 'item__meta' }, '+3 pontos de atributo e +1 ponto de estilo para gastar na Ficha.'))));
       if (rw.drop) {
         const it = D.item(rw.drop) || { name: rw.drop, rarity: 'common', icon: 'bag' };
@@ -195,7 +202,9 @@
       // torneio no meio: a próxima luta é o botão principal; voltar à praça tira você do torneio
       const foot = rw.tour && rw.tour.next ? [UI.btn('Próxima luta', { variant: 'primary', icon: 'sword', onClick: () => done('next') }), UI.btn('Sair do torneio', { variant: 'ghost', onClick: () => done('plaza') })]
         : [UI.btn('Voltar à praça', { variant: 'primary', onClick: () => done('plaza') })];
-      if ((!foe.quick || foe.trial) && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', onClick: () => done('rematch') }));
+      // rival da escada: tentar de novo também gasta uma das lutas da liga do dia (acabou, o botão diz por quê)
+      const lc = !foe.quick && AoB.Game.leagueCheck ? AoB.Game.leagueCheck(state) : { ok: true };
+      if ((!foe.quick || foe.trial) && !win) foot.unshift(UI.btn('Tentar de novo', { variant: 'ghost', disabled: !lc.ok, why: lc.why, onClick: () => done('rematch') }));
       const h = UI.open({ id: 'result', title: win ? 'Fim da luta' : 'Fim da luta', icon: win ? 'trophy' : 'skull', width: '34rem', body, footer: foot, closable: false, cls: 'panel--result', silent: true });
       AoB.Audio.play(win ? (foe.champion ? 'fanfare_boss' : 'fanfare_win') : 'defeat', { vol: 0.9 });
       // contagem em sequência: um número por vez, para o olho acompanhar

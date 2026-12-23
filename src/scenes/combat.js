@@ -76,7 +76,9 @@
       // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
       phase = 'intro'; introT = 0; arena.roar(0.6);
       const intro = AoB.Engine.sceneParams && P.foe.intro; if (intro) UI.caption(intro);
-      UI.banner(P.foe.name, P.foe.title || '', { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });
+      // escada (src/game/arena.js): a diferença de nível pesa no dano dos dois, e o título do rival já diz quanto
+      const edgeSub = B.edge ? ` · ${B.edge > 0 ? 'ele' : 'você'} +${Math.round(Math.abs(B.edge) * 100)}% de dano (nível)` : '';
+      UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });
       if (!wild) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
       if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, act: doAction };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)

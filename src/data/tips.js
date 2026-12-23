@@ -22,6 +22,9 @@
     gate: { icon: 'gate', text: 'O Portão leva às outras cidades, a pé (6 horas de estrada), e à trilha da Floresta Ancestral (1 hora).', page: 'estrada' },
     beco: { icon: 'sleep', text: 'O beco é cama de graça, mas um ladrão pode levar ouro e uma peça. O quarto da taverna é seguro.', page: 'vida' },
     bank: { icon: 'coin', text: 'O ouro guardado no banco não vai para ladrão nem para a multa de derrota, e rende juros por dia.', page: 'vida' },
+    // arena (src/game/arena.js): o dia da liga e o teto
+    league: { icon: 'trophy', text: 'Na escada da liga são {n} lutas por dia, e o público cansa: a 1ª paga 100%, a 2ª 70%, a 3ª 40%. Os duelos rápidos não têm limite.', page: 'arena' },
+    arena_cap: { icon: 'lock', text: 'Teto da liga: aqui a arena não leva além do nível {n}. A experiência que passar fica guardada e entra quando você abrir a próxima liga. Treino, bicos, cartaz e estrada não têm teto.', page: 'arena' },
     // fontes de experiência fora da escada (src/game/side.js)
     discovery: { icon: 'flag', text: 'Lugar novo dá experiência na primeira vez: cada cidade, cada terra da estrada e a Floresta Ancestral.', page: 'fora' },
     wanted: { icon: 'skull', text: 'Cartaz aceito. Depois das 20h, a pessoa do cartaz espera no Beco, no fim da rua. A recompensa vem por cima do que a luta paga.', page: 'fora' },

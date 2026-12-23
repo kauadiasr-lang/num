@@ -133,6 +133,9 @@
     out.world.encSeen = Array.isArray(w.encSeen) ? w.encSeen.filter(x => typeof x === 'string' && x.length < 40).slice(-(Game.ENC_SEEN_MAX || 24)) : [];
     if (w.vamps && typeof w.vamps === 'object') out.world.vamps = { night: Math.round(num(w.vamps.night, 0, -1, 1e6)), beaten: Array.isArray(w.vamps.beaten) ? w.vamps.beaten.filter(x => typeof x === 'string' && /^vamp_/.test(x)).slice(0, 12) : [] };
     const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
+    // lutas da escada de hoje e experiência guardada pelo teto (src/game/arena.js); saves de antes chegam sem
+    const today = Game.sanitizeToday && Game.sanitizeToday(l.today); if (today) out.ladder.today = today;
+    const bank = Math.round(num(h.xpBank, 0, 0, 1e9)); if (bank > 0) out.hero.xpBank = bank;
     const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns', 'trips']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
     // fontes de experiência fora da escada (src/game/side.js): treino, bicos, descobertas, cartaz, torneio. Saves de antes chegam sem
     const side = Game.sanitizeSide && Game.sanitizeSide(s.side); if (side) out.side = side;
@@ -293,7 +296,7 @@
       const sex = r.chance(0.4) ? 'f' : 'm';
       out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames[sex])} ${D.forSex(r.pick(D.duelNames.epithet), sex)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
         body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: +(1 + (df.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (df.dm - 1) * ramp).toFixed(2),
-        look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : r.int(0, 2), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * 0.55, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+        look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : r.int(0, 2), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * (Game.ARENA ? Game.ARENA.QUICK_XP : 0.55), arena: true, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
       // humano: ganha uma cultura (e o nome de lá), sorteada à parte — o resto do duelo fica idêntico ao de antes
       if (originId === 'humano') { const dd = out[out.length - 1], C = D.cultures[rc.pick(D.cultureOrder)]; dd.culture = C.id; if (C.names) dd.name = `${rc.pick(C.names[sex])} ${dd.name.split(' ').slice(1).join(' ')}`; }
     }
@@ -307,12 +310,17 @@
     if (assist) state.flags.assistUsed = true;
     // contratos: andam com qualquer resultado (menos "vitória"), só vencendo
     const bump = (metric, n) => { for (const c of state.world.contracts.list) { const t = D.contractTemplates.find(x => x.id === c.tpl); if (c.state === 'accepted' && t && t.metric === metric && c.progress < c.n) { c.progress = Math.min(c.n, c.progress + n); if (c.progress >= c.n) { c.state = 'done'; rewards.contractsDone.push(c.tpl); } } } };
+    // escada de ligas (src/game/arena.js): conta a luta do dia com qualquer resultado; a vitória paga o que o público ainda dá
+    const ladder = !!(Game.isLadder && Game.isLadder(foeDef)), crowd = ladder ? Game.leagueCount(state) : 1, league0 = Game.unlockedLeague(state);
+    if (ladder) rewards.crowd = crowd;
     st.signature += B.stats.signature; st.counters += B.stats.counters; bump('counters', B.stats.counters); bump('signature', B.stats.signature); bump('ranged', B.stats.ranged);
     if (result === 'win') {
       st.wins++; if (foeDef.quick) st.quickWins++;
       const rw = Game.rewardFor(hero, foeDef, B), rematch = !foeDef.quick && state.ladder.defeated.includes(foeDef.id);
-      rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1)); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1)); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
-      rewards.levels = Game.gainXp(hero, rewards.xp);
+      rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1) * crowd); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1) * crowd); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
+      // arena (escada e duelo rápido): até o teto da liga; o que passa fica guardado para a liga seguinte
+      if (Game.isArenaXp && Game.isArenaXp(foeDef)) { const ax = Game.gainArenaXp(state, rewards.xp); rewards.levels = ax.levels; if (ax.banked) rewards.banked = { xp: ax.banked, cap: Game.arenaCap(state), bank: hero.xpBank }; }
+      else rewards.levels = Game.gainXp(hero, rewards.xp);
       if (hero.rested > 0) hero.rested--;
       // espólio: uma poção de vida que o oponente não chegou a beber vai para a sua bolsa (a maior; até 9 por tipo). Vencer rápido rende mais
       const left = Object.keys(B.e.bag || {}).filter(id => B.e.bag[id] > 0 && D.consumables[id] && D.consumables[id].use.heal).sort((x, y) => D.consumables[y].use.heal - D.consumables[x].use.heal);
@@ -322,6 +330,8 @@
         const dr = foeDef.drop; if (dr && B.rng.chance(dr.chance)) { rewards.drop = dr.item; const it = D.item(dr.item); if (it.slot === 'book') { if (!Game.learnBook(hero, it.skill)) { hero.gold += it.sell; rewards.drop = null; } } else { hero.bag.push(dr.item); if (!state.codex.items.includes(dr.item)) state.codex.items.push(dr.item); } }
         if (foeDef.final) state.flags.finished = true;
         state.ladder.league = Math.min(Game.unlockedLeague(state), D.leagues.length - 1);
+        // liga nova: a experiência guardada pelo teto entra agora, até o teto novo
+        if (Game.unlockedLeague(state) > league0 && Game.releaseBank) { const bo = Game.releaseBank(state); if (bo) { rewards.bankOut = bo; rewards.levels = rewards.levels.concat(bo.levels); } }
       }
       bump('wins', 1);
       if (B.stats.minHp >= 0.6) { bump('flawless', 1); rec.flawless++; }

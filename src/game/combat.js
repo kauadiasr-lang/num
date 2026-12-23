@@ -634,6 +634,9 @@
     const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
       extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, heavyTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
       foeDef: o.foeDef || null, arena: o.arena || null, night: !!o.night };
+    // escada de ligas (src/game/arena.js): cada nível de diferença pesa no dano dos dois lados. Só na escada; o resto do jogo não muda
+    const edge = Game.levelEdge ? Game.levelEdge(B.foeDef, B.p.level, B.e.level) : 0;
+    if (edge) { B.edge = edge; B.e.dmgMul = +(B.e.dmgMul * (1 + edge)).toFixed(4); B.p.dmgMul = +(B.p.dmgMul * (1 - edge)).toFixed(4); }
     B.dist = () => dist(B); B.inRange = (f, t) => inRangeOf(B, f, weaponRange(f)); B.addStatus = (f, id, turns, x) => addStatus(B, f, id, turns, x);
     B.heal = (f, n, s) => heal(B, f, n, s); B.addBarrier = (f, fr) => addBarrier(B, f, fr); B.freeStrike = (f, t, m, s) => freeStrike(B, f, t, m, s); B.reflect = (f, a, n) => reflect(B, f, a, n);
     // usados pelos encantamentos e pelas linhagens (src/game/enchant.js, src/game/lineage.js)

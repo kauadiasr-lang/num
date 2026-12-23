@@ -531,3 +531,25 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .res__tour i { width: .6rem; height: .6rem; border-radius: 50%; border: 1.5px solid var(--marble-faint); }
 .res__tour i.on { background: var(--gold); border-color: var(--gold); } .res__tour i.out { border-color: var(--crimson-2); background: var(--crimson-1); }
 @media (prefers-reduced-motion: reduce) { .wanted__stamp, .job__pips i.is-hit { animation: none; } }
+
+/* ---------- arena (parte C, src/game/arena.js): caveiras de força e o dia da liga ----------
+   As caveiras dizem a força pelo número (1 a 3) E pela cor; a cor sozinha não carrega o sentido. */
+.skulls { gap: .08em; }
+.skulls i { display: inline-flex; opacity: .32; }
+.skulls i svg { width: 16px; height: 16px; }
+.skulls i.on { opacity: 1; }
+.skulls i svg { color: inherit; }
+.skulls--1 i.on { color: var(--laurel-2); }
+.skulls--2 i.on { color: var(--gold); }
+.skulls--3 i.on { color: var(--crimson-3); }
+.skulls .chip__t { margin-left: .3em; }
+.arena-day { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; padding: .55rem .8rem; border-radius: 8px;
+  border: 1px solid var(--pn-card-edge, rgba(184,135,58,.3)); background: rgba(0,0,0,.2); }
+.arena-day__pips { display: inline-flex; gap: .3rem; }
+.arena-day__pips i { width: .85rem; height: .85rem; border-radius: 50%; border: 2px solid var(--pn-acc, var(--bronze-3)); opacity: .45; }
+.arena-day__pips i.left { background: var(--pn-acc, var(--bronze-3)); opacity: 1; box-shadow: 0 0 6px var(--pn-acc, var(--bronze-3)); }
+.arena-day__t { display: grid; flex: 1 1 12rem; font-weight: 600; line-height: 1.25; }
+.arena-day__t small { font-weight: 400; color: var(--marble-dim); }
+.arena-day.is-done { border-color: rgba(214,72,63,.55); }
+@media (prefers-reduced-motion: no-preference) { .arena-day__pips i.left:last-of-type { animation: pip-in .35s ease-out both; } }
+@keyframes pip-in { from { transform: scale(.4); opacity: 0; } }

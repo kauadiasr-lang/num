@@ -209,6 +209,13 @@ function sideWork(state, botName, log, opt) {
   for (let k = 0; k < 2; k++) { if (!Game.jobCheck(state).ok) break; const [lo, hi] = JOB_HITS[botName] || JOB_HITS.average; count('job', () => !!Game.jobDone(state, r.int(lo, hi))); }
 }
 
+const sideLog = log => (log.side = log.side || { fights: 0, xp: { train: 0, job: 0, wanted: 0, tour: 0 }, n: { train: 0, job: 0, wanted: 0, tour: 0 } });
+function sleepNight(state, botName) {
+  const h = state.hero, cost = Game.roomCost(h);
+  if (h.gold >= cost * (botName === 'careless' ? 3 : 1)) { h.gold -= cost; Game.sleepUntilMorning(state, 'room'); return; }
+  if (botName !== 'careless' && h.gold > 0) Game.bankDeposit(state, h.gold);
+  Game.sleepUntilMorning(state, 'street');
+}
 function campaign(style, botName, seed, opt = {}) {
   const origin = ORIGIN_OF[style], state = Game.newHero({ name: 'Bot', origin, alloc: BUILD[style].alloc, styleId: style, seed });
   if (style === 'colosso') { state.hero.equipment.weapon = null; }
@@ -218,20 +225,30 @@ function campaign(style, botName, seed, opt = {}) {
     manage(state, style, botName);
     const next = D.rivalOrder.find(id => Game.rivalState(state, id) === 'open'); if (!next) break;
     const rival = D.rivals[next], lvlGap = rival.level - state.hero.level;
-    // política dos bots: o card do rival mostra o nível recomendado; quem não é descuidado treina em duelos até ficar a 1 nível dele, e treina mais a cada par de derrotas (pessoa real faria o mesmo)
+    // política dos bots: o card do rival mostra o nível e as caveiras; quem não é descuidado treina até ficar "Parelho" (nível dele, 1 caveira),
+    // o descuidado até 2 níveis abaixo; e treina mais a cada par de derrotas (pessoa real faria o mesmo). Antes da parte C o bot parava a
+    // 1 nível do rival: com a diferença de nível pesando na escada (src/game/arena.js), 1 abaixo passou a dar ~30% e o bot vivia perdendo
     const lost = log.rivalLosses[next] || 0, patience = botName === 'careless' ? 4 : 2, need = lvlGap + Math.floor(lost / patience);   // cada 2 derrotas seguidas (4 se descuidado) o bot pede mais 1 nível de folga
     // no nível máximo treinar não sobe mais nada: tenta de novo (antes o bot médio parava no Imperador treinando 700 duelos com 28 mil de ouro)
     // ...mas sem poções e sem ouro para elas, duela para juntar (antes da revisão das poções o bot vencia o Imperador antes de
     // quebrar; com 3 goles por luta, perdendo 600 vezes sem duelar, ficava com 0 de ouro e a bolsa vazia, e nunca mais vencia)
     const h = state.hero, pots = ['pot_hp_s', 'pot_hp_m', 'pot_hp_l'].reduce((n, id) => n + (h.inventory[id] || 0), 0);
-    const broke = botName !== 'careless' && h.level >= Game.MAX_LEVEL && pots < Game.HEAL_CAP && h.gold < Game.HEAL_CAP * D.consumables.pot_hp_l.price;
-    if ((need > 1 && botName !== 'careless' || need > 4) && state.hero.level < Game.MAX_LEVEL || broke) {
+    // (o mesmo no teto da liga, parte C: ali a arena não sobe nível, mas o duelo ainda paga o ouro das poções)
+    const atCap = h.level >= Math.min(Game.MAX_LEVEL, Game.arenaCap(state)), potId = ['pot_hp_s', 'pot_hp_m', 'pot_hp_l'][Math.min(2, Game.unlockedLeague(state) >> 1)];
+    const broke = botName !== 'careless' && atCap && pots < Game.HEAL_CAP && h.gold < Game.HEAL_CAP * D.consumables[potId].price;
+    // teto da liga (parte C): no último nível da liga a arena não sobe mais; duelar ali só junta ouro (a experiência fica guardada).
+    // Com --side, o bot faz o que há fora da arena no dia e luta; sem, luta direto (a pessoa sem outra fonte faria o mesmo)
+    const canGrow = !atCap;
+    if (need > (botName === 'careless' ? 2 : 0) && !canGrow && !broke && h.level < Game.MAX_LEVEL && opt.side) { sideLog(log); sideWork(state, botName, log, opt); }
+    else if ((need > (botName === 'careless' ? 2 : 0)) && h.level < Game.MAX_LEVEL && canGrow || broke) {
       // duelo do dia: quem não é descuidado desce para o Fácil depois de 2 derrotas nos últimos 3 (uma pessoa faria isso; sempre no
       // Normal, a Muralha com o equipamento inicial perdia 77% no nível 8, não juntava ouro para comprar e nunca saía do lugar)
       const rec = log.recent || (log.recent = []), easy = botName !== 'careless' && rec.slice(-3).filter(x => !x).length >= 2;
-      if (opt.side) { log.side = log.side || { fights: 0, xp: { train: 0, job: 0, wanted: 0, tour: 0 }, n: { train: 0, job: 0, wanted: 0, tour: 0 } }; sideWork(state, botName, log, opt); }
+      if (opt.side) { sideLog(log); sideWork(state, botName, log, opt); }
       rest(state, botName, false); const duel = Game.quickDuels(state)[easy ? 0 : 1]; const B = fight(state, duel, botName, opt.assist); const r = Game.applyFightResult(state, B, duel, B.result, opt.assist); log.fights++; log.quick++; rec.push(B.result === 'win'); if (B.result === 'win') log.wins++; else log.losses++; void r; continue;
     }
+    // 3 lutas da liga por dia (parte C): acabou, dorme (quarto se tiver ouro, senão a rua) e volta amanhã
+    if (!Game.leagueCheck(state).ok) { sleepNight(state, botName); log.nights = (log.nights || 0) + 1; continue; }
     rest(state, botName, true);
     const B = fight(state, rival, botName, opt.assist); Game.applyFightResult(state, B, rival, B.result, opt.assist);
     log.fights++; log.rounds.push(B.round); log.rivalsTried++;

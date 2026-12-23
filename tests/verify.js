@@ -994,7 +994,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how']);       // o que quem chama preenche (o resto vira tecla)
@@ -1131,9 +1131,9 @@ section('pocoes e turno', () => {
 section('fora da arena', () => {
   const X = G.SIDE, fresh = (level = 5, gold = 2000) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca', seed: 21 }); st.hero.level = level; st.hero.gold = gold; return st; };
   const lvl = (st, f) => Math.max(1, Math.round(G.xpToNext(st.hero.level) * f));
-  // treino: paga, passa 6 horas, 30% de um nível, uma vez por dia; nível máximo não treina
+  // treino: paga, passa 6 horas, TRAIN_XP de um nível (22% desde a parte C), uma vez por dia; nível máximo não treina
   { const s = fresh(8), g0 = s.hero.gold, t0 = s.world.time, r = G.train(s);
-    ok('treino: cobra 1,5 duelo de ouro, passa 6 h e dá 30% de um nível', r && r.cost === X.trainCost(8) && Math.abs(r.cost - 1.5 * G.duelGoldAt(8)) <= 3 && s.hero.gold === g0 - r.cost && s.world.time === t0 + 6 && r.xp === lvl(s, 0.3) && s.hero.xp === r.xp, r);
+    ok('treino: cobra 1,5 duelo de ouro, passa 6 h e dá TRAIN_XP de um nível', r && r.cost === X.trainCost(8) && Math.abs(r.cost - 1.5 * G.duelGoldAt(8)) <= 3 && s.hero.gold === g0 - r.cost && s.world.time === t0 + 6 && r.xp === lvl(s, X.TRAIN_XP) && s.hero.xp === r.xp, r);
     ok('preços acompanham o ouro do duelo (o treino do nível 25 custa >10× o do 5)', X.trainCost(25) > 10 * X.trainCost(5) && X.jobGold(25) > 10 * X.jobGold(5) && X.tourGold(25) > X.tourGold(12), [X.trainCost(5), X.trainCost(25), X.jobGold(5), X.jobGold(25)]);
     ok('treino: só uma vez por dia', G.train(s) === null && /hoje/.test(G.trainCheck(s).why));
     G.sleepUntilMorning(s, 'room'); ok('treino: no dia seguinte, de novo', G.trainCheck(s).ok);
@@ -1145,7 +1145,7 @@ section('fora da arena', () => {
     ok('bico: mesma semente, mesmo minijogo', JSON.stringify(G.jobRounds(s)) === JSON.stringify(rr));
     ok('bico: acerto é dentro da faixa', G.jobHit(rr[0], rr[0].c) && G.jobHit(rr[0], rr[0].c + rr[0].w / 2 - 1e-6) && !G.jobHit(rr[0], rr[0].c + rr[0].w / 2 + 0.01));
     const g0 = s.hero.gold, r = G.jobDone(s, 5);
-    ok('bico: 5 acertos pagam 5× o ouro e 10% de um nível, em 3 horas', r.gold === 5 * X.jobGold(10) && s.hero.gold === g0 + r.gold && r.xp === lvl(s, 0.1) && s.world.time === 11, r);
+    ok('bico: 5 acertos pagam 5× o ouro e 5× JOB_XP de um nível, em 3 horas', r.gold === 5 * X.jobGold(10) && s.hero.gold === g0 + r.gold && r.xp === lvl(s, 5 * X.JOB_XP) && s.world.time === 11, r);
     ok('bico: o segundo do dia muda o minijogo', JSON.stringify(G.jobRounds(s)) !== JSON.stringify(rr));
     const z = G.jobDone(s, 0); ok('bico: 0 acerto não paga nada, mas gasta o horário', z.gold === 0 && z.xp === 0 && s.world.time === 14, z);
     ok('bico: o terceiro do dia é recusado', G.jobDone(s, 5) === null && /2 bicos/.test(G.jobCheck(s).why));
@@ -1204,6 +1204,66 @@ section('fora da arena', () => {
 // ---------- temas dos painéis (css/themes.css) ----------
 // Cada lugar tem o seu tema; aqui: todo tema pedido existe com todas as cores, o texto lê bem em todos (4,5:1 contra o chão
 // mais claro do tema, já com o brilho do topo somado) e o som de abrir de cada tema existe.
+section('arena mais lenta', () => {
+  const A = G.ARENA, fresh = (level = 5, seed = 31) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca', seed }); st.hero.level = level; st.hero.gold = 5000; return st; };
+  // luta já decidida (o resultado vem do argumento): mede só as regras de recompensa, sem depender do bot
+  const decided = (st, def) => { const B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(def), seed: 5, foeDef: def }); B.out = []; C.begin(B); B.over = true; return B; };
+  const play = (st, def, res) => G.applyFightResult(st, decided(st, def), def, res, false);
+  // limite do dia e público que cansa: só a escada; qualquer resultado conta; o dia seguinte zera
+  { const st = fresh(5), rv = D.rivals.dagna, base = G.rewardFor(st.hero, rv, null), pays = [];
+    for (let i = 0; i < 3; i++) { const day0 = st.world.day; st.world.time = 8; pays.push(play(st, rv, 'win')); st.world.day = day0; }
+    ok('escada: 3 lutas por dia, a 4ª bloqueada com o motivo', G.leagueToday(st) === 3 && !G.leagueCheck(st).ok && /amanhã/.test(G.leagueCheck(st).why), G.leagueCheck(st));
+    // a 1ª vence a Dagna (recompensa cheia); a 2ª e a 3ª já são revanche (30%) e o público cobra por cima
+    ok('escada: o público cansa (100%, 70%, 40%) no ouro', pays.map(r => r.crowd).join() === A.CROWD.join() && pays[0].gold === base.gold && pays[1].gold === Math.round(base.gold * 0.3 * 0.7) && pays[2].gold === Math.round(base.gold * 0.3 * 0.4), pays.map(r => [r.crowd, r.gold]));
+    st.world.day++; ok('escada: dia novo zera o contador', G.leagueToday(st) === 0 && G.leagueCheck(st).ok && G.leagueCheck(st).mul === 1);
+    const s2 = fresh(5); play(s2, D.rivals.marcus, 'lose'); ok('escada: derrota também conta', G.leagueToday(s2) === 1); }
+  { const st = fresh(5), q = G.quickDuels(st)[1];
+    for (let i = 0; i < 5; i++) play(st, G.quickDuels(st)[1], 'win');
+    ok('duelo rápido: sem limite e sem público cansado', G.leagueToday(st) === 0 && G.leagueCheck(st).ok);
+    ok('duelo rápido: um quarto da experiência de um rival do mesmo nível (antes 0,55)', q.arena && Math.abs(q.quickXp - A.QUICK_XP) < 1e-9 && A.QUICK_XP < 0.3, q.quickXp); }
+  // teto: a arena para no último nível da liga, o resto fica guardado; fora da arena sobe; a liga nova solta a reserva
+  { const st = fresh(6), cap = G.arenaCap(st); st.hero.xp = G.xpToNext(6) - 30;
+    const r = play(st, G.quickDuels(st)[1], 'win');
+    ok('teto: Bronze para no nível 6 e a barra fica cheia menos 1', cap === 6 && st.hero.level === 6 && st.hero.xp === G.xpToNext(6) - 1 && !r.levels.length, { lvl: st.hero.level, xp: st.hero.xp, cap });
+    ok('teto: o que passou fica guardado, nada se perde', r.banked && r.banked.xp === r.xp - 29 && st.hero.xpBank === r.banked.xp, { banked: r.banked, xp: r.xp });
+    const tr = G.train(st); ok('teto: treino (fora da arena) passa do nível da liga', tr && st.hero.level === 7, { lvl: st.hero.level });
+    const bank0 = st.hero.xpBank, r2 = play(st, G.quickDuels(st)[1], 'win');
+    ok('teto: acima do teto, toda a experiência da arena vai para a reserva', !r2.levels.length && st.hero.xpBank === bank0 + r2.xp && st.hero.level === 7);
+    for (const id of ['marcus', 'dagna', 'kael']) st.ladder.defeated.push(id);
+    const xp0 = st.hero.xp, lv0 = st.hero.level, r3 = play(st, D.rivals.brutus, 'win');
+    ok('teto: vencer o campeão abre a liga e solta a reserva até o teto novo', G.arenaCap(st) === 12 && r3.bankOut && r3.bankOut.xp === bank0 + r2.xp + r3.xp && !st.hero.xpBank && (st.hero.level > lv0 || st.hero.xp > xp0), { out: r3.bankOut, bank: st.hero.xpBank, lvl: st.hero.level });
+    const big = fresh(10); big.hero.xpBank = 999999; for (const id of ['marcus', 'dagna', 'kael', 'brutus', 'lyra', 'thorin', 'vex']) big.ladder.defeated.push(id);
+    const r4 = play(big, D.rivals.selene, 'win');
+    ok('teto: a reserva enorme só enche até o teto da liga nova; o resto continua guardado', big.hero.level === 18 && big.hero.xp === G.xpToNext(18) - 1 && big.hero.xpBank > 0 && r4.bankOut, { lvl: big.hero.level, bank: big.hero.xpBank });
+    const vamp = fresh(6); vamp.hero.xp = G.xpToNext(6) - 5; const before = vamp.hero.level, x = G.gainXp(vamp.hero, 50);
+    ok('teto: experiência comum (gainXp) não tem teto', vamp.hero.level === before + 1 && x.length === 1); }
+  // a diferença de nível pesa só na escada, por liga, nos dois sentidos, até EDGE_MAX níveis
+  { const rv = D.rivals.vex, q = Object.assign({}, rv, { quick: true });
+    ok('diferença de nível: só na escada', G.levelEdge(rv, rv.level - 2, rv.level) === 2 * A.EDGE[rv.league] && G.levelEdge(q, 1, 30) === 0 && G.levelEdge(G.wantedOf ? { quick: true, wanted: true, level: 9 } : q, 7, 9) === 0);
+    ok('diferença de nível: acima do rival vira vantagem e para em EDGE_MAX', G.levelEdge(rv, rv.level + 9, rv.level) === -A.EDGE_MAX * A.EDGE[rv.league] && G.levelEdge(rv, 1, rv.level) === A.EDGE_MAX * A.EDGE[rv.league]);
+    ok('diferença de nível: cresce com a liga', A.EDGE.every((e, i) => i === 0 || e > A.EDGE[i - 1]) && A.EDGE.length === D.leagues.length);
+    const st = fresh(rv.level - 2), B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(rv), seed: 2, foeDef: rv }), B0 = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(rv), seed: 2, foeDef: null });
+    ok('diferença de nível: entra no dano dos dois na luta', Math.abs(B.e.dmgMul / B0.e.dmgMul - (1 + B.edge)) < 1e-3 && Math.abs(B.p.dmgMul / B0.p.dmgMul - (1 - B.edge)) < 1e-3 && B.edge > 0, { edge: B.edge }); }
+  // caveiras
+  { const h = { level: 10 }, f = (lv, champ) => G.foeStrength(h, { level: lv, champion: champ }).skulls;
+    ok('caveiras: 1 folgado/parelho, 2 um acima, 3 dois ou mais acima', f(7) === 1 && f(10) === 1 && f(11) === 2 && f(12) === 3 && f(15) === 3);
+    ok('caveiras: campeão conta um nível a mais; duelo rápido (sem o peso do nível) um a menos', f(10, true) === 2 && G.foeStrength(h, { level: 12, quick: true }).skulls === 2 && G.foeStrength(h, { level: 10, champion: true, quick: true }).skulls === 1); }
+  // rivais: ~2 níveis entre um e outro, cada um dentro da faixa da sua liga
+  { const lv = D.rivalOrder.map(id => D.rivals[id].level), gaps = lv.slice(1).map((l, i) => l - lv[i]);
+    ok('rivais: cada um 1 a 2 níveis acima do anterior, na faixa da liga', gaps.every(d => d >= 1 && d <= 2) && D.rivalOrder.every(id => { const r = D.rivals[id], L = D.leagues[r.league]; return r.level >= L.levels[0] && r.level <= L.levels[1]; }), lv);
+    ok('rivais: o primeiro de cada liga fica 2 acima do campeão anterior', D.leagues.slice(1).every((l, i) => D.rivals[G.leagueRivals(i + 1)[0]].level - D.rivals[G.leagueRivals(i).slice(-1)[0]].level === 2)); }
+  // salto medido com o bot médio (4 estilos): no nível do rival ~60% (campeão ~45%); no nível do rival anterior, bem menos
+  { const runs = 6, rate = (rv, L) => { let w = 0, n = 0; for (const s of Object.keys(bots.BUILD)) for (let i = 0; i < runs; i++) { const h = bots.heroAt(s, L, 900 + i, undefined, true), B = bots.fight(h, rv, 'average', false); if (B.result === 'win') w++; n++; } return w / n; };
+    let at = 0, prev = 0, n = 0; for (let i = 1; i < D.rivalOrder.length; i++) { const rv = D.rivals[D.rivalOrder[i]], pl = D.rivals[D.rivalOrder[i - 1]].level; at += rate(rv, rv.level); prev += rate(rv, pl); n++; }
+    // bandas largas (6 lutas por estilo): o número fino está em tests/tune.js (média 21% no nível do anterior, com 60 lutas por estilo)
+    ok('salto entre rivais: no nível dele ~55%, no nível do anterior ≤ 32%', at / n > 0.45 && at / n < 0.68 && prev / n <= 0.32, { noNivel: +(at / n).toFixed(2), noAnterior: +(prev / n).toFixed(2) }); }
+  // save: o contador do dia e a reserva voltam; lixo cai
+  { const st = fresh(6); st.ladder.today = { day: st.world.day, n: 2 }; st.hero.xpBank = 321; const back = G.sanitize(JSON.parse(JSON.stringify(st)));
+    ok('save: lutas do dia e experiência guardada voltam', back.ladder.today && back.ladder.today.n === 2 && back.hero.xpBank === 321);
+    const junk = G.sanitize(Object.assign(JSON.parse(JSON.stringify(st)), { ladder: { league: 0, defeated: [], today: { day: 'x', n: 99 } } }));
+    ok('save: contador estragado cai; reserva negativa vira zero', !junk.ladder.today && G.sanitize(Object.assign(JSON.parse(JSON.stringify(st)), { hero: Object.assign({}, st.hero, { xpBank: -5 }) })).hero.xpBank === undefined); }
+});
+
 section('temas', () => {
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), css = read('css/themes.css'), ui = read('src/core/ui.js'), panels = read('src/ui/panels.js');
   const block = s => (/\{([^}]*)\}/.exec(s) || [])[1] || '';
