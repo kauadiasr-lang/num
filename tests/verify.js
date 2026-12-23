@@ -1201,5 +1201,42 @@ section('fora da arena', () => {
     ok('save: save de antes chega sem e funciona', !ld.side && G.trainCheck(ld).ok && G.side(ld).disc.length === 1); }
 });
 
+// ---------- temas dos painéis (css/themes.css) ----------
+// Cada lugar tem o seu tema; aqui: todo tema pedido existe com todas as cores, o texto lê bem em todos (4,5:1 contra o chão
+// mais claro do tema, já com o brilho do topo somado) e o som de abrir de cada tema existe.
+section('temas', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), css = read('css/themes.css'), ui = read('src/core/ui.js'), panels = read('src/ui/panels.js');
+  const block = s => (/\{([^}]*)\}/.exec(s) || [])[1] || '';
+  const ofUi = name => [...block(ui.slice(ui.indexOf(name + ':'))).matchAll(/'([a-z]+)'(?=\s*[,}\s])/g)].map(m => m[1]);
+  const wanted = new Set([...[...block(ui.slice(ui.indexOf('THEME_OF:'))).matchAll(/:\s*'([a-z]+)'/g)].map(m => m[1]), ...(() => { const i = panels.indexOf('const SHOPS ='); return [...panels.slice(i, panels.indexOf('\n  };', i)).matchAll(/^\s{4}([a-z]+):\s*\{/gm)].map(m => m[1]); })()]);
+  // tokens de cada tema: regras cujo seletor é só o tema (sozinho ou numa lista), sem descendente
+  const tok = {};
+  for (const m of css.matchAll(/^((?:\[data-theme='[a-z]+'\](?:,\s*)?)+)\s*\{([\s\S]*?)\n?\}/gm)) for (const t of m[1].matchAll(/'([a-z]+)'/g)) {
+    tok[t[1]] = tok[t[1]] || {}; for (const v of m[2].matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)) tok[t[1]][v[1]] = v[2].trim(); }
+  const need = ['pn-bg', 'pn-edge', 'pn-radius', 'pn-acc', 'pn-acc2', 'pn-title', 'pn-rule', 'pn-card', 'pn-card-edge', 'pn-card-hi', 'pn-chip-edge'];
+  const miss = [...wanted].map(t => [t, need.filter(k => !(tok[t] || {})[k])]).filter(x => x[1].length);
+  ok(`todo tema pedido existe com todas as cores (${wanted.size} temas)`, wanted.size >= 15 && !miss.length, miss);
+  const hex = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; const [r, g, b] = c.map(f); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const low = [];
+  for (const t of wanted) {
+    const T = tok[t] || {}, bg = T['pn-bg'] || '', base = /linear-gradient\(180deg,\s*(#[0-9a-f]{6}),\s*(#[0-9a-f]{6})[^,]*,\s*(#[0-9a-f]{6})/i.exec(bg.split('var(--noise)').pop());
+    if (!base) { low.push(t + ': sem chão'); continue; }
+    let ground = base.slice(1, 4).map(hex).sort((a, b) => lum(b) - lum(a))[0];
+    const glow = /radial-gradient\(([^()]*?)rgba\((\d+),(\d+),(\d+),\.?(\d+)\)/.exec(bg.replace(/\s/g, ''));   // brilho grande (as estrelas de 1px não contam)
+    if (glow && !/^\d(\.\d)?px\d/.test(glow[1])) { const al = parseFloat('.' + glow[5]); ground = ground.map((c, i) => Math.round(c + (+glow[i + 2] - c) * al)); }
+    for (const [k, c] of [['título', T['pn-title']], ['destaque', T['pn-acc']], ['sobretítulo', T['pn-acc2']], ['texto', '#f1e8d6'], ['texto apagado', '#b9ab91']]) {
+      const r = ratio(hex(c), ground); if (r < 4.5) low.push(`${t} ${k} ${r.toFixed(1)}`); }
+  }
+  ok('texto lê bem em todo tema (4,5:1 ou mais, com o brilho do topo)', !low.length, low);
+  const sandbox = {}; new Function('window', read('src/data/audio-manifest.js').replace('(function (g)', '(function (g)'))(sandbox);
+  const man = (sandbox.AoB || {}).AudioManifest || {}, sfx = [...block(ui.slice(ui.indexOf('THEME_SFX:'))).matchAll(/([a-z]+):\s*\['([a-z_]+)'/g)].map(m => [m[1], m[2]]);
+  ok('som de abrir de cada tema existe', sfx.length >= 12 && sfx.every(([, id]) => man[id]), sfx.filter(([, id]) => !man[id]));
+  ok('todo tema com som tem as cores', sfx.every(([t]) => tok[t]), sfx.filter(([t]) => !tok[t]).map(x => x[0]));
+  ok('painel sem tema continua igual (regras de base leem --pn-* com o valor antigo de reserva)', /var\(--pn-bg, var\(--noise\), linear-gradient\(180deg, #2b2119/.test(read('css/style.css')) && /var\(--pn-card, rgba\(20,16,13,\.6\)\)/.test(read('css/style.css')));
+  ok('o CSS dos temas está no index.html', /css\/themes\.css\?v=/.test(read('index.html')));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

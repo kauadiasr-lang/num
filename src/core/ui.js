@@ -59,8 +59,17 @@
 
     // ---------- painéis modais ----------
     /** open({ id, title, icon, body: Node|string, footer: Node[], width, closable, onClose, cls }) → { el, body, close } */
+    /** Tema do painel pelo id (css/themes.css): cada lugar com o seu material, para os menus não serem todos a mesma tela.
+     *  d.theme manda; sem tema, o mármore e bronze de sempre (pausa, slots, créditos, resultado). */
+    THEME_OF: { tavern: 'tavern', board: 'board', job: 'board', school: 'school', arena: 'arena', bank: 'bank', gate: 'gate', beco: 'beco',
+      forge: 'forge', sprout: 'sprout', heart: 'grove', spirit: 'grove', sheet: 'sheet', guide: 'guide', enc: 'camp', 'enc-shop': 'camp', 'enc-due': 'camp' },
+    /** Som de abrir de cada tema (todos reaproveitados): a porta da taverna, o papel do quadro, a bigorna... Sem entrada, o 'ui_open'. */
+    THEME_SFX: { tavern: ['door_open', 0.45], board: ['shuffle', 0.55], smith: ['forge', 0.3], armorer: ['equip', 0.5], arcane: ['star', 0.4],
+      school: ['swing_light', 0.35], arena: ['drum_deep', 0.45], bank: ['coin', 0.4], gate: ['latch', 0.5], beco: ['step_stone', 0.45],
+      sheet: ['equip', 0.35], guide: ['shuffle', 0.45], grove: ['step_grass', 0.45], camp: ['step_dirt', 0.4] },
     open(d) {
       if (d.id) { const ex = this.stack.find(s => s.id === d.id); if (ex) return ex; }
+      const theme = d.theme || this.THEME_OF[d.id] || '';
       const body = el('div', { class: 'panel__body' });
       if (typeof d.body === 'string') body.innerHTML = d.body; else if (d.body) body.append(d.body);
       const head = el('header', { class: 'panel__head' },
@@ -70,13 +79,14 @@
       const foot = d.footer && d.footer.length ? el('footer', { class: 'panel__foot' }, d.footer) : null;
       const panel = el('section', { class: `panel ${d.cls || ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': d.title || 'Painel', style: d.width ? { '--panel-w': d.width } : null }, head, body, foot);
       const wrap = el('div', { class: 'modal', 'data-id': d.id || '' }, panel);
+      if (theme) wrap.dataset.theme = theme;
       wrap.addEventListener('pointerdown', e => { if (e.target === wrap && d.closable !== false && d.dismissOutside !== false) h.close(); });
       this.panels.append(wrap);
-      const h = { id: d.id, el: panel, wrap, body, closable: d.closable !== false, onClose: d.onClose, closed: false,
+      const h = { id: d.id, el: panel, wrap, body, theme, closable: d.closable !== false, onClose: d.onClose, closed: false,
         close: () => this.close(h), setTitle: t => { head.querySelector('.panel__title').textContent = t; } };
       this.stack.push(h);
       AoB.Input.setBlocked(+1); doc.body.classList.add('has-modal'); AoB.Audio.duck(true);
-      if (!d.silent) AoB.Audio.play('ui_open');
+      if (!d.silent) { const sx = !d.inherit && this.THEME_SFX[theme]; AoB.Audio.play(sx ? sx[0] : 'ui_open', sx ? { vol: sx[1] } : undefined); }
       requestAnimationFrame(() => { wrap.classList.add('is-open'); this.focusFirst(panel); });
       return h;
     },
@@ -101,7 +111,9 @@
         let done = false; const fin = v => { if (!done) { done = true; res(v); } };
         const yes = this.btn(o.yes || 'Confirmar', { variant: o.danger ? 'danger' : 'primary', onClick: () => { fin(true); h.close(); } });
         const no = this.btn(o.no || 'Cancelar', { variant: 'ghost', sfx: 'back', onClick: () => { fin(false); h.close(); } });
-        const h = this.open({ title: o.title, icon: o.icon || 'info', width: '26rem', body: el('p', { class: 'prose' }, o.text), footer: o.danger ? [no, yes] : [yes, no], onClose: () => fin(false), cls: 'panel--small' });
+        // a pergunta usa o tema do painel de baixo ("Vender item raro?" na Ferraria continua na Ferraria), com o som comum
+        const under = this.top();
+        const h = this.open({ title: o.title, icon: o.icon || 'info', width: '26rem', body: el('p', { class: 'prose' }, o.text), footer: o.danger ? [no, yes] : [yes, no], onClose: () => fin(false), cls: 'panel--small', theme: under && under.theme, inherit: true });
       });
     },
     // Navegação espacial: setas/direcional movem o foco; no controle, "confirmar" aciona; "voltar" fecha o painel.

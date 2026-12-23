@@ -232,6 +232,19 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Inscrição no torneio | `coin` (0.6) | a taxa paga |
 | Campeão do torneio | `fanfare_boss` (a 3ª luta é "campeão") | a fanfarra de chefe que já existe |
 | Nível vindo de fora da luta | `levelup` (1.0) + a faixa dourada | o mesmo da tela de resultado |
+| Abrir a Taverna | `door_open` (0.45) no lugar do `ui_open` | a porta de madeira (tema do painel, `UI.THEME_SFX`) |
+| Abrir o Quadro da Cidade e o Guia | `shuffle` (0.55 / 0.45) | papel |
+| Abrir a Ferraria | `forge` (0.3) | uma batida de martelo, baixinha |
+| Abrir a Armaria e a Ficha | `equip` (0.5 / 0.35) | couro e metal da armadura |
+| Abrir o Mercado Arcano | `star` (0.4) | o brilho de feitiço |
+| Abrir o Mestre de Estilos | `swing_light` (0.35) | um golpe de treino no ar |
+| Abrir a Arena | `drum_deep` (0.45) | o tambor do coliseu |
+| Abrir o Banco | `coin` (0.4) | moeda |
+| Abrir o Portão | `latch` (0.5) | o ferrolho do portão |
+| Abrir o Beco | `step_stone` (0.45) | passos na pedra da rua |
+| Abrir o coração e o espírito da floresta | `step_grass` (0.45) | passos na grama |
+| Abrir um encontro da estrada | `step_dirt` (0.4) | passos na terra |
+| Pergunta por cima de um painel ("Vender item raro?") | `ui_open` | herda o tema de baixo, mas com o som comum (é uma pergunta, não um lugar) |
 | Ancorado / Falange | `guard` (0.7 / 0.85) | pé firme, escudo erguido |
 | Chão Firme (botas cravadas) | `step_dirt` (0.7) | os cravos mordendo a areia |
 | Eco / Maré / Juramento (anéis) | `cast` (1.5) / `heal` (1.3) / `barrier` (1.2) | magia sem custo, mana voltando, promessa cumprida |

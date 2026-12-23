@@ -722,6 +722,43 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
   da liga por dia, duelo rápido sem limite mas pagando menos, teto por liga) e recalibra os valores desta tabela juntos, com estes
   mesmos bots.
 
+### 4.33 Menus com o material do lugar (temas dos painéis)
+- **Pedido** (usuário): "Faça uma melhora das cores estilos e formatos dos menus para fazer sentido com o que está sendo
+  acessado, esse mesmo estilo sempre cansa os olhos". Antes, todo painel usava a mesma moldura marrom e bronze.
+- **Como funciona.** `UI.open` põe `data-theme` no `.modal` (tabela `UI.THEME_OF` por id do painel; `d.theme` manda, e a
+  Ferraria, a Armaria e o Mercado Arcano passam o tipo da loja). As regras de base em `css/style.css` leem variáveis `--pn-*`
+  com o valor antigo de reserva, então painel sem tema (pausa, slots, créditos, resultado) fica igual. `css/themes.css`
+  define as variáveis e a forma de cada tema. Uma pergunta aberta por cima ("Vender item raro?") herda o tema de baixo.
+- **O que não muda**: tamanhos, espaçamentos, a ordem das coisas e o botão principal (dourado em todo lugar, para o olho achar
+  a ação). Só cor, textura, forma da moldura, enfeites dos cantos, letra do título e o som de abrir.
+
+| Tema | Painéis | Material | Forma e enfeite | Som de abrir |
+|---|---|---|---|---|
+| tavern | Taverna | madeira escura em tábuas, luz de vela no alto, âmbar | título numa viga de madeira; tachas de latão; cartões com moldura de madeira | `door_open` |
+| board | Quadro da Cidade, bicos | cortiça numa moldura de madeira | percevejos vermelhos atravessando a moldura; cada cartão é um papel com percevejo | `shuffle` |
+| smith | Ferraria | aço escovado com brasa embaixo, laranja | rebites nos 4 cantos; título em letra de chapa estampada | `forge` |
+| armorer | Armaria | aço frio com reflexo, azul-aço | rebites; chapa estampada | `equip` |
+| forge | Forja de Kharzum | ferro anão sobre brasa forte | rebites de cobre; chapa estampada | (silenciosa, como antes) |
+| arcane | Mercado Arcano | anil com estrelas, violeta | cantos bem redondos; estrelas de 4 pontas; título com brilho | `star` |
+| school | Mestre de Estilos | laca carmim e areia do ludus | faixa carmim no título; cantos retos com cantoneira grossa | `swing_light` |
+| arena | Arena da cidade | carmim imperial e ouro | moldura dupla dourada; losangos; título com brilho | `drum_deep` |
+| bank | Banco | verde de cofre com linhas de livro-caixa, latão | moldura dupla; cantoneiras de latão | `coin` |
+| gate | Portão | pedra ao entardecer, azul-céu | topo em arco com pedra-chave | `latch` |
+| beco | Beco | noite fria e um lampião | sem enfeite; borda tracejada de muro velho; letra condensada | `step_stone` |
+| sprout | Ateliê de Sylvaneth | folha élfica | cantos em folha, assimétricos | (silencioso) |
+| grove | coração e espírito da floresta | verde fundo com o brilho do espírito | cantos em folha | `step_grass` |
+| sheet | Ficha do herói | couro | costura tracejada | `equip` |
+| guide | Guia | livro | lombada à esquerda, borda de páginas à direita | `shuffle` |
+| camp | encontros da estrada | lona de acampamento | cantos tracejados de corda | `step_dirt` |
+
+- **Contraste** (`verify.js`, seção "temas"): título, destaque, sobretítulo, texto e texto apagado com 4,5:1 ou mais em todo
+  tema, medidos contra o chão mais claro do tema já com o brilho do topo somado (o menor ficou 4,9). Na primeira versão o
+  texto apagado ficava em 4,1 na Taverna e o sobretítulo em 3,4: o brilho foi reduzido e as cores clareadas até passar.
+- **Fotos** (1280x720 e 844x390): 14 painéis, antes e depois; nenhum painel sai da tela, 0 erros. No celular o percevejo da
+  direita encostava no botão de fechar: subiu para cima da borda.
+- **Testes**: 6 verificações novas (todo tema pedido existe com todas as cores; contraste; som de cada tema existe no
+  manifesto; painel sem tema igual; o CSS está no index.html).
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

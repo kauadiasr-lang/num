@@ -116,7 +116,7 @@
     const state = Run.state, def = SHOPS[kind], npc = (D.npcs[state.world.city] || {})[kind];
     const gold = el('div', { class: 'row', style: { justifyContent: 'flex-end' } });
     const upd = () => { gold.innerHTML = ''; gold.append(UI.chip('coin', AoB.fmt(state.hero.gold) + ' de ouro', 'chip--gold')); };
-    const h = UI.open({ id: 'shop', title: def.title, icon: def.icon, width: '42rem', body: el('div', { class: 'stack' }), cls: 'panel--tall' });
+    const h = UI.open({ id: 'shop', title: def.title, icon: def.icon, width: '42rem', body: el('div', { class: 'stack' }), cls: 'panel--tall', theme: kind });
     const draw = () => {
       upd();
       const stockBox = () => {

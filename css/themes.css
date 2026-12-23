@@ -1,0 +1,216 @@
+/* Arena of Blades — Reborn. Temas dos painéis: cada lugar com o seu material.
+ *
+ * Por quê: todos os menus usavam a mesma moldura marrom e bronze; abrir a Taverna, o Banco e o Mercado Arcano dava a mesma tela,
+ * e o olho cansava. Aqui cada lugar ganha cor, textura e forma do que ele é (madeira com luz de vela, cortiça, aço com brasa,
+ * céu estrelado, laca carmim, cofre, pedra em arco, beco à noite...).
+ *
+ * Como: UI.open põe data-theme no .modal (src/core/ui.js, tabela THEME_OF). As regras de base em style.css leem estas variáveis
+ * (--pn-*) com o valor antigo como reserva, então um painel sem tema fica igual ao de antes. Só cor, textura e forma mudam:
+ * tamanhos, espaçamentos e o botão principal (dourado em todo lugar, para o olho achar a ação) continuam os mesmos.
+ * Texto: o fundo de todo tema é escuro e o texto continua claro; os contrastes estão medidos em tests/verify.js ("temas").
+ * Enfeites (::before/::after) não pegam clique e ficam nas bordas, longe do título e do botão de fechar. */
+
+/* ---------- Taverna: madeira escura, luz de vela, tachas de latão ---------- */
+[data-theme='tavern'] {
+  --pn-bg: radial-gradient(110% 55% at 50% -5%, rgba(255,176,80,.12), transparent 62%),
+    repeating-linear-gradient(180deg, transparent 0 46px, rgba(0,0,0,.42) 46px 48px, rgba(255,200,140,.06) 48px 49px),
+    repeating-linear-gradient(90deg, transparent 0 7px, rgba(0,0,0,.05) 7px 8px),
+    var(--noise), linear-gradient(180deg, #42200f, #2e1609 55%, #200f06);
+  --pn-edge: #7a4520; --pn-ring: rgba(240,168,73,.38); --pn-radius: 14px;
+  --pn-acc: #f2a94e; --pn-acc2: #e6a65a; --pn-title: #ffd596; --pn-rule: rgba(242,169,78,.28);
+  --pn-card: rgba(30,17,8,.66); --pn-card-edge: rgba(242,169,78,.26); --pn-card-hi: rgba(64,38,18,.85); --pn-chip-edge: rgba(242,169,78,.45);
+  --pn-backdrop: rgba(30,16,6,.6);
+}
+[data-theme='tavern'] .panel::before, [data-theme='tavern'] .panel::after { width: 11px; height: 11px; border: 0; border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #ffe3a6, #b37b2d 58%, #4f3110); box-shadow: 0 1px 1px rgba(0,0,0,.6); }
+[data-theme='tavern'] .panel::before { top: 7px; left: 7px; } [data-theme='tavern'] .panel::after { bottom: 7px; right: 7px; }
+/* o título numa viga de madeira com friso de latão; os cartões com moldura de madeira */
+[data-theme='tavern'] .panel__head { background: repeating-linear-gradient(90deg, rgba(0,0,0,.08) 0 2px, transparent 2px 13px), linear-gradient(180deg, #7a4520, #4e2a12); border-bottom: 2px solid rgba(242,169,78,.55);
+  box-shadow: inset 0 -3px 0 rgba(0,0,0,.35); border-radius: var(--pn-radius) var(--pn-radius) 0 0; }
+[data-theme='tavern'] .card { box-shadow: inset 0 0 0 3px rgba(90,50,20,.45), inset 0 1px 0 rgba(255,220,160,.08); }
+
+/* ---------- Quadro da Cidade: cortiça numa moldura de madeira, percevejos ---------- */
+[data-theme='board'] {
+  --pn-bg: radial-gradient(circle at 30% 30%, rgba(0,0,0,.22) 0 1px, transparent 1.6px) 0 0 / 9px 9px,
+    radial-gradient(circle at 70% 60%, rgba(255,214,150,.1) 0 1px, transparent 1.6px) 0 0 / 13px 13px,
+    var(--noise), linear-gradient(180deg, #4b3320, #3f2a1a 60%, #352315);
+  --pn-edge: #241609; --pn-radius: 4px;
+  --pn-shadow: 0 0 0 1px #0b0806, inset 0 0 0 7px #76522f, inset 0 0 0 8px rgba(0,0,0,.5), inset 0 0 26px 8px rgba(0,0,0,.35), var(--shadow-1);
+  --pn-acc: #f2ddb0; --pn-acc2: #e2bf7c; --pn-title: #fbeed0; --pn-rule: rgba(242,221,176,.24);
+  --pn-card: rgba(28,18,9,.6); --pn-card-edge: rgba(242,221,176,.28); --pn-card-hi: rgba(58,40,22,.88); --pn-chip-edge: rgba(242,221,176,.4);
+}
+[data-theme='board'] .panel::before, [data-theme='board'] .panel::after { width: 11px; height: 11px; border: 0; border-radius: 50%; top: -5px; bottom: auto;
+  background: radial-gradient(circle at 34% 30%, #ff9c8c, #c8352d 52%, #681511); box-shadow: 1px 2px 2px rgba(0,0,0,.55); opacity: 1; }
+[data-theme='board'] .panel::before { left: 14px; } [data-theme='board'] .panel::after { right: 14px; }
+/* cada cartão é um papel preso na cortiça: percevejo no alto, borda de cima clara como papel */
+[data-theme='board'] .card { border-top: 2px solid rgba(242,221,176,.42); }
+[data-theme='board'] .card::before { content: ''; position: absolute; top: -6px; left: 50%; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 34% 30%, #ff9c8c, #c8352d 52%, #681511); box-shadow: 1px 2px 2px rgba(0,0,0,.55); }
+
+/* ---------- Ferraria e Armaria: aço escovado e rebites; a ferraria tem brasa, a armaria é fria ---------- */
+[data-theme='smith'], [data-theme='armorer'], [data-theme='forge'] {
+  --pn-radius: 5px; --pn-rule: rgba(170,178,190,.24);
+  --pn-card: rgba(14,15,17,.62); --pn-card-edge: rgba(170,178,190,.24); --pn-card-hi: rgba(40,43,48,.88); --pn-chip-edge: rgba(170,178,190,.42);
+  --rivet: #c9ced6;
+}
+[data-theme='smith'] {
+  --pn-bg: radial-gradient(90% 42% at 50% 108%, rgba(255,120,40,.14), transparent 70%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px), var(--noise), linear-gradient(180deg, #2c2e32, #1d1f22 60%, #161719);
+  --pn-edge: #4d525a; --pn-ring: rgba(255,143,69,.34); --pn-acc: #ff9c5c; --pn-acc2: #c9cfd8; --pn-title: #f6e6d2;
+}
+[data-theme='armorer'] {
+  --pn-bg: linear-gradient(115deg, transparent 38%, rgba(180,205,230,.06) 50%, transparent 62%),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 1px, transparent 1px 4px), var(--noise), linear-gradient(180deg, #262b31, #191d22 60%, #14171b);
+  --pn-edge: #4a5562; --pn-ring: rgba(169,196,224,.32); --pn-acc: #a9c6e4; --pn-acc2: #d2d8df; --pn-title: #e6eef7;
+}
+/* Forja de Kharzum: ferro anão sobre a brasa (mais quente que a ferraria comum), rebites de cobre */
+[data-theme='forge'] {
+  --pn-bg: radial-gradient(95% 55% at 50% 112%, rgba(255,110,30,.2), transparent 70%), var(--noise), linear-gradient(180deg, #2a1c14, #1d130d 60%, #170f0a);
+  --pn-edge: #6a3617; --pn-ring: rgba(255,155,61,.38); --pn-acc: #ffa75a; --pn-acc2: #e8bf6c; --pn-title: #ffdcae; --pn-rule: rgba(255,155,61,.26);
+  --rivet: #e0a070;
+}
+/* quatro rebites num só enfeite (o ::after some) */
+[data-theme='smith'] .panel::before, [data-theme='armorer'] .panel::before, [data-theme='forge'] .panel::before {
+  inset: 5px; width: auto; height: auto; border: 0; border-radius: 0; opacity: 1;
+  --rv: radial-gradient(circle, var(--rivet) 0 1.6px, #3b3f45 2.6px, rgba(0,0,0,.6) 3.4px, transparent 4.2px);
+  background: var(--rv) 0 0 / 10px 10px no-repeat, var(--rv) 100% 0 / 10px 10px no-repeat, var(--rv) 0 100% / 10px 10px no-repeat, var(--rv) 100% 100% / 10px 10px no-repeat; }
+[data-theme='smith'] .panel::after, [data-theme='armorer'] .panel::after, [data-theme='forge'] .panel::after { display: none; }
+/* letra de chapa estampada: condensada, larga, mais alta */
+[data-theme='smith'] .panel__title, [data-theme='armorer'] .panel__title, [data-theme='forge'] .panel__title { font: 700 1.45rem var(--font-num); letter-spacing: .22em; }
+[data-theme='smith'] .panel__head, [data-theme='armorer'] .panel__head, [data-theme='forge'] .panel__head { background: linear-gradient(180deg, rgba(255,255,255,.04), transparent); }
+
+/* ---------- Mercado Arcano: anil com estrelas, cantos bem redondos, estrelas de quatro pontas ---------- */
+[data-theme='arcane'] {
+  --pn-bg: radial-gradient(1px 1px at 12% 22%, rgba(255,255,255,.75), transparent), radial-gradient(1px 1px at 84% 14%, rgba(255,255,255,.6), transparent),
+    radial-gradient(1.5px 1.5px at 66% 72%, rgba(220,200,255,.55), transparent), radial-gradient(1px 1px at 28% 84%, rgba(255,255,255,.5), transparent),
+    radial-gradient(1px 1px at 47% 41%, rgba(200,220,255,.45), transparent), radial-gradient(1.2px 1.2px at 91% 58%, rgba(255,255,255,.5), transparent),
+    radial-gradient(80% 50% at 50% 0%, rgba(155,123,208,.3), transparent 70%), var(--noise), linear-gradient(180deg, #221c3e, #161229 60%, #110e20);
+  --pn-edge: #4e3f82; --pn-ring: rgba(183,155,234,.38); --pn-radius: 18px;
+  --pn-acc: #c6abf4; --pn-acc2: #93b9ee; --pn-title: #ebdfff; --pn-rule: rgba(183,155,234,.26);
+  --pn-card: rgba(14,11,28,.62); --pn-card-edge: rgba(183,155,234,.26); --pn-card-hi: rgba(40,32,72,.88); --pn-chip-edge: rgba(183,155,234,.42);
+  --pn-backdrop: rgba(14,10,30,.62);
+}
+[data-theme='arcane'] .panel::before, [data-theme='arcane'] .panel::after { width: 16px; height: 16px; border: 0; border-radius: 0; opacity: .95; background: #d9c6ff;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+[data-theme='arcane'] .panel::before { top: 7px; left: 7px; } [data-theme='arcane'] .panel::after { bottom: 7px; right: 7px; }
+[data-theme='arcane'] .panel__title { text-shadow: 0 0 12px rgba(198,171,244,.55); }
+
+/* ---------- Mestre de Estilos: laca carmim e areia do ludus, faixa carmim no título, cantos retos ---------- */
+[data-theme='school'] {
+  --pn-bg: var(--noise), linear-gradient(180deg, #33201a, #22140f 60%, #1b100c);
+  --pn-edge: #7a3a2a; --pn-ring: rgba(232,196,138,.32); --pn-radius: 3px;
+  --pn-acc: #ecc88e; --pn-acc2: #ec7a6e; --pn-title: #f8e2bb; --pn-rule: rgba(232,196,138,.26);
+  --pn-card: rgba(24,12,9,.6); --pn-card-edge: rgba(232,196,138,.24); --pn-card-hi: rgba(56,30,22,.88); --pn-chip-edge: rgba(232,196,138,.4);
+}
+[data-theme='school'] .panel__head { background: linear-gradient(90deg, rgba(155,45,42,.6), rgba(155,45,42,.22) 70%, transparent); }
+[data-theme='school'] .panel::before, [data-theme='school'] .panel::after { width: 24px; height: 24px; border-color: #ecc88e; border-radius: 0; }
+[data-theme='school'] .panel::before { border-width: 3px 0 0 3px; } [data-theme='school'] .panel::after { border-width: 0 3px 3px 0; }
+
+/* ---------- Arena: carmim imperial e ouro, moldura dupla, losangos dourados ---------- */
+[data-theme='arena'] {
+  --pn-bg: radial-gradient(100% 50% at 50% 0%, rgba(214,72,63,.26), transparent 65%), var(--noise), linear-gradient(180deg, #391715, #25100f 60%, #1c0c0b);
+  --pn-edge: #8a3326; --pn-radius: 8px;
+  --pn-shadow: 0 0 0 1px #0b0806, inset 0 0 0 1px rgba(255,220,150,.18), inset 0 0 0 4px #1c0c0b, inset 0 0 0 5px rgba(230,191,90,.5), inset 0 0 0 7px #1c0c0b, inset 0 0 0 8px rgba(230,191,90,.22), var(--shadow-1);
+  --pn-acc: #f0c75e; --pn-acc2: #f4948a; --pn-title: #ffe2a0; --pn-rule: rgba(230,191,90,.3);
+  --pn-card: rgba(26,10,9,.62); --pn-card-edge: rgba(230,191,90,.26); --pn-card-hi: rgba(60,22,19,.88); --pn-chip-edge: rgba(230,191,90,.42);
+}
+[data-theme='arena'] .panel::before, [data-theme='arena'] .panel::after { width: 11px; height: 11px; border: 0; border-radius: 1px; transform: rotate(45deg);
+  background: linear-gradient(135deg, #ffe7a3, #c8962f); box-shadow: 0 0 6px rgba(240,199,94,.45); opacity: 1; }
+[data-theme='arena'] .panel::before { top: 11px; left: 11px; } [data-theme='arena'] .panel::after { bottom: 11px; right: 11px; }
+[data-theme='arena'] .panel__title { text-shadow: 0 0 10px rgba(240,199,94,.4), 0 1px 0 #000; letter-spacing: .12em; }
+[data-theme='arena'] .panel__head { border-bottom: 1px solid rgba(230,191,90,.5); box-shadow: 0 1px 0 rgba(0,0,0,.6), 0 3px 0 -1px rgba(230,191,90,.22); }
+
+/* ---------- Banco: verde de cofre, linhas de livro-caixa, latão, cantoneiras ---------- */
+[data-theme='bank'] {
+  --pn-bg: repeating-linear-gradient(180deg, transparent 0 27px, rgba(109,187,138,.065) 27px 28px), var(--noise), linear-gradient(180deg, #1c2b25, #13201b 60%, #0f1915);
+  --pn-edge: #3f5d4e; --pn-radius: 4px;
+  --pn-shadow: 0 0 0 1px #050a08, inset 0 0 0 1px rgba(255,240,200,.1), inset 0 0 0 4px #0f1915, inset 0 0 0 5px rgba(217,181,94,.45), inset 0 0 0 8px #0f1915, inset 0 0 0 9px rgba(217,181,94,.2), var(--shadow-1);
+  --pn-acc: #dcb865; --pn-acc2: #94d4aa; --pn-title: #f3e4b8; --pn-rule: rgba(217,181,94,.26);
+  --pn-card: rgba(8,16,12,.58); --pn-card-edge: rgba(217,181,94,.24); --pn-card-hi: rgba(26,44,36,.88); --pn-chip-edge: rgba(217,181,94,.4);
+}
+[data-theme='bank'] .panel::before, [data-theme='bank'] .panel::after { width: 18px; height: 18px; border: 0; border-radius: 0; opacity: .9;
+  background: linear-gradient(135deg, #e6c77a 0 46%, #8a6a22 46% 50%, transparent 50%); }
+[data-theme='bank'] .panel::before { top: 4px; left: 4px; } [data-theme='bank'] .panel::after { bottom: 4px; right: 4px; transform: rotate(180deg); }
+
+/* ---------- Portão: pedra ao entardecer, topo em arco com pedra-chave ---------- */
+[data-theme='gate'] {
+  --pn-bg: linear-gradient(180deg, rgba(143,195,217,.16), transparent 5rem), repeating-linear-gradient(0deg, transparent 0 34px, rgba(0,0,0,.22) 34px 36px),
+    var(--noise), linear-gradient(180deg, #27323c, #1b242c 60%, #151c22);
+  --pn-edge: #4b5e70; --pn-ring: rgba(143,195,217,.32); --pn-radius: 30px 30px 6px 6px;
+  --pn-acc: #96cbe1; --pn-acc2: #d6c296; --pn-title: #e4f1f7; --pn-rule: rgba(143,195,217,.24);
+  --pn-card: rgba(10,14,18,.58); --pn-card-edge: rgba(143,195,217,.22); --pn-card-hi: rgba(32,44,54,.88); --pn-chip-edge: rgba(143,195,217,.4);
+}
+[data-theme='gate'] .panel::before { top: 0; left: 50%; width: 30px; height: 11px; border: 0; border-radius: 0 0 3px 3px; transform: translateX(-50%);
+  background: linear-gradient(180deg, #6b8296, #4b5e70); clip-path: polygon(0 0, 100% 0, 80% 100%, 20% 100%); opacity: 1; }
+[data-theme='gate'] .panel::after { display: none; }
+
+/* ---------- Beco: noite fria e um lampião; sem enfeite, borda tracejada de muro velho ---------- */
+[data-theme='beco'] {
+  --pn-bg: radial-gradient(65% 40% at 50% -6%, rgba(255,196,92,.18), transparent 70%), var(--noise), linear-gradient(180deg, #171b24, #10131a 60%, #0b0d12);
+  --pn-edge: #2f3646; --pn-ring: rgba(125,138,163,.2); --pn-radius: 2px;
+  --pn-acc: #ffc65e; --pn-acc2: #a8b3c7; --pn-title: #ffe0a3; --pn-rule: rgba(125,138,163,.22);
+  --pn-card: rgba(6,8,12,.58); --pn-card-edge: rgba(125,138,163,.24); --pn-card-hi: rgba(26,30,40,.88); --pn-chip-edge: rgba(125,138,163,.42);
+  --pn-backdrop: rgba(4,6,12,.66);
+}
+[data-theme='beco'] .panel { outline: 1px dashed rgba(152,164,187,.28); outline-offset: -8px; }
+[data-theme='beco'] .panel::before, [data-theme='beco'] .panel::after { display: none; }
+[data-theme='beco'] .panel__title { font: 700 1.35rem var(--font-num); letter-spacing: .26em; }
+
+/* ---------- Ateliê de Sylvaneth e a floresta: folha élfica, cantos de folha ---------- */
+[data-theme='sprout'], [data-theme='grove'] {
+  --pn-radius: 22px 6px 22px 6px; --pn-rule: rgba(181,217,138,.24);
+  --pn-card: rgba(8,16,10,.58); --pn-card-edge: rgba(181,217,138,.24); --pn-card-hi: rgba(26,44,30,.88); --pn-chip-edge: rgba(181,217,138,.4);
+}
+[data-theme='sprout'] {
+  --pn-bg: radial-gradient(80% 50% at 50% 0%, rgba(181,217,138,.1), transparent 70%), var(--noise), linear-gradient(180deg, #1d2f23, #142219 60%, #101b14);
+  --pn-edge: #3f6343; --pn-ring: rgba(181,217,138,.32); --pn-acc: #bbde92; --pn-acc2: #e6c35a; --pn-title: #ecf7d8;
+}
+/* floresta (coração e espírito): o mesmo verde, mais fundo e com o brilho do espírito */
+[data-theme='grove'] {
+  --pn-bg: radial-gradient(70% 45% at 50% 0%, rgba(143,224,192,.1), transparent 70%), var(--noise), linear-gradient(180deg, #142a26, #0e1e1b 60%, #0a1714);
+  --pn-edge: #2f5a50; --pn-ring: rgba(143,224,192,.3); --pn-acc: #93e3c3; --pn-acc2: #bbde92; --pn-title: #def7ec;
+  --pn-backdrop: rgba(4,16,12,.62);
+}
+[data-theme='sprout'] .panel::before, [data-theme='sprout'] .panel::after, [data-theme='grove'] .panel::before, [data-theme='grove'] .panel::after {
+  width: 15px; height: 15px; border: 0; border-radius: 0 100% 0 100%; opacity: .85; background: linear-gradient(135deg, var(--pn-acc), #3f6343); }
+[data-theme='sprout'] .panel::before, [data-theme='grove'] .panel::before { top: 9px; left: 9px; }
+[data-theme='sprout'] .panel::after, [data-theme='grove'] .panel::after { bottom: 9px; right: 9px; }
+
+/* ---------- Ficha do herói: couro com costura ---------- */
+[data-theme='sheet'] {
+  --pn-bg: radial-gradient(120% 80% at 30% 20%, rgba(255,200,140,.06), transparent 60%), var(--noise), linear-gradient(180deg, #45261a, #311a10 60%, #26130b);
+  --pn-edge: #6b3c22; --pn-ring: rgba(240,200,140,.16); --pn-radius: 12px;
+  --pn-acc: #ebbd67; --pn-acc2: #d3a45c; --pn-title: #f6d9a0; --pn-rule: rgba(235,189,103,.24);
+  --pn-card: rgba(24,14,7,.6); --pn-card-edge: rgba(235,189,103,.24); --pn-card-hi: rgba(56,34,18,.88); --pn-chip-edge: rgba(235,189,103,.4);
+}
+[data-theme='sheet'] .panel { outline: 2px dashed rgba(240,200,140,.5); outline-offset: -9px; }
+[data-theme='sheet'] .panel::before, [data-theme='sheet'] .panel::after { display: none; }
+
+/* ---------- Guia: livro, sombra da lombada à esquerda e borda de páginas à direita ---------- */
+[data-theme='guide'] {
+  --pn-bg: linear-gradient(90deg, rgba(0,0,0,.5), rgba(0,0,0,.18) 1.1rem, rgba(255,230,180,.07) 1.2rem, transparent 1.4rem),
+    linear-gradient(270deg, rgba(255,240,200,.12) 0 1px, transparent 1px 3px, rgba(255,240,200,.09) 3px 4px, transparent 4px 6px, rgba(255,240,200,.06) 6px 7px, transparent 7px),
+    var(--noise), linear-gradient(180deg, #2c2416, #1f190f 60%, #19140c);
+  --pn-edge: #5a4826; --pn-ring: rgba(227,192,122,.3); --pn-radius: 5px 14px 14px 5px;
+  --pn-acc: #e6c47e; --pn-acc2: #d0a865; --pn-title: #f4e2b6; --pn-rule: rgba(227,192,122,.24);
+  --pn-card: rgba(20,15,8,.58); --pn-card-edge: rgba(227,192,122,.22); --pn-card-hi: rgba(48,38,20,.88); --pn-chip-edge: rgba(227,192,122,.38);
+}
+[data-theme='guide'] .panel::before, [data-theme='guide'] .panel::after { border-color: #c9a560; }
+
+/* ---------- Encontros da estrada: lona de acampamento, cantos de corda ---------- */
+[data-theme='camp'] {
+  --pn-bg: repeating-linear-gradient(45deg, rgba(255,255,255,.016) 0 2px, transparent 2px 6px), var(--noise), linear-gradient(180deg, #33301f, #252214 60%, #1d1a0f);
+  --pn-edge: #5b5434; --pn-ring: rgba(216,196,138,.32); --pn-radius: 8px;
+  --pn-acc: #dfca8f; --pn-acc2: #bfcd74; --pn-title: #f4e9c0; --pn-rule: rgba(216,196,138,.24);
+  --pn-card: rgba(18,16,8,.58); --pn-card-edge: rgba(216,196,138,.24); --pn-card-hi: rgba(46,42,24,.88); --pn-chip-edge: rgba(216,196,138,.4);
+}
+[data-theme='camp'] .panel::before, [data-theme='camp'] .panel::after { border-style: dashed; border-color: #dfca8f; }
+
+/* celular deitado: o título condensado volta ao tamanho dos outros (o de base cai para 1rem nessa altura) */
+@media (max-height: 460px) {
+  [data-theme='smith'] .panel__title, [data-theme='armorer'] .panel__title, [data-theme='forge'] .panel__title, [data-theme='beco'] .panel__title { font-size: 1.15rem; letter-spacing: .16em; }
+}
+
+/* fundo atrás do painel: alguns lugares tingem a sala (beco frio, mercado violeta, taverna quente) */
+.modal[data-theme] { background: radial-gradient(90% 90% at 50% 50%, var(--pn-backdrop, rgba(14,11,9,.55)), rgba(10,8,7,.88)); }
+@media (prefers-contrast: more) { [data-theme] .panel { --pn-ring: currentColor; } }
