@@ -974,6 +974,13 @@ section('save durável', () => {
     const txt = S.exportText(1); let st2 = null; try { st2 = S.importText(txt); } catch (e) { /* falha abaixo */ }
     ok('cópia em arquivo ida e volta', st2 && st2.hero.name === 'Alfa' && st2.hero.gold === 555);
     let why = ''; try { S.importText('{"hero":{}}'); } catch (e) { why = e.message; } ok('arquivo estranho recusado com motivo', /não é um herói/.test(why), why);
+    // idade da última cópia em arquivo (o menu de pausa mostra; o lembrete usa): nunca, hoje, ontem, há N dias
+    delete store['aob2.copy.3']; delete I.cache['aob2.copy.3']; const ago0 = S.copyAgo(3);
+    store['aob2.copy.3'] = String(Date.now() - 1000); const ago1 = S.copyAgo(3);
+    store['aob2.copy.3'] = String(Date.now() - 2.5 * 864e5); const ago2 = S.copyAgo(3);
+    I.cache['aob2.copy.3'] = String(Date.now() - 1.2 * 864e5); const ago3 = S.copyAgo(3);     // vale a mais nova das duas casas
+    ok('idade da cópia: nunca → hoje → há 2 dias → ontem', ago0 === 'nunca' && ago1 === 'hoje' && ago2 === 'há 2 dias' && ago3 === 'ontem', [ago0, ago1, ago2, ago3].join(', '));
+    delete store['aob2.copy.3']; delete I.cache['aob2.copy.3'];
     S.delete(1); ok('apagar limpa as duas casas', !store['aob2.slot.1'] && !I.cache['aob2.slot.1'] && !put['aob2.slot.1'] && S.summary(1).empty);
     I.db = null; I.cache = {};
   } finally { if (hadLS) Object.defineProperty(globalThis, 'localStorage', hadLS); else delete globalThis.localStorage; }

@@ -69,10 +69,7 @@
       UI.open({ id: 'slots', title: mode === 'new' ? 'Escolha um slot' : 'Seus heróis', icon: 'book', width: '38rem', body, footer });
     },
     exportSlot(n, name) {
-      const txt = AoB.Save.exportText(n); if (!txt) { UI.toast('Este herói não pôde ser lido.', { icon: 'info', kind: 'bad' }); return; }
-      const d = new Date(), stamp = `${d.getFullYear()}-${AoB.pad(d.getMonth() + 1, 2)}-${AoB.pad(d.getDate(), 2)}`;
-      const a = el('a', { href: URL.createObjectURL(new Blob([txt], { type: 'application/json' })), download: `arena-${String(name || 'heroi').normalize('NFD').replace(/[^\w-]+/g, '') || 'heroi'}-${stamp}.json` });
-      g.document.body.append(a); a.click(); g.setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      if (!AoB.Save.download(n, name)) { UI.toast('Este herói não pôde ser lido.', { icon: 'info', kind: 'bad' }); return; }
       UI.toast('Cópia do herói baixada.', { icon: 'check', kind: 'good' });
     },
     importFile(redraw) {
@@ -81,14 +78,25 @@
         const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
         let st; try { st = AoB.Save.importText(await f.text()); } catch (e) { UI.toast('Não consegui ler o arquivo: ' + e.message + '.', { icon: 'info', kind: 'bad', ms: 6000 }); return; }
         let slot = AoB.Save.firstFreeSlot();
-        if (!slot) {
-          const opts = []; for (let i = 1; i <= AoB.Save.SLOTS; i++) { const s = AoB.Save.summary(i); opts.push(`${i}: ${s.empty ? 'vazio' : s.name + ' (nv ' + s.level + ')'}`); }
-          if (!(await UI.confirm({ title: 'Sem slot livre', text: `Importar ${st.hero.name} por cima do slot 3? (${opts[2]})`, yes: 'Importar', danger: true }))) return;
-          slot = 3;
-        }
+        if (!slot) { slot = await this.pickSlot(st); if (!slot) return; }        // sem slot livre: o jogador escolhe qual substituir (antes era sempre o 3)
         if (AoB.Save.write(slot, st)) { UI.toast(`${st.hero.name} importado no slot ${slot}.`, { icon: 'check', kind: 'good' }); redraw && redraw(); }
       };
       inp.click();
+    },
+    /** Todos os slots cheios: mostra os três heróis e o jogador escolhe qual o arquivo substitui (com confirmação). → nº do slot ou 0. */
+    pickSlot(st) {
+      return new Promise(done => {
+        let chosen = 0; const body = el('div', { class: 'stack' }, el('p', { class: 'prose muted' }, `Os três slots estão ocupados. Qual herói ${st.hero.name} (nível ${st.hero.level}) substitui? O herói substituído é apagado.`));
+        for (let i = 1; i <= AoB.Save.SLOTS; i++) {
+          const s = AoB.Save.summary(i);
+          body.append(el('div', { class: 'card row wrap' }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Slot ${i}: ${s.empty ? 'vazio' : s.name}`),
+            el('div', { class: 'item__meta' }, s.empty ? '' : `Nível ${s.level} · dia ${s.day} · cópia em arquivo: ${AoB.Save.copyAgo(i)}`)),
+            UI.btn('Substituir', { variant: 'danger', cls: 'btn--sm', onClick: async () => {
+              if (await UI.confirm({ title: `Substituir o slot ${i}?`, text: `${s.empty ? 'O slot' : s.name} dará lugar a ${st.hero.name}.`, yes: 'Substituir', danger: true })) { chosen = i; h.close(); }
+            } })));
+        }
+        const h = UI.open({ id: 'pickslot', title: 'Onde importar?', icon: 'scroll', width: '34rem', body, onClose: () => done(chosen) });
+      });
     },
     async openImport() {
       await this.gameReady();

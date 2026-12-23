@@ -116,6 +116,21 @@
     // ---------- cópia em arquivo (o jogador guarda onde quiser) ----------
     /** Texto do arquivo de um slot (o save como está, já validado), ou null. */
     exportText(n) { const r = this.read(n); return r.state ? JSON.stringify(Object.assign({ aob: 'heroi' }, r.state)) : null; },
+    /** Baixa o slot num arquivo .json (o navegador pergunta onde guardar no computador; no celular vai para Downloads/Arquivos).
+     *  Anota a hora da cópia, fora do save (aob2.copy.N), para o menu de pausa dizer "última cópia: há 3 dias" e lembrar quem nunca fez. */
+    download(n, name) {
+      const txt = this.exportText(n); if (!txt) return false;
+      const d = new Date(), pad = v => String(v).padStart(2, '0'), stamp = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const safe = String(name || 'heroi').normalize('NFD').replace(/[^\w-]+/g, '') || 'heroi', doc = g.document;
+      const a = doc.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = `arena-${safe}-${stamp}.json`;
+      doc.body.append(a); a.click(); g.setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      AoB.Storage.set(`aob2.copy.${n}`, String(Date.now()), true); IDB.set(`aob2.copy.${n}`, String(Date.now()));
+      return true;
+    },
+    /** Hora (ms) da última cópia em arquivo deste slot, ou 0. */
+    copyAt(n) { return Math.max(+AoB.Storage.get(`aob2.copy.${n}`) || 0, +IDB.get(`aob2.copy.${n}`) || 0); },
+    /** "hoje", "ontem", "há 5 dias" ou "nunca". */
+    copyAgo(n) { const t = this.copyAt(n); if (!t) return 'nunca'; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? 'hoje' : d === 1 ? 'ontem' : `há ${d} dias`; },
     /** Lê um arquivo de herói → estado validado (lança com a razão se não for um herói deste jogo). */
     importText(txt) { const o = JSON.parse(txt); if (!o || o.aob !== 'heroi') throw new Error('o arquivo não é um herói do Arena of Blades'); delete o.aob; return this._parse(JSON.stringify(o)); },
 

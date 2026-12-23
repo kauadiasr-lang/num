@@ -54,6 +54,10 @@
         { icon: 'sun', name: 'O relógio', text: 'Cada duelo leva 2 horas, cada viagem 6. A noite vai das 20h às 6h: a praça escurece, as tochas acendem e a música muda.' },
         { icon: 'bed', name: 'Dormir', text: 'O quarto da taverna (pago) ou o beco no fim da rua (de graça, com risco de ladrão) começa um dia novo: contratos, estoque e duelos mudam. A vida e a fadiga ficam de uma luta para a outra: dormir é o que devolve (página Vida e fadiga). O quarto ainda deixa você Descansado: +10% de experiência nas 3 lutas seguintes.' },
         { icon: 'rain', name: 'Clima', text: 'Cada dia sorteia o tempo: céu limpo, nublado, chuva ou vento. A praça e a arena mostram o tempo do dia.' }] },
+      { title: 'Seu herói fica guardado', entries: [
+        { icon: 'check', name: 'Salva sozinho', text: 'O jogo grava depois de cada luta, compra e descanso, e ao sair da aba. Cada herói tem duas cópias no navegador.' },
+        { icon: 'scroll', name: 'Cópia em arquivo', text: 'Pausa → Baixar cópia guarda o herói num arquivo fora do navegador (o navegador pode apagar os dados do site). Entre parênteses, quando foi a última.' },
+        { icon: 'book', name: 'Trazer de volta', text: 'No título: Carregar → Importar cópia. Com os três slots cheios, você escolhe qual herói o arquivo substitui. Serve também para levar o herói a outro aparelho.' }] },
     ];
   } });
 

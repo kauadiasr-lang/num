@@ -16,6 +16,24 @@
   g.addEventListener('pagehide', () => { if (Run.state && WALK_SCENES.includes(AoB.Engine.sceneId)) Run.save(); });
   g.document.addEventListener('visibilitychange', () => { if (g.document.hidden && Run.state && WALK_SCENES.includes(AoB.Engine.sceneId)) Run.save(); });
 
+  // ---------- cópia do herói em arquivo (o navegador pode apagar os dados do site; usuário já perdeu um save assim) ----------
+  /** Botão do menu de pausa: baixa o herói num arquivo .json e diz quando foi a última cópia. */
+  Run.backupBtn = function () {
+    if (!Run.state || !AoB.Save.download) return null;
+    const b = UI.btn(`Baixar cópia (${AoB.Save.copyAgo(Run.slot)})`, { variant: 'ghost', icon: 'scroll', tip: 'Baixa o herói num arquivo para guardar fora do navegador. Entre parênteses: quando foi a última cópia. Para voltar: título → Carregar → Importar cópia.', onClick: () => {
+      Run.save(); if (!AoB.Save.download(Run.slot, Run.state.hero.name)) { UI.toast('Não consegui ler o herói para copiar.', { icon: 'info', kind: 'bad' }); return; }
+      b.querySelector('.btn__label').textContent = 'Baixar cópia (hoje)'; AoB.Audio.play('latch', { vol: 0.5 }); UI.toast('Cópia do herói baixada.', { icon: 'check', kind: 'good' });
+    } });
+    return b;
+  };
+  /** Lembrete, uma vez por sessão: quem já jogou uns dias e nunca copiou (ou faz mais de 7 dias) recebe um aviso que não trava nada. */
+  let reminded = false;
+  Run.backupNudge = function () {
+    if (reminded || !Run.state || !AoB.Save.copyAt || (Run.state.world.day || 1) < 3) return;
+    const t = AoB.Save.copyAt(Run.slot); if (t && Date.now() - t < 7 * 864e5) return;
+    reminded = true; g.setTimeout(() => UI.toast(t ? 'Sua última cópia do herói tem mais de uma semana. Pausa → Baixar cópia.' : 'Guarde uma cópia do herói fora do navegador: Pausa → Baixar cópia.', { icon: 'scroll', ms: 7000 }), 2500);
+  };
+
   const P = AoB.Panels = {};
   const coin = n => UI.chip('coin', AoB.fmt(n), 'chip--gold');
   P.coin = coin;

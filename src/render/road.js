@@ -347,8 +347,22 @@
   // a mistura sai em #rrggbb: o céu (src/render/sky.js) lê hexadecimal; rgb() virava preto nas divisas
   const mixHex = (a, b, t) => { const A = rgb(a), B = rgb(b); return '#' + [0, 1, 2].map(i => Math.round(lerp(A[i], B[i], t)).toString(16).padStart(2, '0')).join(''); };
   const mixPal = (a, b, t) => ({ skyTop: mixHex(a.skyTop, b.skyTop, t), skyMid: mixHex(a.skyMid, b.skyMid, t), skyLow: mixHex(a.skyLow, b.skyLow, t), night: mixHex(a.night, b.night, t) });
+  /** Primeira linha (em unidades do mundo, de cima) que tem algum desenho num ladrilho de altura hu. Lê linhas de 1 px a cada 4, de cima
+   *  para baixo, até achar alfa, e volta 4 px para sobrar margem (os morros descem até o chão, então nada fica solto entre duas leituras).
+   *  O canvas mora na memória comum (AoB.canvas), então cada leitura é uma cópia curta; antes, reduzir o ladrilho inteiro custava 5-15 ms.
+   *  No celular simulado, pintar o longe e o meio inteiros (o céu transparente incluído) era o que mais pesava na estrada. */
+  function contentTop(cv, hu) {
+    const x = cv.getContext('2d'), W = cv.width;
+    try {
+      for (let y = 0; y < cv.height; y += 4) { const d = x.getImageData(0, y, W, 1).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return Math.max(0, (y - 4) / cv.height * hu); }
+    } catch (e) { return 0; }
+    return 0;
+  }
   function glowSprite(col) { const s = AoB.canvas(128, 128), x = s.getContext('2d'), gr = x.createRadialGradient(64, 64, 3, 64, 64, 64); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return s; }
 
+  // largura da mistura de cada camada numa divisa, em unidades do mundo (ver Road._layer). FAR_SEE: até onde, antes da divisa, o longe
+  // já mostra a terra seguinte (meia tela + meia rampa, na tela mais larga que se espera): a terra precisa estar pintada antes disso.
+  const FW = { far: 7000, mid: 4000, ground: 4000, front: 3000 }, FAR_SEE = Math.ceil((1.2 * H0 + FW.far * 0.12 / 2) / 0.12);
   class Road {
     /** o: { layout (Game.roadLayout), seed, time, weather } */
     constructor(o) {
@@ -378,8 +392,8 @@
     // as peças de uma terra, na ordem em que são pintadas aos poucos
     _pieces(id) {
       const B = D.biomes[id], list = [
-        ['far', () => { const o = this._canvas(1600, BASE + 4); paintFar(o.x, 1600, B); return { cv: o.cv, tw: 1600 }; }],
-        ['mid', () => { const o = this._canvas(1400, BASE + 4); paintMid(o.x, 1400, B); return { cv: o.cv, tw: 1400 }; }],
+        ['far', () => { const o = this._canvas(1600, BASE + 4); paintFar(o.x, 1600, B); return { cv: o.cv, tw: 1600, top: contentTop(o.cv, BASE + 4) }; }],
+        ['mid', () => { const o = this._canvas(1400, BASE + 4); paintMid(o.x, 1400, B); return { cv: o.cv, tw: 1400, top: contentTop(o.cv, BASE + 4) }; }],
         ['ground', () => { const o = this._canvas(480, H0 - BASE); o.x.translate(0, -BASE); paintGround(o.x, 480, B); return { cv: o.cv, tw: 480 }; }],
         ['front', () => { const o = this._canvas(900, 80); o.x.translate(0, -(H0 - 80)); paintFront(o.x, 900, B); return { cv: o.cv, tw: 900 }; }]];
       for (const P of PROPS[id]) list.push(['p_' + P[0], () => { const pad = 30, st = {}; this._mk(st, P[0], P[1] + pad * 2, P[2] + 20, P[1] / 2 + pad, P[2] + 10, (x, r) => P[4](x, r, B)); return st[P[0]]; }]);
@@ -410,7 +424,7 @@
       return ch;
     }
     _paintSky(camX) {
-      const mix = Game.biomeMix(this.L, camX), pal = mix.length > 1 ? mixPal(SKYPAL(mix[0].id), SKYPAL(mix[1].id), mix[1].w) : SKYPAL(mix[0].id);
+      const mix = this._skyMix(camX), pal = mix.length > 1 ? mixPal(SKYPAL(mix[0].id), SKYPAL(mix[1].id), mix[1].w) : SKYPAL(mix[0].id);
       const key = `${Math.round(this.time * 20)}|${this.weather}|${mix.map(m => m.id + Math.round(m.w * 20)).join()}|${this.w}x${this.h}`;
       if (key === this.skyKey) return; this.skyKey = key;
       const w = this.w, h = this.h, dpr = this.dpr || 1, cv = this.sky || AoB.canvas(1, 1); this.sky = cv; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr * BASE / H0 + 2);
@@ -430,7 +444,7 @@
       this.t += dt; this.wx.update(dt);
       if (this.w) {
         let todo = null;
-        for (const z of this.L.zones) if (camX > z.x0 - Game.ROAD.BLEND - 6000 && camX < z.x1 + Game.ROAD.BLEND + 6000 && !(this.bio[z.biome] && this.bio[z.biome].done)) { todo = z.biome; break; }
+        for (const z of this.L.zones) if (camX > z.x0 - FAR_SEE - 6000 && camX < z.x1 + FAR_SEE + 6000 && !(this.bio[z.biome] && this.bio[z.biome].done)) { todo = z.biome; break; }
         if (todo && this._ensure(todo, 1)) this.bio[todo].done = true;
         // gera o próximo trecho de beira antes de ele aparecer
         const ci = Math.floor((camX + 1500) / CH); if (!this.chunks.has(ci)) this._chunk(ci);
@@ -448,35 +462,70 @@
       if (flip) { c.save(); c.translate(x, y); c.scale(-s, s); c.drawImage(C.cv, -C.ax, -C.ay, C.wu, C.hu); c.restore(); }
       else c.drawImage(C.cv, x - C.ax * s, y - C.ay * s, C.wu * s, C.hu * s);
     }
-    _layer(c, mix, key, par, y0, hu, camX) {
-      const w = this.w, k = this.k;
-      for (let i = 0; i < mix.length; i++) {
-        const T = this.bio[mix[i].id] && this.bio[mix[i].id][key]; if (!T) continue;
-        const a = i === 0 ? 1 : mix[i].w; if (a < 0.02) continue;
-        c.globalAlpha = a; const tw = T.tw * k; let x0 = ((-camX * par * k) % tw + tw) % tw - tw;
-        // bordas em pixel inteiro e 1 px de sobra: borda fracionária deixa uma linha fina do céu aparecendo entre dois ladrilhos
-        for (let x = x0; x < w; x += tw) { const a0 = Math.floor(x); c.drawImage(T.cv, a0, y0 * k, Math.floor(x + tw) - a0 + 1, hu * k); }
+    /** Uma camada do fundo com as divisas de terra PRESAS NO CENÁRIO (usuário: "a transição entre biomas e os fundos da transição mudam
+     *  muito bruscamente"). Antes a camada inteira desbotava de uma terra para a outra conforme a câmera: a serra do longe (paralaxe 0,12)
+     *  quase não anda, então virava outra serra no mesmo lugar. Agora a divisa é um ponto da própria camada e anda com ela: a terra nova
+     *  aparece primeiro no horizonte, lá na frente, e vai tomando a tela conforme se anda. fw = largura da mistura em unidades do mundo;
+     *  em tela vira fw·par·k (numa tela de 1280: a troca do longe atravessa a tela em ~15 000 passos, a do chão em ~5 000). Quando a câmera está na divisa do
+     *  jogo, todas as camadas estão com a divisa no meio da tela. */
+    _layer(c, key, par, y0, hu, camX, fw) {
+      // Cada terra: [entra] corpo [sai]. Na 1ª metade da rampa a terra nova aparece POR CIMA da velha (que segue inteira); na 2ª a
+      // nova já está inteira e a velha some POR BAIXO dela. Assim nunca aparece céu entre as duas (o que daria uma faixa clara) e o que
+      // a terra velha tem de mais alto que a nova (os picos da serra sobre os morros dos campos) também desbota, em vez de acabar num
+      // corte reto. As faixas têm ~8 px de tela no longe (até 72 por rampa): degrau de alfa de ~2%; com 16 faixas largas se viam colunas, e com 14 px ainda
+      // se via um listrado leve na mesa vermelha contra o céu.
+      const w = this.w, k = this.k, Z = this.L.zones, F = fw * par * k, h2 = F / 2, n = clamp(Math.ceil(h2 / Road.BAND_PX), 6, 72), at = x => w / 2 + (x - camX) * par * k;
+      for (let i = 0; i < Z.length; i++) {
+        const b0 = i ? at(Z[i].x0) : -Infinity, b1 = i < Z.length - 1 ? at(Z[i].x1) : Infinity;
+        if (b1 + h2 < 0 || b0 - h2 > w) continue;
+        const T = this.bio[Z[i].biome] && this.bio[Z[i].biome][key]; if (!T) continue;
+        this._tiles(c, T, par, y0, hu, camX, b0, b1, 1);
+        for (let j = 0; j < n; j++) {
+          const u0 = h2 * j / n, u1 = h2 * (j + 1) / n, t = (j + 0.5) / n, a = t * t * (3 - 2 * t);
+          if (i) this._tiles(c, T, par, y0, hu, camX, Math.round(b0 - h2 + u0), Math.round(b0 - h2 + u1), a);   // entra
+          if (i < Z.length - 1) this._tiles(c, T, par, y0, hu, camX, Math.round(b1 + u0), Math.round(b1 + u1), 1 - a);   // sai
+        }
       }
       c.globalAlpha = 1;
+    }
+    /** Ladrilhos de uma camada só dentro da faixa de tela [xa, xb] (recorte pela origem do drawImage: nenhuma máscara, nenhuma tela a mais). */
+    _tiles(c, T, par, y0, hu, camX, xa, xb, a) {
+      const w = this.w, k = this.k; xa = Math.max(0, Math.round(xa)); xb = Math.min(w, Math.round(xb)); if (xb - xa < 0.5 || a < 0.01) return;
+      const tw = T.tw * k, sc = T.cv.width / tw, x0 = ((-camX * par * k) % tw + tw) % tw - tw;
+      // só da primeira linha com desenho para baixo: acima dela o ladrilho é céu transparente, que custa igual para pintar
+      const top = T.top || 0, sy = top / hu * T.cv.height, sh = T.cv.height - sy, dy = (y0 + top) * k, dh = (hu - top) * k;
+      c.globalAlpha = a;
+      for (let x = x0; x < xb; x += tw) {
+        // emenda de ladrilho em pixel inteiro e 1 px de sobra (borda fracionária deixava uma linha fina do céu entre dois ladrilhos)
+        const L = Math.max(xa, Math.floor(x)), Rr = Math.min(xb, Math.floor(x + tw) + 1); if (Rr <= L) continue;
+        const sx = Math.max(0, (L - x) * sc), sw = Math.min(T.cv.width - sx, (Rr - L) * sc); if (sw <= 0) continue;
+        c.drawImage(T.cv, sx, sy, sw, sh, L, dy, Rr - L, dh);
+      }
+    }
+    /** Céu: a mistura acompanha o horizonte (janela larga, ±7000 passos da divisa), não a troca curta do chão. */
+    _skyMix(camX) {
+      const Z = this.L.zones;
+      for (let i = 0; i < Z.length - 1; i++) {
+        const b = Z[i].x1, half = Math.min(7000, (Z[i].x1 - Z[i].x0) / 2, (Z[i + 1].x1 - Z[i + 1].x0) / 2);
+        if (camX >= b + half) continue;
+        const t = clamp((camX - b + half) / (2 * half), 0, 1), s = t * t * (3 - 2 * t);
+        return s <= 0 ? [{ id: Z[i].biome, w: 1 }] : [{ id: Z[i].biome, w: 1 - s }, { id: Z[i + 1].biome, w: s }];
+      }
+      return [{ id: Z[Z.length - 1].biome, w: 1 }];
     }
     /** Tudo o que fica ATRÁS dos personagens. camX em unidades do mundo (centro da tela). */
     drawBack(c, camX) {
       const w = this.w, h = this.h, k = this.k;
       if (!w) return;
-      const mix = Game.biomeMix(this.L, camX); for (const m of mix) this._ensure(m.id);
+      for (const z of this.L.zones) if (Math.abs(camX - (z.x0 + z.x1) / 2) < (z.x1 - z.x0) / 2 + FAR_SEE) this._ensure(z.biome);   // toda terra que o longe já mostra
       this._paintSky(camX);
       c.drawImage(this.sky, 0, 0, w, h * BASE / H0 + 2 / (this.dpr || 1));
       this.wx.drawSky(c, w, h, h * BASE / H0, k);
-      this._layer(c, mix, 'far', 0.12, 0, BASE + 4, camX);
+      this._layer(c, 'far', 0.12, 0, BASE + 4, camX, FW.far);
       for (const f of this.flocks) drawFlock(c, f, k);
-      this._layer(c, mix, 'mid', 0.42, 0, BASE + 4, camX);
-      const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10, sxOf = wx => Math.floor((wx - camX) * k + w / 2);
-      // o chão em coordenadas de tela, emendado em pixel inteiro (mesmo motivo do _layer: sem fresta entre ladrilhos)
-      for (let i = 0; i < mix.length; i++) {
-        const G = this.bio[mix[i].id].ground, a = i === 0 ? 1 : mix[i].w; if (!G || a < 0.02) continue;
-        c.globalAlpha = a; for (let gx = Math.floor(vl / G.tw) * G.tw; gx < vr; gx += G.tw) { const a0 = sxOf(gx); c.drawImage(G.cv, a0, BASE * k, sxOf(gx + G.tw) - a0 + 1, (H0 - BASE) * k + 1); }
-      }
-      c.globalAlpha = 1;
+      this._layer(c, 'mid', 0.42, 0, BASE + 4, camX, FW.mid);
+      const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
+      this._layer(c, 'ground', 1, BASE, H0 - BASE + 1 / k, camX, FW.ground);
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       // coisas da beira (só as da tela), portões, placas e marcos
       for (let ci = Math.floor((vl - 200) / CH); ci <= Math.floor((vr + 200) / CH); ci++) {
@@ -493,12 +542,12 @@
     drawFront(c, camX, focus, lights) {
       const w = this.w, h = this.h, k = this.k, L = this.light, t = this.t;
       if (!w) return;
-      const mix = Game.biomeMix(this.L, camX), vl = camX - w / k / 2 - 40, vr = camX + w / k / 2 + 40, sx = wx => (wx - camX) * k + w / 2, rain = this.weather === 'rain';
-      this._layer(c, mix, 'front', 1.25, H0 - 80, 80, camX);
+      const vl = camX - w / k / 2 - 40, vr = camX + w / k / 2 + 40, sx = wx => (wx - camX) * k + w / 2, rain = this.weather === 'rain';
+      this._layer(c, 'front', 1.25, H0 - 80, 80, camX, FW.front);
       // a estrada é aberta (como a praça): de noite escurece bem, mas as tochas dos portões e as lanternas recortam o escuro
       const dark = (L.night * 0.62 + (rain ? 0.1 : 0)) * (1 - this.wx.flash * 0.8);
       const dl = camX - w / k * 0.85 - 170, dr = camX + w / k * 0.85 + 170;
-      if (this.dark.begin(w, h, SKYPAL(mix[0].id).night, dark, 0.3, camX * k)) {
+      if (this.dark.begin(w, h, (this.wx.pal || SKYPAL('campos')).night, dark, 0.3, camX * k)) {     // cor da noite misturada como o céu (antes pulava na divisa)
         for (const G of this.gates) if (G.x > dl - 200 && G.x < dr + 200) for (const [tx, ty] of GATE_TORCH) this.dark.hole(sx(G.x + (G.flip ? -tx : tx)), (BASE + 30 + ty) * k, 170 * k, 0.9, 0.55);
         for (const l of lights || []) if (l.x > dl && l.x < dr) this.dark.hole(sx(l.x), l.y * k, l.r * k, l.a, 0.4);
         if (focus) this.dark.hole(sx(focus.x), (focus.y - 60) * k, 150 * k, 0.35);
@@ -527,6 +576,7 @@
   // nome curto da cidade (marcos de pedra, placas e o HUD da estrada)
   const SHORT = { porto: 'Porto', gorkhal: 'Gorkhal', sylvaneth: 'Sylvaneth', kharzum: 'Kharzum' };
   Road.short = id => SHORT[id] || (D.cities[id] ? D.cities[id].name : id);
+  Road.BAND_PX = 8;      // largura de cada faixa das rampas entre terras, em px de tela (ver _layer)
   Object.assign(Road, { H0, BASE, WALK, NPC_Y, ROAD_T, ROAD_B, CH, PROPS, drawAnimal, drawCart });
   R.Road = Road;
 })(typeof window !== 'undefined' ? window : globalThis);

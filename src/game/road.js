@@ -12,7 +12,7 @@
 
   // 60 000 unidades: 210/s andando ≈ 4 min 46 s; 370/s correndo ≈ 2 min 42 s. BLEND: meia-largura da mistura numa divisa
   // (≈ 25 s andando de cada lado). GATE: centro do portão de cada ponta.
-  const LEN = 60000, GATE = 300, HOURS = 6, BLEND = 2600, EDGE = 150, START = GATE + 290;
+  const LEN = 60000, GATE = 300, HOURS = 6, BLEND = 3600, EDGE = 150, START = GATE + 290;     // BLEND 2600 → 3600: árvores e pedras se misturam por mais tempo
   Game.ROAD = { LEN, GATE, HOURS, BLEND, EDGE, START };
 
   // ---------- as terras do caminho ----------

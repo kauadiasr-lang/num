@@ -496,6 +496,28 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
 - **Presas**: o jogo antigo dava presas ao vampiro; o novo só tinha a pele pálida e os olhos de brasa. Agora duas presas brancas ficam no lábio
   de cima de cada expressão desenhada (bravo, medo, dor, tonto, nos dois corpos), nos vampiros da noite e em quem tem Sangue Antigo.
 
+### 4.27 Cópia do herói em arquivo
+- **Já existia** no título (Carregar → Seus heróis): "Baixar" por slot e "Importar cópia". Faltava o que faz alguém usar: estava escondido
+  longe do jogo, sem lembrete, e importar com os 3 slots cheios sempre caía no slot 3.
+- **Agora**: botão "Baixar cópia (quando)" no menu de pausa da praça, da estrada e da floresta (salva antes e baixa
+  `arena-<nome>-<data>.json`); a data da última cópia fica nas duas casas do save (`aob2.copy.<slot>`); um lembrete por sessão, do dia 3
+  em diante, se nunca houve cópia ou ela tem mais de 7 dias; importar com os slots cheios pergunta qual herói o arquivo substitui
+  (com confirmação). Página "Seu herói fica guardado" no guia. `tests/verify.js` confere a idade da cópia (nunca / hoje / ontem / há N dias).
+
+### 4.28 Troca de terra na estrada
+- **Problema** (usuário): "a transição entre biomas e os fundos da transição mudam muito bruscamente". Cada camada do fundo desbotava
+  inteira de uma terra para a outra conforme a câmera andava; o longe (paralaxe 0,12) quase não se mexe, então o mar virava morro no mesmo
+  lugar, como uma foto trocando, e o que só a terra velha tinha (o mar, os picos da serra) sumia de uma vez no fim.
+- **Agora**: a divisa é um ponto preso em cada camada e anda com ela. A terra nova aparece primeiro no horizonte, lá na frente, e vai tomando
+  a tela; a velha fica para trás. Rampa de cada camada (unidades do mundo): longe 7000, meio 4000, chão 4000, mato da frente 3000; as
+  coisas da beira se misturam por ±3600. Na 1ª metade da rampa a nova entra por cima; na 2ª a velha sai por baixo (sem céu aparecendo entre
+  as duas e sem corte reto nos picos). Faixas de 8 px de tela, sem máscara nem tela extra. O céu mistura numa janela larga (±7000) e a cor da
+  noite acompanha o céu (antes pulava na divisa).
+- **Desempenho**: as camadas do longe e do meio agora são desenhadas só da primeira linha com desenho para baixo (`contentTop`, lida uma vez
+  numa cópia 8× menor); antes pintavam também o céu transparente acima dos morros. Celular simulado (844×390, dpr 3, CPU 4×), andando pela
+  divisa Costa → Campos: antes quadro mediano 117–133 ms e pior 167–183 ms; agora mediano 67–117 ms e pior 100–233 ms (rodadas com muito
+  ruído; ~235 chamadas de desenho por quadro contra ~45). A estrada continua sendo a cena mais pesada no celular simulado.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
