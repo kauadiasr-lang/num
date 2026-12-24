@@ -73,6 +73,23 @@
     for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return h >>> 0;
   }
+  // ---------- cor: hex ⇄ matiz/saturação/luz ----------
+  // O seletor de pele livre da criação trabalha em HSL (é como as pessoas pensam cor: tom, força, claro/escuro) e o jogo guarda
+  // hex (o save só aceita #rrggbb). h em graus 0..360, s e l em 0..100.
+  function hsl2hex(h, s, l) {
+    h = ((h % 360) + 360) % 360; s = clamp(s, 0, 100) / 100; l = clamp(l, 0, 100) / 100;
+    const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12, v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return Math.round(v * 255).toString(16).padStart(2, '0'); };
+    return '#' + f(0) + f(8) + f(4);
+  }
+  function hex2hsl(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return { h: 0, s: 0, l: 50 };
+    const n = parseInt(m[1], 16), r = (n >> 16 & 255) / 255, gg = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), l = (mx + mn) / 2, d = mx - mn;
+    let h = 0, s = 0;
+    if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((gg - b) / d) % 6 : mx === gg ? (b - r) / d + 2 : (r - gg) / d + 4; h *= 60; if (h < 0) h += 360; }
+    return { h, s: s * 100, l: l * 100 };
+  }
+  AoB.hsl2hex = hsl2hex; AoB.hex2hsl = hex2hsl;
   // Conteúdo diário: semente vem do dia do mundo (nunca do relógio local), igual em qualquer recarga.
   const dailyRng = (worldSeed, day, salt) => makeRng(hashStr(`${worldSeed}|${day}|${salt}`));
   AoB.cosmetic = makeRng((Date.now() ^ 0x9e3779b9) >>> 0); // brilhos, partículas, jitter de som

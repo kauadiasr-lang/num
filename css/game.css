@@ -120,6 +120,7 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .pick__pass { font-size: .88rem; line-height: 1.3; } .pick__pass b { color: var(--bronze-4); font-weight: 600; }
 .pick__blurb { font-size: .85rem; font-style: italic; color: var(--marble-dim); }
 .pick__check { flex: none; color: var(--gold); align-self: center; }
+.cr__start { display: flex; align-items: center; gap: .45rem; margin: 0; padding: .35rem .6rem; font-size: .86rem; color: var(--marble-dim); border-left: 2px solid var(--bronze-3); background: rgba(0,0,0,.22); border-radius: 0 6px 6px 0; } .cr__start span { flex: none; display: grid; color: var(--bronze-3); }
 .attr-row { display: grid; grid-template-columns: minmax(0, 1fr) 5rem auto 2.2rem auto; align-items: center; gap: .45rem; padding: .3rem 0; border-bottom: 1px solid rgba(184,135,58,.12); }
 .attr-row__l { display: flex; flex-direction: column; min-width: 0; } .attr-row__l b { font: 700 .88rem var(--font-title); letter-spacing: .06em; text-transform: uppercase; } .attr-row__l small { font-size: .78rem; color: var(--marble-faint); line-height: 1.2; }
 .attr-row__bar { height: .5rem; border-radius: 3px; background: rgba(0,0,0,.45); border: 1px solid rgba(184,135,58,.25); overflow: hidden; } .attr-row__bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--bronze-1), var(--bronze-3)); transition: width .2s var(--ease-out); }
@@ -145,6 +146,25 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .choice--ico { display: inline-flex; align-items: center; gap: .35rem; } .choice--ico span { display: inline-grid; }
 @media (max-width: 760px) { .cult { margin-left: .6rem; } }
 .swatches { display: flex; flex-wrap: wrap; gap: .45rem; }
+/* Pele livre (criação): atalhos prontos em cima, e embaixo matiz/saturação/luz com a trilha pintada na cor que cada uma dá.
+   O polegar leva a cor atual (--cur), então dá para ver o tom mudando debaixo do dedo. */
+.look-row--skin { align-items: start; } .look-row--skin .look-row__l { padding-top: .55rem; }
+.skin { display: flex; flex-direction: column; gap: .55rem; min-width: 0; }
+.skin .swatch { width: 1.9rem; height: 1.9rem; }
+.skin__free { display: grid; gap: .1rem; padding: .45rem .6rem .35rem; border-radius: 8px; background: rgba(0,0,0,.25); border: 1px solid rgba(184,135,58,.22); }
+.skin__now { display: flex; align-items: center; gap: .5rem; }
+.skin__chip { width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--sw); border: 2px solid rgba(0,0,0,.6); box-shadow: 0 0 0 2px var(--bronze-3); flex: none; }
+.skin__lbl { font: 700 .74rem var(--font-title); letter-spacing: .1em; text-transform: uppercase; color: var(--marble-dim); }
+.skin__hex { margin-left: auto; font: 600 .9rem var(--font-num); color: var(--bronze-4); letter-spacing: .04em; }
+.skin__row { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr) 3.2rem; align-items: center; gap: .5rem; cursor: pointer; }
+.skin__name { font-size: .82rem; color: var(--marble-dim); } .skin__v { font: 600 .85rem var(--font-num); color: var(--marble); text-align: right; font-variant-numeric: tabular-nums; }
+.skin input.skin__r { width: 100%; height: 2.1rem; }
+.skin input.skin__r::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--track, #2a2018); border: 1px solid rgba(0,0,0,.65); box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+.skin input.skin__r::-moz-range-track { height: 10px; border-radius: 5px; background: var(--track, #2a2018); border: 1px solid rgba(0,0,0,.65); }
+.skin input.skin__r::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -7px; background: var(--cur, #c99a73); border: 3px solid var(--bronze-4); box-shadow: 0 0 0 1px #000, 0 2px 5px rgba(0,0,0,.6); }
+.skin input.skin__r::-moz-range-thumb { width: 16px; height: 16px; background: var(--cur, #c99a73); border: 3px solid var(--bronze-4); box-shadow: 0 0 0 1px #000; }
+.skin input.skin__r:focus-visible { outline: none; } .skin input.skin__r:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--gold); }
+@media (max-width: 760px) { .skin .swatch { width: 1.75rem; height: 1.75rem; } .skin__row { grid-template-columns: 4.6rem minmax(0, 1fr) 2.8rem; } }
 /* Barbeiro (Taverna): o espelho à esquerda, os seletores à direita; no celular o espelho fica em cima, mais baixo */
 .barber { display: grid; grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .barber__glass { position: relative; aspect-ratio: 3 / 4; border-radius: 48% 48% .8rem .8rem / 38% 38% .8rem .8rem; overflow: hidden;

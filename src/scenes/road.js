@@ -9,7 +9,7 @@
   const WALK_SPD = 210, RUN_SPD = 370, CAM_EASE = 5;
   const ORIGIN_OF = { porto: 'humano', gorkhal: 'orc', sylvaneth: 'elfo', kharzum: 'anao' };
   const GATE_EQUIP = { cls: 'spear', body: 'medium', bodyTier: 1, head: 2, shield: true, shieldTier: 1 };
-  const SKINS = { humano: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638'], orc: ['#6a8a4a', '#7a9a52', '#5a7a40'], elfo: ['#f0d2b0', '#e8cdb0', '#e0bd9b'], anao: ['#e0bd9b', '#c99a73', '#a77550'] };
+  const SKINS = AoB.Data.npcSkins;   // viajantes e caravanas: os tons de cada povo (só o jogador tem pele livre)
   const KIT = [{ cls: 'staff', body: 'light' }, { cls: 'fist', body: 'light' }, { cls: 'sword', body: 'light' }, { cls: 'spear', body: 'medium' }, { cls: 'bow', body: 'light' }, { cls: 'hammer', body: 'medium' }];
 
   // página do guia (lida das tabelas: terras, tempo, distância)

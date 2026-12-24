@@ -5,7 +5,8 @@
   'use strict';
   const AoB = g.AoB, el = AoB.el, UI = AoB.UI, doc = g.document, clamp = AoB.clamp;
 
-  // Padrões por origem: o herói já nasce com personalidade (o jogador só mexe se quiser).
+  // Padrões por origem: o herói já nasce com personalidade (o jogador só mexe se quiser). A pele aqui é só a primeira sugestão:
+  // nenhuma raça tem cor fixa, e a cor que o jogador escolheu fica mesmo trocando de origem (touched.skin).
   const LOOK0 = {
     humano: { skin: 1, hair: 1, hairStyle: 0, beard: 1, tint: 0, plume: 0 },
     orc: { skin: 6, hair: 0, hairStyle: 1, beard: 0, tint: 5, plume: 0 },
@@ -62,7 +63,8 @@
     // ---------- painéis (um por aba) ----------
     function chipsOf(o) { const wrap = el('div', { class: 'row wrap', style: { gap: '.3rem' } }); for (const k of D.attrs) { const v = o.bonus[k]; if (v) wrap.append(el('span', { class: 'chip chip--sm ' + (v > 0 ? 'chip--good' : 'chip--bad') }, `${v > 0 ? '▲' : '▼'} ${SIGNS(v)} ${D.attrNames[k].slice(0, 3)}`)); } return wrap; }
     function tabOrigin() {
-      const box = el('div', { class: 'stack' });
+      // todo herói novo começa na cidade inicial (D.startCity); a origem diz de onde ele vem
+      const box = el('div', { class: 'stack' }, el('p', { class: 'cr__start' }, el('span', { html: AoB.Icons.svg('pin', 15) }), `Toda carreira começa em ${D.cities[D.startCity].name}. A origem diz de onde você vem.`));
       for (const id of D.originOrder) {
         const o = D.origins[id], city = D.cities[o.city], on = id === m.origin;
         // humano escolhido: passiva e bônus mostrados são os da cultura (a escolha fica logo abaixo do cartão)
@@ -73,7 +75,7 @@
           AoB.Audio.play('ui_toggle'); refresh({ swing: true, city: true }); tabs.select('origin', true);
         } },
         el('span', { class: 'pick__ico', html: AoB.Icons.svg(o.icon, 26) }),
-        el('span', { class: 'pick__main' }, el('span', { class: 'pick__name' }, o.name, el('small', null, ` · começa em ${city.name}`)),
+        el('span', { class: 'pick__main' }, el('span', { class: 'pick__name' }, o.name, el('small', null, ` · de ${city.name}`)),
           el('span', { class: 'pick__pass' }, el('b', null, pas.name + ': '), pas.desc), chipsOf(C ? { bonus: C.bonus } : o),
           on ? el('span', { class: 'pick__blurb' }, C ? C.blurb : o.blurb) : null),
         on ? el('span', { class: 'pick__check', html: AoB.Icons.svg('check', 18) }) : null);
@@ -138,6 +140,50 @@
       });
       return el('div', { class: 'look-row' }, el('span', { class: 'look-row__l' }, label), row);
     }
+    // Pele: qualquer cor (pedido do usuário: "as raças não devem ter cores fixas"). Atalhos prontos + matiz, saturação e luz livres.
+    // A prévia repinta o corpo inteiro a cada cor nova (um atlas por cor, src/render/body.js), então o arrasto repinta no máximo
+    // ~11 vezes por segundo e a cor anda em degraus (matiz de 2 em 2°, saturação e luz de 1 em 1%): o mesmo tom nunca gera dois atlas.
+    // O controle é atualizado no lugar (sem refazer a aba), senão o polegar do slider sumiria no meio do arrasto.
+    const SK = { h: [0, 358, 2, 'Matiz', v => `${v}°`], s: [0, 100, 1, 'Saturação', v => `${v}%`], l: [6, 94, 1, 'Luz', v => `${v}%`] };
+    function skinPicker() {
+      const q = AoB.hex2hsl(m.look.skin), cur = { h: Math.round(q.h / 2) * 2 % 360, s: Math.round(q.s), l: clamp(Math.round(q.l), 6, 94) };
+      const presets = el('div', { class: 'swatches', role: 'group', 'aria-label': 'Pele: cores prontas' });
+      const chip = el('span', { class: 'skin__chip', 'aria-hidden': 'true' }), hex = el('output', { class: 'skin__hex' });
+      const inputs = {}, outs = {};
+      const tracks = () => {
+        const { h, s, l } = cur, hs = [0, 60, 120, 180, 240, 300, 360].map(x => `hsl(${x} ${s}% ${l}%)`).join(',');
+        inputs.h.style.setProperty('--track', `linear-gradient(90deg,${hs})`);
+        inputs.s.style.setProperty('--track', `linear-gradient(90deg,hsl(${h} 0% ${l}%),hsl(${h} 100% ${l}%))`);
+        inputs.l.style.setProperty('--track', `linear-gradient(90deg,hsl(${h} ${s}% 6%),hsl(${h} ${s}% 50%),hsl(${h} ${s}% 94%))`);
+      };
+      const show = () => {
+        const col = m.look.skin; chip.style.setProperty('--sw', col); hex.textContent = col.toUpperCase(); box.style.setProperty('--cur', col);
+        for (const b of presets.children) { const on = b.dataset.col === col; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on); b.innerHTML = on ? AoB.Icons.svg('check', 14) : ''; }
+        for (const k in SK) { inputs[k].value = cur[k]; outs[k].textContent = SK[k][4](cur[k]); inputs[k].setAttribute('aria-valuetext', SK[k][4](cur[k])); }
+        tracks();
+      };
+      let lastPaint = 0, pend = 0, lastTick = 0;
+      const paint = () => { pend = 0; lastPaint = performance.now(); refresh(); };
+      const schedule = () => { const dt = performance.now() - lastPaint; if (dt >= 90) paint(); else if (!pend) pend = g.setTimeout(paint, 90 - dt); };
+      for (const k in SK) {
+        const [mn, mx, st, label] = SK[k];
+        outs[k] = el('span', { class: 'skin__v' });
+        inputs[k] = el('input', { type: 'range', class: 'skin__r skin__r--' + k, min: mn, max: mx, step: st, value: cur[k], 'aria-label': `Pele: ${label}`, oninput: e => {
+          cur[k] = +e.target.value; m.look.skin = AoB.hsl2hex(cur.h, cur.s, cur.l); touched.skin = true; show(); schedule();
+          const now = performance.now(); if (now - lastTick > 70) { lastTick = now; AoB.Audio.play('ui_tick', { vol: 0.4, rate: 0.8 + (cur[k] - mn) / (mx - mn) * 0.6 }); }
+        } });
+      }
+      D.looks.skin.forEach((col, i) => presets.append(el('button', { type: 'button', class: 'swatch', 'data-col': col, style: { '--sw': col }, 'aria-label': `Pele pronta ${i + 1}`, 'data-tip': `Pele pronta ${i + 1}`, 'data-sfx': 'none', onclick: () => {
+        m.look.skin = col; touched.skin = true; const p = AoB.hex2hsl(col); Object.assign(cur, { h: Math.round(p.h / 2) * 2 % 360, s: Math.round(p.s), l: clamp(Math.round(p.l), 6, 94) });
+        AoB.Audio.play('ui_click', { rate: 1 + i * 0.03 }); show(); paint();
+      } })));
+      const box = el('div', { class: 'skin' }, presets,
+        el('div', { class: 'skin__free' },
+          el('div', { class: 'skin__now' }, chip, el('span', { class: 'skin__lbl' }, 'Cor livre'), hex),
+          ...Object.keys(SK).map(k => el('label', { class: 'skin__row' }, el('span', { class: 'skin__name' }, SK[k][3]), inputs[k], outs[k]))));
+      show();
+      return el('div', { class: 'look-row look-row--skin' }, el('span', { class: 'look-row__l' }, 'Pele'), box);
+    }
     function choices(field, names, label) {
       const row = el('div', { class: 'choices', role: 'group', 'aria-label': label });
       names.forEach((nm, i) => { const on = (m.look[field] | 0) === i; row.append(el('button', { type: 'button', class: 'choice' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => { m.look[field] = i; touched[field] = true; AoB.Audio.play('ui_click', { rate: 1 + i * 0.03 }); refresh({ swing: false }); tabs.select('look', true); } }, nm)); });
@@ -166,7 +212,7 @@
       box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Surpreenda-me', { variant: 'ghost', cls: 'btn--sm', icon: 'sparkle', onClick: () => randomLook() })));
       box.append(bodyChoice(), lookStepper('hairStyle', D.hairStyles, 'Penteado'), ...((m.look.sex || 'm') === 'f' ? [] : [lookStepper('beard', D.beards, 'Barba')]),
         choices('snout', ['Sem', 'Com focinho'], 'Focinho'),          // escolha só do jogador: ninguém do mundo nasce com focinho
-        swatches('skin', D.looks.skin, 'Pele'), swatches('hair', D.looks.hair, 'Cabelo'), swatches('tint', D.looks.tint, 'Saiote e faixas'), swatches('plume', D.looks.plume, 'Crista do elmo'));
+        skinPicker(), swatches('hair', D.looks.hair, 'Cabelo'), swatches('tint', D.looks.tint, 'Saiote e faixas'), swatches('plume', D.looks.plume, 'Crista do elmo'));
       return box;
     }
     /** Trocou o corpo: um nome que veio do sorteio (da lista do outro sexo) é trocado por um do sexo novo; o que o jogador digitou fica. */
@@ -177,7 +223,7 @@
     function randomLook() {
       const r = AoB.cosmetic;
       const sex = r.chance(0.5) ? 'f' : 'm';             // o sorteio pesa o que combina com o sexo e a origem (Game.pickHair/pickBeard), sem proibir nada
-      Object.assign(m.look, { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), hairStyle: Game.pickHair(r.float(), sex, m.origin), beard: Game.pickBeard(r.float(), sex, m.origin), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume) });
+      Object.assign(m.look, { sex, skin: r.chance(0.6) ? r.pick(D.looks.skin) : AoB.hsl2hex(r.int(0, 179) * 2, r.int(8, 55), r.int(22, 82)), hair: r.pick(D.looks.hair), hairStyle: Game.pickHair(r.float(), sex, m.origin), beard: Game.pickBeard(r.float(), sex, m.origin), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume) });
       nameForSex();
       for (const k of ['sex', 'skin', 'hair', 'hairStyle', 'beard', 'tint', 'plume']) touched[k] = true;
       AoB.Audio.play('reveal_rare', { vol: 0.5 }); refresh({ swing: true }); tabs.select('look', true);

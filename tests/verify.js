@@ -1770,5 +1770,73 @@ section('armas desenhadas', () => {
   ok('loja, bolsa, espólio, runas e banco usam o ícone de item', (ui.match(/Icons\.item\(it|I\(\)\.item\(it/g) || []).length >= 8, (ui.match(/Icons\.item\(it|I\(\)\.item\(it/g) || []).length);
 });
 
+section('cidade inicial', () => {
+  // pedido do usuário: todo personagem novo começa na cidade inicial, qualquer que seja a origem (a origem diz de onde ele vem)
+  ok('cidade inicial existe', !!D.cities[D.startCity], D.startCity);
+  for (const o of D.originOrder) {
+    const st = G.newHero({ name: 'T', origin: o, styleId: 'danca' });
+    ok(`origem ${o}: começa em ${D.startCity}`, st.world.city === D.startCity && st.world.visited.length === 1 && st.world.visited[0] === D.startCity, st.world.city);
+    ok(`origem ${o}: a origem continua guardada`, st.hero.origin === o);
+  }
+  const cr = fs.readFileSync(path.join(__dirname, '..', 'src/scenes/creation.js'), 'utf8');
+  ok('criação não promete começar na cidade da raça', !/começa em \$\{city\.name\}/.test(cr) && /D\.startCity/.test(cr));
+});
+
+section('pele livre', () => {
+  // o jogador escolhe QUALQUER cor; os NPCs ficam com os tons do seu povo (pedido do usuário)
+  ok('atalhos de pele: as 7 antigas no lugar + tons de fantasia', D.looks.skin.length >= 14 && D.looks.skin[6] === '#6a8a4a' && D.looks.skin[2] === '#c99a73', D.looks.skin.length);
+  ok('todo povo tem tons de NPC', D.originOrder.every(o => (D.npcSkins[o] || []).length >= 3));
+  // hex ⇄ HSL ida e volta exata nas cores prontas (o seletor parte delas)
+  ok('hex → hsl → hex devolve a mesma cor', D.looks.skin.every(c => { const q = AoB.hex2hsl(c); return AoB.hsl2hex(q.h, q.s, q.l) === c; }));
+  ok('hsl → hex: vermelho, preto, branco', AoB.hsl2hex(0, 100, 50) === '#ff0000' && AoB.hsl2hex(120, 50, 0) === '#000000' && AoB.hsl2hex(300, 80, 100) === '#ffffff');
+  // uma cor fora da lista sobrevive ao save (ex.: pele azul) e ao herói novo
+  const st = G.newHero({ name: 'T', origin: 'orc', styleId: 'danca', look: { skin: '#3a66d8' } });
+  ok('herói novo guarda a cor livre', st.hero.look.skin === '#3a66d8');
+  ok('save guarda a cor livre', G.sanitize(JSON.parse(JSON.stringify(st))).hero.look.skin === '#3a66d8');
+  ok('save recusa o que não é cor', G.sanitize(Object.assign(JSON.parse(JSON.stringify(st)), { hero: Object.assign({}, st.hero, { look: Object.assign({}, st.hero.look, { skin: 'url(x)' }) }) })).hero.look.skin === D.looks.skin[2]);
+  // NPCs: duelos rápidos e cartazes com a pele do próprio povo, em várias sementes
+  let duels = 0, badD = [];
+  for (let sd = 1; sd <= 40; sd++) { const s = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca', seed: sd * 7919 }); s.hero.level = 1 + sd % 20; for (const f of G.quickDuels(s)) { duels++; if (!D.npcSkins[f.origin].includes(f.look.skin)) badD.push([f.origin, f.look.skin]); } }
+  ok(`duelos rápidos: pele do povo (${duels} duelos)`, duels > 60 && badD.length === 0, badD.slice(0, 4));
+  let badW = [];
+  for (let sd = 1; sd <= 30; sd++) { const s = G.newHero({ name: 'T', origin: 'elfo', styleId: 'danca', seed: sd * 104729 }); s.world.day = 1 + sd * 7; for (const c of D.cityOrder) { const W = G.wantedOf(s, c); if (W && W.foe && !D.npcSkins[W.foe.origin].includes(W.foe.look.skin)) badW.push([W.foe.origin, W.foe.look.skin]); } }
+  ok('cartazes de procurado: pele do povo', badW.length === 0, badW.slice(0, 4));
+  const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  ok('nenhum NPC sorteia da lista do jogador', !/skin: r\.pick\(D\.looks\.skin\)/.test(src('src/game/progression.js') + src('src/game/side.js') + src('src/game/encounters.js')));
+  const cr = src('src/scenes/creation.js');
+  ok('criação: seletor livre (matiz, saturação, luz) no lugar dos atalhos sozinhos', /skinPicker\(\)/.test(cr) && /'Matiz'/.test(cr) && /'Saturação'/.test(cr) && /'Luz'/.test(cr) && !/swatches\('skin'/.test(cr));
+});
+
+section('cidade grande', () => {
+  // "aumente muito o tamanho das cidades, com casas e composição": a rua mais que dobrou, as lojas seguem na mesma ordem e entre
+  // elas há casas, passagens, praça e mobília. src/render/plaza.js não usa canvas ao carregar: dá para ler o traçado aqui.
+  const vm = require('vm'), docWas = global.document;
+  if (!AoB.Render || !AoB.Render.Plaza) { global.document = global.document || { createElement: () => ({ getContext: () => null }) }; vm.runInThisContext(fs.readFileSync(path.join(__dirname, '..', 'src/render/plaza.js'), 'utf8'), { filename: 'plaza.js' }); }
+  if (docWas === undefined) delete global.document;
+  const P = AoB.Render.Plaza, PL = P.PLACES, H = P.HOUSES, DE = P.DECOR;
+  ok(`rua com ${P.WORLD_W} (antes 4140): mais que o dobro`, P.WORLD_W >= 8280);
+  // a ordem das lojas é a primeira caminhada do jogo (e PLACES[2], [4] e [5] são lidos pela posição)
+  ok('lojas na mesma ordem e posição crescente', PL.map(p => p.id).join() === 'gate,tavern,smith,armorer,arena,arcane,school,board,bank,beco' && PL.every((p, i) => !i || p.x > PL[i - 1].x));
+  const casas = H.filter(h => !h.kind || h.kind === 'casa').length;
+  ok(`casas de morador na rua (${casas})`, casas >= 16);
+  ok('passagens em arco para ruas laterais', H.filter(h => h.kind === 'arco').length >= 3);
+  ok('a rua acaba numa muralha (e a câmera para nela)', H.some(h => h.kind === 'muralha' && h.x + h.w / 2 >= P.WORLD_W - 40));
+  // fachadas não se atropelam: só a parede de um arco encosta na casa do lado (até 12 de sobra)
+  const segs = PL.map(p => [p.id, p.x - p.w / 2, p.x + p.w / 2]).concat(H.map(h => { const w = h.kind === 'arco' ? h.w + 28 : h.w; return [h.kind || 'casa', h.x - w / 2, h.x + w / 2]; })).sort((a, b) => a[1] - b[1]);
+  const crash = []; for (let i = 1; i < segs.length; i++) { const g = segs[i][1] - segs[i - 1][2], arco = segs[i][0] === 'arco' || segs[i - 1][0] === 'arco'; if (g < (arco ? -12 : 0)) crash.push([segs[i - 1][0], segs[i][0], g]); }
+  ok('nenhuma fachada em cima da outra', crash.length === 0, crash);
+  // nada de poste, árvore ou banca na frente da porta de uma loja (a porta é o que o jogador procura)
+  const doors = PL.map(p => p.x), inDoor = x => doors.some(d => Math.abs(x - d) < 70);
+  ok('postes fora das portas das lojas', P.LAMPS ? !P.LAMPS.some(inDoor) : true);
+  ok('mobília da rua fora das portas das lojas', !DE.some(d => inDoor(d.x)), DE.filter(d => inDoor(d.x)));
+  ok('a praça central tem o coração da cidade, entre a Armaria e a Arena', DE.some(d => d.kind === 'coracao' && d.x > PL[3].x && d.x < PL[4].x));
+  // os vampiros esperam nos vãos escuros, nunca na frente de uma loja (src/scenes/plaza.js vampSpots)
+  ok('cantos escuros dos vampiros fora das lojas', P.SHADOWS.length >= 4 && P.SHADOWS.every(x => PL.every(p => Math.abs(x - p.x) > p.w / 2)), P.SHADOWS);
+  // mais rua, mais gente: seis passantes por cidade, cada um com nome que combina com o sexo
+  ok('seis moradores andando em cada cidade', D.cityOrder.every(c => (D.npcs[c].citizens || []).length >= 6));
+  const sc = fs.readFileSync(path.join(__dirname, '..', 'src/scenes/plaza.js'), 'utf8');
+  ok('a cena usa os seis e os cantos escuros', /citizens \|\| \[\]\)\.slice\(0, 6\)/.test(sc) && /R\.Plaza\.SHADOWS/.test(sc) && !/1980/.test(sc));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

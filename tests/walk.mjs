@@ -101,10 +101,15 @@ const STEPS = [
     for (let i = 0; i < 2; i++) await p.click('.stepper--beard .stepper__b >> nth=0');
     const stp = await p.evaluate(() => ({ h: document.querySelector('.stepper--hairStyle .stepper__name').textContent, n: document.querySelector('.stepper--hairStyle .stepper__n').textContent, b: document.querySelector('.stepper--beard .stepper__name').textContent }));
     t.check(`seletor de penteado anda (${stp.h} ${stp.n}) e a barba dá a volta (${stp.b})`, hs0 === 1 && stp.n === '8/36' && stp.h === 'Corte César' && stp.b === 'Suíças');
+    // pele livre: matiz/saturação/luz dão qualquer cor (aqui um azul), e nenhum atalho fica marcado
+    await p.evaluate(() => { for (const [k, v] of [['h', 214], ['s', 62], ['l', 46]]) { const i = document.querySelector('.skin__r--' + k); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } });
+    await p.waitForTimeout(250);
+    t.check('pele livre: o seletor dá um azul e solta os atalhos', await p.evaluate(() => document.querySelector('.skin__hex').textContent === '#2D6CBE' && !document.querySelector('.skin .swatch.is-on')));
     await p.waitForTimeout(250); await t.layout('criação/aparência'); await t.shot('aparencia');
     await p.click('.tab:has-text("Atributos")'); await p.waitForTimeout(300); await t.layout('criação/atributos');
     await p.click('text=Começar a jornada'); await t.scene('plaza'); await p.waitForTimeout(2000); await t.shot('praca');
     t.check('herói criado espartano', await p.evaluate(() => AoB.Run.state.hero.culture) === 'esparta');
+    t.check('a pele escolhida foi para o herói e começa na cidade inicial', await p.evaluate(() => AoB.Run.state.hero.look.skin === '#2d6cbe' && AoB.Run.state.world.city === AoB.Data.startCity));
     t.check('penteado e barba escolhidos no seletor foram para o herói', await p.evaluate(() => AoB.Run.state.hero.look.hairStyle === 7 && AoB.Run.state.hero.look.beard === 22));
     const x0 = await p.evaluate(() => AoB.Run.state.world.time);
     await p.keyboard.down('KeyD'); await p.waitForTimeout(1200); await p.keyboard.up('KeyD');

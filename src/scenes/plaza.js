@@ -4,7 +4,7 @@
 (function (g) {
   'use strict';
   const AoB = g.AoB, el = AoB.el, doc = g.document, { clamp } = AoB;
-  const WALK_SPD = 210, RUN_SPD = 370;          // unidades/s: a rua inteira leva ~16 s andando e ~9 s correndo ("nada longe demais")
+  const WALK_SPD = 210, RUN_SPD = 370;          // unidades/s: a rua (9000) leva ~43 s andando e ~24 s correndo; um toque no mapa corre sozinho
   const CAM_EASE = 5;
 
   // Equipamento que cada morador segura: o ofício se lê pela silhueta, antes de qualquer placa.
@@ -62,12 +62,13 @@
         pup.driven = true; pup.x = pup.px = pup.tx = p.x + p.w * (p.id === 'arena' ? 0.3 : 0.36); pup.y = R.Plaza.NPC_Y;
         npcs.push({ pup, def, place: p, nextAct: AoB.cosmetic.float(2, 6), greeted: false });
       }
-      // passantes: andam devagar entre pontos da rua, param, olham em volta (nunca bloqueiam uma porta por muito tempo)
-      const cits = (roster.citizens || []).slice(0, 3);
+      // passantes: andam devagar entre pontos da rua, param, olham em volta (nunca bloqueiam uma porta por muito tempo). A rua
+      // cresceu, então são seis, espalhados por ela (cada um começa num trecho, e passeia em volta dele)
+      const cits = (roster.citizens || []).slice(0, 6);
       cits.forEach((def, i) => {
         const pup = new R.Puppet({ look: npcLook(def.look, def.name, origin), origin, equip: { cls: 'fist', body: 'light', head: -1 }, facing: i % 2 ? -1 : 1, scale: 0.94 });
-        pup.driven = true; pup.x = pup.px = pup.tx = 500 + i * 1100 + AoB.cosmetic.float(-120, 120); pup.y = R.Plaza.WALK + 8 + i * 5;
-        walkers.push({ pup, def, goal: pup.x, wait: AoB.cosmetic.float(0.5, 3), spd: AoB.cosmetic.float(70, 95), line: i });
+        pup.driven = true; pup.x = pup.px = pup.tx = WORLD_W * (i + 0.5) / cits.length + AoB.cosmetic.float(-160, 160); pup.y = R.Plaza.WALK + 8 + (i % 3) * 6;
+        walkers.push({ pup, def, goal: pup.x, wait: AoB.cosmetic.float(0.5, 3), spd: AoB.cosmetic.float(70, 95), line: i, home: WORLD_W * (i + 0.5) / cits.length });
       });
       all = npcs.map(n => n.pup).concat(walkers.map(n => n.pup), [hero]);
     }
@@ -77,6 +78,7 @@
     // Os dois da noite ficam parados nos vãos entre as construções (nunca na frente de uma porta), do anoitecer ao amanhecer.
     // A lista vem de Game.nightVampires (mesma semente → mesmos vampiros); quem foi vencido some, e de dia não há nenhum.
     function vampSpots() {
+      if (R.Plaza.SHADOWS && R.Plaza.SHADOWS.length) return R.Plaza.SHADOWS;          // as passagens e os cantos escuros da rua
       const xs = PL.map(p => p.x).sort((a, b) => a - b), gaps = [];
       for (let i = 0; i < xs.length - 1; i++) if (xs[i + 1] - xs[i] > 360) gaps.push((xs[i] + xs[i + 1]) / 2);
       return gaps.length ? gaps : [WORLD_W * 0.3, WORLD_W * 0.7];
@@ -128,7 +130,7 @@
       hud.map = el('nav', { class: 'pz-map', 'aria-label': 'Lugares da praça' });
       const track = el('div', { class: 'pz-map__track' }); hud.map.append(track);
       for (const p of PL) {
-        const b = el('button', { type: 'button', class: 'pz-map__pin', style: { left: (p.x / WORLD_W * 100).toFixed(2) + '%' }, 'aria-label': `Ir até: ${p.name}`, 'data-tip': p.name, onclick: () => goTo(p, true) });
+        const b = el('button', { type: 'button', class: 'pz-map__pin', style: { left: mapPct(p.x).toFixed(2) + '%' }, 'aria-label': `Ir até: ${p.name}`, 'data-tip': p.name, onclick: () => goTo(p, true) });
         b.innerHTML = AoB.Icons.svg(p.icon, 18); if (p.id === 'arena') b.classList.add('pz-map__pin--hero'); track.append(b);
       }
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); track.append(hud.me);
@@ -139,6 +141,19 @@
       doc.getElementById('hud').append(root); hud.root = root;
       requestAnimationFrame(() => root.classList.add('is-in'));
       refreshHud(true);
+    }
+    // Posição na trilha do mapa. Com a rua de 9000, Ferraria e Armaria ficaram a 4% da trilha uma da outra e os botões se
+    // atropelavam no celular (um botão ocupa ~7% dela). Os botões guardam a ordem e um vão mínimo; entre dois botões a posição
+    // é proporcional, e o herói usa a mesma conta, então passa por cima do botão quando chega à porta.
+    const MAP_GAP = 7.5, mapAnchors = (() => {
+      const xs = PL.map(p => p.x).sort((a, b) => a - b), ps = xs.map(x => x / WORLD_W * 100);
+      for (let i = 1; i < ps.length; i++) ps[i] = Math.max(ps[i], ps[i - 1] + MAP_GAP);
+      ps[ps.length - 1] = Math.min(ps[ps.length - 1], 100 - 2); for (let i = ps.length - 2; i >= 0; i--) ps[i] = Math.min(ps[i], ps[i + 1] - MAP_GAP);
+      return [[0, 0]].concat(xs.map((x, i) => [x, ps[i]]), [[WORLD_W, 100]]);
+    })();
+    function mapPct(x) {
+      for (let i = 1; i < mapAnchors.length; i++) { const [x1, p1] = mapAnchors[i]; if (x <= x1) { const [x0, p0] = mapAnchors[i - 1]; return p0 + (p1 - p0) * (x1 > x0 ? (x - x0) / (x1 - x0) : 0); } }
+      return 100;
     }
     let shown = {};
     function refreshHud(force) {
@@ -259,7 +274,8 @@
         if (Game.hpf && Game.hpf(hr) < 0.5) T.first('wounded');
       }, params.arrive ? 3200 : 1500);
       // QA (?qa=1): onde estão os vampiros e o herói, e um atalho para andar até um ponto
-      if (AoB.qa) AoB.qaPlaza = { vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; } };
+      if (AoB.qa) AoB.qaPlaza = { vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; },
+        tp: x => { target = null; hero.x = hero.px = hero.tx = x; cam.x = cam.px = clamp(x, w / k / 2, WORLD_W - w / k / 2); }, cache: () => plaza.cacheInfo(), paintCost: () => plaza.paintCost(), walkers: () => walkers.map(n => Math.round(n.pup.x)) };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
@@ -307,10 +323,11 @@
       } else if (hero.state === 'walk') hero.setState('idle');
 
       // moradores de porta: viram para o herói quando ele chega perto, cumprimentam uma vez e fazem o seu ofício de vez em quando
+      const arenaX = placeById('arena').x;
       for (const n of npcs) {
         n.pup.update(dt);
         const dx = hero.x - n.pup.x, closeBy = Math.abs(dx) < 300;
-        const want = closeBy ? Math.sign(dx) || 1 : (n.place.x < 1980 ? 1 : -1); if (want !== n.pup.facing && Math.abs(dx) > 14) n.pup.facing = want;
+        const want = closeBy ? Math.sign(dx) || 1 : (n.place.x < arenaX ? 1 : -1);          // de longe, olham para a Arena if (want !== n.pup.facing && Math.abs(dx) > 14) n.pup.facing = want;
         n.nextAct -= dt;
         if (n.nextAct <= 0 && n.pup.state === 'idle') {
           n.nextAct = AoB.cosmetic.float(3.5, 7);
@@ -323,7 +340,7 @@
       // passantes
       for (const n of walkers) {
         n.pup.update(dt);
-        if (n.wait > 0) { n.wait -= dt; if (n.pup.state === 'walk') n.pup.setState('idle'); if (n.wait <= 0) n.goal = clamp(n.pup.x + AoB.cosmetic.float(-520, 520), 140, WORLD_W - 140); continue; }
+        if (n.wait > 0) { n.wait -= dt; if (n.pup.state === 'walk') n.pup.setState('idle'); if (n.wait <= 0) n.goal = clamp(n.home + AoB.cosmetic.float(-700, 700), 140, WORLD_W - 140); continue; }   // passeia em volta do seu trecho
         const dx = n.goal - n.pup.x;
         if (Math.abs(dx) < 4) { n.wait = AoB.cosmetic.float(1.5, 5); continue; }
         const v = Math.sign(dx) * n.spd; n.pup.x += v * dt; n.pup.tx = n.pup.x; n.pup.facing = Math.sign(v);
@@ -391,7 +408,7 @@
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
       } else { hud.prompt.classList.remove('is-on'); lastPrompt = ''; if (ib) ib.classList.remove('is-ready'); }
       if (say && say._t > 0 && say._pup) { const [sx, sy] = toS(say._pup.x, say._pup.y - say._pup.height - 22); say.style.transform = `translate(${Math.round(clamp(sx, 140, w - 140))}px, ${Math.round(Math.max(70, sy))}px) translate(-50%, -100%)`; }
-      const pct = (hero.x / WORLD_W * 100).toFixed(1); if (hud.me && hud.me._p !== pct) { hud.me._p = pct; hud.me.style.left = pct + '%'; hud.me.classList.toggle('is-left', hero.facing < 0); }
+      const pct = mapPct(hero.x).toFixed(1); if (hud.me && hud.me._p !== pct) { hud.me._p = pct; hud.me.style.left = pct + '%'; hud.me.classList.toggle('is-left', hero.facing < 0); }
     }
     return S;
   };

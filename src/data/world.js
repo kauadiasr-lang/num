@@ -61,6 +61,10 @@
       palette: { skyTop: '#1c1c26', skyMid: '#4a4c63', skyLow: '#b88a5a', ground: '#6a6a6e', ground2: '#555559', wall: '#8a8a92', wall2: '#64646d', roof: '#3a3a44', accent: '#e0933a', night: '#0a0a10' }, music: 'hub_kharzum' },
   };
   D.cityOrder = ['porto', 'gorkhal', 'sylvaneth', 'kharzum'];
+  // Cidade inicial (pedido do usuário: "os players sempre devem spawnar na cidade inicial quando criarem um personagem,
+  // independente da raça"). A origem continua dizendo de onde o herói VEM (bônus, passiva, sotaque das falas); a carreira começa
+  // no Porto, no coliseu maior, e as outras cidades se abrem pela estrada. Saves antigos continuam onde estavam.
+  D.startCity = 'porto';
 
   // ---------- ligas ----------
   D.leagues = [
@@ -128,6 +132,27 @@
       banker: { name: 'Durna Cofre-Fundo', look: { sex: 'f', skin: '#d0a07a', hair: '#7a3a1a', tint: '#6a5a3a' }, lines: L('Pedra, ferro e três fechaduras. O seu ouro dorme melhor que você.', 'Depositou hoje? Rende amanhã. Anão não paga juros de vento.') },
       citizens: [{ name: 'Minerador Cansado', look: { sex: 'm', skin: '#b98660', hair: '#4a3a2a', tint: '#5a5a4a' }, lines: L('Hoje cavei mais fundo que o Imperador consegue sonhar.', 'Encontrei uma pedra brilhante. Era só mica. Como sempre.') }, { name: 'Aprendiz de Runas', look: { sex: 'm', skin: '#d6a981', hair: '#8a5a2a', tint: '#5a7aaa' }, lines: L('Estou aprendendo a escrever palavras que as pedras entendem.', 'Cuidado: aquela runa só funciona de manhã.') }, { name: 'Criança Anã', look: { sex: 'f', skin: '#d9ae88', hair: '#a86a2a', tint: '#aa6a4a' }, lines: L('Quando eu crescer, minha barba vai tocar o chão!', 'Papai disse que quem derrotou o Imperador ganha uma montanha.') }] },
   };
+  // Mais moradores: a rua de cada cidade ficou mais que o dobro maior (casas, praça central, becos) e três passantes sumiam nela.
+  // Acrescentados no FIM da lista (os três de antes continuam iguais); o sexo de cada um combina com o título.
+  const MORE_FOLK = {
+    porto: [
+      { name: 'Vendedora de Figos', look: { sex: 'f', skin: '#e0bd9b', hair: '#1a1410', tint: '#8a6a2a' }, lines: L('Figo doce, figo maduro! Quem vence hoje come de graça.', 'Meu marido apostou em você. Não me deixe viúva de dinheiro.') },
+      { name: 'Velho Marinheiro', look: { sex: 'm', skin: '#a77550', hair: '#b8b0a0', tint: '#2a4a8a' }, lines: L('Trinta anos de mar e nunca vi onda mais brava que a plateia de domingo.', 'No meu tempo a cidade era o cais e a arena. Hoje tem rua que eu nem conheço.') },
+      { name: 'Aguadeira', look: { sex: 'f', skin: '#c99a73', hair: '#4a3a2a', tint: '#2a6a4a' }, lines: L('A fonte da praça nunca secou. Dizem que é bênção; eu digo que é cano bom.', 'Água fresca para quem vai lutar? Por conta da casa.') }],
+    gorkhal: [
+      { name: 'Curtidora de Couro', look: { sex: 'f', skin: '#7a9a52', hair: '#2a1a1a', tint: '#6a4a2a' }, lines: L('Couro de javali aguenta mais que muita armadura de humano.', 'Se for sangrar, sangre longe da minha banca. Mancha o couro.') },
+      { name: 'Tamborileiro', look: { sex: 'm', skin: '#5a7a40', hair: '#1a1a1a', tint: '#8a3a2a' }, lines: L('Quando o tambor toca, até as pedras querem briga.', 'Toquei para o Touro uma vez. Ele gostou. Ainda tenho as duas mãos.') },
+      { name: 'Caçadora de Javali', look: { sex: 'f', skin: '#6a8a4a', hair: '#3a2a1a', tint: '#5a4a2e' }, lines: L('Javali corre, eu corro mais. Gladiador devia aprender.', 'As casas daqui são de pedra: madeira a gente queima no inverno.') }],
+    sylvaneth: [
+      { name: 'Cantora do Bosque', look: { sex: 'f', skin: '#e8cdb0', hair: '#c8a050', tint: '#2a6a4a' }, lines: L('As árvores ouvem. Por isso aqui ninguém grita.', 'Canto para as raízes. Elas respondem, devagar.') },
+      { name: 'Tecelão de Folhas', look: { sex: 'm', skin: '#f0d2b0', hair: '#4a3a2a', tint: '#6a8a4a' }, lines: L('Este manto é de folhas que caíram sozinhas. Nenhuma arrancada.', 'Uma casa boa cresce com você. As nossas levam cem anos.') },
+      { name: 'Guardiã das Raízes', look: { sex: 'f', skin: '#e0bd9b', hair: '#1a1410', tint: '#3a5a3a' }, lines: L('Ande pela trilha. As raízes de fora mordem.', 'O Santuário cresceu desde a última lua. Ou você encolheu.') }],
+    kharzum: [
+      { name: 'Cervejeira do Salão', look: { sex: 'f', skin: '#c99a73', hair: '#a8302a', tint: '#8a6a2a' }, lines: L('Cerveja de cogumelo da mina funda. Uma caneca e você enxerga no escuro.', 'Anão que não bebe é pedra que não brilha.') },
+      { name: 'Carregador de Carvão', look: { sex: 'm', skin: '#a77550', hair: '#1a1410', tint: '#3a3a3a' }, lines: L('Cada saco destes é um dia de forja. Cada dia de forja é uma arma sua.', 'A rua desce até a mina velha. Lá só mora o eco.') },
+      { name: 'Pedreira Anã', look: { sex: 'f', skin: '#e0bd9b', hair: '#8a5a2a', tint: '#5a2a6a' }, lines: L('Cada casa daqui foi cortada da montanha por alguém da minha família.', 'Pedra boa não range. Igual a anão bom.') }],
+  };
+  for (const c in MORE_FOLK) D.npcs[c].citizens.push(...MORE_FOLK[c]);
 
   // ---------- boatos da taverna (pistas reais sobre rivais) ----------
   D.rumors = [

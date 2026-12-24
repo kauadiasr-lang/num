@@ -232,6 +232,44 @@ corpo próprio para o homem e humano para a mulher, 8 rostos e 8 bocas por orige
 corpo pinta com focinho apanhando. Criação, praça (Kharzum, só anões) e duelos orc × anão, elfo × orc e anão × elfo sem erro no console. O
 pior quadro ao entrar na praça foi o mesmo da praça humana (≈ 220–270 ms, é a abertura da cena).
 
+## 1d. Cidades maiores: casas, praça central e passagens (`src/render/plaza.js`)
+
+Pedido: "aumente muito o tamanho das cidades, com casas e composição". A rua de cada cidade foi de 4140 para 9000 unidades (≈ 2,2×). As
+dez lojas continuam na mesma ordem; entre elas entraram 16 casas de morador, um barraco perto do beco, 3 passagens em arco para ruas laterais,
+um armazém e a muralha com torre que fecha a rua. Na frente das fachadas: a praça central diante da Arena (o "coração" da cidade entre duas
+bancas e duas árvores), carroça no portão, banco, poço no largo do Quadro, caixotes, varais e árvores. Total: 46 peças pintadas.
+
+- **Um traçado, quatro estilos.** O traçado é o mesmo nas quatro cidades e cada uma pinta no seu estilo: telha de barro, terraço com
+  pérgula, venezianas e buganvília no Porto; laje com espinhos ou tenda de couro em Gorkhal; ardósia e porta de cintas de ferro com runa em
+  Kharzum; copa de folhas, esteios de tronco e hera em Sylvaneth. Tom da parede, cor da porta, janelas e floreiras saem de uma semente
+  por casa: nenhuma casa repete a vizinha. O coração muda por cidade: fonte com a estátua do campeão e água viva (Porto), fosso de fogo
+  com totem (Gorkhal), estátua do fundador entre braseiros (Kharzum), árvore-mãe com lanternas que acendem à noite (Sylvaneth).
+- **Noite.** As janelas das casas e a janela no fundo de cada passagem entram na lista de janelas e acendem como as das lojas. O fogo da
+  praça ilumina (furo na camada da noite), e os vampiros esperam nos vãos escuros (`Plaza.SHADOWS`: as passagens e cantos, nunca na porta
+  de uma loja).
+- **Memória e carga: cache por perto.** Antes todos os prédios eram pintados ao entrar. Agora cada peça só tem cache perto da câmera:
+  o que está na tela é pintado na hora; o que está a até 760 de distância é pintado uma peça por quadro; o que passou de 1500 é solto.
+  Medido (celular simulado 844×390, DSF 3, CPU 4×): 16–17 caches vivos, 5–8 MB de canvases, das 46 peças. Pintar uma peça custa
+  1–4 ms no desktop (a Taverna é a mais cara, 4 ms); as 46 juntas, 58 ms.
+- **Gente.** Cada cidade ganhou 3 moradores (6 no total), espalhados pela rua, cada um passeando em volta do seu trecho.
+- **Mapa da rua.** Ferraria e Armaria ficaram a 4% da trilha uma da outra e os botões se atropelavam no celular. A trilha guarda a ordem
+  com um vão mínimo de 7,5% entre botões; o herói usa a mesma conta.
+
+**Medido (mesmo cenário de antes, celular simulado):**
+
+| Cidade, hora | Entrada, pior quadro | Correndo, mediana | Correndo, p95 | Correndo, pior | Rua inteira | Memória JS |
+|---|---|---|---|---|---|---|
+| Porto, 12h, antes (4140) | 1621 ms | 59,8 ms | 75,1 ms | 94,2 ms | 10,9 s | 10 MB |
+| Porto, 12h, agora (9000) | 1590–1677 ms | 52,7–55,1 ms | 62,6–80,1 ms | 70,8–131 ms | 24 s | 12 MB |
+| Kharzum, 12h, antes / agora | 1241 / 1431 ms | 57,9 / 51,9 ms | — / 60,0 ms | 71,7 / 75,4 ms | — / 23,8 s | — / 10 MB |
+| Porto, 22h, antes / agora | 1756 / 1774 ms | 72,9 / 48,3 ms | — / 59,6 ms | 93,9 / 72,7 ms | — / 23,9 s | — / 11 MB |
+
+O quadro de entrada continua sendo a abertura da cena (atrás da transição). Correndo pela rua inteira a mediana ficou igual ou menor, porque
+só as peças perto da câmera existem. Um quadro de 131 ms apareceu numa de três rodadas no Porto ao meio-dia (as outras duas: 103 e 71 ms).
+
+**Substituto declarado:** casas, mobília e o coração da praça são desenhados por código no traço dos prédios, como as lojas. Não há
+interior nas casas: as portas são fechadas de propósito (casa de morador não convida a entrar).
+
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**

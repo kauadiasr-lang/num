@@ -7,11 +7,17 @@
 
   const WEATHERS = ['clear', 'clear', 'clear', 'cloud', 'rain', 'wind'];
   D.looks = {
-    skin: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638', '#5a3d28', '#6a8a4a'],
+    // pele do JOGADOR: qualquer cor (pedido do usuário: "as raças não devem ter cores fixas"). Esta lista é só o atalho de cores
+    // prontas da criação; o seletor livre (matiz, saturação, luz) cobre o resto. As 7 primeiras ficam no lugar: são os padrões e
+    // o que saves antigos guardaram. As de depois são tons de fantasia que qualquer raça pode usar.
+    skin: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638', '#5a3d28', '#6a8a4a', '#93a95e', '#4c6a3c', '#9aa2a6', '#687c96', '#8a74a6', '#a84c3c', '#e4ddd2'],
     hair: ['#1a1410', '#4a3a2a', '#8a5a2a', '#c8a050', '#b8b0a0', '#a8302a', '#6a3a7a'],
     tint: ['#8a2a2a', '#2a4a8a', '#2a6a4a', '#8a6a2a', '#5a2a6a', '#3a3a3a'],
     plume: ['#d6483f', '#e6bf5a', '#6dbb8a', '#5b8fd6', '#9a7bd0', '#f1e8d6'],
   };
+  // pele dos NPCs: cada povo com os seus tons de sempre (só o jogador escolhe cor livre). Duelos rápidos, cartazes, encontros
+  // da estrada e caravanas sorteiam daqui; antes os duelos sorteavam da lista do jogador e saía humano verde e orc rosado.
+  D.npcSkins = { humano: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638'], orc: ['#6a8a4a', '#7a9a52', '#5a7a40'], elfo: ['#f0d2b0', '#e8cdb0', '#e0bd9b'], anao: ['#e0bd9b', '#c99a73', '#a77550'] };
   // Penteados e barbas. O número guardado no save é a posição na lista: os 6 penteados e as 3 barbas do começo são os antigos,
   // na mesma ordem (saves velhos continuam iguais). O desenho de cada um fica em src/render/hair.js.
   //   base = o antigo mais parecido: o boneco de reserva (desenhado por código, quando a arte não carrega) só conhece os primeiros;
@@ -98,7 +104,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
         hpf: 1, fatigue: 0, awake: 0,          // vida entre lutas e fadiga (src/game/vitals.js)
         enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
         renown: 0, trials: { done: [], owned: [], marks: [] } },
-      world: { day: 1, time: 8, city: origin.city, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [origin.city], duelSeq: 0, encSeen: [] },
+      world: { day: 1, time: 8, city: D.startCity, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [D.startCity], duelSeq: 0, encSeen: [] },
       ladder: { league: 0, defeated: [] },
       stats: { wins: 0, losses: 0, yields: 0, quickWins: 0, goldEarned: 0, signature: 0, counters: 0, fights: 0, bestTurns: 0, trips: 0 },
       flags: { finished: false, assistUsed: false, imported: false }, codex: { rivals: [], items: [kit.weapon, kit.body].concat(kit.offhand ? [kit.offhand] : []), styles: [style] },
@@ -366,7 +372,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       const sex = r.chance(0.4) ? 'f' : 'm';
       out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames[sex])} ${D.forSex(r.pick(D.duelNames.epithet), sex)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
         body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: +(1 + (df.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (df.dm - 1) * ramp).toFixed(2),
-        look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), ...Game.npcHair(r, sex, originId), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * (Game.ARENA ? Game.ARENA.QUICK_XP : 0.55), arena: true, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+        look: { sex, skin: r.pick(D.npcSkins[originId]), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), ...Game.npcHair(r, sex, originId), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * (Game.ARENA ? Game.ARENA.QUICK_XP : 0.55), arena: true, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
       // humano: ganha uma cultura (e o nome de lá), sorteada à parte — o resto do duelo fica idêntico ao de antes
       if (originId === 'humano') { const dd = out[out.length - 1], C = D.cultures[rc.pick(D.cultureOrder)]; dd.culture = C.id; if (C.names) dd.name = `${rc.pick(C.names[sex])} ${dd.name.split(' ').slice(1).join(' ')}`; }
     }

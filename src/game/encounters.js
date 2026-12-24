@@ -22,7 +22,7 @@
     elfo: { m: ['Faelar', 'Ilyndor', 'Saelon', 'Thalion', 'Erevan'], f: ['Lirael', 'Naeris', 'Sylwen', 'Aeris', 'Ithil'] },
     anao: { m: ['Borin', 'Durgan', 'Thrar', 'Gimrik', 'Balgar'], f: ['Hilda', 'Dagna', 'Brunna', 'Thora'] },
   };
-  const SKIN = { humano: ['#f0d2b0', '#e0bd9b', '#c99a73', '#a77550', '#7c5638'], orc: ['#6a8a4a', '#7a9a52', '#5a7a40'], elfo: ['#f0d2b0', '#e8cdb0', '#e0bd9b'], anao: ['#e0bd9b', '#c99a73', '#a77550'] };
+  const SKIN = D.npcSkins;          // os tons de cada povo (src/game/progression.js): só o jogador tem pele livre
   // fora-da-lei de cada terra: título, gente, armas e o que gritam (o bando da costa não é o do ermo).
   // Título com "|" = masculino|feminino (D.forSex): quase um terço dos salteadores é mulher.
   D.outlaws = {
