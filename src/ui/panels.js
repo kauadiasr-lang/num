@@ -264,24 +264,23 @@
     const state = Run.state, hero = state.hero, h = UI.open({ id: 'gate', title: 'Portão da Cidade', icon: 'gate', width: '40rem', body: el('div', { class: 'stack' }) }), box = h.body;
     const cost = 60 + hero.level * 6, npc = (D.npcs[state.world.city] || {}).gate;
     if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
-    // a trilha a pé até a Floresta Ancestral (de graça, 1 hora): seiva, caçadores, vultos, o Espírito e o Coração Corrompido
-    const f = hero.mats.seiva || 0, linTxt = hero.lineage ? '' : ` ${Game.matLabel('seiva', 6)} e nível ${Game.RITE_LEVEL} para enfrentar o Corrompido (você tem ${f}).`;
-    box.append(el('div', { class: 'card row', style: { borderLeft: '6px solid #6dbb5a' } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Trilha da Floresta Ancestral ', UI.chip('tree', 'a pé · 1 hora')),
-      el('div', { class: 'item__meta' }, 'Árvores com Seiva, caçadores de dia, vultos à noite, o Espírito da Floresta e, no fundo, o Coração Corrompido.' + linTxt)),
-      UI.btn('Ir à floresta', { variant: 'primary', cls: 'btn--sm', icon: 'tree', onClick: async () => {
-        h.close(); AoB.Audio.play('step_dirt', { vol: 0.4 });
-        await AoB.Engine.fade(0.8, () => { Game.advanceTime(state, 1); Game.refreshWorld(state); });
-        Run.save(); AoB.Engine.go('forest', { state, slot: Run.slot, arrive: true }, { instant: true }); } })));
-    box.append(el('p', { class: 'prose muted' }, `A pé é de graça: você anda pela estrada até lá (uns 5 minutos; o relógio anda junto, 6 horas no total). A caravana leva em 6 horas sem você andar (${cost} de ouro). Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
+    // a pé há uma saída só: a estrada até a placa do meio da Terra do Meio, onde se escolhe o caminho (as outras cidades ou a trilha
+    // da Floresta Ancestral). O destino não se escolhe aqui: é a placa que decide (src/scenes/road.js). A caravana paga continua
+    // levando direto a cada cidade, sem andar (e sem passar pela floresta).
+    const others = D.cityOrder.filter(id => id !== state.world.city).map(id => D.cities[id].name);
+    box.append(el('div', { class: 'card row gate-foot', style: { borderLeft: '6px solid #c9a24a' } }, el('div', { class: 'grow' },
+      el('div', { class: 'item__name' }, 'Sair a pé ', UI.chip('map', 'placa do meio')),
+      el('div', { class: 'item__meta' }, `A estrada leva à Terra do Meio. Na placa do meio (uns ${Math.round(Game.ROAD.CROSS / 210 / 60)} minutos andando; o relógio anda junto) você escolhe o caminho: ${others.join(', ')} ou a trilha da Floresta Ancestral.`)),
+      UI.btn('Sair a pé', { variant: 'primary', cls: 'btn--sm', icon: 'advance', onClick: () => {
+        // a transição do próprio motor monta a estrada com a tela fechada (montar custa ~1 s num celular fraco: medido)
+        h.close(); AoB.Audio.play('door_open', { vol: 0.45 });
+        if (!Game.startRoad(state)) return; Run.save(); AoB.Engine.go('road', { state, slot: Run.slot, arrive: true }); } })));
+    box.append(el('p', { class: 'prose muted' }, `A caravana leva direto a outra cidade em 6 horas, sem você andar (${cost} de ouro), e não passa pela floresta. Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
     // todas as estradas passam pela Terra do Meio: o mapa mostra o caminho (fecha o Portão e abre a carta; Voltar não reabre o Portão)
     if (P.worldMap) box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Ver o mapa do mundo', { variant: 'ghost', cls: 'btn--sm', icon: 'map', onClick: () => { h.close(); g.setTimeout(() => P.worldMap('plaza'), 200); } })));
     for (const id of D.cityOrder) {
       const c = D.cities[id], here = id === state.world.city, seen = state.world.visited.includes(id), pal = c.palette;
-      // a pé: a estrada andável (src/scenes/road.js); caravana: o atalho pago de sempre
-      const foot = here ? null : UI.btn('A pé', { variant: 'primary', cls: 'btn--sm', icon: 'advance', onClick: async () => {
-        // a transição do próprio motor monta a estrada com a tela fechada (montar custa ~1 s num celular fraco: medido)
-        h.close(); AoB.Audio.play('door_open', { vol: 0.45 });
-        if (!Game.startRoad(state, id)) return; Run.save(); AoB.Engine.go('road', { state, slot: Run.slot, arrive: true }); } });
+      // caravana: o atalho pago de sempre, direto à cidade (a pé, a saída é uma só: o cartão acima)
       const btn = here ? UI.chip('pin', 'Você está aqui') : UI.btn('Caravana', { variant: 'ghost', cls: 'btn--sm', icon: 'coin', disabled: hero.gold < cost, why: `Faltam ${cost - hero.gold} de ouro.`, tip: `6 horas, ${cost} de ouro`, onClick: async () => {
         hero.gold -= cost; AoB.Audio.play('coin'); h.close();
         let disc = null;          // primeira vez na cidade: experiência de descoberta (src/game/side.js), avisada depois da faixa da cidade
@@ -289,7 +288,7 @@
         Run.save(); AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true }, { instant: true }); if (AoB.SideUI) AoB.SideUI.discovered(disc, 2500); } });
       box.append(el('div', { class: `card row${here ? ' is-selected' : ''}`, style: { borderLeft: `6px solid ${pal.accent}` } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, c.name, ' ', UI.chip(D.origins[c.origin].icon, D.origins[c.origin].name)), el('div', { class: 'item__meta' }, c.blurb), el('div', { class: 'item__meta' }, `Especialidade: ${c.specialty.map(s => (D.weaponClasses && D.weaponClasses[s] && D.weaponClasses[s].name) || (s === 'shield' ? 'Escudos' : s)).join(', ')}${seen ? '' : ' · nunca visitada'}`),
         // o ofício rúnico da cidade (Forja de Kharzum, Ateliê de Sylvaneth): o motivo de ir até lá
-        ...Object.values(D.runeCultures || {}).filter(C => C.city === id).map(C => el('div', { class: 'item__meta', style: { color: C.color } }, el('span', { html: I().svg(C.icon, 13) }), ` ${C.place}: ${C.name.toLowerCase()}`))), el('div', { class: 'row gate-go', style: { gap: '.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' } }, foot, btn)));
+        ...Object.values(D.runeCultures || {}).filter(C => C.city === id).map(C => el('div', { class: 'item__meta', style: { color: C.color } }, el('span', { html: I().svg(C.icon, 13) }), ` ${C.place}: ${C.name.toLowerCase()}`))), el('div', { class: 'row gate-go', style: { gap: '.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' } }, btn)));
     }
     return h;
   };

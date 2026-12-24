@@ -19,7 +19,7 @@
           { icon: 'gate', name: 'Cidades', text: 'Todas têm placa (todo mundo sabe que existem); as que você já visitou aparecem desenhadas, com o entorno limpo.' },
           { icon: 'skull', name: 'Covis', text: 'Aparecem quando você passa perto da boca. Um selo verde marca o covil limpo nesta semana.' },
           { icon: 'scroll', name: 'Jornadas', text: 'O losango dourado mostra onde está o capítulo da vez de cada jornada aceita: um lugar fixo, a mesma distância da cidade para qualquer lado que se ande.' },
-          { icon: 'tree', name: 'Floresta Ancestral', text: 'Fora das estradas: a trilha de uma hora sai do Portão de qualquer cidade.' }] },
+          { icon: 'tree', name: 'Floresta Ancestral', text: 'Fora das estradas: a trilha de uma hora sai da placa do meio, onde toda estrada passa.' }] },
     ];
   } });
 
@@ -27,19 +27,22 @@
   /** Onde o herói está, numa frase. */
   function whereText(state, v, scene) {
     const w = state.world, r = w.road;
+    // a trilha da floresta sai da placa do meio: lá dentro, a viagem sem destino continua guardada
+    if (scene === 'forest') return r ? 'Na Floresta Ancestral, a uma hora de trilha da placa da Terra do Meio.' : `Na Floresta Ancestral, a uma hora de trilha de ${D.cities[w.city].name}.`;
     if (r) {
-      const LEN = Game.ROAD.LEN, bid = Game.biomeAt(Game.roadLayout(r.from, r.to), r.x), biome = D.biomes[bid], left = Math.max(1, Math.ceil((LEN - r.x) / 10000));
-      if (scene === 'cave') { const cv = (Game.caveSpots(r.from, r.to) || []).find(s => Math.abs(s.x - r.x) < 2500); if (cv) return `Dentro do ${D.caves[cv.id].name}, na estrada de ${D.cities[r.from].name} para ${D.cities[r.to].name}.`; }
-      return `Na estrada de ${D.cities[r.from].name} para ${D.cities[r.to].name}${biome ? `, ${IN[bid] || 'em'} ${biome.name}` : ''}. Falta${left > 1 ? 'm' : ''} ${left} légua${left > 1 ? 's' : ''}.`;
+      const R = Game.ROAD, bid = Game.biomeAt(Game.roadLayout(r.from, r.to), r.x), biome = D.biomes[bid], end = r.to ? R.LEN : R.CROSS, left = Math.max(1, Math.ceil((end - r.x) / 10000));
+      const way = r.to ? `de ${D.cities[r.from].name} para ${D.cities[r.to].name}` : `que sai de ${D.cities[r.from].name}`;
+      if (scene === 'cave') { const cv = (Game.caveSpots(r.from, r.to) || []).find(s => Math.abs(s.x - r.x) < 2500); if (cv) return `Dentro do ${D.caves[cv.id].name}, na estrada ${way}.`; }
+      const goal = r.to ? '' : ' até a placa do meio, onde você escolhe o caminho';
+      return `Na estrada ${way}${biome ? `, ${IN[bid] || 'em'} ${biome.name}` : ''}. Falta${left > 1 ? 'm' : ''} ${left} légua${left > 1 ? 's' : ''}${goal}.`;
     }
-    if (scene === 'forest') return `Na Floresta Ancestral, a uma hora de trilha de ${D.cities[w.city].name}.`;
     return `Em ${D.cities[w.city].name}.`;
   }
 
   /** O que dizer de cada marca: { icon, name, text }. */
   function about(state, v, sp, scene) {
     if (sp.kind === 'hero') return { icon: 'pin', name: 'Você', text: whereText(state, v, scene) };
-    if (sp.kind === 'forest') return { icon: 'tree', name: 'Floresta Ancestral', text: v.forest ? 'Uma trilha de 1 hora sai do Portão de qualquer cidade. Seiva, caçadores, o Espírito e o Coração Corrompido.' : 'Dizem que uma trilha sai do Portão de qualquer cidade. Você ainda não foi.' };
+    if (sp.kind === 'forest') return { icon: 'tree', name: 'Floresta Ancestral', text: v.forest ? 'Uma trilha de 1 hora sai da placa do meio da Terra do Meio. Seiva, caçadores, o Espírito e o Coração Corrompido.' : 'Dizem que uma trilha sai da placa do meio da Terra do Meio. Você ainda não foi.' };
     if (sp.kind === 'city') {
       const ct = v.cities.find(c => c.id === sp.id), C = D.cities[sp.id], b = D.biomes[D.cityBiome[sp.id]];
       const st = ct.here ? 'Você está aqui.' : ct.visited ? 'Já esteve lá.' : 'Nunca foi: a estrada passa pela Terra do Meio.';

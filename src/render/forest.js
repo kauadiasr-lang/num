@@ -16,7 +16,7 @@
   const BARK = ['#5d4330', '#4c3626', '#6a4c34'], LEAF = ['#2f5a2c', '#3b6b34', '#27492a'];
   // Os lugares da trilha (as posições moram em D.forest: o desenho e a regra leem a mesma tabela)
   const POIS = [
-    { id: 'exit', x: F.exit, w: 250, h: 280, name: 'Trilha de volta', icon: 'gate', verb: 'Voltar à cidade' },
+    { id: 'exit', x: F.exit, w: 250, h: 280, name: 'Trilha de volta', icon: 'gate', verb: 'Voltar' },          // volta para a placa do meio (ou para a cidade, num save antigo)
     { id: 'camp', x: F.camp, w: 440, h: 230, name: 'Acampamento dos Caçadores', icon: 'flame', verb: null },
     { id: 'altar', x: F.altar, w: 380, h: 330, name: 'Altar do Espírito', icon: 'leaf', verb: 'Falar com o Espírito' },
     { id: 'heart', x: F.heart, w: 560, h: 480, name: 'Coração Corrompido', icon: 'heart', verb: 'Enfrentar' },
@@ -97,12 +97,12 @@
 
   // ---------- os lugares (pintados uma vez; 0,0 = centro do pé) ----------
   const PAINT = {
-    // saída: arco de troncos amarrados com uma placa e uma lanterna (a cidade fica para a esquerda)
+    // saída: arco de troncos amarrados com uma placa e uma lanterna (a trilha de volta, para a esquerda)
     exit(c, r) {
       for (const s of [-1, 1]) { c.save(); c.translate(s * 82, 0); trunk(c, r, 26, 250, '#6a4c34'); c.restore(); }
       c.beginPath(); c.moveTo(-104, -236); c.quadraticCurveTo(0, -272, 104, -236); c.lineTo(104, -218); c.quadraticCurveTo(0, -252, -104, -218); c.closePath(); ink(c, '#7a5638', 3);
       strokes(c, [-60, -238, -60, -228, 0, -250, 0, -240, 60, -238, 60, -228], 3, 0.6);
-      // placa com seta para a cidade
+      // placa com seta para a trilha de volta
       poly(c, [-150, -150, -66, -150, -66, -118, -150, -118, -168, -134]); ink(c, '#b08454', 3);
       strokes(c, [-140, -134, -84, -134, -140, -134, -128, -142, -140, -134, -128, -126], 3, 0.8);
       c.fillStyle = INK; c.fillRect(-106, -118, 6, 118);

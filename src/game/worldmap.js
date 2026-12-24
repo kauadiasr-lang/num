@@ -21,7 +21,7 @@
     if (add) m.s[city] = b >>> 0; return add;
   };
   /** Onde um ponto da estrada cai no mapa: { city, s } (o raio e a distância do portão daquela cidade). */
-  Game.mapSpot = (from, to, x) => (x <= HALF ? { city: from, s: x } : { city: to, s: 2 * HALF - x });
+  Game.mapSpot = (from, to, x) => (x <= HALF || !to ? { city: from, s: Math.min(x, HALF) } : { city: to, s: 2 * HALF - x });   // sem destino: nunca passa da placa
   /** Chamado a cada passo andado (src/game/road.js, roadWalk) e na saída pelo portão. */
   Game.mapOnRoad = function (state) {
     const r = state.world.road; if (!r) return 0; const p = Game.mapSpot(r.from, r.to, r.x);
@@ -66,7 +66,8 @@
       const atCave = j.ch >= Game.JOURNEY.ROAD_CH;
       journeys.push({ city: c, ch: j.ch, s: atCave ? Math.round(2 * HALF * Game.CAVE.AT_CITY) : Game.JOURNEY.OUT[j.ch], name: JD.name, icon: JD.icon, cave: atCave, goal: JD.ch[j.ch].goal });
     }
-    const hero = r ? Object.assign(Game.mapSpot(r.from, r.to, r.x), { road: true }) : { city: w.city, s: null, road: false, forest: scene === 'forest' };
+    // na floresta a viagem sem destino continua guardada (a trilha sai da placa do meio): o marcador fica na floresta
+    const hero = r && scene !== 'forest' ? Object.assign(Game.mapSpot(r.from, r.to, r.x), { road: true }) : { city: w.city, s: null, road: false, forest: scene === 'forest' };
     const seg = {}; for (const c of D.cityOrder) seg[c] = bits(m.s, c);
     return { seg, cities, caves, lands, forest: disc.includes('forest'), journeys, hero, route: r ? { from: r.from, to: r.to } : null, coverage: Game.mapCoverage(state) };
   };

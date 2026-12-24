@@ -12,8 +12,8 @@
   AoB.guidePage({ id: 'floresta', label: 'Floresta', icon: 'tree', order: 63, build() {
     const D = AoB.Data, Game = AoB.Game, R = Game.ITEM_RULES, nat = D.lineages.natureza, sb = D.lineages.sombras;
     return [
-      { title: 'Como chegar', intro: 'Pelo Portão de qualquer cidade: a trilha é a pé, de graça, e leva 1 hora. Voltar também leva 1 hora, para a mesma cidade.', steps: [
-        { icon: 'gate', name: 'Portão', text: 'Escolha "Trilha da Floresta Ancestral".' },
+      { title: 'Como chegar', intro: 'A trilha sai da placa do meio da Terra do Meio, no centro do mapa: saia a pé pelo Portão de qualquer cidade e, na placa, escolha a floresta. A trilha leva 1 hora; a volta, também 1 hora, é de novo para a placa, onde você escolhe o caminho.', steps: [
+        { icon: 'map', name: 'A placa do meio', text: 'Portão → "Sair a pé" → anda até a placa → "Entrar na trilha".' },
         { icon: 'drop', name: 'Seiva', text: 'Três das sete Árvores Anciãs têm seiva por dia (o oco brilha dourado). Chegue perto e colha: +1 Seiva Ancestral cada.' },
         { icon: 'heart', name: 'O fundo', text: 'O Coração Corrompido fica no fim da trilha. O Corrompido guarda e luta a qualquer hora.' }] },
       { title: 'Quem anda na trilha', intro: 'Os dois de cada dia (ou de cada noite) são sempre os mesmos; vencidos, somem até amanhã.', entries: [
@@ -217,16 +217,20 @@
       };
       draw(); after(hd);
     }
+    // a trilha sai da placa do meio da Terra do Meio (src/scenes/road.js): a saída volta para a placa, onde se escolhe o caminho
+    // (a viagem continua guardada em state.world.road). Sem viagem guardada (save antigo), a trilha volta para a cidade, como antes.
     async function leave() {
       if (UI.stack.length || AoB.Engine.busy) return;
       stop(poi('exit').x);
-      const city = D.cities[state.world.city];
-      const ok = await UI.confirm({ title: 'Voltar à cidade?', icon: 'gate', yes: 'Voltar', no: 'Ficar', text: `A trilha até ${city.name} leva 1 hora.` });
+      const trip = state.world.road, city = D.cities[state.world.city];
+      const ok = await UI.confirm(trip ? { title: 'Voltar à encruzilhada?', icon: 'map', yes: 'Voltar', no: 'Ficar', text: 'A trilha até a placa do meio leva 1 hora. Lá você escolhe o caminho.' }
+        : { title: 'Voltar à cidade?', icon: 'gate', yes: 'Voltar', no: 'Ficar', text: `A trilha até ${city.name} leva 1 hora.` });
       if (!ok || AoB.Engine.sceneId !== 'forest') return;
       AoB.Audio.play('step_dirt', { vol: 0.4 });
       const led = enc && enc.forestExit();          // o perdido que saiu da mata com você: pago na saída
       if (led) { Run.save(); enc.pay(led, 'Fora da mata'); }
       await AoB.Engine.fade(0.8, () => { Game.advanceTime(state, 1); Game.refreshWorld(state); });
+      if (trip && state.world.road) { trip.x = Game.ROAD.CROSS - 140; Run.save(); AoB.Engine.go('road', { state, slot: Run.slot, at: trip.x }, { instant: true }); return; }
       Run.save(); const gate = R.Plaza.PLACES.find(p => p.id === 'gate');
       AoB.Engine.go('plaza', { state, slot: Run.slot, arrive: true, at: gate.x + 170 }, { instant: true });
     }

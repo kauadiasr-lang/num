@@ -35,14 +35,14 @@
         el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)),
         el('div', { class: 'lin-req' }, ...have.map(([m, n, need]) => UI.chip(D.mats[m].icon, `${Math.min(n, need)}/${need} ${need > 1 ? D.mats[m].plural || D.mats[m].name : D.mats[m].name}`, n >= need ? 'chip--gold' : '')),
           UI.chip(L.rite.where === 'forest' ? 'tree' : L.time === 'night' ? 'moon' : 'sun', L.rite.where === 'forest' ? 'Floresta Ancestral' : L.rite.when.replace('Só ', '').replace('.', '')), UI.chip('star', 'Nível ' + Game.RITE_LEVEL)));
-      // as da floresta não têm rito aqui: o Corrompido espera no fundo da Floresta Ancestral (saída pelo Portão)
+      // as da floresta não têm rito aqui: o Corrompido espera no fundo da Floresta Ancestral (a trilha sai da placa do meio)
       if (where === 'arcane' && L.rite.where === 'forest') card.append(el('div', { class: 'lin-line' }, el('span', { html: I().svg('tree', 16) }), el('span', null, 'Desperta no Coração da Floresta: vença o Corrompido e escolha.')));
       else if (where === 'arcane') card.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } },
         UI.btn(L.rite.title, { variant: 'primary', cls: 'btn--sm', icon: L.icon, sfx: 'none', disabled: !ck.ok, why: ck.why || '', onClick: () => P.startRite(id) })));
       grid.append(card);
     }
     box.append(grid);
-    if (where !== 'arcane') box.append(el('p', { class: 'prose muted' }, 'Os ritos de Sangue e Luz acontecem no Mercado Arcano de qualquer cidade (aba Linhagens). Natureza e Sombras: Floresta Ancestral, pelo Portão.'));
+    if (where !== 'arcane') box.append(el('p', { class: 'prose muted' }, 'Os ritos de Sangue e Luz acontecem no Mercado Arcano de qualquer cidade (aba Linhagens). Natureza e Sombras: Floresta Ancestral, pela placa do meio da Terra do Meio (Portão → Sair a pé).'));
     else box.append(el('p', { class: 'prose muted' }, 'As Essências Vampíricas caem dos vampiros que andam pela praça à noite. As Seivas Ancestrais, das árvores e dos vultos da Floresta.'));
     return box;
   }

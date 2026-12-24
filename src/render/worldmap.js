@@ -413,11 +413,12 @@
     }
     /** A viagem em curso: brilho dourado por baixo da estrada e setas andando do portão de saída ao de chegada. */
     drawRoute(c, r, t) {
-      const HALF = Game.MAP.HALF, at = u => (u <= HALF ? roadPt(r.from, u) : roadPt(r.to, 2 * HALF - u));
+      // sem destino (antes da placa do meio): só o raio da cidade de saída, com as setas indo até o centro
+      const HALF = Game.MAP.HALF, at = u => (u <= HALF ? roadPt(r.from, u) : roadPt(r.to, 2 * HALF - u)), endU = r.to ? 2 * HALF - 900 : HALF - 300;
       c.save(); c.lineCap = 'round'; c.strokeStyle = 'rgba(255,206,92,.55)'; c.lineWidth = 19;
-      for (const city of [r.from, r.to]) { const [x0, y0] = POS[city], [qx, qy] = ctrl(city); c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(qx, qy, CX, CY); c.stroke(); }
+      for (const city of [r.from, r.to]) { if (!city) continue; const [x0, y0] = POS[city], [qx, qy] = ctrl(city); c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(qx, qy, CX, CY); c.stroke(); }
       const step = 2600, off = (t * 1800) % step;
-      for (let u = off + 900; u < 2 * HALF - 900; u += step) {
+      for (let u = off + 900; u < endU; u += step) {
         const p = at(u), q = at(u + 200), a = Math.atan2(q[1] - p[1], q[0] - p[0]);
         c.save(); c.translate(p[0], p[1]); c.rotate(a); poly(c, [-3, -5, 3, 0, -3, 5, -1, 0]); c.fillStyle = '#f2c14e'; c.fill(); c.lineWidth = 1.1 * LW; c.strokeStyle = INK; c.stroke(); c.restore();
       }

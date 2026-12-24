@@ -128,9 +128,10 @@
   Game.ENC_SEEN_MAX = SEEN_MAX;
 
   // coisas espalhadas que um pedido usa (a roda caída, as ervas, o ladrão, o procurado, a emboscada), longe dos outros encontros
-  function spots(t, v, x, rng, place, evXs) {
+  // lo2/hi2: o trecho onde as coisas podem cair (numa viagem sem destino, nada passa da placa do meio)
+  function spots(t, v, x, rng, place, evXs, lo2, hi2) {
     if (place === 'forest') return t === 'herbalista' ? FOREST.spots.slice() : [];
-    const R = Game.ROAD, hi = R.LEN - R.GATE - 1400, lo = R.START + 900;
+    const R = Game.ROAD, hi = hi2 != null ? hi2 : R.LEN - R.GATE - 1400, lo = lo2 != null ? lo2 : R.START + 900;
     // dir: para que lado fugir de um lugar ocupado (a roda que rolou para trás continua atrás: foge para trás)
     const free = (p, dir = 1) => { p = clamp(Math.round(p), lo, hi); for (let n = 0; n < 6 && evXs.some(e => Math.abs(e - p) < 1000); n++) p = clamp(p + dir * 1100, lo, hi); return p; };
     if (t === 'carroca' && v === 1) return [free(Math.max(lo, x - rng.int(2600, 4200)), -1)];       // a roda rolou lá para trás: é preciso voltar
@@ -141,21 +142,24 @@
     return [];
   }
 
-  /** Planeja os encontros da viagem em andamento (uma vez; recarregar devolve o mesmo plano). Só põe encontros à frente do herói. */
-  Game.encEnsure = function (state) {
-    const trip = state.world.road; if (!trip) return [];
-    if (Array.isArray(trip.ev)) return trip.ev;
-    const R = Game.ROAD, L = Game.roadLayout(trip.from, trip.to), rng = AoB.makeRng(((trip.seed ^ 0x51ed27) >>> 0) || 1);
-    const seen = state.world.encSeen || [], used = [], ev = [], xs = [];
-    // seis paradas no máximo, com trechos quietos entre elas (~30 a 50 s andando); a primeira depois de ~20 s
-    // as bocas dos covis (src/game/cave.js) ficam livres: um encontro na porta de um covil taparia a entrada; as paradas das
-    // jornadas aceitas (src/game/journey.js) também — todas as que faltam, para o plano não depender do capítulo da vez
-    const caveXs = (Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []).concat(Game.journeyReserved ? Game.journeyReserved(state, trip.from, trip.to) : []), nearCave = p => caveXs.some(cx => Math.abs(cx - p) < 1400);
-    let x = Math.max(trip.x, R.START) + rng.int(3600, 5200);
-    while (x < R.LEN - R.GATE - 2600 && xs.length < 6) { while (nearCave(x)) x += 1500; if (x >= R.LEN - R.GATE - 2600) break; xs.push(x); x += rng.int(6400, 10400); }
-    let fights = 0, quests = 0, prev = null;
+  // Planeja as paradas de um trecho [lo, hi) e junta em ev. Os limites valem para a viagem toda (seis paradas, duas lutas, dois
+  // pedidos, nunca dois do mesmo tipo seguidos), contando o que já está em ev. Paradas com trechos quietos entre elas (~30 a 50 s
+  // andando). As bocas dos covis (src/game/cave.js), as paradas das jornadas aceitas (src/game/journey.js) e a placa da encruzilhada
+  // ficam livres: um encontro ali taparia a entrada (e a placa precisa estar à mão para escolher o caminho).
+  // o: { lo, hi } onde as paradas podem ficar; first: distância da primeira a partir de lo; cap: no máximo quantas paradas novas;
+  // [slo, shi]: onde as coisas dos pedidos caem; end: onde a estrada acaba para quem está nela (o portão, ou a placa sem destino).
+  function planLeg(state, trip, rng, ev, o) {
+    const { lo, hi, first, cap, slo, shi, end } = o;
+    const R = Game.ROAD, L = Game.roadLayout(trip.from, trip.to), seen = state.world.encSeen || [], used = ev.map(e => e.t), xs = [];
+    const caveXs = (Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []).concat(Game.journeyReserved ? Game.journeyReserved(state, trip.from, trip.to) : [], [R.CROSS]);
+    const nearCave = p => caveXs.some(cx => Math.abs(cx - p) < R.CROSS_R - 100);
+    let x = lo + rng.int(first[0], first[1]);
+    while (x < hi && xs.length < cap && ev.length + xs.length < 6) { while (nearCave(x)) x += 1500; if (x >= hi) break; xs.push(x); x += rng.int(6400, 10400); }
+    const kind = e => D.encounters[e.t].kind, last = ev.slice().sort((a, b) => a.x - b.x).pop();
+    let fights = ev.filter(e => kind(e) === 'fight').length, quests = ev.filter(e => kind(e) === 'quest').length, prev = last ? kind(last) : null;
+    const add = [];
     for (const px of xs) {
-      const biome = Game.biomeAt(L, px), night = nightAt(hourAt(state, px, trip)), room = R.LEN - R.GATE - px;
+      const biome = Game.biomeAt(L, px), night = nightAt(hourAt(state, px, trip)), room = end - px;
       const pool = candidates('road', biome, night, room, used).filter(id => {
         const k = D.encounters[id].kind;
         if (k === 'fight' && (fights >= 2 || prev === 'fight')) return false;
@@ -166,11 +170,35 @@
       const id = rng.weighted(pool, c => D.encounters[c].w * seenPenalty(seen, c) * seenPenalty(seen, c + ':' + biome));
       const E = D.encounters[id], v = rng.int(0, E.nv - 1);
       used.push(id); prev = E.kind; if (E.kind === 'fight') fights++; if (E.kind === 'quest') quests++;
-      ev.push({ t: id, v, x: px, b: biome, s: NEW, n: 0, m: 0, k: [] });
+      add.push({ t: id, v, x: px, b: biome, s: NEW, n: 0, m: 0, k: [] });
     }
-    const evXs = ev.map(e => e.x), busy = evXs.concat(caveXs);
-    for (const e of ev) e.k = spots(e.t, e.v, e.x, rng, 'road', busy);
-    trip.ev = ev; remember(state, ev.map(e => e.t).concat(ev.map(e => e.t + ':' + e.b)));
+    const busy = ev.concat(add).map(e => e.x).concat(caveXs);
+    for (const e of add) e.k = spots(e.t, e.v, e.x, rng, 'road', busy, slo, shi);
+    ev.push(...add); remember(state, add.map(e => e.t).concat(add.map(e => e.t + ':' + e.b)));
+    return add;
+  }
+  /** Planeja os encontros da viagem em andamento (uma vez; recarregar devolve o mesmo plano). Só põe encontros à frente do herói.
+   * Viagem sem destino: só até a placa do meio (no máximo três paradas); a segunda metade é planejada na escolha (encReroute). */
+  Game.encEnsure = function (state) {
+    const trip = state.world.road; if (!trip) return [];
+    if (Array.isArray(trip.ev)) return trip.ev;
+    const R = Game.ROAD, rng = AoB.makeRng(((trip.seed ^ 0x51ed27) >>> 0) || 1), ev = [], lo = Math.max(trip.x, R.START);
+    if (trip.to) planLeg(state, trip, rng, ev, { lo, hi: R.LEN - R.GATE - 2600, first: [3600, 5200], cap: 6, slo: R.START + 900, shi: R.LEN - R.GATE - 1400, end: R.LEN - R.GATE });
+    else planLeg(state, trip, rng, ev, { lo, hi: R.CROSS - R.CROSS_R, first: [3600, 5200], cap: 3, slo: R.START + 900, shi: R.CROSS - 300, end: R.CROSS });
+    trip.ev = ev;
+    return ev;
+  };
+  /** Escolheu (ou trocou) o destino na placa do meio: os encontros da segunda metade que ainda não começaram saem (a estrada é
+   * outra) e a segunda metade é planejada para o destino novo. Os já começados ficam (o pedido continua valendo, a pessoa segue
+   * junto). O índice do aliado acompanha a lista. Mesma viagem e mesmo destino → mesmo sorteio. */
+  Game.encReroute = function (state) {
+    const trip = state.world.road; if (!trip || !trip.to) return [];
+    const R = Game.ROAD, ev = Array.isArray(trip.ev) ? trip.ev : (trip.ev = []), keep = [], map = {};
+    ev.forEach((e, i) => { if (e.x > R.CROSS && e.s === NEW) return; map[i] = keep.length; keep.push(e); });
+    if (trip.ally) { if (map[trip.ally.i] != null) trip.ally.i = map[trip.ally.i]; else delete trip.ally; }
+    ev.length = 0; ev.push(...keep);
+    const rng = AoB.makeRng(((trip.seed ^ AoB.hashStr('rumo|' + trip.to)) >>> 0) || 1);
+    planLeg(state, trip, rng, ev, { lo: R.CROSS, hi: R.LEN - R.GATE - 2600, first: [2600, 4200], cap: 6, slo: R.CROSS + 300, shi: R.LEN - R.GATE - 1400, end: R.LEN - R.GATE });
     return ev;
   };
   /** O encontro do dia na Floresta Ancestral (troca à meia-noite, menos se um pedido dela estiver em andamento). */

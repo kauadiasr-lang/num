@@ -67,10 +67,12 @@
   };
 
   // ---------- na estrada ----------
-  /** Covis de uma viagem: [{ id, x }] — o da terra de saída, o da Terra do Meio e o da terra de chegada (um por terra). */
+  /** Covis de uma viagem: [{ id, x }] — o da terra de saída, o da Terra do Meio e o da terra de chegada (um por terra). Sem destino
+   * (antes da placa do meio), só os que ficam antes da placa: a cripta da Terra do Meio fica logo depois dela, no caminho escolhido. */
   Game.caveSpots = function (from, to) {
     const LEN = Game.ROAD.LEN, a = D.cityBiome[from], b = D.cityBiome[to], out = [];
     if (D.caves[a]) out.push({ id: a, x: Math.round(LEN * AT_CITY) });
+    if (!to) return out;
     out.push({ id: 'campos', x: Math.round(LEN * AT_MID) });
     if (D.caves[b] && b !== a) out.push({ id: b, x: Math.round(LEN * (1 - AT_CITY)) });
     return out;

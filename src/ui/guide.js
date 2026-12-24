@@ -168,7 +168,7 @@
     const d = D();
     return [
       { title: 'Origens', entries: d.originOrder.map(id => { const o = d.origins[id]; return { icon: o.icon, name: o.name, tags: [['plus', attrList(o.bonus)]], text: `${o.passive ? o.passive.name + ': ' + o.passive.desc + ' ' : ''}${o.blurb || ''}` }; }) },
-      { title: 'Cidades', intro: 'O Portão leva de uma cidade a outra (6 horas de viagem). Cada uma tem arena, estoque e tomos próprios.',
+      { title: 'Cidades', intro: 'Pelo Portão: a pé até a placa do meio, onde se escolhe a cidade (6 horas de estrada no total), ou de caravana paga, direto. Cada uma tem arena, estoque e tomos próprios.',
         entries: d.cityOrder.map(id => { const c = d.cities[id]; return { icon: d.origins[c.origin] ? d.origins[c.origin].icon : 'gate', name: c.name, tags: [['sword', c.arena]].concat((c.specialty || []).map(s => [d.weaponClasses[s] ? d.weaponClasses[s].icon : 'shield', d.weaponClasses[s] ? d.weaponClasses[s].name : 'Escudos'])), text: c.blurb }; }) },
       { title: 'Ligas', intro: 'Vencer o campeão da liga abre a próxima. A Escada mostra quem falta.',
         steps: d.leagues.map(l => ({ icon: 'crown', name: `${l.name} · níveis ${l.levels[0]}–${l.levels[1]}`, text: l.intro })) },

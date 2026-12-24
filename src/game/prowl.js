@@ -65,7 +65,8 @@
     const R = Game.ROAD, busy = (Game.encList ? Game.encList(state, 'road').map(e => e.x) : []).concat(Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []);
     let p = x + dir * ahead;
     for (let n = 0; n < 4 && busy.some(b => Math.abs(b - p) < CLEAR); n++) p += dir * CLEAR;
-    if (busy.some(b => Math.abs(b - p) < CLEAR) || p < R.START + END * 0.6 || p > R.LEN - R.GATE - END * 0.6) return null;
+    const top = trip.to ? R.LEN - R.GATE - END * 0.6 : R.CROSS - CLEAR;      // sem destino, nada depois da placa do meio (o herói não chega lá)
+    if (busy.some(b => Math.abs(b - p) < CLEAR) || Math.abs(p - R.CROSS) < CLEAR || p < R.START + END * 0.6 || p > top) return null;
     return Math.round(p);
   };
   /** Registra que uma apareceu (conta para o máximo e para a distância até a próxima). Fica no save da viagem. */

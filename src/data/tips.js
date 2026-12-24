@@ -19,7 +19,7 @@
     wounded: { icon: 'heart', text: 'A vida não volta cheia entre as lutas. Durma (quarto da taverna ou beco) ou beba uma poção pela Bolsa ({item}).', touch: 'A vida não volta cheia entre as lutas. Durma (quarto da taverna ou beco) ou beba uma poção pela Bolsa.', page: 'vida' },
     fatigue: { icon: 'hourglass', text: 'Cansaço {n}: cada nível tira 8% da força e da esquiva. Dormir tira o cansaço.', page: 'vida' },
     night: { icon: 'moon', text: 'Anoiteceu. Dois vampiros esperam no escuro entre as casas: chegue perto e aperte {interact} para desafiar. De dia eles somem.', touch: 'Anoiteceu. Dois vampiros esperam no escuro entre as casas: chegue perto e toque em Usar para desafiar. De dia eles somem.', page: 'vampiros' },
-    gate: { icon: 'gate', text: 'O Portão leva às outras cidades, a pé (6 horas de estrada), e à trilha da Floresta Ancestral (1 hora).', page: 'estrada' },
+    gate: { icon: 'gate', text: 'Saia a pé: na placa do meio da Terra do Meio você escolhe a cidade (6 horas de estrada no total) ou a trilha da Floresta Ancestral. A caravana paga vai direto.', page: 'estrada' },
     beco: { icon: 'sleep', text: 'O beco é cama de graça, mas um ladrão pode levar ouro e uma peça. O quarto da taverna é seguro.', page: 'vida' },
     bank: { icon: 'coin', text: 'O ouro guardado no banco não vai para ladrão nem para a multa de derrota, e rende juros por dia.', page: 'vida' },
     // arena (src/game/arena.js): o dia da liga e o teto
@@ -39,7 +39,7 @@
     city_kharzum: { icon: 'anvil', text: 'Kharzum: {weapons} custam 10% menos aqui, e a Ferraria tem a Forja rúnica.', page: 'runas' },
 
     // ---------- estrada e floresta ----------
-    road: { icon: 'advance', text: 'Siga para a direita: {city} fica no fim do caminho. A linha embaixo é o caminho inteiro: clique num ponto dela para ir até lá.', touch: 'Siga para a direita: {city} fica no fim do caminho. A linha embaixo é o caminho inteiro: toque num ponto dela para ir até lá.', page: 'estrada' },
+    road: { icon: 'advance', text: 'Siga para a direita: no fim do caminho fica {city}. A linha embaixo é o caminho: clique num ponto dela para ir até lá.', touch: 'Siga para a direita: no fim do caminho fica {city}. A linha embaixo é o caminho: toque num ponto dela para ir até lá.', page: 'estrada' },
     road_enc: { now: 1, icon: 'hand', text: 'Algo na beira do caminho. Aperte {interact} para ver; se não quiser, é só seguir andando.', touch: 'Algo na beira do caminho. Toque em Usar para ver; se não quiser, é só seguir andando.', page: 'encontros' },
     road_ambush: { now: 1, icon: 'sword', text: 'Gente armada à frente. Andando devagar e por trás, dá para atacar de surpresa ({interact}); correndo, eles notam antes. Se o "?" virar "!", vêm atrás: lute ou fuja.', touch: 'Gente armada à frente. Andando devagar e por trás, dá para atacar de surpresa (Usar); correndo, eles notam antes. Se o "?" virar "!", vêm atrás: lute ou fuja.', page: 'encontros' },
     road_night: { icon: 'moon', text: 'De noite a estrada muda: menos gente, bandos dormindo em volta do fogo e outros perigos. Uma fogueira conta como noite dormida.', page: 'encontros' },

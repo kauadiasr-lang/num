@@ -5,7 +5,11 @@
  * O caminho atravessa três terras: a da cidade de origem, a Terra do Meio (campos) e a do destino. Nas divisas as duas se misturam por
  * alguns minutos de caminhada (cor, árvores, bichos, gente), nunca um corte seco.
  * A caravana paga continua existindo para quem só quer chegar. Mesma semente, mesmas cidades e mesmo dia de partida → a mesma
- * estrada (recarregar no meio do caminho não troca nada de lugar). */
+ * estrada (recarregar no meio do caminho não troca nada de lugar).
+ * Encruzilhada: no Portão o herói só "sai a pé" (o destino fica em aberto: road.to = null). Toda estrada passa pela Terra do Meio,
+ * e na placa do meio (CROSS, a metade do caminho: no mapa radial, o centro) ele escolhe para onde segue — uma das outras cidades
+ * ou a trilha da Floresta Ancestral. Antes de escolher, a placa é o fim do caminho. A primeira metade só depende da cidade de saída
+ * (a terra dela e a Terra do Meio), então escolher não muda nada do que já foi andado: só desenha e planeja a segunda metade. */
 (function (g) {
   'use strict';
   const AoB = g.AoB, D = AoB.Data, Game = AoB.Game, clamp = AoB.clamp;
@@ -13,7 +17,9 @@
   // 60 000 unidades: 210/s andando ≈ 4 min 46 s; 370/s correndo ≈ 2 min 42 s. BLEND: meia-largura da mistura numa divisa
   // (≈ 25 s andando de cada lado). GATE: centro do portão de cada ponta.
   const LEN = 60000, GATE = 300, HOURS = 6, BLEND = 3600, EDGE = 150, START = GATE + 290;     // BLEND 2600 → 3600: árvores e pedras se misturam por mais tempo
-  Game.ROAD = { LEN, GATE, HOURS, BLEND, EDGE, START };
+  // CROSS: a placa da encruzilhada. CROSS_R: quanto antes/depois dela os encontros ficam longe (a placa precisa estar livre para usar)
+  const CROSS = LEN / 2, CROSS_R = 1500;
+  Game.ROAD = { LEN, GATE, HOURS, BLEND, EDGE, START, CROSS, CROSS_R };
 
   // ---------- as terras do caminho ----------
   // Cor: chão, terra da estrada, mato, morros de longe (far) e de perto (mid), folha, casca e pedra. people: quem anda por ali
@@ -62,19 +68,39 @@
   Game.roadMarks = L => [5, 4, 3, 2, 1].map(n => ({ x: Math.round(L.len * (1 - n / HOURS)), n }));
 
   // ---------- a viagem ----------
-  /** Sai pelo portão rumo a outra cidade. Guarda a viagem em state.world.road (a cidade de origem continua sendo a atual). */
+  /** Sai pelo portão. Sem `to` (o Portão do jogo): o destino fica em aberto até a placa do meio. Com `to` (testes e viagens antigas):
+   * já sai decidido. Guarda a viagem em state.world.road (a cidade de origem continua sendo a atual). */
   Game.startRoad = function (state, to) {
-    const w = state.world; if (!D.cities[to] || to === w.city || w.road) return null;
+    const w = state.world, open = to == null; if (w.road || (!open && (!D.cities[to] || to === w.city))) return null;
+    // sem destino, a semente não inclui a chegada: escolher na placa não troca a primeira metade (as árvores e pedras já vistas)
+    const seed = (AoB.hashStr(open ? `${state.seed}|${w.city}|meio|${w.day}|${Math.floor(w.time)}` : `${state.seed}|${w.city}|${to}|${w.day}|${Math.floor(w.time)}`) >>> 0) || 1;
     // começa logo depois do portão (fora da área de "voltar", que vai até ~260 passos dele): o primeiro aviso não é "Voltar"
-    w.road = { from: w.city, to, x: START, seed: (AoB.hashStr(`${state.seed}|${w.city}|${to}|${w.day}|${Math.floor(w.time)}`) >>> 0) || 1, day: w.day, walked: 0, acc: 0 };
+    w.road = { from: w.city, to: open ? null : to, x: START, seed, day: w.day, walked: 0, acc: 0 };
     if (Game.encEnsure) Game.encEnsure(state);          // os encontros da viagem são planejados na partida (src/game/encounters.js)
     if (Game.mapOnRoad) Game.mapOnRoad(state);          // o portão e o começo da estrada já aparecem no mapa
     return w.road;
   };
+  /** Até onde dá para andar: sem destino, a placa da encruzilhada é o fim do caminho. */
+  Game.roadMax = r => (r && r.to ? LEN - EDGE : CROSS);
+  /** As saídas da placa: as outras cidades (menos a de onde se veio) e a trilha da floresta. */
+  Game.roadChoices = function (state) {
+    const r = state.world.road; if (!r) return [];
+    return D.cityOrder.filter(c => c !== r.from).concat('forest');
+  };
+  /** Escolhe na placa a cidade de destino. Pode trocar de rumo voltando à placa: os encontros da segunda metade que ainda não
+   * começaram são replanejados para a estrada nova (os já começados ficam). Devolve a viagem, ou null se não der. */
+  Game.chooseRoute = function (state, to) {
+    const r = state.world.road; if (!r || !D.cities[to] || to === r.from || to === r.to) return null;
+    if (Math.abs(r.x - CROSS) > 600) return null;            // só na placa
+    r.to = to;
+    if (Game.encReroute) Game.encReroute(state);              // a segunda metade (src/game/encounters.js)
+    if (Game.mapOnRoad) Game.mapOnRoad(state);
+    return r;
+  };
   /** Um passo de dx unidades: anda o relógio pela distância (ida ou volta, tanto faz). Devolve quantos dias viraram. */
   Game.roadWalk = function (state, dx) {
     const r = state.world.road; if (!r || !dx) return 0;
-    const nx = clamp(r.x + dx, EDGE, LEN - EDGE), moved = Math.abs(nx - r.x);
+    const nx = clamp(r.x + dx, EDGE, Game.roadMax(r)), moved = Math.abs(nx - r.x);
     r.x = nx; r.walked += moved; r.acc = (r.acc || 0) + moved / LEN * HOURS;
     if (Game.mapOnRoad) Game.mapOnRoad(state);   // o mapa do mundo (src/game/worldmap.js): o trecho onde o herói pisa sai das nuvens
     if (r.acc < 0.02) return 0;              // junta ~1 minuto de jogo antes de mexer no relógio (o céu é repintado por hora cheia)
@@ -84,7 +110,7 @@
   Game.roadProgress = state => { const r = state.world.road; return r ? clamp((r.x - GATE) / (LEN - 2 * GATE), 0, 1) : 0; };
   /** Chegou: a cidade passa a ser o destino, que entra na lista de visitadas. Devolve o id da cidade. */
   Game.arriveRoad = function (state) {
-    const w = state.world, r = w.road; if (!r) return null;
+    const w = state.world, r = w.road; if (!r || !r.to) return null;
     w.city = r.to; if (!w.visited.includes(r.to)) w.visited.push(r.to);
     state.stats.trips = (state.stats.trips || 0) + 1;
     delete w.road; return w.city;
@@ -92,11 +118,12 @@
   /** Voltou pelo portão de saída: a viagem acaba sem chegar (a cidade continua a de origem). */
   Game.abandonRoad = function (state) { const w = state.world; if (!w.road) return null; delete w.road; return w.city; };
 
-  /** Save: viagem válida ou nada. */
+  /** Save: viagem válida ou nada. to = null é uma viagem que ainda não passou da placa do meio. */
   Game.sanitizeRoad = function (r) {
-    if (!r || typeof r !== 'object' || !D.cities[r.from] || !D.cities[r.to] || r.from === r.to) return null;
+    if (!r || typeof r !== 'object' || !D.cities[r.from]) return null;
+    const to = r.to == null ? null : r.to; if (to !== null && (!D.cities[to] || to === r.from)) return null;
     const n = (v, d, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
-    const out = { from: r.from, to: r.to, x: Math.round(n(r.x, START, EDGE, LEN - EDGE)), seed: (Math.round(n(r.seed, 1, 1, 4294967295)) >>> 0) || 1,
+    const out = { from: r.from, to, x: Math.round(n(r.x, START, EDGE, to ? LEN - EDGE : CROSS)), seed: (Math.round(n(r.seed, 1, 1, 4294967295)) >>> 0) || 1,
       day: Math.round(n(r.day, 1, 1, 1e6)), walked: Math.round(n(r.walked, 0, 0, 1e8)), acc: 0 };
     // emboscadas de jornada já perdidas nesta viagem (src/game/journey.js): recarregar não faz o capanga se esconder de novo
     if (r.jl && typeof r.jl === 'object') { const jl = {}; for (const c in r.jl) if (D.cities[c] && r.jl[c]) jl[c] = 1; if (Object.keys(jl).length) out.jl = jl; }

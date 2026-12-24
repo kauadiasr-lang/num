@@ -279,12 +279,57 @@
     };
     board(-144, 1, b, '#c49a64'); board(-108, -1, a, '#b08454');
   }
-  // marco de légua: pedra com o nome do destino e quantas léguas faltam
+  // marco de légua: pedra com o nome do destino e quantas léguas faltam (nome comprido encolhe para caber na pedra)
   function paintMark(c, r, name, n) {
     c.beginPath(); c.moveTo(-26, 0); c.lineTo(-24, -70); c.quadraticCurveTo(0, -92, 24, -70); c.lineTo(26, 0); c.closePath(); ink(c, '#bdb4a0', 3);
     c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(10, -100, 20, 100); c.restore();
     c.fillStyle = '#3a3026'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = '700 26px Cinzel, serif'; c.fillText(String(n), 0, -50); c.font = '600 8px Cinzel, serif'; c.fillText(name.toUpperCase(), 0, -24);
+    c.font = '700 26px Cinzel, serif'; c.fillText(String(n), 0, -50);
+    const up = name.toUpperCase(); c.font = '600 8px Cinzel, serif'; const tw = c.measureText(up).width;
+    if (tw > 42) c.font = `600 ${Math.max(5, 8 * 42 / tw).toFixed(1)}px Cinzel, serif`; c.fillText(up, 0, -24);
+  }
+  // A encruzilhada da Terra do Meio: o centro do mapa, onde toda estrada se cruza. Uma estrada de terra sai para o fundo e outra
+  // vem para a frente, cruzando a principal; na beira de trás, um poste com quatro braços (as outras três cidades e a trilha da
+  // floresta) e uma lanterna que acende de noite. Cada braço leva a cor da cidade na ponta: dá para achar o seu de longe.
+  // (0, 0) = chão da beira de trás (BASE + 4); a estrada principal vai de y 32 a 94.
+  const CROSS_POST = -70, CROSS_LAMP = [CROSS_POST + 30, -58];
+  function paintCross(c, r, arms) {
+    const B = D.biomes.campos, col = B.road, edge = sh(col, -0.16);
+    // estrada do fundo: sai da principal e vai para longe em perspectiva (bordas quase retas que se fecham, um pouco para a direita)
+    // e some no capim antes dos morros: o fim é apagado em degradê, não uma ponta (uma ponta fica parecendo tenda)
+    const L0 = [14, 38], L1 = [136, -30], R0 = [214, 38], R1 = [154, -30];
+    c.beginPath(); c.moveTo(L0[0], L0[1]); c.quadraticCurveTo(62, 2, L1[0], L1[1]); c.lineTo(R1[0], R1[1]); c.quadraticCurveTo(178, 4, R0[0], R0[1]); c.closePath();
+    const gb = c.createLinearGradient(0, 38, 0, -30); gb.addColorStop(0, col); gb.addColorStop(1, sh(col, -0.08)); c.fillStyle = gb; c.fill();
+    const ge = c.createLinearGradient(0, 38, 0, -24); ge.addColorStop(0, 'rgba(31,23,15,.55)'); ge.addColorStop(1, 'rgba(31,23,15,0)');
+    c.strokeStyle = ge; c.lineWidth = 2.4; c.beginPath(); c.moveTo(L0[0], L0[1]); c.quadraticCurveTo(62, 2, L1[0], L1[1]); c.moveTo(R0[0], R0[1]); c.quadraticCurveTo(178, 4, R1[0], R1[1]); c.stroke();
+    strokes(c, [92, 32, 140, -10, 150, 32, 148, -10], 2, 0.22, edge);      // marcas de roda
+    // apaga o fim aos poucos (nada mais foi pintado nesta tela ainda, então só a estrada do fundo é apagada)
+    c.save(); c.globalCompositeOperation = 'destination-out'; const gf = c.createLinearGradient(0, 6, 0, -30); gf.addColorStop(0, 'rgba(0,0,0,0)'); gf.addColorStop(1, 'rgba(0,0,0,1)');
+    c.fillStyle = gf; c.fillRect(0, -40, 240, 46); c.restore();
+    // estrada da frente: sai por baixo da principal e vem alargando na direção de quem olha
+    c.beginPath(); c.moveTo(6, 93); c.quadraticCurveTo(-10, 112, -54, 136); c.lineTo(250, 136); c.quadraticCurveTo(216, 112, 204, 93); c.closePath(); c.fillStyle = col; c.fill();
+    c.strokeStyle = INK; c.lineWidth = 2.6; c.globalAlpha = 0.75; c.beginPath(); c.moveTo(6, 93); c.quadraticCurveTo(-10, 112, -54, 136); c.moveTo(204, 93); c.quadraticCurveTo(216, 112, 250, 136); c.stroke(); c.globalAlpha = 1;
+    strokes(c, [56, 98, 30, 134, 154, 98, 176, 134], 2.4, 0.3, edge);
+    // pedras no pé do poste e o poste
+    for (const [x, w, h] of [[CROSS_POST - 26, 34, 18], [CROSS_POST + 24, 28, 14], [CROSS_POST - 2, 24, 11]]) { c.save(); c.translate(x, 8); rock(c, r, w, h, B.rock); c.restore(); }
+    c.beginPath(); c.rect(CROSS_POST - 7, -226, 14, 232); ink(c, '#6a4c34', 2.8);
+    c.fillStyle = sh('#6a4c34', -0.25); c.fillRect(CROSS_POST + 2, -224, 4, 228);
+    poly(c, [CROSS_POST - 20, -222, CROSS_POST, -246, CROSS_POST + 20, -222]); ink(c, '#7a5232', 2.6);       // o chapéu do poste
+    // braços: tábua em seta, nome da cidade e, na ponta, a cor dela (o da floresta, verde-musgo)
+    c.font = '700 13px Cinzel, serif'; c.textBaseline = 'middle';
+    arms.forEach((a, i) => {
+      const y = -212 + i * 38, dir = i % 2 ? -1 : 1, tw = Math.max(96, c.measureText(a.name).width + 40), x0 = dir > 0 ? CROSS_POST - 12 : CROSS_POST + 12 - tw;
+      const pts = dir > 0 ? [x0, y, x0 + tw, y, x0 + tw + 18, y + 15, x0 + tw, y + 30, x0, y + 30] : [x0 + tw, y, x0, y, x0 - 18, y + 15, x0, y + 30, x0 + tw, y + 30];
+      poly(c, pts); ink(c, i % 2 ? '#b08454' : '#c49a64', 2.6);
+      c.save(); poly(c, pts); c.clip(); c.fillStyle = a.col; const tip = dir > 0 ? x0 + tw - 14 : x0 - 18; c.fillRect(tip, y - 2, 32, 34); c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(x0 - 20, y + 23, tw + 40, 8); c.restore();
+      poly(c, pts); ink(c, null, 2.6);
+      c.beginPath(); c.arc(dir > 0 ? x0 + 7 : x0 + tw - 7, y + 15, 2.2, 0, 6.283); c.fillStyle = INK; c.fill();       // o prego
+      c.fillStyle = '#2a1f16'; c.textAlign = 'center'; c.fillText(a.name, x0 + tw / 2 + dir * -6, y + 16);
+    });
+    // lanterna num braço curto, abaixo das tábuas (a chama é pintada viva, de noite)
+    strokes(c, [CROSS_POST + 6, -70, CROSS_LAMP[0] + 4, -70, CROSS_LAMP[0], -70, CROSS_LAMP[0], -64], 3, 1, '#3a2a1e');
+    c.beginPath(); c.rect(CROSS_LAMP[0] - 8, CROSS_LAMP[1] - 6, 16, 22); ink(c, 'rgba(255,214,140,.55)', 2.4);
+    poly(c, [CROSS_LAMP[0] - 10, CROSS_LAMP[1] - 6, CROSS_LAMP[0], CROSS_LAMP[1] - 14, CROSS_LAMP[0] + 10, CROSS_LAMP[1] - 6]); ink(c, '#3a2a1e', 2.2);
   }
 
   // ---------- bichos e carroça (desenhados vivos) ----------
@@ -598,8 +643,13 @@
     constructor(o) {
       this.L = o.layout; this.seed = o.seed >>> 0; this.time = o.time === undefined ? 10 : o.time; this.weather = o.weather || 'clear';
       this.w = 0; this.h = 0; this.k = 1; this.t = 0; this.dpr = 1; this.bio = {}; this.fixed = {}; this.chunks = new Map(); this.sky = null; this.skyKey = '';
-      this.marks = Game.roadMarks(this.L); this.signs = this.L.zones.slice(1).map((z, i) => ({ x: Math.round(z.x0) + (i ? 260 : -260), a: D.biomes[this.L.zones[i].biome].name, b: D.biomes[z.biome].name }));
-      this.gates = [{ id: 'from', city: this.L.from, x: GATE, flip: false }, { id: 'to', city: this.L.to, x: LEN - GATE, flip: true }];
+      // sem destino (antes da placa do meio) não há portão de chegada nem placa de divisa da terra de chegada, e os marcos contam
+      // as léguas até a placa; o marco que cairia na placa sai (a placa da encruzilhada fica no lugar dele)
+      const CROSS = Game.ROAD.CROSS, open = !this.L.to;
+      this.marks = Game.roadMarks(this.L).filter(m => Math.abs(m.x - CROSS) > 400 && (!open || m.x < CROSS)).map(m => (open ? { x: m.x, n: m.n - Game.ROAD.HOURS / 2, at: 'cross' } : m));
+      this.signs = this.L.zones.slice(1).map((z, i) => ({ x: Math.round(z.x0) + (i ? 260 : -260), a: D.biomes[this.L.zones[i].biome].name, b: D.biomes[z.biome].name })).filter(sg => sg.a !== sg.b);
+      this.gates = [{ id: 'from', city: this.L.from, x: GATE, flip: false }, { id: 'to', city: this.L.to, x: LEN - GATE, flip: true }].filter(G => G.city);
+      this.cross = { x: CROSS, arms: D.cityOrder.filter(id => id !== this.L.from).map(id => ({ id, name: Road.short(id), col: D.cities[id].palette.accent })).concat({ id: 'forest', name: 'Floresta', col: '#4f8a3a' }) };
       // as bocas dos covis da viagem (src/game/cave.js): uma por terra; o desenho mora em src/render/cave.js
       this.caves = Game.caveSpots ? Game.caveSpots(this.L.from, this.L.to) : [];
       this.flocks = []; this.flockT = 3; this.lights = []; this.batSky = new BatSky();
@@ -617,7 +667,8 @@
       this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this.bio = {}; this.fixed = {}; this.skyKey = '';
       for (const G of this.gates) this._mk(this.fixed, 'gate_' + G.id, 1500, 400, 1260, 380, (x, r) => paintGate(x, r, D.cities[G.city].palette));
       this.signs.forEach((s, i) => this._mk(this.fixed, 'sign' + i, 640, 170, 320, 160, (x, r) => paintSign(x, r, s.a, s.b)));
-      for (const m of this.marks) this._mk(this.fixed, 'mark' + m.n, 80, 110, 40, 104, (x, r) => paintMark(x, r, Road.short(this.L.to), m.n));
+      for (const m of this.marks) this._mk(this.fixed, 'mark' + m.n, 80, 110, 40, 104, (x, r) => paintMark(x, r, m.at === 'cross' ? 'Encruzilhada' : Road.short(this.L.to), m.n));
+      this._mk(this.fixed, 'cross', 640, 400, 320, 262, (x, r) => paintCross(x, r, this.cross.arms));
       if (R.CaveArt) for (const cv of this.caves) this._mk(this.fixed, 'cave_' + cv.id, 640, 380, 320, 340, (x, r) => R.CaveArt.paintMouth(x, r, cv.id));
     }
     _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
@@ -642,7 +693,7 @@
     _chunk(i) {
       let ch = this.chunks.get(i); if (ch) return ch;
       const r = rnd((this.seed ^ Math.imul(i + 1, 2654435761)) >>> 0), out = [], x0 = i * CH, x1 = x0 + CH;
-      const busy = [[0, GATE + 520], [LEN - GATE - 520, LEN]].concat(this.marks.map(m => [m.x - 130, m.x + 130]), this.signs.map(s => [s.x - 220, s.x + 220]), this.caves.map(cv => [cv.x - 380, cv.x + 380]));
+      const busy = [[0, GATE + 520], [LEN - GATE - 520, LEN], [this.cross.x - 340, this.cross.x + 320]].concat(this.marks.map(m => [m.x - 130, m.x + 130]), this.signs.map(s => [s.x - 220, s.x + 220]), this.caves.map(cv => [cv.x - 380, cv.x + 380]));
       for (let x = x0 + r() * 120; x < x1;) {
         const mix = Game.biomeMix(this.L, x), id = mix.length > 1 && r() < mix[1].w ? mix[1].id : mix[0].id, P = PROPS[id];
         if (!busy.some(([a, b]) => x > a && x < b)) {
@@ -767,6 +818,11 @@
         for (const p of this._chunk(ci).list) { if (p.x + p.w < vl || p.x - p.w > vr) continue; const B = this.bio[p.id]; if (!B || !B[p.key]) this._ensure(p.id); this._stamp(c, this.bio[p.id][p.key], p.x, p.y, p.s, p.flip); }
       }
       this.signs.forEach((s, i) => { if (s.x + 260 > vl && s.x - 260 < vr) this._stamp(c, this.fixed['sign' + i], s.x, BASE + 4); });
+      if (this.cross.x + 320 > vl && this.cross.x - 320 < vr) {
+        this._stamp(c, this.fixed.cross, this.cross.x, BASE + 4);
+        const lit = Math.max(this.light.night, this.light.dusk, this.weather === 'rain' ? 0.35 : 0);
+        if (lit > 0.2 && R.CaveArt) { c.save(); c.globalAlpha = Math.min(1, lit * 1.4); c.translate(this.cross.x + CROSS_LAMP[0], BASE + 4 + CROSS_LAMP[1] + 12); c.scale(0.5, 0.5); R.CaveArt.flame(c, 0, 0, this.t); c.restore(); }      // chama pequena, dentro da lanterna
+      }
       for (const m of this.marks) if (m.x + 50 > vl && m.x - 50 < vr) this._stamp(c, this.fixed['mark' + m.n], m.x, BASE + 14);
       for (const G of this.gates) if (G.x + 1300 > vl && G.x - 1300 < vr) this._stamp(c, this.fixed['gate_' + G.id], G.x, BASE + 30, 1, G.flip);
       // bocas dos covis: o morro de pedra na beira de trás; as tochas da entrada acesas do entardecer em diante
@@ -787,6 +843,7 @@
       if (this.dark.begin(w, h, (this.wx.pal || SKYPAL('campos')).night, dark, 0.3, camX * k)) {     // cor da noite misturada como o céu (antes pulava na divisa)
         for (const G of this.gates) if (G.x > dl - 200 && G.x < dr + 200) for (const [tx, ty] of GATE_TORCH) this.dark.hole(sx(G.x + (G.flip ? -tx : tx)), (BASE + 30 + ty) * k, 170 * k, 0.9, 0.55);
         for (const l of lights || []) if (l.x > dl && l.x < dr) this.dark.hole(sx(l.x), l.y * k, l.r * k, l.a, 0.4);
+        if (this.cross.x > dl - 200 && this.cross.x < dr + 200) this.dark.hole(sx(this.cross.x + CROSS_LAMP[0]), (BASE + 4 + CROSS_LAMP[1]) * k, 160 * k, 0.85, 0.5);   // a lanterna da placa
         const lit = Math.max(L.night, L.dusk); if (lit > 0.2 && R.CaveArt) for (const cv of this.caves) if (cv.x > dl - 200 && cv.x < dr + 200) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) this.dark.hole(sx(cv.x + tx), (BASE + ty - 8) * k, 150 * k, 0.85 * lit, 0.55);
         if (focus) this.dark.hole(sx(focus.x), (focus.y - 60) * k, 150 * k, 0.35);
         this.dark.draw(c);
@@ -798,6 +855,7 @@
       const glow = (img, x, y, r, a) => { if (a <= 0.01 || x + r < vl || x - r > vr) return; c.globalAlpha = Math.min(1, a); c.drawImage(img, x - r, y - r, r * 2, r * 2); };
       for (const G of this.gates) for (const [tx, ty] of GATE_TORCH) glow(this.glow, G.x + (G.flip ? -tx : tx), BASE + 30 + ty - 6, 40 + Math.sin(t * 11 + tx) * 4, 0.35 + Math.max(L.night, L.dusk) * 0.5);
       for (const l of lights || []) glow(this.glow, l.x, l.y, l.r * 0.3, 0.25 + L.night * 0.5);
+      glow(this.glow, this.cross.x + CROSS_LAMP[0], BASE + 4 + CROSS_LAMP[1] + 4, 30 + Math.sin(t * 9) * 3, Math.max(L.night, L.dusk) * 0.6);
       if (R.CaveArt && Math.max(L.night, L.dusk) > 0.2) for (const cv of this.caves) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) glow(this.glow, cv.x + tx, BASE + ty - 8, 34 + Math.sin(t * 11 + tx) * 3, 0.3 + Math.max(L.night, L.dusk) * 0.45);
       const here = Game.biomeAt(this.L, camX);
       // vagalumes no bosque à noite; poeira dourada no ermo de dia; flocos finos na serra
@@ -810,6 +868,7 @@
     /** O que está sob um ponto do mundo (clique/toque): um dos portões ou a boca de um covil. */
     placeAt(wx, wy) {
       for (const G of this.gates) if (Math.abs(wx - G.x) < 90 && wy > BASE - 340 && wy < BASE + 60) return G;
+      if (Math.abs(wx - (this.cross.x + CROSS_POST + 20)) < 110 && wy > BASE - 250 && wy < BASE + 30) return { id: 'cross', x: this.cross.x };
       for (const cv of this.caves) if (Math.abs(wx - cv.x) < 110 && wy > BASE - 200 && wy < BASE + 40) return { id: 'cave', cave: cv, x: cv.x };
       return null;
     }

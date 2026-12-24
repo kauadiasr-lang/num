@@ -16,25 +16,28 @@
   AoB.guidePage({ id: 'estrada', label: 'Estrada', icon: 'advance', order: 59, build() {
     const D = AoB.Data, Game = AoB.Game, R = Game.ROAD;
     return [
-      { title: 'Viajar a pé', intro: `Pelo Portão: "A pé" leva você à estrada, e você anda até a outra cidade (uns ${Math.round(R.LEN / 210 / 60)} minutos andando, menos de ${Math.ceil(R.LEN / 370 / 60)} correndo). O relógio do mundo anda com os passos: a viagem inteira são as mesmas ${R.HOURS} horas da caravana, então dá para sair de tarde e chegar de noite. A caravana continua lá para quem só quer chegar.`, steps: [
+      { title: 'Viajar a pé', intro: `Pelo Portão: "Sair a pé" leva você à estrada. Toda estrada passa pela Terra do Meio: na placa do meio (uns ${Math.round(R.CROSS / 210 / 60)} minutos andando) você escolhe para onde segue, uma das outras cidades ou a trilha da Floresta Ancestral. A viagem inteira até outra cidade leva uns ${Math.round(R.LEN / 210 / 60)} minutos andando, menos de ${Math.ceil(R.LEN / 370 / 60)} correndo. O relógio do mundo anda com os passos (as mesmas ${R.HOURS} horas da caravana), então dá para sair de tarde e chegar de noite. A caravana do Portão continua lá para quem só quer chegar.`, steps: [
         { icon: 'advance', name: 'Andar e correr', text: 'Teclas ou joystick; segure Correr. Um toque no chão ou num ponto do mapa leva até lá.' },
-        { icon: 'flag', name: 'Marcos de légua', text: 'Pedras na beira dizem quantas léguas faltam (cada légua é uma hora de caminhada).' },
+        { icon: 'map', name: 'A placa do meio', text: 'Os braços da placa apontam as outras três cidades e a floresta. Escolhido o caminho, dá para voltar à placa e trocar de rumo.' },
+        { icon: 'flag', name: 'Marcos de légua', text: 'Pedras na beira dizem quantas léguas faltam até a placa ou até a cidade escolhida (cada légua é uma hora de caminhada).' },
         { icon: 'gate', name: 'Voltar', text: 'O portão de saída continua lá atrás: dá para desistir e voltar para a cidade de onde saiu.' },
         { icon: 'pause', name: 'Salvar no caminho', text: 'O jogo guarda onde você parou. Continuar do título volta para o mesmo ponto da estrada.' }] },
-      { title: 'As terras do caminho', intro: 'Toda viagem atravessa três terras: a da cidade de saída, a Terra do Meio e a do destino. Nas divisas elas se misturam devagar (há uma placa).',
+      { title: 'As terras do caminho', intro: 'Toda viagem atravessa três terras: a da cidade de saída, a Terra do Meio (com a placa da encruzilhada no centro) e a do destino. Nas divisas elas se misturam devagar (há uma placa).',
         entries: D.biomeOrder.map(id => { const B = D.biomes[id], city = D.cityOrder.find(c => D.cityBiome[c] === id); return { icon: B.icon, name: B.name, tags: [city ? ['gate', D.cities[city].name] : ['leaf', 'no meio de toda viagem'], ['paw', { coelho: 'Coelhos', lagarto: 'Lagartos', cervo: 'Cervos', cabra: 'Cabras' }[B.animal]]], text: B.lines[0] }; }) },
     ];
   } });
 
   AoB.Scenes.road = function () {
     const S = { id: 'road' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels;
-    const RR = R.Road, LEN = Game.ROAD.LEN, GATE = Game.ROAD.GATE, EDGE = Game.ROAD.EDGE;
+    const RR = R.Road, LEN = Game.ROAD.LEN, GATE = Game.ROAD.GATE, EDGE = Game.ROAD.EDGE, CROSS = Game.ROAD.CROSS;
     let state, trip, L, road, hero, guards = [], walkers = [], animals = [], carts = [], all = [], lights = [], cast = [], driver = null, prowl = null, prowlT = 2;
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0, music = null, zone = null, zoneT = 0, saveT = 0, spawnT = { walker: 2, cart: 14, animal: 3 };
-    let hud = {}, cleanups = [], say = null, shownHour = -1, enc = null, drawList = [];
+    let hud = {}, cleanups = [], say = null, shownHour = -1, enc = null, drawList = [], crossAsk = false;
     const C = () => AoB.cosmetic;
     const isNight = () => { const t = state.world.time; return t >= 20 || t < 6; };
     const viewW = () => w / k;
+    // sem destino a placa do meio é o fim do caminho (a linha do mapa embaixo também acaba nela)
+    const maxX = () => Game.roadMax(trip), TRK = () => (trip.to ? LEN : CROSS);
 
     function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants, state.hero.runes); }
     function npcLook(base, name) {
@@ -46,7 +49,7 @@
     function makeGuards() {
       guards = [];
       for (const [cityId, gx, dir] of [[trip.from, GATE, 1], [trip.to, LEN - GATE, -1]]) {
-        const def = (D.npcs[cityId] || {}).gate; if (!def) continue;
+        const def = cityId && (D.npcs[cityId] || {}).gate; if (!def) continue;          // sem destino ainda: só o vigia da saída
         const pup = new R.Puppet({ look: npcLook(def.look, def.name), origin: ORIGIN_OF[cityId], equip: GATE_EQUIP, facing: dir, scale: 0.96 });
         // a ronda fica fora da área do portão (até 260 passos dele): perto do portão, "usar" é sempre entrar ou voltar
         pup.driven = true; pup.x = pup.px = pup.tx = gx + dir * 420; pup.y = RR.NPC_Y;
@@ -135,13 +138,16 @@
     // a linha do mapa é o caminho inteiro: cada terra com a sua cor (misturadas nas divisas), os dois portões e os marcos de légua
     function buildPins() {
       const tr = hud.track; if (!tr) return; tr.innerHTML = '';
-      const pc = x => (x / LEN * 100).toFixed(2) + '%', B = id => D.biomes[id].accent, Z = L.zones, bl = Game.ROAD.BLEND;
-      tr.style.background = `linear-gradient(90deg, ${B(Z[0].biome)} 0%, ${B(Z[0].biome)} ${pc(Z[0].x1 - bl)}, ${B(Z[1].biome)} ${pc(Z[1].x0 + bl)}, ${B(Z[1].biome)} ${pc(Z[1].x1 - bl)}, ${B(Z[2].biome)} ${pc(Z[2].x0 + bl)}, ${B(Z[2].biome)} 100%)`;
+      // sem destino a linha vai do portão de saída até a placa do meio; escolhido o caminho, é a estrada inteira
+      const T = TRK(), pc = x => (x / T * 100).toFixed(2) + '%', B = id => D.biomes[id].accent, Z = L.zones, bl = Game.ROAD.BLEND;
+      tr.style.background = trip.to ? `linear-gradient(90deg, ${B(Z[0].biome)} 0%, ${B(Z[0].biome)} ${pc(Z[0].x1 - bl)}, ${B(Z[1].biome)} ${pc(Z[1].x0 + bl)}, ${B(Z[1].biome)} ${pc(Z[1].x1 - bl)}, ${B(Z[2].biome)} ${pc(Z[2].x0 + bl)}, ${B(Z[2].biome)} 100%)`
+        : `linear-gradient(90deg, ${B(Z[0].biome)} 0%, ${B(Z[0].biome)} ${pc(Z[0].x1 - bl)}, ${B(Z[1].biome)} ${pc(Z[1].x0 + bl)}, ${B(Z[1].biome)} 100%)`;
       const pin = (x, icon, tip, onclick, cls = '') => { const b = el('button', { type: 'button', class: 'pz-map__pin ' + cls, style: { left: pc(x) }, 'aria-label': 'Ir até: ' + tip, 'data-tip': tip, onclick }); b.innerHTML = AoB.Icons.svg(icon, 16); tr.append(b); };
       pin(GATE, 'gate', D.cities[trip.from].name + ' (voltar)', () => walkTo(GATE + 120, { gate: 'from' }));
-      pin(LEN - GATE, 'flag', D.cities[trip.to].name, () => walkTo(LEN - GATE - 120, { gate: 'to' }), 'pz-map__pin--hero');
-      for (const m of Game.roadMarks(L)) tr.append(el('span', { class: 'pz-map__dot rd-mark', style: { left: pc(m.x) }, title: `${m.n} légua${m.n > 1 ? 's' : ''}`, 'aria-hidden': 'true' }));
-      if (enc) for (const q of enc.pins()) pin(q.x, q.icon, q.tip, () => walkTo(q.x, { enc: true }), 'rd-pin ' + q.cls);
+      if (trip.to) { pin(LEN - GATE, 'flag', D.cities[trip.to].name, () => walkTo(LEN - GATE - 120, { gate: 'to' }), 'pz-map__pin--hero'); pin(CROSS, 'map', 'Placa da encruzilhada (trocar de rumo)', () => walkTo(CROSS - 60, { cross: true }), 'rd-pin'); }
+      else pin(CROSS, 'map', 'Placa da encruzilhada: escolher o caminho', () => walkTo(CROSS - 60, { cross: true }), 'pz-map__pin--hero');
+      for (const m of road.marks) tr.append(el('span', { class: 'pz-map__dot rd-mark', style: { left: pc(m.x) }, title: `${m.n} légua${m.n > 1 ? 's' : ''}${m.at === 'cross' ? ' até a placa' : ''}`, 'aria-hidden': 'true' }));
+      if (enc) for (const q of enc.pins()) if (q.x < T) pin(q.x, q.icon, q.tip, () => walkTo(q.x, { enc: true }), 'rd-pin ' + q.cls);
       // covis (src/game/cave.js): o vazio da semana aparece apagado
       for (const cv of road.caves) { const Cd = D.caves[cv.id], open = Game.caveOpen(state, cv.id); pin(cv.x, Cd.icon, `${Cd.name}${open ? '' : ' (vazio esta semana)'}`, () => walkTo(cv.x + 60, { cave: cv }), 'rd-pin rd-pin--cave' + (open ? '' : ' is-done')); }
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
@@ -167,14 +173,19 @@
       const t = wd.time, night = t >= 20 || t < 6, wIco = { rain: 'rain', cloud: 'cloud', wind: 'cloud' }[wd.weather];
       hud.clock.innerHTML = ''; hud.clock.append(UI.chip(night ? 'moon' : 'sun', `Dia ${wd.day} · ${AoB.pad(Math.floor(t), 2)}h`));
       if (wIco) hud.clock.append(UI.chip(wIco, { rain: 'Chuva', cloud: 'Nublado', wind: 'Vento' }[wd.weather]));
-      const left = Math.max(0, (LEN - GATE - (hero ? hero.x : trip.x)) / LEN * Game.ROAD.HOURS);
-      hud.clock.append(UI.chip('flag', `${RR.short(trip.to)} · ${left < 0.15 ? 'chegando' : `${left < 1 ? '<1' : Math.round(left)} légua${left >= 1.5 ? 's' : ''}`}`));
+      const end = trip.to ? LEN - GATE : CROSS, left = Math.max(0, (end - (hero ? hero.x : trip.x)) / LEN * Game.ROAD.HOURS);
+      hud.clock.append(UI.chip(trip.to ? 'flag' : 'map', `${trip.to ? RR.short(trip.to) : 'Placa do meio'} · ${left < 0.15 ? 'chegando' : `${left < 1 ? '<1' : Math.round(left)} légua${left >= 1.5 ? 's' : ''}`}`));
     }
 
     // ---------- ações ----------
     function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(tab); after(hd); }
     function after(hd) { if (!hd) return; const prev = hd.onClose; hd.onClose = () => { if (prev) prev(); if (AoB.Engine.sceneId !== 'road' || !hero) return; hero.equip = Object.assign(hero.equip, heroEquip()); hero.look = state.hero.look; refreshHud(true); }; }
-    function walkTo(x, what) { if (UI.stack.length) return; target = Object.assign({ x: clamp(x, EDGE, LEN - EDGE), run: Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 }); }
+    function walkTo(x, what) {
+      if (UI.stack.length) return;
+      // sem destino, um toque depois da placa leva até ela e abre a escolha (o caminho acaba ali)
+      if (!trip.to && x > CROSS - 80) what = Object.assign({}, what, { cross: true });
+      target = Object.assign({ x: clamp(x, EDGE, maxX()), run: Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 });
+    }
     function showSay(pup, name, text) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.4; say.classList.add('is-on'); say._h = say.offsetHeight; }   // altura lida uma vez (não a cada quadro)
     function stop(faceX) { target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
     function talk(n, name, line) { stop(n.x); n.facing = hero.x >= n.x ? 1 : -1; showSay(n, name, line); AoB.Audio.play('ui_open', { vol: 0.3 }); }
@@ -240,10 +251,51 @@
       trip.x = hero.x; Run.save(); AoB.Audio.play('step_stone', { vol: 0.5 });
       AoB.Engine.go('cave', { state, slot: Run.slot, id: cv.id }, { cx: 0.5, cy: 0.62 });
     }
+    // ---------- a placa do meio ----------
+    // Os braços da placa: as outras cidades (menos a de onde se veio) e a trilha da floresta. Escolher uma cidade desenha e planeja
+    // a segunda metade (a cena é montada de novo, com a tela fechada); a floresta leva à trilha (1 hora) e a volta é por esta placa.
+    function openCross() {
+      if (UI.stack.length || AoB.Engine.busy) return;
+      stop(CROSS); crossAsk = true;
+      const box = el('div', { class: 'stack' }), hr = state.hero;
+      box.append(el('p', { class: 'prose' }, trip.to ? `Seu rumo é ${D.cities[trip.to].name}. Dá para trocar aqui: os encontros que ainda não começaram ficam para trás.` : 'Toda estrada passa por aqui. Escolha o caminho.',
+        el('span', { class: 'muted' }, ` ${D.cities[trip.from].name} fica para trás: o portão de saída continua lá, se quiser voltar.`)));
+      const hd = UI.open({ id: 'cross', title: 'Encruzilhada da Terra do Meio', icon: 'map', width: '36rem', body: box, theme: 'map' });
+      for (const id of Game.roadChoices(state)) {
+        if (id === 'forest') {
+          const f = hr.mats.seiva || 0, lin = hr.lineage ? '' : ` ${Game.matLabel('seiva', 6)} e nível ${Game.RITE_LEVEL} para enfrentar o Corrompido (você tem ${f}).`;
+          box.append(el('div', { class: 'card row', style: { borderLeft: '6px solid #6dbb5a' } }, el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Floresta Ancestral ', UI.chip('tree', 'trilha · 1 hora')),
+            el('div', { class: 'item__meta' }, 'Árvores com Seiva, caçadores de dia, vultos à noite, o Espírito da Floresta e, no fundo, o Coração Corrompido.' + lin)),
+            UI.btn('Entrar na trilha', { variant: 'primary', cls: 'btn--sm', icon: 'tree', onClick: () => { hd.close(); toForest(); } })));
+          continue;
+        }
+        const c = D.cities[id], cur = id === trip.to, seen = state.world.visited.includes(id);
+        box.append(el('div', { class: `card row${cur ? ' is-selected' : ''}`, style: { borderLeft: `6px solid ${c.palette.accent}` } }, el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, c.name, ' ', UI.chip(D.origins[c.origin].icon, D.origins[c.origin].name)),
+          el('div', { class: 'item__meta' }, el('b', null, `${D.biomes[D.cityBiome[id]].name} · 3 léguas${seen ? '' : ' · nunca visitada'}`)), el('div', { class: 'item__meta' }, c.blurb)),
+          cur ? UI.chip('flag', 'Seu rumo') : UI.btn('Seguir', { variant: trip.to ? 'ghost' : 'primary', cls: 'btn--sm', icon: 'advance', onClick: () => { hd.close(); chooseCity(id); } })));
+      }
+      AoB.Audio.play('ui_open', { vol: 0.35 });
+    }
+    function chooseCity(id) {
+      if (AoB.Engine.busy || AoB.Engine.sceneId !== 'road') return;
+      trip.x = hero.x;
+      if (!Game.chooseRoute(state, id)) return;
+      Run.save(); AoB.Audio.play('step_dirt', { vol: 0.45 });
+      // a cena é montada de novo com o destino (a segunda metade, o portão de chegada, os marcos) com a tela fechada
+      AoB.Engine.go('road', { state, slot: Run.slot, at: hero.x, routed: true }, { cx: 0.55, cy: 0.62 });
+    }
+    async function toForest() {
+      if (AoB.Engine.busy || AoB.Engine.sceneId !== 'road') return;
+      trip.x = hero.x; AoB.Audio.play('step_grass', { vol: 0.45 });
+      await AoB.Engine.fade(0.8, () => { Game.advanceTime(state, 1); Game.refreshWorld(state); });
+      Run.save(); AoB.Engine.go('forest', { state, slot: Run.slot, arrive: true }, { instant: true });
+    }
     function use(n) {
       if (!n) return;
-      if ((n.kind === 'gate' || n.kind === 'cave') && enc && enc.charging()) { AoB.Audio.play('ui_deny'); UI.toast('Não dá tempo: ele já vem para cima de você.', { icon: 'sword' }); return; }
+      if ((n.kind === 'gate' || n.kind === 'cave' || n.kind === 'cross') && enc && enc.charging()) { AoB.Audio.play('ui_deny'); UI.toast('Não dá tempo: ele já vem para cima de você.', { icon: 'sword' }); return; }
       if (n.kind === 'gate') { if (n.id === 'to') arrive(); else goBack(); }
+      else if (n.kind === 'cross') openCross();
       else if (n.kind === 'cave') enterCave(n.cv);
       else if (n.kind === 'guard') talk(n.g.pup, n.g.def.name, n.g.home ? `Bem-vindo a ${D.cities[n.g.city].name}. O portão está aberto.` : n.g.def.lines[1] || n.g.def.lines[0]);
       else if (n.kind === 'walker') { n.n.pause = 3.5; n.n.pup.setState('idle'); talk(n.n.pup, 'Viajante', n.n.line); }
@@ -306,11 +358,14 @@
       const offW = AoB.bus.on('world-changed', () => { refreshHud(true); syncWorld(); });
       cleanups.push(offP, offW);
       // avisos de primeira vez: a estrada em si (só na saída da cidade) e a noite nela
-      g.setTimeout(() => { if (AoB.Engine.sceneId !== 'road' || !AoB.Tips) return; if (params.arrive) AoB.Tips.first('road', { city: D.cities[trip.to].name }); if (isNight()) AoB.Tips.first('road_night'); }, params.arrive ? 2600 : 1200);
-      if (params.arrive) g.setTimeout(() => { if (AoB.Engine.sceneId === 'road') { UI.banner(D.biomes[zone].name, `${D.cities[trip.from].name} → ${D.cities[trip.to].name}`, { kind: 'gold', ms: 1900 }); AoB.Audio.play('title_hit', { vol: 0.4, rate: 0.9 }); } }, 500);
+      const goal = trip.to ? D.cities[trip.to].name : 'a placa do meio, na Terra do Meio, onde você escolhe o caminho';
+      g.setTimeout(() => { if (AoB.Engine.sceneId !== 'road' || !AoB.Tips) return; if (params.arrive) AoB.Tips.first('road', { city: goal }); if (isNight()) AoB.Tips.first('road_night'); }, params.arrive ? 2600 : 1200);
+      if (params.arrive || params.routed) g.setTimeout(() => { if (AoB.Engine.sceneId === 'road') { UI.banner(params.routed ? 'Encruzilhada' : D.biomes[zone].name, `${D.cities[trip.from].name} → ${trip.to ? D.cities[trip.to].name : 'Terra do Meio'}`, { kind: 'gold', ms: 1900 }); AoB.Audio.play('title_hit', { vol: 0.4, rate: 0.9 }); } }, 500);
+      crossAsk = !!params.routed || Math.abs(hero.x - CROSS) < 500;       // voltou da floresta ou acabou de escolher: a placa não abre sozinha de novo
       { const disc = Game.discover && Game.discover(state, 'biome:' + zone); if (disc && AoB.SideUI) AoB.SideUI.discovered(disc, params.arrive ? 2500 : 600); }   // a terra da saída também conta
       Run.save();
-      if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, LEN - EDGE); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
+      if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, maxX()); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
+        cross: () => ({ open: !trip.to, max: maxX(), asked: crossAsk, arms: road.cross.arms.map(a => a.id) }), choose: id => chooseCity(id), forest: () => toForest(),
         prowls: () => (prowl ? prowl.list().map(m => ({ kind: m.kind, x: Math.round(m.pup.x), mode: m.mode, sus: +m.sus.toFixed(2) })) : []), trip: () => trip,
         prowlAdd: (kind, dx) => { const at = hero.x + dx, b = Game.biomeAt(L, at); return prowl.add(kind, at, Game.prowlFoe(state, kind, 90 + prowl.list().length, b)).mode; },      // QA: uma criatura num ponto conhecido
         animal: (kind, dx, back) => { animals.push({ kind, x: hero.x + dx, y: back ? RR.BASE + 26 : RR.ROAD_B + 8, facing: -Math.sign(dx) || 1, t: 0, run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: 3 }); },      // QA: um bicho num ponto conhecido (foto dos bichos no jogo)
@@ -335,7 +390,7 @@
       for (const gd of guards) if (hit(gd.pup)) { walkTo(gd.pup.x - Math.sign(gd.pup.x - hero.x) * 60, { guard: gd }); return; }
       for (const n of walkers) if (hit(n.pup)) { walkTo(n.pup.x - Math.sign(n.pup.x - hero.x) * 60, { walker: n }); return; }
       const ex = enc && enc.hit(wx, wy); if (ex != null) { walkTo(ex - Math.sign(ex - hero.x) * 50, { enc: true }); return; }
-      const G = road.placeAt(wx, wy); if (G && G.cave) { walkTo(G.x + 60, { cave: G.cave }); return; } if (G) { walkTo(G.x + (G.id === 'to' ? -110 : 110), { gate: G.id }); return; }
+      const G = road.placeAt(wx, wy); if (G && G.cave) { walkTo(G.x + 60, { cave: G.cave }); return; } if (G && G.id === 'cross') { walkTo(CROSS - 60, { cross: true }); return; } if (G) { walkTo(G.x + (G.id === 'to' ? -110 : 110), { gate: G.id }); return; }
       if (wy > RR.BASE - 10) walkTo(wx, null);
     }
     AoB.Engine.canvas && AoB.Engine.canvas.addEventListener('pointerdown', onPointer);
@@ -351,18 +406,20 @@
         const dx = target.x - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
-          if (t0.cave) use({ kind: 'cave', cv: t0.cave }); else if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker }); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
+          if (t0.cave) use({ kind: 'cave', cv: t0.cave }); else if (t0.cross) use({ kind: 'cross' }); else if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker }); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
         } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
       if (vx) {
-        hero.x = clamp(hero.x + vx * dt, EDGE, LEN - EDGE); hero.tx = hero.x;
+        hero.x = clamp(hero.x + vx * dt, EDGE, maxX()); hero.tx = hero.x;
         const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
         if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
         hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);
         const z = Game.biomeAt(L, hero.x), snd = z === 'serra' || z === 'ermo' ? 'step_stone' : z === 'bosque' || z === 'campos' ? 'step_grass' : 'step_dirt';
         const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 4 ? 'step_dirt' : snd, { vol: Math.abs(vx) > WALK_SPD ? 0.3 : 0.2, rate: 1 + C().float(-0.08, 0.08) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
+      // sem destino, andar contra a placa abre a escolha (uma vez por chegada: afastar-se dela arma de novo)
+      if (!trip.to && vx > 0 && hero.x >= maxX() - 1 && !crossAsk && !UI.stack.length) openCross();
       // o relógio anda com os passos (a regra decide quanto); salva a cada ~8 s de caminhada
       const moved = hero.x - x0;
       if (moved) {
@@ -437,6 +494,7 @@
       for (const cv of road.caves) if (Math.abs(hero.x - (cv.x + 40)) < 150) { near = { kind: 'cave', cv }; if (AoB.Tips && !UI.stack.length) AoB.Tips.first('road_cave'); }
       // pisou na Terra do Meio pela primeira vez: a hora de mostrar que existe um mapa com ela no centro
       if (hero.x > LEN * 0.36 && hero.x < LEN * 0.64 && AoB.Tips && !UI.stack.length) AoB.Tips.first('mapkey');
+      if (Math.abs(hero.x - (CROSS - 60)) < 180) { near = { kind: 'cross' }; } else if (hero.x < CROSS - 500) crossAsk = false;      // a placa ganha de quem passa
       for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
@@ -479,12 +537,12 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
         const E2 = near.kind === 'enc' || near.kind === 'prowl' ? near.n : null;
-        const lab = E2 ? E2.lab : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : near.kind === 'cave' ? (Game.caveOpen(state, near.cv.id) ? 'Entrar' : 'Olhar') : 'Conversar';
-        const name = E2 ? E2.name : near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'cave' ? D.caves[near.cv.id].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
+        const lab = E2 ? E2.lab : near.kind === 'cross' ? (trip.to ? 'Trocar de rumo' : 'Escolher o caminho') : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : near.kind === 'cave' ? (Game.caveOpen(state, near.cv.id) ? 'Entrar' : 'Olhar') : 'Conversar';
+        const name = E2 ? E2.name : near.kind === 'cross' ? 'Encruzilhada' : near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'cave' ? D.caves[near.cv.id].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
         const key = near.kind + lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
         const pup = E2 ? E2.pup || null : near.kind === 'guard' ? near.g.pup : near.kind === 'walker' || near.kind === 'cart' ? near.n.pup : null;
-        const ax = pup ? pup.x : E2 ? E2.ax : near.kind === 'cave' ? near.cv.x : near.id === 'to' ? LEN - GATE : GATE, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : near.kind === 'cave' ? RR.BASE - 140 : RR.BASE - 220;
+        const ax = pup ? pup.x : E2 ? E2.ax : near.kind === 'cross' ? CROSS - 60 : near.kind === 'cave' ? near.cv.x : near.id === 'to' ? LEN - GATE : GATE, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : near.kind === 'cross' ? RR.BASE - 250 : near.kind === 'cave' ? RR.BASE - 140 : RR.BASE - 220;
         const [sx, sy0] = toS(ax, ay), sy = sy0 - (pup && say && say._t > 0 && say._pup === pup ? (say._h || 0) + 8 : 0);   // a fala da mesma pessoa fica embaixo do aviso
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
@@ -494,7 +552,7 @@
         if (sx < -40 || sx > w + 40) { say._t = 0; say.classList.remove('is-on'); }      // quem falou ficou para trás: a fala não fica presa na borda
         else say.style.transform = `translate(${Math.round(clamp(sx, 140, w - 140))}px, ${Math.round(Math.max(70, sy))}px) translate(-50%, -100%)`;
       }
-      const pct = (hero.x / LEN * 100).toFixed(1); if (hud.me && hud.me._p !== pct) { hud.me._p = pct; hud.me.style.left = pct + '%'; hud.me.classList.toggle('is-left', hero.facing < 0); }
+      const pct = (Math.min(1, hero.x / TRK()) * 100).toFixed(1); if (hud.me && hud.me._p !== pct) { hud.me._p = pct; hud.me.style.left = pct + '%'; hud.me.classList.toggle('is-left', hero.facing < 0); }
     }
     return S;
   };

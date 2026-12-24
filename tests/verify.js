@@ -667,6 +667,67 @@ section('estrada', () => {
   ok('save antigo: sem viagem e 0 viagens', !G.sanitize(old).world.road && G.sanitize(old).stats.trips === 0);
 });
 
+section('encruzilhada', () => {
+  // Portão → "Sair a pé" sem destino; a placa do meio (CROSS) escolhe a cidade (menos a de saída) ou a floresta (src/game/road.js)
+  const R = G.ROAD, mk = (seed = 41, city = 'porto') => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = city; st.world.time = 9; st.hero.level = 8; return st; };
+  ok('a placa fica no meio exato da estrada (o centro do mapa radial)', R.CROSS === R.LEN / 2 && G.MAP.HALF === R.CROSS);
+  const st = mk(), r = G.startRoad(st);
+  ok('sair a pé: viagem sem destino, da cidade atual, no portão', r && r.from === 'porto' && r.to === null && r.x === R.START);
+  ok('a placa oferece as outras três cidades e a floresta (nunca a de saída)', G.roadChoices(st).join() === D.cityOrder.filter(c => c !== 'porto').concat('forest').join());
+  let g = 0; while (st.world.road.x < R.CROSS && g++ < 1e5) G.roadWalk(st, 370 / 60);
+  ok('sem destino, a placa é o fim do caminho', st.world.road.x === R.CROSS && G.roadWalk(st, 500) === 0 && G.roadMax(st.world.road) === R.CROSS);
+  ok('sem destino não há chegada', G.arriveRoad(st) === null && st.world.road && st.world.city === 'porto');
+  // encontros: só na primeira metade, longe da placa, com o que os pedidos usam também antes dela
+  let firstOk = true, capOk = true, coverOk = 0;
+  for (let n = 0; n < 60; n++) { const s2 = mk(600 + n, D.cityOrder[n % 4]); G.startRoad(s2); const ev = s2.world.road.ev; if (ev.length > 3) capOk = false; if (ev.length >= 2) coverOk++;
+    for (const e of ev) { if (e.x > R.CROSS - R.CROSS_R + 100 || e.k.some(k => k > R.CROSS - 300)) firstOk = false; } }
+  ok('sem destino: encontros e coisas dos pedidos só antes da placa (60 viagens)', firstOk);
+  ok('sem destino: no máximo 3 paradas, e quase sempre 2 ou mais', capOk && coverOk >= 50, coverOk);
+  ok('sem destino: só o covil da terra de saída (a cripta fica depois da placa)', G.caveSpots('porto', null).length === 1 && G.caveSpots('porto', null)[0].x < R.CROSS);
+  ok('mapa: sem destino o herói fica no raio da cidade de saída', G.mapSpot('porto', null, R.CROSS).city === 'porto' && G.mapSpot('porto', null, R.CROSS).s === R.CROSS);
+  // escolher
+  const before = JSON.stringify(st.world.road.ev);
+  ok('não escolhe a cidade de saída nem cidade que não existe', G.chooseRoute(st, 'porto') === null && G.chooseRoute(st, 'atlantida') === null && st.world.road.to === null);
+  const far = mk(42); G.startRoad(far); G.roadWalk(far, 9000); ok('só escolhe na placa', G.chooseRoute(far, 'gorkhal') === null && far.world.road.to === null);
+  const ch = G.chooseRoute(st, 'kharzum');
+  ok('escolher: o destino passa a ser a cidade, o caminho segue depois da placa', ch && st.world.road.to === 'kharzum' && G.roadMax(st.world.road) === R.LEN - R.EDGE && G.roadWalk(st, 300) === 0 && st.world.road.x > R.CROSS);
+  st.world.road.x = R.CROSS;
+  const ev1 = st.world.road.ev, firstHalf = ev1.filter(e => e.x < R.CROSS), second = ev1.filter(e => e.x > R.CROSS);
+  ok('escolher não mexe na primeira metade', JSON.stringify(firstHalf) === before);
+  ok('escolher planeja a segunda metade (paradas depois da placa, longe dela, e no máximo 6 na viagem)', second.length >= 1 && second.every(e => e.x > R.CROSS + R.CROSS_R - 100 && e.k.every(k => k > R.CROSS)) && ev1.length <= 6, ev1.map(e => e.x));
+  ok('a terra da segunda metade é a do destino (perto da chegada)', G.biomeAt(G.roadLayout('porto', 'kharzum'), R.LEN - 3000) === 'serra' && second.some(e => e.b === 'serra' || e.b === 'campos'));
+  ok('agora a cripta e o covil da chegada aparecem', G.caveSpots('porto', 'kharzum').length === 3);
+  // mesma viagem, mesma escolha → mesmo sorteio (antes de qualquer lembrança de encontro mudar)
+  const a1 = mk(77), a2 = mk(77); G.startRoad(a1); G.startRoad(a2); a1.world.road.x = a2.world.road.x = R.CROSS; a2.world.encSeen = a1.world.encSeen.slice();
+  G.chooseRoute(a1, 'gorkhal'); G.chooseRoute(a2, 'gorkhal');
+  ok('mesma viagem e mesma escolha: mesma segunda metade', JSON.stringify(a1.world.road.ev) === JSON.stringify(a2.world.road.ev));
+  // trocar de rumo: o que não começou na segunda metade é replanejado; o começado fica, e o índice do aliado acompanha
+  const sw = mk(88); G.startRoad(sw); sw.world.road.x = R.CROSS; G.chooseRoute(sw, 'gorkhal');
+  const evs = sw.world.road.ev, i2 = evs.findIndex(e => e.x > R.CROSS);
+  if (i2 >= 0) { evs[i2].s = G.ENC.ACTIVE; evs[i2].t = 'ferido'; sw.world.road.ally = { i: i2, n: 2, name: 'Aliado' }; }
+  const kept = i2 >= 0 ? JSON.stringify(evs[i2]) : null, n1 = evs.filter(e => e.x < R.CROSS).length;
+  ok('trocar de rumo exige voltar à placa', (() => { sw.world.road.x = R.CROSS + 4000; const z = G.chooseRoute(sw, 'kharzum'); sw.world.road.x = R.CROSS; return z === null && sw.world.road.to === 'gorkhal'; })());
+  ok('trocar para o mesmo destino não faz nada', G.chooseRoute(sw, 'gorkhal') === null);
+  G.chooseRoute(sw, 'sylvaneth'); const ev2 = sw.world.road.ev;
+  ok('trocar de rumo: o destino muda e a primeira metade continua', sw.world.road.to === 'sylvaneth' && ev2.filter(e => e.x < R.CROSS).length === n1);
+  ok('trocar de rumo: o encontro já começado fica, com o aliado apontando para ele', i2 < 0 || (ev2.some(e => JSON.stringify(e) === kept) && JSON.stringify(ev2[sw.world.road.ally.i]) === kept));
+  ok('trocar de rumo: nenhum encontro novo a menos de ' + (R.CROSS_R - 100) + ' da placa e no máximo 6', ev2.every(e => Math.abs(e.x - R.CROSS) >= R.CROSS_R - 100) && ev2.length <= 6, ev2.map(e => e.x));
+  // save
+  const s3 = mk(55); G.startRoad(s3); G.roadWalk(s3, 8000);
+  const sv = G.sanitize(JSON.parse(JSON.stringify(s3))).world.road;
+  ok('save: a viagem sem destino volta igual (to = null, mesmo ponto, mesmos encontros)', sv && sv.to === null && sv.x === s3.world.road.x && JSON.stringify(sv.ev) === JSON.stringify(s3.world.road.ev));
+  const s4 = JSON.parse(JSON.stringify(s3)); s4.world.road.x = 50000;
+  ok('save: sem destino, posição depois da placa volta para a placa', G.sanitize(s4).world.road.x === R.CROSS);
+  const s5 = JSON.parse(JSON.stringify(s3)); s5.world.road.to = 'atlantida'; const s6 = JSON.parse(JSON.stringify(s3)); s6.world.road.to = 'porto';
+  ok('save: destino inválido ou igual à saída descarta a viagem', !G.sanitize(s5).world.road && !G.sanitize(s6).world.road);
+  // mapa e criaturas da noite
+  ok('mapa do mundo com viagem sem destino: rota só com a saída, herói na estrada', (() => { const v = G.mapView(s3, 'road'); return v.route && v.route.from === 'porto' && v.route.to === null && v.hero.road && v.hero.city === 'porto'; })());
+  ok('mapa do mundo na floresta (viagem guardada): o herói aparece na floresta', (() => { const v = G.mapView(s3, 'forest'); return v.hero.forest && !v.hero.road; })());
+  const nt = mk(66); nt.world.time = 23; G.startRoad(nt); let past = 0;
+  for (let x = R.START + 3000; x < R.CROSS; x += 400) { const p = G.prowlSpot(nt, x, 1, 1400); if (p != null && (p > R.CROSS - 1200 || p < 0)) past++; }
+  ok('criaturas da noite: sem destino, nenhuma nasce depois da placa nem em cima dela', past === 0);
+});
+
 section('encontros', () => {
   // encontros da viagem (src/game/encounters.js): planejador sem repetição, pedidos, pagamento uma vez só, regras de luta e save
   const R = G.ROAD, E = G.ENC;

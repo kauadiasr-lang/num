@@ -182,21 +182,33 @@ const STEPS = [
   ['floresta', async (p, t) => {
     await newRun(p, { level: 9, time: 10, mats: { seiva: 4, presa: 2 } });
     await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    // a trilha sai da placa do meio: Portão → "Sair a pé" → anda até a placa → "Entrar na trilha"
     await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(400); await t.layout('portão');
-    await p.click('.panel button:has-text("Ir à floresta")'); await t.scene('forest', 8000); await p.waitForTimeout(1600); await t.shot('floresta');
+    await p.click('.panel button:has-text("Sair a pé")'); await t.scene('road', 8000); await p.waitForTimeout(1200);
+    await p.evaluate(() => AoB.qaRoad.tp(AoB.Game.ROAD.CROSS - 150)); await p.waitForTimeout(800); await closeTips(p);
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForSelector('.panel button:has-text("Entrar na trilha")', { timeout: 4000 });
+    await p.click('.panel button:has-text("Entrar na trilha")'); await t.scene('forest', 8000); await p.waitForTimeout(1600); await t.shot('floresta');
     const sap = await p.evaluate(() => AoB.qaForest.sap()); t.check('seiva no chão', sap.length >= 1, sap);
+    // a volta da trilha é para a placa, com a viagem ainda sem destino
+    await closeTips(p); await p.evaluate(() => AoB.qaForest.tp(AoB.qaForest.heroX() - 170)); await p.waitForTimeout(500);
+    await p.evaluate(() => AoB.qaForest.use()); await p.waitForSelector('.panel button:has-text("Voltar")', { timeout: 4000 }); await p.click('.panel button:has-text("Voltar")');
+    await t.scene('road', 8000); await p.waitForTimeout(900);
+    const back = await p.evaluate(() => ({ x: AoB.qaRoad.x(), to: AoB.Run.state.world.road && AoB.Run.state.world.road.to, near: AoB.qaRoad.near() }));
+    t.check('saindo da floresta: de volta à placa, ainda sem destino', back.to === null && Math.abs(back.x - (60000 / 2 - 140)) < 2 && back.near === 'cross', back);
     await newRun(p, { level: 12, time: 23 });
     await go(p, 'combat', 'G.forestFoes(window.__st)[0]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await t.shot('floresta_luta');
     t.check('luta da floresta termina', await fightToEnd(p));
   }],
   ['estrada', async (p, t) => {
-    // Portão → "A pé" → a estrada andável: o relógio anda com os passos, o jogo guarda o ponto, e o portão do fim entra na outra cidade
+    // Portão → "Sair a pé" → a estrada sem destino: o relógio anda com os passos, o jogo guarda o ponto, a placa do meio para o
+    // herói e oferece as outras cidades e a floresta; escolhida a cidade, o portão do fim entra nela
     await newRun(p, { level: 8, time: 16 });
     await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
-    await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(400); await t.layout('portão (a pé e caravana)'); await t.shot('portao');
-    const to = await p.evaluate(() => AoB.Data.cityOrder.find(c => c !== AoB.Run.state.world.city));
-    await p.locator('.panel button:has-text("A pé")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(1800);
-    t.check('a viagem a pé começou', await p.evaluate(() => AoB.Run.state.world.road && AoB.Run.state.world.road.to) === to);
+    await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(400); await t.layout('portão (sair a pé e caravana)'); await t.shot('portao');
+    const btns = await p.evaluate(() => [...document.querySelectorAll('.panel .btn')].map(b => b.textContent.trim()));
+    t.check('portão: uma saída a pé, caravana para as outras 3 cidades, sem trilha da floresta', btns.filter(b => b === 'Sair a pé').length === 1 && btns.filter(b => b === 'Caravana').length === 3 && !btns.some(b => /floresta|^A pé$/i.test(b)), btns);
+    await p.locator('.panel button:has-text("Sair a pé")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(1800);
+    t.check('a viagem a pé começou sem destino', await p.evaluate(() => { const r = AoB.Run.state.world.road; return !!r && r.to === null; }));
     await t.shot('estrada');
     const a = await p.evaluate(() => ({ x: AoB.qaRoad.x(), t: AoB.Run.state.world.time }));
     await p.keyboard.down('KeyD'); await p.keyboard.down('ShiftLeft'); await p.waitForTimeout(3200); await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyD'); await p.waitForTimeout(300);
@@ -210,13 +222,27 @@ const STEPS = [
     await p.reload(); await p.waitForFunction(() => window.AoB && AoB.Engine && AoB.Engine.sceneId === 'title', null, { timeout: 20000 }); await p.evaluate(() => AoB.gameReady); await p.waitForTimeout(400);
     await p.click('.title__cont'); await t.scene('road', 8000); await p.waitForTimeout(900);
     t.check('continuar volta para a estrada no mesmo ponto', Math.abs(await p.evaluate(() => AoB.qaRoad.x()) - saved) < 2, saved);
-    // o fim: portão da outra cidade, entrar → praça de lá
+    // a placa do meio: andar contra ela abre a escolha (e o herói não passa dela sem escolher)
+    await p.evaluate(() => AoB.qaRoad.tp(AoB.Game.ROAD.CROSS - 300)); await p.waitForTimeout(900); await closeTips(p);
+    await p.keyboard.down('KeyD'); await p.waitForTimeout(2400); await p.keyboard.up('KeyD');
+    await p.waitForSelector('.panel button:has-text("Seguir")', { timeout: 4000 }); await p.waitForTimeout(400);
+    t.check('a placa segura o herói até escolher', await p.evaluate(() => AoB.qaRoad.x()) === 30000);
+    const names = await p.evaluate(() => [...document.querySelectorAll('.panel .card .item__name')].map(e => e.textContent));
+    const want = await p.evaluate(() => AoB.Data.cityOrder.filter(c => c !== AoB.Run.state.world.city).map(c => AoB.Data.cities[c].name));
+    t.check('a placa oferece as 3 outras cidades e a floresta', names.length === 4 && want.every(n => names.some(x => x.includes(n))) && names.some(x => x.includes('Floresta')), names);
+    await t.layout('encruzilhada'); await t.shot('encruzilhada');
+    const to = await p.evaluate(() => AoB.Data.cityOrder.find(c => c !== AoB.Run.state.world.city)), toName = await p.evaluate(id => AoB.Data.cities[id].name, to);
+    await p.locator('.panel .card', { hasText: toName }).locator('button:has-text("Seguir")').click();
+    await p.waitForFunction(id => AoB.Run.state.world.road && AoB.Run.state.world.road.to === id && AoB.Engine.sceneId === 'road' && !AoB.Engine.busy, to, { timeout: 8000 }); await p.waitForTimeout(1200);
+    t.check('escolheu: a viagem tem destino e a estrada segue depois da placa', await p.evaluate(() => { AoB.qaRoad.walk(30600); return AoB.qaRoad.cross().max; }) > 30000);
+    await p.waitForTimeout(1600); t.check('passa da placa depois de escolher', await p.evaluate(() => AoB.qaRoad.x()) > 30200); await t.shot('estrada_rumo');
+    // o fim: portão da cidade escolhida, entrar → praça de lá
     await p.evaluate(() => AoB.qaRoad.tp(AoB.Game.ROAD.LEN - 520)); await p.waitForTimeout(900);
     t.check('portão de chegada ao alcance', await p.evaluate(() => AoB.qaRoad.near()) === 'gate');
     await t.shot('estrada_chegada');
     await p.keyboard.press('KeyE'); await t.scene('plaza', 8000); await p.waitForTimeout(1200);
     const end = await p.evaluate(() => { const w = AoB.Run.state.world; return { city: w.city, road: !!w.road, seen: w.visited, trips: AoB.Run.state.stats.trips }; });
-    t.check('chegou na outra cidade', end.city === to && !end.road && end.seen.includes(to) && end.trips === 1, end);
+    t.check('chegou na cidade escolhida', end.city === to && !end.road && end.seen.includes(to) && end.trips === 1, end);
   }],
   ['encontros', async (p, t) => {
     // Encontros da estrada: cada um está no chão (não é pop-up). Chega perto de cada encontro sem luta da viagem, usa, e confere
