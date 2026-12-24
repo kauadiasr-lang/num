@@ -90,8 +90,10 @@
         if (m.kind === 'afogado') { AoB.Audio.play('cave_drip', { vol: 0.6, rate: 0.7 }); AoB.Audio.play('gasp', { vol: 0.4, rate: 0.5, delay: 0.25 }); }
         else { AoB.Audio.play('gasp', { vol: 0.45, rate: m.kind === 'vulto' ? 0.6 : 0.5 }); AoB.Audio.play('telegraph', { vol: 0.5, delay: 0.12 }); }
         o.say(m.pup, m.def.name, m.def.line);
-        if (!UI.stack.length) UI.banner(B[0], B[1], { kind: 'red', ms: 1500 });
-        tip(m.kind); void P;
+        // o aviso de primeira vez já explica a criatura: com ele aberto, a faixa não entra por cima (um texto por vez no topo)
+        tip(m.kind);
+        if (!UI.stack.length && !(AoB.Tips && AoB.Tips.isOpen && AoB.Tips.isOpen())) UI.banner(B[0], B[1], { kind: 'red', ms: 1500 });
+        void P;
       },
       lost: m => { AoB.Audio.play('ui_back', { vol: 0.3, caption: false }); if (!UI.stack.length) UI.toast(LOST[m.kind], { icon: 'moon' }); },
     };
@@ -116,7 +118,7 @@
       for (const m of mons) {
         const x = m.home; if (x < vl - 120 || x > vr + 120 || m.adopted) continue;
         if (m.kind === 'carnical') {
-          const y = G.NPC_Y + 10, fx = x + m.pup.facing * 34;
+          const y = G.NPC_Y + 10, fx = x + m.pup.facing * 44;          // embaixo das mãos (a pose 'feed' curva o tronco para a frente)
           c.fillStyle = 'rgba(8,5,3,.35)'; c.beginPath(); c.ellipse(fx, y + 2, 36, 6, 0, 0, 6.283); c.fill();
           c.fillStyle = '#5a2a22'; c.beginPath(); c.ellipse(fx, y - 5, 26, 8, 0, 0, 6.283); c.fill(); c.lineWidth = 2.2; c.strokeStyle = '#1f170f'; c.stroke();
           c.strokeStyle = '#e8dcc0'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(fx - 12, y - 9); c.lineTo(fx + 4, y - 15); c.moveTo(fx + 6, y - 7); c.lineTo(fx + 20, y - 12); c.stroke();
@@ -148,7 +150,8 @@
     }
     function use(n) { if (n && n.m && mons.includes(n.m)) fight(n.m, true); }
     const chasing = () => mons.some(m => m.mode === 'alert' || m.mode === 'chase' || m.mode === 'rise');
-    return { add, update, cull, pups, drawBack, drawFront, near, use, chasing, list: () => mons, reset: () => { busy = false; } };
+    // remove: quem saiu do lugar (na mata, o vulto vencido ou a noite que virou dia)
+    return { add, update, cull, pups, drawBack, drawFront, near, use, chasing, list: () => mons, remove: m => { mons = mons.filter(x => x !== m); }, reset: () => { busy = false; } };
   }
   AoB.Prowl = { make, step };
 })(typeof window !== 'undefined' ? window : globalThis);

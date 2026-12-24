@@ -91,6 +91,8 @@
       }, 250);
     },
     /** now: some na hora (troca de cena). A próxima da fila vem depois de uma pausa curta. */
+    /** Há um aviso na tela agora (quem ia mostrar uma faixa sobre o mesmo assunto espera: uma coisa para ler por vez). */
+    isOpen() { return !!this._cur; },
     hide(now) {
       g.clearInterval(this._iv); const c = this._el; this._cur = null;
       if (c) { this._el = null; c.classList.remove('is-in'); g.setTimeout(() => { c.remove(); UI.placeToasts(); }, now ? 0 : 260); }

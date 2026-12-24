@@ -18,7 +18,7 @@
         { icon: 'heart', name: 'O fundo', text: 'O Coração Corrompido fica no fim da trilha. O Corrompido guarda e luta a qualquer hora.' }] },
       { title: 'Quem anda na trilha', intro: 'Os dois de cada dia (ou de cada noite) são sempre os mesmos; vencidos, somem até amanhã.', entries: [
         { icon: 'bow', name: 'Caçador da Trilha (de dia)', text: R.cr_cacador.desc() + ' Deixa 1 Presa de Lobo.' },
-        { icon: 'ghost', name: 'Vulto Corrompido (à noite)', text: R.cr_corrompido.desc() + ' Deixa 1 ou 2 Seivas. Fraco contra fogo e sagrado.' },
+        { icon: 'ghost', name: 'Vulto Corrompido (à noite)', text: 'Flutua de um lado para o outro e só enxerga para a frente: passe pelas costas dele e chegue perto para atacar de surpresa. Se ele vir você, vem atrás (mais rápido que você correndo, mas desiste longe de onde estava) e golpeia primeiro. ' + R.cr_corrompido.desc() + ' Deixa 1 ou 2 Seivas. Fraco contra fogo e sagrado.' },
         { icon: 'heart', name: 'O Corrompido', text: `Nível ${Game.RITE_LEVEL} ou mais, ${Game.matLabel('seiva', 6)} e nenhuma linhagem. Prende com raízes, apavora e, na metade da vida, se cobre de raízes de novo. As seivas só são gastas se você vencer.` }] },
       { title: 'O Espírito da Floresta', intro: 'No altar de pedra, no meio da trilha.', entries: [
         { icon: 'leaf', name: 'Bênção da Floresta', text: `${Game.matLabel('presa', Game.BLESS_COST)} por 3 lutas começando com Rebrota (5% de vida por turno, 4 turnos). Vale para qualquer luta, ganha ou perdida.` },
@@ -33,7 +33,7 @@
     const FR = R.Forest, POIS = FR.POIS, SAP = FR.SAP, WORLD_W = FR.WORLD_W, F = D.forest;
     let state, forest, hero, spirit = null, guard = null, foes = [], all = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, moved = false, time = 0, musicNight = null, beatT = -10, fireVol = -1;
-    let hud = {}, cleanups = [], say = null, enc = null, drawList = [];
+    let hud = {}, cleanups = [], say = null, enc = null, drawList = [], prowl = null;
     const poi = id => POIS.find(p => p.id === id);
     const isNight = () => Game.nightKey(state) !== null;
     const heartState = () => { const hr = state.hero; return hr.lineage === 'natureza' || hr.lineage === 'sombras' ? hr.lineage : hr.heartWon ? 'won' : 'alive'; };
@@ -64,6 +64,13 @@
         const pup = new R.Puppet({ look: def.look, origin: def.origin, equip: R.equipLook({ weapon: def.weapon, body: def.body, head: null, offhand: null }), facing: def.x < hero.x ? 1 : -1, scale: 0.97 });
         pup.driven = true; pup.x = pup.px = pup.tx = def.x; pup.y = def.creature === 'corrompido' ? FR.WALK - 4 : FR.NPC_Y;
         foes.push({ pup, def, greeted: false, nextAct: AoB.cosmetic.float(3, 7) });
+      }
+      // os vultos da noite andam como os da estrada (src/scenes/prowl.js): flutuam de um lado para o outro e só enxergam para a
+      // frente; quem passa pelas costas e chega perto ataca de surpresa; quem é visto é perseguido (e o vulto golpeia primeiro).
+      // O boneco continua sendo da mata (adotado): a regra de luta, o nome do dia e a Seiva de prêmio são os de Game.forestFoes.
+      if (prowl) {
+        for (const m of prowl.list().slice()) if (!foes.some(f => f.pup === m.pup)) prowl.remove(m);
+        for (const f of foes) if (f.def.creature === 'corrompido' && !prowl.list().some(m => m.pup === f.pup)) f.prowl = prowl.add('vulto', f.pup.x, f.def, f.pup);
       }
       forest.sapOn = Game.forestSap(state);
       forest.shades = foes.filter(f => f.def.creature === 'corrompido').map(f => ({ x: f.pup.x, y: f.pup.y, h: f.pup.height, eye: null, pup: f.pup }));
@@ -236,9 +243,10 @@
     }
     function use(n) {
       if (!n) return;
-      if (n.kind === 'place' && n.p.id === 'exit' && enc && enc.charging()) { AoB.Audio.play('ui_deny'); UI.toast('Não dá tempo: ele já vem para cima de você.', { icon: 'sword' }); return; }
+      if (n.kind === 'place' && n.p.id === 'exit' && ((enc && enc.charging()) || (prowl && prowl.chasing()))) { AoB.Audio.play('ui_deny'); UI.toast('Não dá tempo: ele já vem para cima de você.', { icon: 'sword' }); return; }
       if (n.kind === 'place') { if (n.p.id === 'exit') leave(); else if (n.p.id === 'altar') talkSpirit(); else if (n.p.id === 'heart') faceHeart(); }
       else if (n.kind === 'enc' && enc) enc.use(n.n);
+      else if (n.kind === 'prowl' && prowl) prowl.use(n.n);
       else if (n.kind === 'sap') takeSap(n.s); else if (n.kind === 'foe') challenge(n.f); else if (n.kind === 'spirit') talkSpirit(); else if (n.kind === 'guard') faceHeart();
     }
     function openPause() {
@@ -274,6 +282,7 @@
       hero.driven = true; hero.y = FR.WALK;
       hero.x = params.at != null ? params.at : poi('exit').x + 170; hero.px = hero.tx = hero.x; hero.facing = 1;
       cam.x = cam.px = hero.x;
+      prowl = AoB.Prowl ? AoB.Prowl.make({ state, hero, G: { NPC_Y: FR.NPC_Y }, fight, say: showSay, place: 'forest' }) : null;
       makeSpirit(); syncFoes();
       // o encontro do dia (src/game/encounters.js): um por dia, no trecho entre a última Árvore Anciã e o altar
       if (Game.encForest) Game.encForest(state);
@@ -291,7 +300,7 @@
       if (params.arrive) g.setTimeout(() => { if (AoB.Engine.sceneId === 'forest' && AoB.Tips) AoB.Tips.first('forest'); }, 2600);     // aviso de primeira vez
       if (params.arrive && Game.discover && AoB.SideUI) AoB.SideUI.discovered(Game.discover(state, 'forest'), 2300);                    // primeira vez na mata: experiência
       Run.save();
-      if (AoB.qa) AoB.qaForest = { heroX: () => hero && hero.x, walk: x => { target = { x, run: true }; }, foes: () => foes.map(f => ({ id: f.def.id, x: f.pup.x, name: f.def.name })), sap: () => forest.sapOn.slice(), near: () => near && near.kind, use: () => use(near), heart: () => forest.heart, tp: x => { hero.x = hero.px = hero.tx = x; cam.x = cam.px = x; }, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + near.n.gr.t : null) };
+      if (AoB.qa) AoB.qaForest = { prowls: () => (prowl ? prowl.list().map(m => ({ kind: m.kind, x: Math.round(m.pup.x), mode: m.mode, sus: +m.sus.toFixed(2), id: m.def.id, facing: m.pup.facing })) : []), heroX: () => hero && hero.x, walk: x => { target = { x, run: true }; }, foes: () => foes.map(f => ({ id: f.def.id, x: f.pup.x, name: f.def.name })), sap: () => forest.sapOn.slice(), near: () => near && near.kind, use: () => use(near), heart: () => forest.heart, tp: x => { hero.x = hero.px = hero.tx = x; cam.x = cam.px = x; target = null; }, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + near.n.gr.t : null) };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
@@ -299,7 +308,7 @@
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
       if (enc) enc.exit(); enc = null; drawList = [];
-      forest = null; hero = null; spirit = null; guard = null; foes = []; all = [];
+      forest = null; hero = null; spirit = null; guard = null; foes = []; all = []; prowl = null;
     };
     S.resize = function (W, H) { w = W; h = H; k = h / FR.H0; if (forest) forest.resize(w, h, AoB.Engine.dpr); };
 
@@ -331,6 +340,7 @@
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
           if (t0.place) use({ kind: 'place', p: t0.place }); else if (t0.sap) { const on = forest.sapOn.find(s => s.i === t0.sap.i); if (on) takeSap(t0.sap); }
+          else if (t0.foe && t0.foe.prowl) { const pn = prowl && prowl.near(); if (pn && pn.m === t0.foe.prowl) use({ kind: 'prowl', n: pn }); }
           else if (t0.foe) challenge(t0.foe); else if (t0.spirit) talkSpirit(); else if (t0.heart) faceHeart(); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
         } else vx = Math.sign(dx) * spd;
       }
@@ -345,15 +355,17 @@
         ambience();
       } else if (hero.state === 'walk') hero.setState('idle');
 
-      // caçadores: olham o herói e, de vez em quando, testam o arco/lança; vultos: parados, acompanham com o olhar
+      // caçadores: olham o herói e, de vez em quando, testam o arco/lança. Os vultos andam pelo controlador da noite (prowl)
       for (const f of foes) {
+        if (f.prowl) continue;
         f.pup.update(dt);
         const dx = hero.x - f.pup.x; if (Math.abs(dx) < 560 && Math.abs(dx) > 14) f.pup.facing = Math.sign(dx);
         if (f.def.creature === 'cacador' && (f.nextAct -= dt) <= 0 && f.pup.state === 'idle' && Math.abs(dx) > 220) { f.nextAct = AoB.cosmetic.float(4, 8); f.pup.attack(f.pup.nextSwing(), {}); }
         if (Math.abs(dx) < 180 && !f.greeted && !UI.stack.length) { f.greeted = true; showSay(f.pup, f.def.name, f.def.line); if (f.def.creature === 'corrompido') AoB.Audio.play('gasp', { vol: 0.25, rate: 0.6, caption: false }); }
         if (Math.abs(dx) > 620) f.greeted = false;
       }
-      for (const s2 of forest.shades) { const a = s2.pup.anchor('head', 1); s2.eye = { x: a.x + s2.pup.facing * 5, y: a.y + 9 }; }
+      if (prowl) prowl.update(dt, vx, Math.abs(vx) > WALK_SPD + 1);
+      for (const s2 of forest.shades) { const a = s2.pup.anchor('head', 1); s2.x = s2.pup.x; s2.eye = { x: a.x + s2.pup.facing * 5, y: a.y + 9 }; }      // o escuro recortado e os olhos seguem o vulto
       if (spirit) {
         spirit.pup.update(dt); const dx = hero.x - spirit.pup.x; if (Math.abs(dx) < 400 && Math.abs(dx) > 14) spirit.pup.facing = Math.sign(dx);
         if (Math.abs(dx) < 190 && !spirit.greeted && !UI.stack.length) { spirit.greeted = true; showSay(spirit.pup, D.forest.spirit.name, D.forest.spirit.lines[heartState() === 'won' ? 3 : 0]); }
@@ -379,7 +391,8 @@
       for (const s of forest.sapOn) { const d = Math.abs(hero.x - s.x); if (d < 110 && d < best) { best = d; near = { kind: 'sap', s: SAP[s.i] }; } }
       if (spirit) { const d = Math.abs(hero.x - spirit.pup.x); if (d < 110 && d < best) { best = d; near = { kind: 'spirit' }; } }
       if (guard) { const d = Math.abs(hero.x - guard.pup.x); if (d < 130 && d < best) { best = d; near = { kind: 'guard' }; } }
-      for (const f of foes) { const d = Math.abs(hero.x - f.pup.x); if (d < 90 && d < best * 0.9) { best = d; near = { kind: 'foe', f }; } }
+      for (const f of foes) { if (f.prowl) continue; const d = Math.abs(hero.x - f.pup.x); if (d < 90 && d < best * 0.9) { best = d; near = { kind: 'foe', f }; } }
+      if (prowl) { const pn = prowl.near(); if (pn && (!near || best > 60)) near = { kind: 'prowl', n: pn }; }
       if (enc && (!near || best > 40)) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
@@ -406,6 +419,7 @@
       drawList.sort((a, b) => a.y - b.y);
       for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
       if (enc) enc.drawFront(c, vl, vr);
+      if (prowl) prowl.drawFront(c, vl, vr);
       c.restore();
       forest.drawFront(c, cx, hero);
       placeDom(cx);
@@ -415,7 +429,7 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
         const st = heartState();
-        const E2 = near.kind === 'enc' ? near.n : null;
+        const E2 = near.kind === 'enc' || near.kind === 'prowl' ? near.n : null;
         const lab = E2 ? E2.lab : near.kind === 'place' ? (near.p.id === 'heart' ? (st === 'won' ? 'Pegar o coração' : st === 'alive' ? 'Enfrentar' : 'Olhar') : near.p.verb) : near.kind === 'sap' ? 'Colher seiva' : near.kind === 'spirit' ? 'Conversar' : near.kind === 'guard' ? 'Enfrentar' : 'Desafiar';
         const name = E2 ? E2.name : near.kind === 'place' ? near.p.name : near.kind === 'sap' ? 'Árvore Anciã' : near.kind === 'spirit' ? D.forest.spirit.name : near.kind === 'guard' ? guard.def.name : near.f.def.name;
         const key = near.kind + lab + name;

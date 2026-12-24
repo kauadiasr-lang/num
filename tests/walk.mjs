@@ -198,6 +198,17 @@ const STEPS = [
     await newRun(p, { level: 12, time: 23 });
     await go(p, 'combat', 'G.forestFoes(window.__st)[0]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await t.shot('floresta_luta');
     t.check('luta da floresta termina', await fightToEnd(p));
+    // os vultos da noite andam na mata como os da estrada (src/scenes/prowl.js): flutuam, só enxergam para a frente e, vendo
+    // o herói, vêm atrás e golpeiam primeiro
+    await newRun(p, { level: 12, time: 23 });
+    await p.evaluate(() => AoB.Engine.go('forest', { state: window.__st, slot: 1, at: 1300 }, { instant: true })); await t.scene('forest', 8000); await p.waitForTimeout(1200); await closeTips(p);
+    const pv = await p.evaluate(() => AoB.qaForest.prowls());
+    t.check('à noite, os dois vultos da mata andam (flutuando)', pv.length === 2 && pv.every(m => m.kind === 'vulto' && m.mode === 'drift'), pv);
+    await p.evaluate(x => AoB.qaForest.tp(x - 260), pv[0].x); await t.shot('floresta_vulto');
+    await p.waitForFunction(() => AoB.Engine.sceneId === 'combat', null, { timeout: 15000 }).catch(() => {});
+    const vf = await p.evaluate(() => ({ sc: AoB.Engine.sceneId, f: AoB.Engine.sceneParams && AoB.Engine.sceneParams.foe && { id: AoB.Engine.sceneParams.foe.id, charged: !!AoB.Engine.sceneParams.foe.charged } }));
+    t.check('vulto que vê o herói vem atrás e golpeia primeiro (o da mata, com a Seiva de prêmio)', vf.sc === 'combat' && vf.f && vf.f.charged && /^fv_/.test(vf.f.id), vf);
+    if (vf.sc === 'combat') { await p.waitForTimeout(1200); await closeTips(p); t.check('luta com o vulto termina', await fightToEnd(p)); }
   }],
   ['estrada', async (p, t) => {
     // Portão → "Sair a pé" → a estrada sem destino: o relógio anda com os passos, o jogo guarda o ponto, a placa do meio para o
@@ -269,6 +280,8 @@ const STEPS = [
     // Luta obrigatória: o salteador vem andando pela estrada, vê o herói, grita e corre mais que ele; fugir não adianta (nem o
     // portão nem a boca do covil deixam passar) e, quando ele chega, a luta começa colada e com o golpe DELE, seja qual for a agilidade.
     await newRun(p, { level: 6, time: 10, city: 'porto' });
+    // o aviso de primeira vez é um por jogador: a luta com o vulto da floresta (seção anterior) já pode tê-lo mostrado
+    await p.evaluate(() => { delete AoB.Settings.data.seenTips.road_charge; AoB.Settings.save(); });
     await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.startRoad(st, 'gorkhal'); const e = st.world.road.ev[1]; e.t = 'salteador'; e.v = 0; e.s = 0; e.k = []; AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
     await t.scene('road', 8000); await p.waitForTimeout(1200); await closeTips(p);
     const ex = await p.evaluate(() => AoB.Run.state.world.road.ev[1].x);

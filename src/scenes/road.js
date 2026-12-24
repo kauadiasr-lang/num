@@ -364,7 +364,8 @@
       crossAsk = !!params.routed || Math.abs(hero.x - CROSS) < 500;       // voltou da floresta ou acabou de escolher: a placa não abre sozinha de novo
       { const disc = Game.discover && Game.discover(state, 'biome:' + zone); if (disc && AoB.SideUI) AoB.SideUI.discovered(disc, params.arrive ? 2500 : 600); }   // a terra da saída também conta
       Run.save();
-      if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, maxX()); trip.x = hero.x; cam.x = cam.px = hero.x; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
+      // tp (só nos testes) cancela uma caminhada pedida antes: sem isso o herói teleportado voltava andando para o alvo velho
+      if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, maxX()); trip.x = hero.x; cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
         cross: () => ({ open: !trip.to, max: maxX(), asked: crossAsk, arms: road.cross.arms.map(a => a.id) }), choose: id => chooseCity(id), forest: () => toForest(),
         prowls: () => (prowl ? prowl.list().map(m => ({ kind: m.kind, x: Math.round(m.pup.x), mode: m.mode, sus: +m.sus.toFixed(2) })) : []), trip: () => trip,
         prowlAdd: (kind, dx) => { const at = hero.x + dx, b = Game.biomeAt(L, at); return prowl.add(kind, at, Game.prowlFoe(state, kind, 90 + prowl.list().length, b)).mode; },      // QA: uma criatura num ponto conhecido
