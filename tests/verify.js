@@ -1719,5 +1719,56 @@ section('cabelos e barbas', () => {
   ok('barbeira: mulher troca o cabelo e a cor, barba fica 0', r3.ok && fb.hero.look.hairStyle === 28 && fb.hero.look.beard === 0 && fb.hero.look.hair === D.looks.hair[2]);
 });
 
+section('armas desenhadas', () => {
+  // usuário: "Melhore o design das armas" — 40 desenhos próprios (src/render/weapons.js). O Node não tem canvas: carrega o arquivo
+  // com um contexto de mentira que anota cada chamada, e confere o que dá para conferir sem olhos.
+  class P2 { constructor() { this.p = []; } _(x, y) { this.p.push([x, y]); } moveTo(x, y) { this._(x, y); } lineTo(x, y) { this._(x, y); }
+    quadraticCurveTo(a, b, x, y) { this._(x, y); } bezierCurveTo(a, b, c, d, x, y) { this._(x, y); } arc(x, y, r) { this._(x - r, y - r); this._(x + r, y + r); }
+    ellipse(x, y, rx, ry) { this._(x - rx, y - ry); this._(x + rx, y + ry); } rect(x, y, w, h) { this._(x, y); this._(x + w, y + h); } roundRect(x, y, w, h) { this.rect(x, y, w, h); } closePath() {} }
+  const had = typeof globalThis.Path2D !== 'undefined', oldP = globalThis.Path2D, oldR = AoB.Render; globalThis.Path2D = P2;
+  AoB.Render = { shade: (c, k) => c + (k > 0 ? '+' : '-') + Math.abs(k), INK: '#14100d' };
+  (0, eval)(fs.readFileSync(path.join(__dirname, '..', 'src/render/weapons.js'), 'utf8'));
+  const RW = AoB.Render.Weapons; AoB.Render = oldR;      // o Path2D de mentira fica até o fim da seção: os desenhos criam caminhos ao pintar
+  const fake = () => { const log = [], fills = [], bad = []; const c = new Proxy({}, {
+    get: (o, k) => k in o ? o[k] : (k === 'createLinearGradient' || k === 'createRadialGradient') ? () => { bad.push(k); return {}; }
+      : (...a) => { log.push(k + ':' + a.map(v => typeof v === 'number' ? Math.round(v * 10) : v instanceof P2 ? 'P' + v.p.length : typeof v === 'string' ? v : '').join(',')); if (k === 'fill' && a[0] instanceof P2) fills.push(a[0]); },
+    set: (o, k, v) => { if ((k === 'shadowBlur' && v > 0) || (k === 'filter' && v !== 'none')) bad.push(k); log.push(k + '=' + v); o[k] = v; return true; } });
+    return { c, log, fills, bad }; };
+  const W = Object.values(D.items).filter(i => i.slot === 'weapon');
+  ok('40 armas no catálogo (8 tipos × 5 níveis)', W.length === 40);
+  const sigs = new Map(), noArt = [], grad = [], tips = {};
+  for (const it of W) {
+    const f = fake();
+    if (it.cls === 'fist') RW.fist(f.c, it.tier, { x: 0, y: 0, kx: -17, ky: 0 }, false);
+    else { if (!RW.has(it.cls, it.tier)) noArt.push(it.id); tips[it.id] = RW.draw(f.c, it.cls, it.tier, { t: 1.3 }, { glow: 0, draw: 0, wa: 0 }); }
+    if (f.fills.length < 3) noArt.push(it.id + '(' + f.fills.length + ' peças)');
+    if (f.bad.length) grad.push(it.id + ':' + f.bad.join('/'));
+    const shape = f.fills.map(q => q.p.map(v => v.map(n => Math.round(n * 2)).join(',')).join(' ')).join('|');   // só a forma (pontos dos contornos), sem cor
+    sigs.set(shape, (sigs.get(shape) || []).concat(it.id));
+    if (it.cls === 'spear') {          // o bug antigo: a ponta de metal ficava na mão e a haste de pau saía para a frente
+      const bb = f.fills.map(q => ({ x0: Math.min(...q.p.map(v => v[0])), x1: Math.max(...q.p.map(v => v[0])) })), far = bb.reduce((a, b) => b.x1 > a.x1 ? b : a);
+      tips[it.id + ':ponta'] = far;
+    }
+  }
+  ok('toda arma tem desenho próprio com 3+ peças pintadas', noArt.length === 0, noArt);
+  ok('40 desenhos diferentes (nenhum repete outro com outra cor)', sigs.size === 40, [...sigs.values()].filter(v => v.length > 1));
+  ok('traço do rascunho: nenhum degradê, sombra borrada ou filtro', grad.length === 0, grad);
+  const sp = W.filter(i => i.cls === 'spear');
+  ok('lança: a peça mais à frente começa depois de x=45 (a ponta de metal no fim da haste, não na mão)', sp.every(i => tips[i.id + ':ponta'].x0 > 45), sp.map(i => tips[i.id + ':ponta']));
+  ok('lança: o ponto mais à frente bate com a ponta registrada (brilho e rastro no lugar)', sp.every(i => Math.abs(tips[i.id + ':ponta'].x1 - tips[i.id]) < 1.5), sp.map(i => [tips[i.id + ':ponta'].x1, tips[i.id]]));
+  if (had) globalThis.Path2D = oldP; else delete globalThis.Path2D;
+  ok('ponta: lança > cajado > espada > adaga (alcance que se vê)', Math.min(...sp.map(i => tips[i.id])) > Math.max(...[0, 1, 2, 3, 4].map(t => tips['w_staff_' + t])) && Math.min(...[0, 1, 2, 3, 4].map(t => tips['w_sword_' + t])) > Math.max(...[0, 1, 2, 3, 4].map(t => tips['w_dagger_' + t])));
+  ok('espadas crescem com o nível (gládio de treino o menor)', [0, 1, 2, 3].every(t => tips['w_sword_' + t] <= tips['w_sword_' + (t + 1)]));
+  // ligações no desenho do lutador: o desenho novo é o usado, e as armas de punho aparecem nas DUAS mãos
+  const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), glad = src('src/render/gladiator.js'), body = src('src/render/body.js'), boot = src('src/boot.js'), ico = src('src/core/icons.js');
+  ok('_weapon desenha pelo arquivo novo', /RW && RW\.has\(cls, wt\)\) tipX = RW\.draw\(/.test(glad));
+  ok('equipLook leva o id da arma (sem arma: mão nua, sem peça de punho)', /wId: w \? w\.id : null/.test(glad) && /eq\.cls === 'fist' && eq\.wId/.test(body));
+  ok('peças de punho nos dois antebraços', /n === 'armB_lo' \|\| n === 'armF_lo'/.test(body) && /rig\.hand : rig\.bhand/.test(body));
+  ok('boot carrega weapons.js depois de hair.js e antes de fx.js', /'src\/render\/hair\.js', 'src\/render\/weapons\.js', 'src\/render\/fx\.js'/.test(boot));
+  ok('ícone de item: arma usa o desenho, o resto segue com o ícone de linha', /item\(it, size/.test(ico) && /it\.slot === 'weapon'/.test(ico));
+  const ui = ['src/ui/panels.js', 'src/ui/inventory.js', 'src/ui/result.js', 'src/ui/runes.js', 'src/ui/rest.js'].map(src).join('\n');
+  ok('loja, bolsa, espólio, runas e banco usam o ícone de item', (ui.match(/Icons\.item\(it|I\(\)\.item\(it/g) || []).length >= 8, (ui.match(/Icons\.item\(it|I\(\)\.item\(it/g) || []).length);
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

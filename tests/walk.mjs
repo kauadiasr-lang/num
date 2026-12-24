@@ -117,6 +117,8 @@ const STEPS = [
       await p.locator('.pz-map__pin').nth(order.indexOf(id)).click();
       await p.waitForFunction(() => AoB.UI.stack.length > 0, null, { timeout: 25000 }); await p.waitForTimeout(450);
       await t.layout('painel ' + id); await t.shot('loja_' + id);
+      if (id === 'smith') { const a = await p.evaluate(() => [...document.querySelectorAll('.panel .item__ico img.ico--art')].filter(im => im.complete && im.naturalWidth >= 96).length);
+        t.check('ferreiro: armas à venda com o próprio desenho', a >= 5, a); }
       if (id !== 'arena') { await p.keyboard.press('Escape'); await p.waitForTimeout(350); }
     }
     await p.click('.tab:has-text("Duelos rápidos")'); await p.waitForTimeout(250); await t.layout('arena/duelos');
@@ -495,10 +497,15 @@ const STEPS = [
   }],
   ['pecas', async (p, t) => {
     // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
-    await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2'] });
+    await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2', 'w_spear_3'] });
     await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
     await p.evaluate(() => AoB.Panels.sheet('gear')); await p.waitForTimeout(500); await t.layout('inventário 10 espaços'); await t.shot('inventario');
     t.check('10 espaços no boneco', await p.locator('.inv-slot[data-slot]').count() === 10);
+    // armas com o próprio desenho (src/render/weapons.js) no boneco e na bolsa; luvas e dardos seguem com o ícone de linha
+    const art = await p.evaluate(() => { const ok = im => !!im && im.complete && im.naturalWidth >= 96; const k = 'b' + AoB.Run.state.hero.bag.indexOf('w_spear_3');
+      return { slot: ok(document.querySelector('.inv-slot[data-slot="weapon"] img.ico--art')), bag: ok(document.querySelector(`.inv-cell[data-k="${k}"] img.ico--art`)),
+        hands: !document.querySelector('.inv-slot[data-slot="hands"] img') && !!document.querySelector('.inv-slot[data-slot="hands"] svg') }; });
+    t.check('arma no boneco e lança na bolsa com o próprio desenho (luvas com ícone)', art.slot && art.bag && art.hands, art);
     const k = await p.evaluate(() => 'b' + AoB.Run.state.hero.bag.indexOf('lu_manoplas_2'));
     await p.locator(`.inv-cell[data-k="${k}"]`).dblclick(); await p.waitForTimeout(400);
     t.check('dois cliques vestem as manoplas', await p.evaluate(() => AoB.Run.state.hero.equipment.hands) === 'lu_manoplas_2');

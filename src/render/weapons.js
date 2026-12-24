@@ -1,0 +1,553 @@
+/* Armas desenhadas uma a uma (8 tipos × 5 níveis = 40). Antes, as cinco espadas eram o mesmo triângulo com outra cor de metal (o
+ * mesmo para machados, martelos...), a lança tinha a ponta de metal na mão e o cabo para a frente, e as armas de punho não apareciam.
+ * Agora cada arma tem a silhueta do próprio nome (o Gládio de Treino é de madeira, o Machado de Guerra tem barba, o Fendedor é de
+ * dois gumes, o Cajado de Cristal segura um cristal...), e o nível se lê de longe: bronze e madeira → ferro → aço → mithril → ouro.
+ *
+ * Traço do rascunho, como o corpo, o cabelo e a armadura: cor chapada, UMA sombra dura (a metade de baixo da lâmina, o lado de
+ * trás da haste), no máximo um brilho sólido (o fio de cima), contorno de tinta. Sem degradê; o que brilha de verdade (cristal,
+ * runa, raio) soma luz com dois círculos, sem gradiente por quadro.
+ *
+ * Quadro da arma (o mesmo de antes, em src/render/gladiator.js _weapon): origem no meio do punho que segura, +x para a ponta,
+ * já na escala WS. O punho do desenho cobre de x≈-3 a x≈3: a guarda fica logo depois (x≈4) e o pomo logo antes (x≈-7), à vista.
+ * Na luta de duas mãos, a mão de trás segura a 13 unidades: ali é sempre cabo.
+ * Os contornos são pré-calculados uma vez por arma (Path2D em cache); por quadro só se pinta. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, R = AoB.Render;
+  if (!R || !R.shade) return;
+  const shade = R.shade, INK = R.INK || '#14100d', TAU = Math.PI * 2;
+  const LW = 0.95;                                     // contorno em unidades da arma (×WS ≈ o traço do corpo)
+
+  // ---------- paleta ----------
+  const BRZ = '#c08a48', IRN = '#9aa1a9', STL = '#cfd6de', MTH = '#9fd3ee', GLD = '#e8c25a';
+  const WOOD = '#9a6a3c', WOOD_L = '#b9895a', WOOD_D = '#6b4526', LEATH = '#6a4428', WRAP = '#3b2a1e';
+  const RED = '#c8383a', EMER = '#3fcf8a', AMBER = '#f2a43a', CYAN = '#8be8f6', VIOL = '#a37ae0', BONE = '#e6dcc2', DARK = '#474b58';
+
+  // ---------- geometria ----------
+  const cache = new Map(), pc = (k, f) => { let v = cache.get(k); if (!v) { v = f(); cache.set(k, v); } return v; };
+  function poly(pts) { const p = new Path2D(); p.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]); p.closePath(); return p; }
+  const circ = (x, y, r) => { const p = new Path2D(); p.arc(x, y, r, 0, TAU); return p; };
+  const ell = (x, y, rx, ry) => { const p = new Path2D(); p.ellipse(x, y, rx, ry, 0, 0, TAU); return p; };
+  function rr(x, y, w, h, r) { const p = new Path2D(); if (p.roundRect) p.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); else p.rect(x, y, w, h); return p; }
+  const rect = (x, y, w, h) => { const p = new Path2D(); p.rect(x, y, w, h); return p; };
+  /** Curva de Bézier quadrática a→c→b em n pontos (sem o primeiro): para montar contornos com curvas e quinas onde se quer. */
+  function Q(a, cc, b, n = 8) { const o = []; for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; o.push([u * u * a[0] + 2 * u * t * cc[0] + t * t * b[0], u * u * a[1] + 2 * u * t * cc[1] + t * t * b[1]]); } return o; }
+  /** Faixa junto de uma borda (o fio afiado do machado): a borda e a mesma borda puxada d unidades na direção de (cx, cy). */
+  function bevel(edge, cx, cy, d) {
+    const inner = edge.map(([x, y]) => { const dx = cx - x, dy = cy - y, l = Math.hypot(dx, dy) || 1; return [x + dx / l * d, y + dy / l * d]; });
+    return poly(edge.concat(inner.reverse()));
+  }
+  /** Lâmina de x0 até a ponta x1: hw(t) é a meia-largura (t de 0 a 1), cy(t) o meio (lâmina curva). Devolve o contorno, a metade
+   *  de baixo (sombra do fio), uma faixa fina junto da borda de cima (o brilho) e as bordas, para quem quiser enfeitar. */
+  function blade(x0, x1, hw, cy, n = 18) {
+    cy = cy || (() => 0);
+    const top = [], bot = [], mid = [];
+    for (let i = 0; i <= n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, y = cy(t), w = i === n ? 0 : Math.max(0, hw(t)); top.push([x, y - w]); bot.push([x, y + w]); mid.push([x, y]); }
+    const out = poly(top.concat(bot.slice(0, n).reverse()));
+    const sh = poly(mid.concat(bot.slice(0, n).reverse()));
+    const k = Math.round(n * 0.82), ht = top.slice(1, k), hin = ht.map((q, i) => [q[0], q[1] + Math.min(0.8, (mid[i + 1][1] - q[1]) * 0.42)]);
+    return { out, sh, hi: poly(ht.concat(hin.reverse())), top, bot, mid };
+  }
+  /** Perfis de lâmina: folha (larga no meio), reta afinando e a ponta (fração final que fecha em ponta). */
+  const leaf = (w, peak = 0.4) => t => w * (t < peak ? 0.55 + 0.45 * Math.sin(t / peak * Math.PI / 2) : Math.cos((t - peak) / (1 - peak) * Math.PI / 2) ** 0.8);
+  const straight = (w0, w1, tipF = 0.16) => t => { const w = w0 + (w1 - w0) * Math.min(1, t / (1 - tipF)); return t < 1 - tipF ? w : w * Math.pow(Math.max(0, (1 - t) / tipF), 0.85); };
+
+  // ---------- pintura ----------
+  /** Cor chapada, sombra dura e brilho recortados pela peça, linhas finas por dentro, contorno de tinta por cima. */
+  function cel(c, path, col, o) {
+    o = o || {}; const rule = o.eo ? 'evenodd' : 'nonzero';
+    c.lineJoin = 'round'; c.lineCap = 'round'; c.fillStyle = col; c.fill(path, rule);
+    if (o.sh || o.hi || o.ln) {
+      c.save(); c.clip(path, rule);
+      if (o.sh) { c.fillStyle = shade(col, o.shk || -0.3); c.fill(o.sh); }
+      if (o.hi) { c.fillStyle = shade(col, o.hik || 0.34); c.fill(o.hi); }
+      if (o.ln) { c.strokeStyle = o.lnc || shade(col, -0.45); c.lineWidth = o.lnw || 0.5; c.stroke(o.ln); }
+      c.restore();
+    }
+    c.strokeStyle = INK; c.lineWidth = o.lw || LW; c.stroke(path);
+  }
+  /** Haste de madeira (machado, martelo, lança, cajado): o lado de baixo na sombra, um veio claro em cima e veios escuros. */
+  function pole(c, key, x0, x1, hw, col, o) {
+    o = o || {};
+    const g = pc(key, () => {
+      const ln = new Path2D(); if (o.grain !== false) for (let x = x0 + 6; x < x1 - 6; x += 11) { ln.moveTo(x, -hw * 0.25); ln.lineTo(x + 6, -hw * 0.1); }
+      return { p: rr(x0, -hw, x1 - x0, hw * 2, hw * 0.9), sh: rect(x0, hw * 0.2, x1 - x0, hw), hi: rect(x0 + 1, -hw * 0.72, x1 - x0 - 2, hw * 0.34), ln };
+    });
+    cel(c, g.p, col, { sh: g.sh, hi: g.hi, hik: 0.22, ln: g.ln, lnw: 0.4 });
+  }
+  /** Cabo enrolado (couro, corda, fio de prata): as voltas são riscos inclinados. */
+  function grip(c, key, x0, x1, hw, col, wrapCol) {
+    const g = pc(key, () => { const ln = new Path2D(); for (let x = x0 + 0.9; x < x1 - 0.3; x += 1.45) { ln.moveTo(x, -hw); ln.lineTo(x + 1.1, hw); } return { p: rr(x0, -hw, x1 - x0, hw * 2, hw * 0.7), sh: rect(x0, hw * 0.2, x1 - x0, hw), ln }; });
+    cel(c, g.p, col, { sh: g.sh, ln: g.ln, lnc: wrapCol, lnw: 0.55 });
+  }
+  /** Anel/braçadeira em volta da haste. */
+  function band(c, key, x, w, hw, col) { const g = pc(key, () => ({ p: rr(x, -hw, w, hw * 2, 0.6), sh: rect(x, hw * 0.2, w, hw) })); cel(c, g.p, col, { sh: g.sh, lw: LW * 0.85 }); }
+  /** Pedra preciosa: cor, sombra, e o ponto de luz branco. */
+  function gem(c, x, y, r, col) {
+    cel(c, pc(`gem${x},${y},${r}`, () => circ(x, y, r)), col, { sh: pc(`gems${x},${y},${r}`, () => circ(x + r * 0.45, y + r * 0.45, r * 0.85)), lw: LW * 0.8 });
+    c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, TAU); c.fill();
+  }
+  /** Luz somada (cristal, runa, brasa): dois círculos, sem gradiente. a = 0..1. */
+  function glow(c, x, y, r, rgb, a) {
+    if (a <= 0.01) return;
+    c.save(); c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.min(1, a) * 0.22; c.fillStyle = `rgb(${rgb})`; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    c.globalAlpha = Math.min(1, a) * 0.45; c.beginPath(); c.arc(x, y, r * 0.5, 0, TAU); c.fill();
+    c.restore();
+  }
+  /** Fenda do meio da lâmina (o "sulco"): um risco escuro afinando nas pontas. */
+  function fuller(c, x0, x1, y, w, col) { c.strokeStyle = shade(col, -0.4); c.lineCap = 'round'; c.lineWidth = w; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); }
+  /** Cabeça de machado/martelo para o lado que LIDERA o golpe. No golpe a arma gira de "erguida atrás da cabeça" (ângulo −2,6) para
+   *  "embaixo, à frente" (+1,05): o lado +y do quadro vai na frente, e é ali que fica o gume. Os desenhos foram feitos com a lâmina
+   *  para cima (−y, mais fácil de pensar), então são espelhados aqui; sem isso o gume apontava para a cabeça de quem segura. */
+  const fore = (c, fn) => { c.save(); c.scale(1, -1); fn(); c.restore(); };
+  const lam = (c, key, col, mk) => { const B = pc(key, mk); cel(c, B.out, col, { sh: B.sh, hi: B.hi }); return B; };
+
+  // ---------- as armas ----------
+  // Cada uma: tip (onde fica a ponta, para brilho, faíscas e rastro), draw(c) com o que é PARADO (vira um carimbo, abaixo) e, se
+  // tiver, live(c, k) com o que se mexe (brilho, faísca, fita, runa), pintado por cima a cada quadro; k = { t, glow, draw, wa }.
+  const W = {};
+
+  // ===== espadas =====
+  W.sword_0 = { tip: 36, draw(c) {           // Gládio de Treino: de madeira, cintura de gládio, guarda redonda e cabo de corda
+    cel(c, pc('s0p', () => circ(-7.4, 0, 2.5)), WOOD_D, { sh: pc('s0ps', () => rect(-10, 0.4, 6, 3)) });
+    grip(c, 's0g', -5.6, 4, 1.55, '#c9b07a', '#8a6a3a');
+    cel(c, pc('s0x', () => ell(4.9, 0, 1.6, 4.2)), WOOD_D, { sh: pc('s0xs', () => rect(3, 0.6, 4, 5)) });
+    lam(c, 's0b', WOOD_L, () => blade(6.2, 36, t => t < 0.78 ? 2.9 - 0.45 * Math.sin(Math.PI * t / 0.78) : 2.9 * Math.pow((1 - t) / 0.22, 0.6)));
+    c.strokeStyle = shade(WOOD_L, -0.28); c.lineWidth = 0.4; c.beginPath(); c.moveTo(9, -1.1); c.quadraticCurveTo(20, -0.4, 30, -1.2); c.moveTo(12, 1.2); c.quadraticCurveTo(22, 1.8, 29, 1); c.stroke();
+  } };
+  W.sword_1 = { tip: 41, draw(c) {           // Espada Ferrada: lâmina de ferro com sulco, guarda reta, pomo de disco
+    cel(c, pc('s1p', () => ell(-7.6, 0, 1.8, 2.9)), shade(IRN, -0.12), { sh: pc('s1ps', () => rect(-10, 0.4, 5, 3)) });
+    grip(c, 's1g', -5.8, 3.8, 1.5, LEATH, WRAP);
+    cel(c, pc('s1x', () => rr(3.6, -6.2, 2.6, 12.4, 1)), shade(IRN, -0.15), { sh: pc('s1xs', () => rect(3, 0.4, 4, 7)) });
+    lam(c, 's1b', IRN, () => blade(6.2, 41, straight(2.75, 2.25, 0.15)));
+    fuller(c, 8.5, 30, 0, 0.75, IRN);
+  } };
+  W.sword_2 = { tip: 45, draw(c) {           // Espada de Aço Temperado: mais longa, guarda de braços curvados para a lâmina, linha da têmpera
+    cel(c, pc('s2p', () => poly([[-10.2, 0], [-7.6, -2.5], [-5.2, 0], [-7.6, 2.5]])), STL, { sh: pc('s2ps', () => poly([[-10.2, 0], [-5.2, 0], [-7.6, 2.5]])) });
+    grip(c, 's2g', -5.4, 3.8, 1.6, '#2e2622', '#d8dee6');
+    cel(c, pc('s2x', () => poly([[3.4, -1.5], [3.8, -6.4], [6.8, -8.6], [6.3, -6], [5.9, -1.5], [5.9, 1.5], [6.3, 6], [6.8, 8.6], [3.8, 6.4], [3.4, 1.5]])), shade(STL, -0.18), { sh: pc('s2xs', () => rect(3, 0.3, 5, 9)) });
+    lam(c, 's2b', STL, () => blade(6.2, 45, straight(2.95, 2.35, 0.14)));
+    c.strokeStyle = shade(STL, 0.42); c.lineWidth = 0.45; c.beginPath();
+    for (let x = 8; x <= 37; x += 0.8) { const y = 1.25 + Math.sin(x * 0.9) * 0.35; x === 8 ? c.moveTo(x, y) : c.lineTo(x, y); } c.stroke();   // hamon: a linha ondulada da têmpera
+  } };
+  W.sword_3 = { tip: 47, draw(c) {           // Lâmina Élfica de Mithril: fina e curva, guarda de duas folhas, esmeralda
+    cel(c, pc('s3p', () => { const p = new Path2D(); p.moveTo(-5, 0); p.quadraticCurveTo(-8, -2.8, -11, 0); p.quadraticCurveTo(-8, 2.8, -5, 0); return p; }), '#7cc48a', {});
+    grip(c, 's3g', -5.6, 3.8, 1.3, '#ebe3cb', '#6aa878');
+    const lf = s => pc('s3l' + s, () => { const p = new Path2D(); p.moveTo(3.6, s * 0.8); p.quadraticCurveTo(4.6, s * 6.6, 10, s * 7.6); p.quadraticCurveTo(7.6, s * 3, 6, s * 0.6); p.closePath(); return p; });
+    for (const s of [-1, 1]) cel(c, lf(s), '#7cc48a', { sh: s > 0 ? lf(s) : null, shk: -0.22 });
+    lam(c, 's3b', MTH, () => blade(5.6, 47, t => t < 0.82 ? 2.3 - 0.7 * t : 1.73 * Math.pow((1 - t) / 0.18, 0.7), t => -2.8 * t * t));
+    gem(c, 4.8, 0, 1.5, EMER);
+  } };
+  const S4B = () => blade(7, 48, straight(3.4, 2.6, 0.15));
+  W.sword_4 = { tip: 48, draw(c) {        // Aurora do Imperador: lâmina larga clara com veio de ouro, guarda de sol, rubis
+    cel(c, pc('s4p', () => circ(-8.2, 0, 2.9)), GLD, { sh: pc('s4ps', () => rect(-12, 0.6, 8, 3)) });
+    gem(c, -8.2, 0, 1.25, RED);
+    grip(c, 's4g', -5.6, 3.6, 1.7, '#7a1f24', GLD);
+    const rays = pc('s4r', () => { const p = []; for (let i = 0; i < 16; i++) { const a = -Math.PI / 2 + i / 15 * Math.PI, r = i % 2 ? 4.4 : 8.2; p.push([5 + Math.cos(a) * r * 0.55, Math.sin(a) * r]); } return poly([[3.6, -4]].concat(p, [[3.6, 4]])); });
+    cel(c, rays, GLD, { sh: pc('s4rs', () => rect(0, 0.5, 12, 9)) });
+    lam(c, 's4b', '#eef2f5', S4B);
+    const inl = pc('s4f', () => poly([[9, -0.75], [34, -0.4], [36, 0], [34, 0.4], [9, 0.75]]));     // veio de ouro no meio da lâmina
+    c.fillStyle = GLD; c.fill(inl); c.strokeStyle = shade(GLD, -0.4); c.lineWidth = 0.35; c.stroke(inl);
+    gem(c, 5.2, 0, 1.5, RED);
+  }, live(c, k) {
+    const ph = (k.t * 0.4) % 1, B = pc('s4b', S4B);      // um lampejo que corre a lâmina, devagar
+    if (ph < 0.5) { const x = 9 + ph / 0.5 * 34; c.save(); c.clip(B.out); c.globalCompositeOperation = 'lighter'; c.globalAlpha = Math.sin(ph / 0.5 * Math.PI) * 0.7; c.fillStyle = '#fff6d8'; c.beginPath(); c.moveTo(x - 1.6, -4); c.lineTo(x + 0.6, -4); c.lineTo(x + 1.6, 4); c.lineTo(x - 0.6, 4); c.fill(); c.restore(); }
+  } };
+
+  // ===== adagas =====
+  W.dagger_0 = { tip: 21, draw(c) {          // Adaga de Arena: folha de bronze, cabo de madeira
+    cel(c, pc('d0p', () => circ(-7, 0, 2.1)), WOOD_D, { sh: pc('d0ps', () => rect(-10, 0.3, 6, 3)) });
+    grip(c, 'd0g', -5.4, 3, 1.4, WOOD, WRAP);
+    cel(c, pc('d0x', () => rr(3, -3.6, 1.9, 7.2, 0.8)), shade(BRZ, -0.2), {});
+    lam(c, 'd0b', BRZ, () => blade(4.6, 21, leaf(2.9, 0.42)));
+  } };
+  W.dagger_1 = { tip: 23, draw(c) {          // Punhal Ferrado: triangular, guarda reta, pomo de argola
+    cel(c, pc('d1p', () => { const p = circ(-8.2, 0, 2.6); p.arc(-8.2, 0, 1.1, 0, TAU, true); return p; }), shade(IRN, -0.12), { eo: true });
+    grip(c, 'd1g', -5.6, 3, 1.45, LEATH, WRAP);
+    cel(c, pc('d1x', () => rr(3, -4.8, 2, 9.6, 0.8)), shade(IRN, -0.18), {});
+    lam(c, 'd1b', IRN, () => blade(5, 23, t => 2.9 * Math.pow(1 - t, 0.9)));
+  } };
+  W.dagger_2 = { tip: 26, draw(c) {          // Estilete de Aço: agulha comprida, guarda fina com bolinhas
+    cel(c, pc('d2p', () => circ(-7.4, 0, 2)), STL, { sh: pc('d2ps', () => rect(-10, 0.3, 6, 3)) });
+    grip(c, 'd2g', -5.6, 3.2, 1.3, '#26222a', '#d8dee6');
+    cel(c, pc('d2x', () => rr(3.2, -5.4, 1.4, 10.8, 0.6)), shade(STL, -0.2), {});
+    for (const s of [-1, 1]) cel(c, pc('d2b' + s, () => circ(3.9, s * 5.8, 1.15)), shade(STL, -0.1), { lw: LW * 0.8 });
+    lam(c, 'd2b', STL, () => blade(4.6, 26, t => 1.35 * Math.pow(1 - t, 0.7)));
+  } };
+  W.dagger_3 = { tip: 22, draw(c) {          // Lâmina-Sussurro: aço escuro curvado como garra, fio violeta
+    cel(c, pc('d3p', () => { const p = circ(-7.6, 0, 2.2); p.arc(-7.6, 0, 0.9, 0, TAU, true); return p; }), DARK, { eo: true });
+    grip(c, 'd3g', -5.4, 3, 1.4, '#1f1c24', '#6a4aa0');
+    cel(c, pc('d3x', () => ell(3.8, 0, 1.2, 3.4)), shade(DARK, -0.15), {});
+    const B = lam(c, 'd3b', DARK, () => blade(4.4, 22, t => t < 0.75 ? 2.6 - 0.6 * t : 2.15 * Math.pow((1 - t) / 0.25, 0.75), t => 4.2 * t * t));
+    c.strokeStyle = VIOL; c.lineWidth = 0.6; c.beginPath(); for (let i = 3; i < B.bot.length - 1; i++) { const q = B.bot[i]; i === 3 ? c.moveTo(q[0], q[1] - 0.45) : c.lineTo(q[0], q[1] - 0.45); } c.stroke();
+  } };
+  W.dagger_4 = { tip: 25, draw(c) {          // Presa da Víbora Dourada: kris ondulado de ouro, guarda de cabeça de cobra
+    cel(c, pc('d4p', () => { const p = circ(-7.8, 0, 2.4); return p; }), GLD, { sh: pc('d4ps', () => rect(-11, 0.5, 7, 3)) });
+    c.strokeStyle = shade(GLD, -0.45); c.lineWidth = 0.45; c.beginPath(); c.arc(-7.8, 0, 1.2, 0.4, 5.4); c.stroke();
+    grip(c, 'd4g', -5.6, 3, 1.45, '#1f3a26', GLD);
+    lam(c, 'd4b', GLD, () => blade(5.2, 25, t => t < 0.82 ? 2.4 - 0.7 * t : 1.83 * Math.pow((1 - t) / 0.18, 0.7), t => 1.1 * Math.sin(t * Math.PI * 3)));
+    cel(c, pc('d4h', () => { const p = new Path2D(); p.moveTo(3, 3.2); p.quadraticCurveTo(2.4, -4.6, 7.6, -4.4); p.quadraticCurveTo(9.4, -3.4, 7.4, -1.8); p.quadraticCurveTo(5.2, -0.6, 5.4, 3.2); p.closePath(); return p; }), '#3f8a4a', { sh: pc('d4hs', () => rect(2, 0.5, 8, 4)) });
+    gem(c, 5.9, -3, 0.95, EMER);
+  } };
+
+  // ===== machados =====
+  W.axe_0 = { tip: 31, draw(c) {             // Machadinha: cabo curto, cunha pequena de bronze
+    pole(c, 'a0h', -7, 29, 1.6, WOOD);
+    fore(c, () => {
+      const edge = pc('a0e', () => [[19.6, -9.8]].concat(Q([19.6, -9.8], [25.2, -12.8], [30.8, -10.2])));
+      const head = pc('a0o', () => poly([[22.6, 2.6], [22.6, -2], ...edge, [28.6, -2], [28.6, 2.6]]));
+      cel(c, head, BRZ, { sh: pc('a0s', () => rect(25.6, -14, 8, 18)), hi: pc('a0b', () => bevel(edge, 25, -2, 1.5)) });
+    });
+  } };
+  W.axe_1 = { tip: 37, draw(c) {             // Machado de Guerra: barba comprida (o gume desce em direção ao cabo)
+    pole(c, 'a1h', -9, 36, 1.8, WOOD_D);
+    grip(c, 'a1g', -6, 3, 1.95, LEATH, WRAP);
+    fore(c, () => {
+      const edge = pc('a1e', () => [[36.6, -16.4]].concat(Q([36.6, -16.4], [30, -20.6], [20.4, -15.6])));
+      const head = pc('a1o', () => poly([[27.6, 2.8], [33.8, 2.8], [33.8, -2.4], [35.6, -8], ...edge, [25, -9], [28.2, -2.4]]));
+      cel(c, head, IRN, { sh: pc('a1s', () => poly([[20, -16], [26, -6], [28.2, 3], [24, 3]])), hi: pc('a1b', () => bevel(edge, 30, -4, 1.7)) });
+    });
+    band(c, 'a1r', 27.4, 1.2, 2.9, shade(IRN, -0.2));
+  } };
+  W.axe_2 = { tip: 44, draw(c) {             // Machado do Carrasco: lâmina enorme em meia-lua, com furo, cabo com anéis
+    pole(c, 'a2h', -11, 40, 2, WOOD_D);
+    band(c, 'a2r1', 8, 1.4, 2.3, shade(IRN, -0.15)); band(c, 'a2r2', 18, 1.4, 2.3, shade(IRN, -0.15));
+    fore(c, () => {
+      // meia-lua: frente quase reta, gume largo e curvo, e a barba que volta curvada até o alvado (não um losango de pá)
+      const edge = pc('a2e', () => [[45.6, -22.6]].concat(Q([45.6, -22.6], [39, -33], [19.2, -24.6], 12)));
+      const head = pc('a2o', () => { const p = poly([[30.4, 3], [37, 3], [37, -2.6], ...Q([37, -2.6], [41.6, -9], [45.6, -22.6], 6), ...edge.slice(1), ...Q([19.2, -24.6], [30.6, -18.4], [30.4, -2.6], 8)]); p.moveTo(39.2, -14.5); p.arc(36.6, -14.5, 2.6, 0, TAU); return p; });
+      cel(c, head, STL, { eo: true, sh: pc('a2s', () => poly([[18, -25], [26, -18], [31, -8], [30.4, 3], [24, 3]])), hi: pc('a2b', () => bevel(edge, 35, -10, 2.1)) });
+    });
+  } };
+  W.axe_3 = { tip: 42, draw(c) {             // Fendedor de Mithril: dois gumes (lábris) e um espigão na ponta
+    pole(c, 'a3h', -10, 38, 1.8, '#c9b48a');
+    for (const x of [4, 20]) band(c, 'a3r' + x, x, 1.2, 2.1, STL);
+    for (const s of [-1, 1]) {
+      const edge = pc('a3e' + s, () => [[24, s * 15.6]].concat(Q([24, s * 15.6], [32.5, s * 12.4], [41, s * 15.6])));
+      const wing = pc('a3o' + s, () => poly([[29.8, s * 2.4], ...Q([29.8, s * 2.4], [25.2, s * 9], [24, s * 15.6]), ...edge.slice(1), ...Q([41, s * 15.6], [39, s * 9], [35.2, s * 2.4])]));
+      cel(c, wing, MTH, { sh: s > 0 ? wing : null, shk: -0.18, hi: pc('a3b' + s, () => bevel(edge, 32.5, 0, 1.6)) });
+    }
+    cel(c, pc('a3k', () => poly([[29.4, -2.9], [35.6, -2.9], [35.6, -1.7], [42.4, 0], [35.6, 1.7], [35.6, 2.9], [29.4, 2.9]])), shade(MTH, -0.12), { sh: pc('a3ks', () => rect(29, 0, 14, 3)) });
+  } };
+  W.axe_4 = { tip: 43, draw(c) {             // Devorador de Escudos: gume de dentes, gancho atrás, ferro negro com ouro e rubi
+    pole(c, 'a4h', -10, 40, 2.1, '#3a2a22');
+    for (const x of [-4, 10, 24]) band(c, 'a4r' + x, x, 1.3, 2.4, GLD);
+    fore(c, () => {
+      const teeth = [[43.2, -21], [40.6, -22.4], [38.6, -25.6], [35.6, -23.6], [32.8, -26.8], [29.8, -24], [26.8, -26.4], [24.6, -22.8], [21.4, -23]];
+      const head = pc('a4o', () => poly([[30.4, 2.8], [37, 2.8], [37, -2.6], [40.6, -9], ...teeth, ...Q([21.4, -23], [26.6, -10], [30.4, -2.6], 6)]));
+      cel(c, head, '#4a4650', { sh: pc('a4s', () => poly([[21, -23], [28, -8], [30.4, 3], [25, 3]])), hi: pc('a4b', () => bevel(teeth, 33, -10, 1.8)), hik: 0.5 });
+      cel(c, pc('a4k', () => { const p = new Path2D(); p.moveTo(31, 2.6); p.quadraticCurveTo(33, 9, 27, 13.2); p.quadraticCurveTo(35, 9, 36.8, 2.6); p.closePath(); return p; }), '#4a4650', { sh: pc('a4ks', () => rect(32, 0, 8, 14)) });
+      c.strokeStyle = GLD; c.lineWidth = 0.7; c.beginPath(); c.moveTo(30.6, -3); c.lineTo(36.8, -3); c.stroke();
+      gem(c, 32.6, -12.4, 1.7, RED);
+    });
+  } };
+
+  // ===== martelos =====
+  W.hammer_0 = { tip: 38, draw(c) {          // Maça de Madeira: porrete engrossando, nós e cravos de ferro
+    const club = pc('h0o', () => poly([[-8, -1.8], [10, -2.3], [24, -4.6], ...Q([24, -4.6], [31, -7.2], [35, -5.2], 5), ...Q([35, -5.2], [39.6, 0], [35, 5.2], 6), ...Q([35, 5.2], [31, 7.2], [24, 4.6], 5), [10, 2.3], [-8, 1.8], ...Q([-8, 1.8], [-10, 0], [-8, -1.8], 3)]));
+    cel(c, club, WOOD, { sh: pc('h0s', () => poly([[-10, 0.6], [40, 1.2], [40, 9], [-10, 9]])), hi: pc('h0h', () => poly([[4, -1.5], [24, -3.4], [32, -5], [24, -2.4], [4, -0.8]])) });
+    c.fillStyle = shade(WOOD, -0.4); for (const [x, y] of [[16, -0.5], [27, 1.6]]) { c.beginPath(); c.ellipse(x, y, 1.4, 0.7, 0, 0, TAU); c.fill(); }
+    for (const [x, y] of [[28.4, -4], [33.4, 2.2], [30, 3.6], [35, -2.6], [26, 0.4]]) gem(c, x, y, 1, IRN);
+  } };
+  W.hammer_1 = { tip: 32, draw(c) {          // Martelo de Forja: cabeça de ferreiro, face larga e pena arredondada
+    pole(c, 'h1h', -8, 27, 1.6, WOOD);
+    fore(c, () => {
+      const head = pc('h1o', () => { const p = new Path2D(); p.moveTo(22.6, -10); p.lineTo(31.4, -10); p.lineTo(31.4, -6.4); p.lineTo(30.2, -4.6); p.lineTo(30.2, 3.8); p.quadraticCurveTo(30, 8.8, 27, 9.2); p.quadraticCurveTo(24, 8.8, 23.8, 3.8); p.lineTo(23.8, -4.6); p.lineTo(22.6, -6.4); p.closePath(); return p; });
+      cel(c, head, IRN, { sh: pc('h1s', () => rect(27, -11, 6, 22)), hi: pc('h1h2', () => rect(22, -10, 10, 1.8)) });
+    });
+  } };
+  W.hammer_2 = { tip: 45, draw(c) {          // Martelo de Cerco: marreta enorme com cintas de ferro
+    pole(c, 'h2h', -12, 32, 2.1, WOOD_D);
+    grip(c, 'h2g', -8, 4, 2.25, LEATH, WRAP);
+    const head = pc('h2o', () => rr(30, -12, 14.4, 24, 1.8));
+    cel(c, head, STL, { sh: pc('h2s', () => rect(37.6, -13, 8, 26)), hi: pc('h2hh', () => rect(30, -12, 14.4, 2)) });
+    for (const y of [-6.6, 5.2]) { cel(c, pc('h2b' + y, () => rect(29.4, y, 15.6, 1.6)), shade(STL, -0.35), { lw: LW * 0.8 }); }
+    c.fillStyle = INK; for (const [x, y] of [[32, -10], [42.4, -10], [32, 10], [42.4, 10]]) { c.beginPath(); c.arc(x, y, 0.6, 0, TAU); c.fill(); }
+  } };
+  const H3U = () => { const p = new Path2D(); p.moveTo(36.5, -6); p.lineTo(36.5, 6); p.moveTo(36.5, -3); p.lineTo(39.4, -6); p.moveTo(36.5, 1); p.lineTo(33.6, -2); p.moveTo(36.5, 4); p.lineTo(39.4, 6.4); return p; };
+  W.hammer_3 = { tip: 43, draw(c) {       // Martelo Rúnico: cabeça anã de quinas cortadas, runas acesas
+    pole(c, 'h3h', -11, 31, 2, '#4a3426');
+    for (const x of [-6, 6, 22]) band(c, 'h3r' + x, x, 1.3, 2.3, STL);
+    const head = pc('h3o', () => poly([[30.5, -8.5], [33.5, -11.5], [39.5, -11.5], [42.5, -8.5], [42.5, 8.5], [39.5, 11.5], [33.5, 11.5], [30.5, 8.5]]));
+    cel(c, head, '#7fa3bd', { sh: pc('h3s', () => rect(36.5, -12, 7, 24)), hi: pc('h3hh', () => poly([[33.5, -11.5], [39.5, -11.5], [40.5, -10], [32.5, -10]])) });
+    const runes = pc('h3u', H3U);
+    c.save(); c.lineCap = 'round'; c.strokeStyle = '#1d3a52'; c.lineWidth = 1.5; c.stroke(runes); c.strokeStyle = shade(CYAN, -0.25); c.lineWidth = 0.75; c.stroke(runes); c.restore();
+  }, live(c, k) {                            // as runas acendem e apagam devagar (luz somada por cima do risco)
+    const pul = 0.65 + Math.sin(k.t * 3.2) * 0.25 + k.glow * 0.4;
+    c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.strokeStyle = CYAN; c.lineWidth = 0.75; c.globalAlpha *= Math.min(1, pul); c.stroke(pc('h3u', H3U)); c.restore();
+    glow(c, 36.5, 0, 8, '120,220,255', pul * 0.5);
+  } };
+  W.hammer_4 = { tip: 46, draw(c) {       // Trovão de Kharzum: ouro e pedra escura, raio gravado e faíscas
+    pole(c, 'h4h', -11, 31, 2.1, '#2e2a28');
+    for (const x of [-7, 4, 16, 26]) band(c, 'h4r' + x, x, 1.4, 2.4, GLD);
+    cel(c, pc('h4o', () => rr(30.4, -10.4, 14.8, 20.8, 1.2)), GLD, { sh: pc('h4s', () => rect(38, -11, 8, 22)), hi: pc('h4hh', () => rect(30.4, -10.4, 14.8, 1.8)) });
+    for (const s of [-1, 1]) cel(c, pc('h4f' + s, () => rr(29.4, s > 0 ? 10 : -13.4, 16.8, 3.4, 1)), '#5a5866', { sh: pc('h4fs' + s, () => rect(38, -14, 8, 28)) });
+    const bolt = pc('h4z', () => poly([[39.4, -8], [34.4, 0.6], [37.6, 0.6], [35.4, 8], [40.8, -1.2], [37.6, -1.2]]));
+    c.fillStyle = '#fff2b0'; c.fill(bolt); c.strokeStyle = shade(GLD, -0.5); c.lineWidth = 0.5; c.stroke(bolt);
+  }, live(c, k) {
+    // faíscas: 2 estalos curtos que mudam 12 vezes por segundo em volta da cabeça
+    const f = Math.floor(k.t * 12); c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(190,225,255,.9)'; c.lineWidth = 0.7; c.lineCap = 'round';
+    for (let i = 0; i < 2; i++) { const h = Math.sin((f + i * 7) * 12.9898) * 43758.5453, u = h - Math.floor(h), a = u * TAU, x = 37.8 + Math.cos(a) * 11, y = Math.sin(a) * 15;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 2.4 + 1.2, y + Math.sin(a) * 2.4 - 1); c.lineTo(x + Math.cos(a) * 3.6 - 1, y + Math.sin(a) * 3.6 + 1); c.lineTo(x + Math.cos(a) * 5.6, y + Math.sin(a) * 5.6); c.stroke(); }
+    c.restore();
+    glow(c, 37.8, 0, 10, '255,230,140', 0.25 + k.glow * 0.5);
+  } };
+
+  // ===== lanças (a ponta de metal fica NA FRENTE, no fim da haste) =====
+  W.spear_0 = { tip: 66, draw(c) {           // Lança de Caça: folha de bronze, travessa de javali, amarração
+    pole(c, 'l0h', -16, 51, 1.5, WOOD);
+    grip(c, 'l0w', 45.6, 50.4, 1.75, '#c9b07a', '#8a6a3a');
+    cel(c, pc('l0x', () => rr(50.2, -5, 1.7, 10, 0.7)), shade(BRZ, -0.15), {});
+    cel(c, pc('l0k', () => poly([[50.6, -1.9], [53.6, -1.3], [53.6, 1.3], [50.6, 1.9]])), shade(BRZ, -0.1), {});
+    lam(c, 'l0b', BRZ, () => blade(53.2, 66, leaf(3.3, 0.35)));
+  } };
+  W.spear_1 = { tip: 67, draw(c) {           // Lança Ferrada: ponta triangular de ferro, alvado com anéis
+    pole(c, 'l1h', -16, 51, 1.5, WOOD_D);
+    cel(c, pc('l1k', () => poly([[49.2, -1.9], [54.2, -1.4], [54.2, 1.4], [49.2, 1.9]])), shade(IRN, -0.15), { ln: pc('l1kl', () => { const p = new Path2D(); p.moveTo(51, -1.8); p.lineTo(51, 1.8); p.moveTo(52.6, -1.6); p.lineTo(52.6, 1.6); return p; }) });
+    lam(c, 'l1b', IRN, () => blade(54, 67, t => 3.2 * Math.pow(1 - t, 0.95)));
+  } };
+  W.spear_2 = { tip: 70, draw(c) {           // Lança de Falange: ponta de folha longa e o espigão de bronze no pé da haste
+    pole(c, 'l2h', -20, 51, 1.55, '#a07a4a');
+    cel(c, pc('l2t', () => poly([[-19.6, -1.9], [-23, -1.6], [-28, 0], [-23, 1.6], [-19.6, 1.9]])), BRZ, { sh: pc('l2ts', () => rect(-29, 0, 10, 3)) });
+    cel(c, pc('l2k', () => poly([[50.2, -1.9], [54.4, -1.3], [54.4, 1.3], [50.2, 1.9]])), shade(STL, -0.18), {});
+    lam(c, 'l2b', STL, () => blade(54, 70, leaf(3.5, 0.33)));
+    fuller(c, 56, 64, 0, 0.5, STL);
+  } };
+  W.spear_3 = { tip: 73, draw(c) {           // Lança de Mithril: ponta fina e longa com dois ganchos, haste clara com anéis de prata
+    pole(c, 'l3h', -16, 51, 1.45, '#d8c090');
+    for (const x of [20, 35, 47]) band(c, 'l3r' + x, x, 1, 1.75, STL);
+    for (const s of [-1, 1]) cel(c, pc('l3f' + s, () => poly([[54.6, s * 1.2], [57.6, s * 1.4], [53.2, s * 5.6], [53.4, s * 3.6]])), MTH, {});
+    cel(c, pc('l3k', () => poly([[50.6, -1.8], [55.4, -1.3], [55.4, 1.3], [50.6, 1.8]])), shade(MTH, -0.15), {});
+    lam(c, 'l3b', MTH, () => blade(55, 73, leaf(2.3, 0.3)));
+  } };
+  W.spear_4 = { tip: 71, draw(c) {           // Lança do Sol Poente: ponta de ouro em chama, disco de sol atrás, fita vermelha ao vento
+    pole(c, 'l4h', -16, 51, 1.55, '#6e2e22');
+    for (const x of [-12, 20, 46]) band(c, 'l4r' + x, x, 1.2, 1.85, GLD);
+    cel(c, pc('l4d', () => { const p = circ(53, 0, 5.4); p.arc(53, 0, 3.4, 0, TAU, true); return p; }), '#f08a3a', { eo: true, sh: pc('l4ds', () => rect(48, 1, 12, 6)) });
+    lam(c, 'l4b', GLD, () => blade(54.6, 71, t => Math.max(0, leaf(3.7, 0.3)(t) + (t < 0.85 ? 0.55 * Math.sin(t * Math.PI * 4) : 0))));
+  }, live(c, k) {                            // a fita presa no disco balança ao vento
+    const sw = Math.sin(k.t * 4.2) * 1.4, sw2 = Math.sin(k.t * 4.2 - 1) * 2;
+    const rib = (dy, a) => { const p = new Path2D(); p.moveTo(50, 1.6); p.quadraticCurveTo(45, 4 + dy + sw, 40, 7 + dy + sw2 * a); p.lineTo(41.2, 8.6 + dy + sw2 * a); p.quadraticCurveTo(46, 5 + dy + sw, 50.6, 3); p.closePath(); return p; };
+    cel(c, rib(2.4, 1.3), shade(RED, -0.2), {}); cel(c, rib(0, 1), RED, {});
+    glow(c, 53, 0, 9, '255,170,80', 0.3 + k.glow * 0.5);
+  } };
+
+  // ===== cajados =====
+  W.staff_0 = { tip: 52, draw(c) {        // Cajado de Carvalho: madeira torta com nós, galhos que prendem uma luz verde, folhas
+    pole(c, 't0h', -14, 43, 1.9, WOOD_D);
+    c.fillStyle = shade(WOOD_D, -0.35); for (const [x, y] of [[8, -1.7], [26, 1.6]]) { c.beginPath(); c.ellipse(x, y, 1.6, 0.8, 0, 0, TAU); c.fill(); }
+    cel(c, pc('t0o', () => circ(48, 0, 2.2)), '#8fe07a', { lw: LW * 0.8 });
+    c.lineCap = 'round';
+    for (const [col, w] of [[INK, 2.8], [WOOD_D, 1.4]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(42, -1.2); c.quadraticCurveTo(48, -6.4, 53, -1.4); c.moveTo(42, 1.2); c.quadraticCurveTo(47.6, 6.2, 52.4, 2); c.moveTo(43, 0); c.quadraticCurveTo(50, -2, 52.4, 2); c.stroke(); }
+    for (const [x, y, a] of [[44, -3.6, -2.2], [46.6, 4.2, 2.4]]) { c.save(); c.translate(x, y); c.rotate(a); cel(c, pc('t0l', () => { const p = new Path2D(); p.moveTo(0, 0); p.quadraticCurveTo(2.2, -1.6, 4.6, 0); p.quadraticCurveTo(2.2, 1.6, 0, 0); return p; }), '#5fae4a', { lw: LW * 0.75 }); c.restore(); }
+  }, live(c, k) { glow(c, 48, 0, 7, '140,230,120', 0.6 + Math.sin(k.t * 3) * 0.2 + k.glow * 0.6); } };
+  W.staff_1 = { tip: 53, draw(c) {        // Cajado Gravado: espiral entalhada, forquilha segurando um âmbar
+    pole(c, 't1h', -14, 44, 1.8, WOOD, { grain: false });
+    c.strokeStyle = shade(WOOD, -0.42); c.lineWidth = 0.55; c.beginPath(); for (let x = 6; x < 41; x += 3.4) { c.moveTo(x, -1.7); c.lineTo(x + 2.4, 1.7); } c.stroke();
+    band(c, 't1f', -14.4, 2.4, 2.1, BRZ);
+    c.lineCap = 'round'; for (const [col, w] of [[INK, 3], [WOOD, 1.5]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(43, 0); c.quadraticCurveTo(46, -4.4, 52, -3.6); c.moveTo(43, 0); c.quadraticCurveTo(46, 4.4, 52, 3.6); c.stroke(); }
+    cel(c, pc('t1o', () => ell(49, 0, 3.1, 2.6)), AMBER, { sh: pc('t1os', () => rect(46, 0.6, 7, 3)), hi: pc('t1oh', () => ell(48, -1.2, 1.4, 0.6)), hik: 0.5 });
+  }, live(c, k) { glow(c, 49, 0, 7, '255,180,80', 0.55 + Math.sin(k.t * 3.4) * 0.2 + k.glow * 0.6); } };
+  W.staff_2 = { tip: 60, draw(c) {        // Cajado de Cristal: garras de aço segurando um cristal comprido de seis faces
+    pole(c, 't2h', -14, 44, 1.7, '#4e3a2a');
+    band(c, 't2r', 40, 3, 2.1, STL);
+    const cr = pc('t2c', () => poly([[45, 0], [47.6, -3.4], [55.6, -3.4], [60, 0], [55.6, 3.4], [47.6, 3.4]]));
+    cel(c, cr, CYAN, { sh: pc('t2cs', () => poly([[45, 0], [60, 0], [55.6, 3.4], [47.6, 3.4]])), hi: pc('t2ch', () => poly([[47.6, -3.4], [55.6, -3.4], [56.6, -2], [48.4, -2]])), hik: 0.5 });
+    c.strokeStyle = shade(CYAN, -0.35); c.lineWidth = 0.4; c.beginPath(); c.moveTo(47.6, -3.4); c.lineTo(49, 0); c.lineTo(47.6, 3.4); c.moveTo(55.6, -3.4); c.lineTo(54.2, 0); c.lineTo(55.6, 3.4); c.moveTo(49, 0); c.lineTo(54.2, 0); c.stroke();
+    c.lineCap = 'round'; for (const [col, w] of [[INK, 2.6], [STL, 1.2]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(43, -1.4); c.quadraticCurveTo(45, -4.8, 49.4, -4.2); c.moveTo(43, 1.4); c.quadraticCurveTo(45, 4.8, 49.4, 4.2); c.stroke(); }
+  }, live(c, k) { glow(c, 52.5, 0, 11, '130,230,250', 0.6 + Math.sin(k.t * 2.6) * 0.2 + k.glow * 0.7); } };
+  W.staff_3 = { tip: 57, draw(c) {        // Cajado Rúnico: anel de prata com uma pedra-runa flutuando e runas girando em volta
+    pole(c, 't3h', -14, 43, 1.75, '#3c2c22');
+    for (const x of [-4, 10, 24, 38]) band(c, 't3r' + x, x, 1.2, 2.05, STL);
+    cel(c, pc('t3a', () => { const p = circ(49.4, 0, 6.6); p.arc(49.4, 0, 4.7, 0, TAU, true); return p; }), STL, { eo: true, sh: pc('t3as', () => rect(42, 1, 16, 8)) });
+  }, live(c, k) {                            // a pedra flutua no anel e três runas giram em volta
+    const by = Math.sin(k.t * 2.2) * 0.6, pul = 0.6 + Math.sin(k.t * 3) * 0.2 + k.glow * 0.6;
+    glow(c, 49.4, by, 7, '120,180,255', pul);
+    c.save(); c.translate(49.4, by); cel(c, pc('t3s', () => poly([[0, -3], [2.4, 0], [0, 3], [-2.4, 0]])), '#7fb4ff', { sh: pc('t3ss', () => poly([[2.4, 0], [0, 3], [-2.4, 0]])) });
+    c.strokeStyle = '#e8f4ff'; c.lineWidth = 0.45; c.beginPath(); c.moveTo(0, -1.6); c.lineTo(0, 1.6); c.moveTo(0, -0.4); c.lineTo(1, -1.2); c.stroke(); c.restore();
+    c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(150,200,255,.85)';
+    for (let i = 0; i < 3; i++) { const a = k.t * 1.6 + i * 2.094, x = 49.4 + Math.cos(a) * 8.8, y = Math.sin(a) * 8.8; c.fillRect(x - 0.45, y - 1.2, 0.9, 2.4); c.fillRect(x - 0.45, y - 1.2, 1.6, 0.7); }
+    c.restore();
+  } };
+  W.staff_4 = { tip: 58, draw(c) {        // Cajado do Eclipse: lua crescente de ouro abraçando um sol negro com coroa violeta
+    pole(c, 't4h', -14, 43, 1.75, '#26222c');
+    for (const x of [-10, 18, 40]) band(c, 't4r' + x, x, 1.3, 2.05, GLD);
+    cel(c, pc('t4o', () => circ(51.6, 0, 3.5)), '#17121f', { hi: pc('t4oh', () => circ(50.4, -1.2, 1)), hik: 0.6 });
+    const moon = pc('t4m', () => { const p = new Path2D(); p.arc(49.6, 0, 7.6, 0.75, TAU - 0.75, false); p.arc(52.4, 0, 6.2, TAU - 1.05, 1.05, true); p.closePath(); return p; });
+    cel(c, moon, GLD, { sh: pc('t4ms', () => rect(40, 1, 20, 9)) });
+  }, live(c, k) {                            // a coroa do eclipse respira em volta do sol negro
+    const pul = 0.6 + Math.sin(k.t * 2.4) * 0.25 + k.glow * 0.6;
+    glow(c, 51.6, 0, 9, '170,110,240', pul);
+    c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = `rgba(190,140,255,${(0.35 + 0.3 * pul).toFixed(3)})`; c.lineWidth = 1.1; c.beginPath(); c.arc(51.6, 0, 4.2 + Math.sin(k.t * 5) * 0.3, -0.9, 0.9); c.stroke(); c.restore();
+  } };
+
+  // ===== arcos (ficam em pé: a mão segura no meio; a corda puxa com k.draw) =====
+  // shape(t), t de -1 (ponta de cima) a 1 (ponta de baixo): x do arco; w(t): meia-espessura do braço.
+  const BOWS = {
+    bow_0: { h: 27, col: WOOD, x: t => 2 + 6.6 * (1 - t * t), w: t => 2.3 - 1.1 * Math.abs(t), tipCol: WOOD_D, grip: LEATH, arrow: BRZ, fl: '#d8c9a2' },
+    bow_1: { h: 27, col: '#7a4a28', x: t => { const r = Math.max(0, (Math.abs(t) - 0.7) / 0.3); return 2 + 7 * (1 - t * t) + 3.6 * r * r; }, w: t => 2.4 - 1.2 * Math.abs(t), tipCol: '#2a1e18', grip: WRAP, arrow: IRN, fl: RED },
+    bow_2: { h: 27, col: BONE, x: t => { const r = Math.max(0, (Math.abs(t) - 0.62) / 0.38); return 2 + 7.4 * (1 - t * t) + 5 * r * r; }, w: t => 2.8 - 1.4 * Math.abs(t), tipCol: '#5a4030', grip: LEATH, arrow: STL, fl: '#3a3a3a', bands: true },
+    bow_3: { h: 31, col: '#dccba2', x: t => { const r = Math.max(0, (Math.abs(t) - 0.75) / 0.25); return 2 + 6.8 * (1 - t * t) + 2.6 * r * r; }, w: t => 2.1 - 1.1 * Math.abs(t), tipCol: '#5fae4a', grip: '#cfd6de', arrow: MTH, fl: '#5fae4a', leaf: true },
+    bow_4: { h: 29, col: '#d4dce4', x: t => { const r = Math.max(0, (Math.abs(t) - 0.7) / 0.3); return 2 + 7.2 * (1 - t * t) + 3.4 * r * r; }, w: t => 2.4 - 1.2 * Math.abs(t), tipCol: GLD, grip: GLD, arrow: GLD, fl: '#fff2c0', sun: true },
+  };
+  function bowDraw(id) {
+    const B = BOWS[id];
+    return { tip: 30, bow: true, draw(c, k) {                       // já em pé: quem chama desfaz o giro da mão (o arco não gira com o braço)
+      const pull = (k.draw || 0) * 15, h = B.h, bend = pull * 0.18;   // puxada, o meio do arco recua um pouco
+      const g = pc(id + 'L' + Math.round(pull * 2), () => {          // o braço muda pouco ao puxar: guarda poucos desenhos (de meia em meia unidade)
+        const N = 20, X = t => B.x(t) - bend * (1 - t * t), L = [], Rr = [], M = [];
+        for (let i = 0; i <= N; i++) { const t = -1 + 2 * i / N, x = X(t), y = t * h, dx = X(Math.min(1, t + 0.01)) - X(Math.max(-1, t - 0.01)), dy = 0.02 * h, l = Math.hypot(dx, dy) || 1, nx = dy / l, ny = -dx / l, w = B.w(t);
+          L.push([x + nx * w, y + ny * w]); Rr.push([x - nx * w, y - ny * w]); M.push([x, y]); }
+        return { out: poly(L.concat(Rr.slice().reverse())), sh: poly(M.concat(Rr.slice().reverse())) };   // sombra: a metade de dentro (lado da corda)
+      });
+      const tx = B.x(1), sx = tx - pull;
+      // corda (atrás do braço) e flecha
+      c.lineCap = 'round'; c.strokeStyle = B.sun ? '#fff6d8' : '#efe6cf'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke();
+      if (B.sun) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,230,160,.35)'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke(); c.restore(); }
+      cel(c, g.out, B.col, { sh: g.sh, shk: -0.26 });
+      if (B.bands) { c.strokeStyle = shade(B.col, -0.5); c.lineWidth = 0.7; c.beginPath(); for (const t of [-0.75, -0.5, -0.25, 0.25, 0.5, 0.75]) { const x = B.x(t) - bend * (1 - t * t), y = t * h, w = B.w(t); c.moveTo(x - w, y); c.lineTo(x + w, y); } c.stroke(); }
+      // pontas
+      for (const s of [-1, 1]) {
+        const x = B.x(s), y = s * h;
+        if (B.leaf) { c.save(); c.translate(x, y); c.rotate(s * 0.6 - 0.3); cel(c, pc('bLf', () => { const p = new Path2D(); p.moveTo(0, 0); p.quadraticCurveTo(1.8, -1.4, 4, 0); p.quadraticCurveTo(1.8, 1.4, 0, 0); return p; }), B.tipCol, { lw: LW * 0.75 }); c.restore(); }
+        else cel(c, pc(id + 'tp' + s, () => circ(x, y, 1.25)), B.tipCol, { lw: LW * 0.8 });
+      }
+      // empunhadura no meio
+      const gx = B.x(0) - bend;
+      cel(c, rr(gx - 2.1, -3.4, 4.2, 6.8, 1.4), B.grip, { sh: rect(gx, -4, 3, 8) });
+      if (B.sun) { c.save(); c.translate(gx, 0); cel(c, pc('b4s', () => { const p = []; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? 2.4 : 4; p.push([Math.cos(a) * r, Math.sin(a) * r]); } return poly(p); }), GLD, {}); gem(c, 0, 0, 1.2, RED); c.restore(); }
+      if (k.draw > 0.05) {
+        c.strokeStyle = INK; c.lineWidth = 2.2; c.beginPath(); c.moveTo(sx, 0); c.lineTo(34, 0); c.stroke(); c.strokeStyle = '#d8c9a2'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(sx, 0); c.lineTo(34, 0); c.stroke();
+        cel(c, poly([[33.4, -2.4], [40.4, 0], [33.4, 2.4], [34.6, 0]]), B.arrow, { lw: LW * 0.8 });
+        for (const s of [-1, 1]) cel(c, poly([[sx + 0.4, 0], [sx + 4.6, 0], [sx + 2.2, s * 2.4], [sx - 0.6, s * 2.2]]), B.fl, { lw: LW * 0.7 });
+      }
+    } };
+  }
+  for (const id in BOWS) W[id] = bowDraw(id);
+
+  // ===== punhos (por cima das mãos do desenho; quadro do antebraço, em unidades do mundo) =====
+  // origem no meio do punho fechado, +x do cotovelo para os nós dos dedos; o punho do desenho vai de x≈-5 a x≈4.5, y≈-5..5.
+  /** Luva de couro cobrindo o punho inteiro e o pulso: a base das manoplas (o punho fechado do desenho some por baixo). */
+  function glove(c, dk, col, cuff) {
+    cel(c, rr(-8.6, -4.5, 5.2, 9, 1.4), dk(cuff || shade(col, -0.18)), { sh: rect(-9, 1, 6, 5) });
+    cel(c, rr(-4.6, -5.2, 9.6, 10.4, 3.4), dk(col), { sh: rect(-5, 1.4, 11, 5), hi: rect(-3, -5.2, 6, 1.3), hik: 0.2 });
+  }
+  const FISTS = [
+    (c, dk) => {          // Manoplas de Couro: luva de couro com duas tiras enroladas nos nós dos dedos
+      glove(c, dk, '#8a6038', LEATH);
+      c.strokeStyle = dk(shade(LEATH, -0.35)); c.lineWidth = 0.9; c.lineCap = 'round'; c.beginPath(); for (const x of [0.4, 2.8]) { c.moveTo(x, -4.8); c.lineTo(x + 0.6, 4.8); } c.stroke();
+    },
+    (c, dk) => {          // Punhos de Ferro: luva de couro e a placa de ferro nos nós dos dedos, com três calombos
+      glove(c, dk, LEATH);
+      const p = rr(1.4, -5.6, 3.8, 11.2, 1.4); for (const y of [-3.7, 0, 3.7]) { p.moveTo(5.2, y - 1.3); p.arc(5.2, y, 1.3, -Math.PI / 2, Math.PI / 2); }
+      cel(c, p, dk(IRN), { sh: rect(3.3, -6, 4, 12), hi: rect(1.4, -5.6, 3.8, 1.6) });
+    },
+    (c, dk) => {          // Garras de Aço: luva de couro, placa nas costas da mão e três lâminas curvas saindo dos nós dos dedos
+      for (const y of [-3.4, -0.6, 2.2]) { const b = pc('fc' + y, () => blade(1.6, 13.4, t => 1.1 * Math.pow(1 - t, 0.8), t => y + 2 * t * t, 10)); cel(c, b.out, dk(STL), { sh: b.sh, hi: b.hi }); }
+      glove(c, dk, '#3e3030');
+      cel(c, rr(-3.6, -5.2, 7, 4.4, 1.4), dk(STL), { sh: rect(-4, -2.4, 8, 3), hi: rect(-3.6, -5.2, 7, 1.2) });
+    },
+    (c, dk) => {          // Luvas de Mithril: manopla de placas, punho largo
+      cel(c, poly([[-10.4, -5.2], [-3.6, -4.2], [-3.6, 4.2], [-10.4, 5.2]]), dk(shade(MTH, -0.12)), { sh: rect(-11, 1, 8, 5), hi: rect(-10.4, -5.2, 7, 1.4) });
+      const l = new Path2D(); for (const x of [0.6, 2.8]) { l.moveTo(x, -5.2); l.lineTo(x, 5.2); }
+      cel(c, rr(-4.6, -5.4, 9.8, 10.8, 3.2), dk(MTH), { sh: rect(-5, 1.6, 11, 5), hi: rect(-4.6, -5.4, 9.8, 1.6), ln: l, lnw: 0.6 });
+    },
+    (c, dk) => {          // Punhos do Colosso: manopla de ouro enorme com espetos e rubi no punho
+      for (const y of [-3.8, 0, 3.8]) cel(c, poly([[5.4, y - 1.5], [10.6, y], [5.4, y + 1.5]]), dk(STL), { sh: poly([[5.4, y], [10.6, y], [5.4, y + 1.5]]) });
+      cel(c, poly([[-11.6, -6.2], [-4.6, -5], [-4.6, 5], [-11.6, 6.2]]), dk(shade(GLD, -0.12)), { sh: rect(-12, 1, 8, 6), hi: rect(-11.6, -6.2, 7, 1.4) });
+      cel(c, rr(-5.6, -6.2, 11.6, 12.4, 3.6), dk(GLD), { sh: rect(-6, 1.8, 13, 6), hi: rect(-5.6, -6.2, 11.6, 1.8) });
+      gem(c, -8.2, 0, 1.6, RED);
+    },
+  ];
+
+  // ---------- carimbo ----------
+  // Uma lendária tem 20+ peças, cada uma com recorte para a sombra; repintar tudo a cada quadro custava ~0,5 ms a mais por quadro
+  // num celular simulado (CPU ×4, duas lendárias). A parte parada é pintada UMA vez numa imagem, no tamanho em que aparece na tela,
+  // e depois só carimbada (um drawImage, girado junto com o braço); o que se mexe vai ao vivo por cima.
+  // Tamanhos em degraus de √2 (a imagem nunca é menor que a tela, então não borra): uma arma que cresce ou encolhe com a câmera
+  // gera no máximo uns 3 carimbos, não um por quadro. Canvas na memória comum (AoB.canvas): ver src/core/util.js.
+  const BB = { sword: [-13, -11, 2, 11], dagger: [-12, -8, 2, 8], axe: [-13, -18, 2, 36], hammer: [-14, -16, 3, 16], spear: [-30, -8, 2, 8], staff: [-16, -10, 2, 10], bow: [-6, -36, 16, 36], fist: [-13, -8, 14.5, 9] };   // [x0, y0, x1, y1]; x1 a contar da ponta (menos arco e punho)
+  const BAKED = new Map();
+  let useStamp = !!(g.document && AoB.canvas);
+  function stamp(c, key, bb, paint) {
+    const m = c.getTransform(), sc = Math.hypot(m.a, m.b) || 1;
+    const q = Math.min(16, Math.pow(2, Math.ceil(Math.log2(Math.max(0.5, sc)) * 2) / 2)), id = key + '@' + q;
+    let im = BAKED.get(id);
+    if (!im) {
+      const [x0, y0, x1, y1] = bb, cv = AoB.canvas((x1 - x0) * q, (y1 - y0) * q), o = cv.getContext('2d');
+      o.scale(q, q); o.translate(-x0, -y0); paint(o);
+      // só a parte pintada vai para a tela: cada pixel transparente da caixa também custa no carimbo
+      const W = cv.width, H = cv.height, a = o.getImageData(0, 0, W, H).data; let l = W, t = H, r = -1, btm = -1;
+      for (let y = 0; y < H; y++) for (let x = 0, i = y * W * 4 + 3; x < W; x++, i += 4) if (a[i]) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > btm) btm = y; }
+      if (r < 0) { l = t = 0; r = btm = 0; }
+      im = { cv, sx: l, sy: t, sw: r - l + 1, sh: btm - t + 1, x0: x0 + l / q, y0: y0 + t / q, w: (r - l + 1) / q, h: (btm - t + 1) / q }; BAKED.set(id, im);
+      if (BAKED.size > 64) BAKED.delete(BAKED.keys().next().value);       // o mais antigo sai (na luta são 2 armas; a praça tem mais)
+    }
+    c.drawImage(im.cv, im.sx, im.sy, im.sw, im.sh, im.x0, im.y0, im.w, im.h);
+  }
+
+  // ---------- interface ----------
+  const has = (cls, tier) => !!W[`${cls}_${tier | 0}`];
+  const K0 = { t: 0, glow: 0, draw: 0, wa: 0 };
+  /** Desenha a arma no quadro da arma (já transladado, girado e em escala WS). Devolve onde fica a ponta (x). */
+  function draw(c, cls, tier, pup, P) {
+    const id = `${cls}_${Math.max(0, Math.min(4, tier | 0))}`, d = W[id]; if (!d) return 0;
+    const k = { t: pup ? pup.t || 0 : 0, glow: P ? P.glow || 0 : 0, draw: P ? P.draw || 0 : 0, wa: P ? P.wa || 0 : 0 };
+    c.save();
+    if (d.bow) c.rotate(-k.wa - 0.02);                                      // o arco fica sempre em pé
+    if (useStamp && !(d.bow && k.draw > 0.01)) { const b = BB[cls]; stamp(c, id, [b[0], b[1], d.bow ? b[2] : d.tip + b[2], b[3]], o => d.draw(o, K0)); }
+    else d.draw(c, k);                                                      // arco sendo puxado: a forma muda a cada quadro
+    if (d.live) d.live(c, k);
+    c.restore();
+    return d.tip;
+  }
+  /** Peças das armas de punho por cima da mão do desenho (as duas mãos; a de longe mais escura). Chamado por render/body.js
+   *  logo depois de pintar o antebraço; h = a mão (rig.hand ou rig.bhand, com kx/ky do cotovelo). */
+  function fist(c, tier, h, far) {
+    const t = Math.max(0, Math.min(4, tier | 0)), f = FISTS[t]; if (!f || !h) return;
+    const a = Math.atan2(h.y - h.ky, h.x - h.kx), dk = far ? col => shade(col, -0.22) : col => col;
+    c.save(); c.translate(h.x, h.y); c.rotate(a);
+    if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}`, BB.fist, o => f(o, dk)); else f(c, dk);
+    c.restore();
+  }
+
+  // ---------- ícones (loja, inventário, espólio): a própria arma, na diagonal ----------
+  // Arma comprida inteira numa caixa de 45 px vira um risco fino; o ícone mostra a parte que diz o que ela é (a cabeça do machado,
+  // a ponta da lança, o topo do cajado) e deixa o cabo sair pela quina de baixo, como nos ícones de loja de RPG.
+  const ICON_FROM = { sword: -11, dagger: -10, axe: 13, hammer: 11 }, ICON_TIP = { spear: 30, staff: 27 };   // janela: de x até a ponta (ou as últimas N unidades)
+  const ICONS = new Map();
+  /** URL de imagem da arma do item (id = 'w_sword_2'...) para um <img> de px CSS (a imagem tem px × a densidade da tela). */
+  function iconURL(id, px) {
+    const m = /^w_([a-z]+)_(\d)$/.exec(id || ''); if (!m) return null;
+    const cls = m[1], t = +m[2], d = W[`${cls}_${t}`];
+    if (cls === 'fist' ? !FISTS[t] : !d) return null;
+    const key = id + '@' + px; if (ICONS.has(key)) return ICONS.get(key);
+    let url = null;
+    try {
+      const S = 640, tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const c = tmp.getContext('2d');
+      const k0 = { t: 0, glow: 0, draw: 0, wa: 0 };
+      let paint;
+      if (cls === 'fist') paint = () => { c.scale(11, 11); c.rotate(-0.55); c.translate(-1, 0);      // um punho fechado de pele, com a peça por cima
+        cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); };
+      else if (cls === 'bow') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); d.draw(c, k0); };     // sem flecha: o arco enche a diagonal e se lê melhor
+      else { const x0 = ICON_TIP[cls] ? d.tip - ICON_TIP[cls] : (ICON_FROM[cls] || 0), len = d.tip - x0 + 4;
+        paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } d.draw(c, k0); if (d.live) d.live(c, k0); }; }
+      // 1ª passada (só a janela) mede o quadro; 2ª pinta a arma inteira, e o cabo que passar da janela sai pela quina
+      const pass = clip => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S); c.save(); c.translate(S / 2, S / 2); paint(clip); c.restore(); };
+      pass(true);
+      const data = c.getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = -1, y1 = -1;
+      for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) if (data[(y * S + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) return null;
+      if (cls !== 'fist' && cls !== 'bow') pass(false);
+      const side = Math.max(x1 - x0, y1 - y0) / 0.9, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      const dpr = Math.min(3, Math.max(2, g.devicePixelRatio || 1)), N = Math.round(px * dpr), out = document.createElement('canvas'); out.width = out.height = N;
+      const o = out.getContext('2d'); o.imageSmoothingQuality = 'high';
+      o.drawImage(tmp, cx - side / 2, cy - side / 2, side, side, 0, 0, N, N);
+      url = out.toDataURL('image/png');
+    } catch (e) { url = null; }
+    ICONS.set(key, url); return url;
+  }
+
+  R.Weapons = { has, draw, fist, iconURL, ids: () => Object.keys(W), _W: W, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
+})(typeof window !== 'undefined' ? window : globalThis);

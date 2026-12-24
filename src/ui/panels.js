@@ -75,7 +75,7 @@
       rule ? el('div', { class: 'item__meta', style: { color: 'var(--bronze-4)' } }, `${rule.name}: ${rule.text}`) : null,
       en ? el('div', { class: 'item__meta ench-line', style: { color: en.color } }, el('span', { html: I().svg(en.icon, 13) }), ` ${en.name}: ${en.verb.toLowerCase()}`) : null,
       P.runeLine ? P.runeLine(id) : null);
-    const ico = el('span', { class: 'item__ico', html: I().svg(it.icon || 'bag', 24) });
+    const ico = el('span', { class: 'item__ico', html: I().item(it, 24) });
     const row = el('div', { class: `item rar rar--${rar}${rar === 'legend' ? ' item--legend' : ''}` }, ico, main);
     if (delta !== null && delta !== 0) row.append(el('span', { class: delta > 0 ? 'delta-up' : 'delta-down', 'data-tip': delta > 0 ? 'Melhor que o equipado' : 'Pior que o equipado' }, el('span', { html: I().svg(delta > 0 ? 'chevron' : 'minus', 14) }), (delta > 0 ? '+' : '') + delta));
     return row;
@@ -164,7 +164,7 @@
     for (const id of weapons) {
       const it = D.item(id), cur = Game.enchantOf(hero, id), E = cur && D.enchants[cur];
       const b = el('button', { class: 'ench-wpn' + (id === enchSel ? ' is-on' : ''), type: 'button', 'aria-pressed': String(id === enchSel), style: E ? { '--ench': E.color } : null },
-        el('span', { class: 'item__ico', html: I().svg(it.icon || 'sword', 22) }), el('span', { class: 'grow' }, el('b', null, it.name), el('small', null, id === hero.equipment.weapon ? 'Equipada' : 'Na bolsa')),
+        el('span', { class: 'item__ico', html: I().item(it, 22) }), el('span', { class: 'grow' }, el('b', null, it.name), el('small', null, id === hero.equipment.weapon ? 'Equipada' : 'Na bolsa')),
         E ? el('span', { class: 'ench-dot', html: I().svg(E.icon, 16), 'data-tip': E.name }) : null);
       b.addEventListener('click', () => { enchSel = id; AoB.Audio.play('ui_tab'); redraw(); });
       pick.append(b);

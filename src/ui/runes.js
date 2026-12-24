@@ -118,7 +118,7 @@
     for (const id of pieces) {
       const it = D.item(id), r = Game.runeOf(hero, id), R = r && D.runes[r.id], RC = R && D.runeCultures[R.culture];
       const b = el('button', { class: 'ench-wpn' + (id === sel[cult] ? ' is-on' : ''), type: 'button', 'aria-pressed': String(id === sel[cult]), 'data-piece': id, style: R ? { '--ench': RC.color } : null },
-        el('span', { class: 'item__ico', html: I().svg(it.icon || 'bag', 22) }), el('span', { class: 'grow' }, el('b', null, it.name), el('small', null, Object.values(hero.equipment).includes(id) ? 'Equipada' : 'Na bolsa')),
+        el('span', { class: 'item__ico', html: I().item(it, 22) }), el('span', { class: 'grow' }, el('b', null, it.name), el('small', null, Object.values(hero.equipment).includes(id) ? 'Equipada' : 'Na bolsa')),
         R ? el('span', { class: 'ench-dot', html: I().svg(R.icon, 16), 'data-tip': `${R.name} ${D.runeGrades[Game.runeGrade(r)]}` }) : null);
       b.addEventListener('click', () => { sel[cult] = id; AoB.Audio.play('ui_tab'); redraw(); });
       pick.append(b);

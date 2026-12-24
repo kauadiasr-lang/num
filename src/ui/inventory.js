@@ -108,7 +108,7 @@
       for (const s of SLOTS) {
         const id = hero.equipment[s.id], it = id ? D.item(id) : null, b = slotEls[s.id], box = b.firstChild, rar = it ? it.rarity || 'common' : '';
         b.className = 'inv-slot' + (it ? ` is-full rar rar--${rar}` : '') + (sel && sel.from === 'slot' && sel.slot === s.id ? ' is-sel' : '');
-        box.innerHTML = I().svg(it ? it.icon : s.icon, it ? 28 : 24);
+        box.innerHTML = it ? I().item(it, 28) : I().svg(s.icon, 24);
         runeDot(box, id);
         b.setAttribute('aria-label', `${s.name}: ${it ? it.name : s.id === 'weapon' ? 'punhos (sem arma)' : 'vazio'}`);
         b.dataset.tip = it ? `${s.name}: ${it.name}` : `${s.name} — ${s.id === 'weapon' ? 'punhos' : 'vazio'}`;
@@ -125,7 +125,7 @@
         const it = e.it, rar = it.rarity || 'common', cur = it.slot !== 'consumable' ? D.item(hero.equipment[it.slot]) : null;
         const up = better(it, cur);
         const c = el('button', { class: `inv-cell rar rar--${rar}${e.k === sk ? ' is-sel' : ''}`, type: 'button', role: 'gridcell', 'data-k': e.k, 'aria-label': it.name + (e.n ? ` ×${e.n}` : ''), 'data-tip': it.name },
-          el('span', { class: 'inv-cell__ico', html: I().svg(it.icon || 'bag', 26) }));
+          el('span', { class: 'inv-cell__ico', html: I().item(it, 26) }));
         if (up) c.append(el('span', { class: 'inv-cell__up', 'aria-hidden': 'true', html: I().svg('chevron', 12) }));
         if (e.n) c.append(el('b', { class: 'inv-cell__n' }, String(e.n)));
         if (!e.n) runeDot(c, it.id);
@@ -231,7 +231,7 @@
       if (!drag.moved) {
         if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
         drag.moved = true; const it = selItem(drag.s);
-        ghost = el('div', { class: `inv-ghost rar rar--${it.rarity || 'common'}`, html: I().svg(it.icon, 28) }); doc.body.append(ghost);
+        ghost = el('div', { class: `inv-ghost rar rar--${it.rarity || 'common'}`, html: I().item(it, 28) }); doc.body.append(ghost);
         root.classList.add('is-dragging'); drag.srcEl.classList.add('is-lift');
         if (drag.s.from === 'bag') for (const k in slotEls) slotEls[k].classList.toggle('is-target', k === it.slot);
         else grid.classList.add('is-target');

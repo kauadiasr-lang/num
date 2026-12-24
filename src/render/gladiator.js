@@ -625,7 +625,10 @@
       const cls = this.equip.cls; c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(WS, WS);
       const blade = (len, wid, tipPt) => { c.fillStyle = INK; c.beginPath(); c.moveTo(-3, -wid - 1.4); c.lineTo(len + 2, 0); c.lineTo(-3, wid + 1.4); c.closePath(); c.fill(); const gr = c.createLinearGradient(0, -wid, 0, wid); gr.addColorStop(0, shade(wm, 0.35)); gr.addColorStop(0.5, wm); gr.addColorStop(1, wd); c.fillStyle = gr; c.beginPath(); c.moveTo(0, -wid); c.lineTo(len - (tipPt ? 0 : 3), -wid * (tipPt ? 0.35 : 0.8)); c.lineTo(len + 0.5, 0); c.lineTo(len - (tipPt ? 0 : 3), wid * (tipPt ? 0.35 : 0.8)); c.lineTo(0, wid); c.closePath(); c.fill(); };
       let tipX = 0;
-      if (cls === 'sword') { blade(40, 2.6, true); c.fillStyle = INK; c.fillRect(-2, -6, 5, 12); c.fillStyle = '#c9a24a'; c.fillRect(-1, -5, 3, 10); c.fillStyle = '#4a3320'; c.fillRect(-9, -1.6, 8, 3.2); tipX = 42; }
+      // as 40 armas desenhadas uma a uma (src/render/weapons.js); o desenho simples abaixo fica de reserva (e para os punhos do boneco por código)
+      const RW = R.Weapons, wt = this.equip.wTier | 0;
+      if (RW && RW.has(cls, wt)) tipX = RW.draw(c, cls, wt, this, P);
+      else if (cls === 'sword') { blade(40, 2.6, true); c.fillStyle = INK; c.fillRect(-2, -6, 5, 12); c.fillStyle = '#c9a24a'; c.fillRect(-1, -5, 3, 10); c.fillStyle = '#4a3320'; c.fillRect(-9, -1.6, 8, 3.2); tipX = 42; }
       else if (cls === 'dagger') { blade(21, 2.2, true); c.fillStyle = INK; c.fillRect(-1, -4.4, 4, 8.8); c.fillStyle = '#c9a24a'; c.fillRect(0, -3.6, 2.2, 7.2); c.fillStyle = '#4a3320'; c.fillRect(-7, -1.5, 6, 3); tipX = 23; }
       else if (cls === 'axe' || cls === 'hammer') {
         c.fillStyle = INK; c.fillRect(-9, -2.8, 44, 5.6); c.fillStyle = '#6a4a2e'; c.fillRect(-8, -1.8, 42, 3.6);
@@ -751,7 +754,7 @@
   R.equipLook = function (equip, enchants, runes) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
     const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged);
-    return { cls: w ? w.cls : 'fist', wTier: w ? w.tier : 0, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
+    return { cls: w ? w.cls : 'fist', wTier: w ? w.tier : 0, wId: w ? w.id : null, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
       hands: pc(equip.hands), legs: pc(equip.legs), feet: pc(equip.feet), thr: th ? th.kind : null, thrTier: th ? th.tier : 0,     // peças dos espaços novos: aparecem no corpo
       ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes) };
   };

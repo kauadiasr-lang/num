@@ -144,7 +144,7 @@
       const vault = () => {
         const box = el('div', { class: 'stack' }), bagItems = hero.bag.filter(id => D.item(id) && D.item(id).slot !== 'consumable');
         box.append(el('p', { class: 'prose muted' }, `Peças guardadas aqui não ocupam a bolsa (${hero.bag.length}/60) e continuam suas: encantamentos e runas ficam nelas. ${b.vault.length}/${Game.BANK.VAULT} lugares.`));
-        const card = (id, act) => { const it = D.item(id); return el('div', { class: 'card row bank__item' }, el('span', { class: 'item__ico', html: I().svg(it.icon || 'bag', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('small', { class: 'muted' }, P.statsOf ? P.statsOf(it) : '')), act); };
+        const card = (id, act) => { const it = D.item(id); return el('div', { class: 'card row bank__item' }, el('span', { class: 'item__ico', html: I().item(it, 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('small', { class: 'muted' }, P.statsOf ? P.statsOf(it) : '')), act); };
         const cols = el('div', { class: 'bank__cols' });
         const left = el('div', { class: 'stack' }, el('div', { class: 'bank__lbl' }, el('span', { html: I().svg('lock', 15) }), `No cofre (${b.vault.length})`));
         if (!b.vault.length) left.append(el('p', { class: 'muted' }, 'Vazio.'));

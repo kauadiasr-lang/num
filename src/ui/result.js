@@ -172,7 +172,7 @@
       if (rw.drop) {
         const it = D.item(rw.drop) || { name: rw.drop, rarity: 'common', icon: 'bag' };
         if (it.slot && it.slot !== 'consumable' && it.slot !== 'material') Tips.first('loot', null, { any: true });     // aparece depois do resultado, na praça
-        body.append(el('div', { class: `res__drop rar--${it.rarity || 'common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'bag', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, `${(D.rarityNames && D.rarityNames[it.rarity]) || it.rarity || ''} · novo no seu baú`))));
+        body.append(el('div', { class: `res__drop rar--${it.rarity || 'common'}` }, el('span', { class: 'item__ico', html: AoB.Icons.item(it, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, `${(D.rarityNames && D.rarityNames[it.rarity]) || it.rarity || ''} · novo no seu baú`))));
       }
       // cartaz de procurado: a recompensa do cartaz, por cima do que a luta pagou (src/game/side.js)
       if (rw.wanted) body.append(el('div', { class: 'res__drop rar--rare' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('scroll', 26) }), el('div', { class: 'grow' },

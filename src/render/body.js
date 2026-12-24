@@ -551,6 +551,8 @@
           c.restore();
         }
         part(c, S, atlas, lvl, T, n);
+        // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
+        if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons) R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo');
         if (n === 'torso') this._torsoGear(c, ctx);
         else if (n === 'head') { this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (this.look.leaf) this._leafCrown(c, ctx); if (this.look.shade) this._wisps(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
         else if (n === 'armB_up') this._armGear(c, ctx);
