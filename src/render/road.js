@@ -877,6 +877,7 @@
   const SHORT = { porto: 'Porto', gorkhal: 'Gorkhal', sylvaneth: 'Sylvaneth', kharzum: 'Kharzum' };
   Road.short = id => SHORT[id] || (D.cities[id] ? D.cities[id].name : id);
   Road.BAND_PX = 8;      // largura de cada faixa das rampas entre terras, em px de tela (ver _layer)
-  Object.assign(Road, { H0, BASE, WALK, NPC_Y, ROAD_T, ROAD_B, CH, PROPS, drawAnimal, drawCart, drawBat, BatSky });
+  // toon: as primitivas do traço dos bichos, para as montarias (src/render/mount.js) saírem do mesmo desenhista
+  Object.assign(Road, { H0, BASE, WALK, NPC_Y, ROAD_T, ROAD_B, CH, PROPS, drawAnimal, drawCart, drawBat, BatSky, toon: { leg, eye, hide, ear, poly, ink, strokes, sh, mixc, INK, OL } });
   R.Road = Road;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -144,6 +144,19 @@
   background: linear-gradient(180deg, #6b8296, #4b5e70); clip-path: polygon(0 0, 100% 0, 80% 100%, 20% 100%); opacity: 1; }
 [data-theme='gate'] .panel::after { display: none; }
 
+/* ---------- Estábulo: tábuas de celeiro, palha dourada, ferradura no topo ---------- */
+[data-theme='stable'] {
+  --pn-bg: radial-gradient(90% 45% at 50% -4%, rgba(232,196,110,.12), transparent 66%),
+    repeating-linear-gradient(90deg, transparent 0 38px, rgba(0,0,0,.34) 38px 40px, rgba(255,214,140,.05) 40px 41px),
+    var(--noise), linear-gradient(180deg, #3a2414, #2c1b0e 58%, #20140a);
+  --pn-edge: #6e4a26; --pn-ring: rgba(226,190,104,.34); --pn-radius: 10px;
+  --pn-acc: #e8c46e; --pn-acc2: #d9b98a; --pn-title: #fbe3a8; --pn-rule: rgba(232,196,110,.26);
+  --pn-card: rgba(28,17,8,.62); --pn-card-edge: rgba(232,196,110,.26); --pn-card-hi: rgba(62,40,20,.86); --pn-chip-edge: rgba(232,196,110,.44);
+}
+[data-theme='stable'] .panel::before { top: 2px; left: 50%; width: 34px; height: 22px; transform: translateX(-50%); border: 5px solid #9aa0a8; border-top: 0;
+  border-radius: 0 0 17px 17px; background: none; opacity: .9; }
+[data-theme='stable'] .panel::after { display: none; }
+
 /* ---------- Beco: noite fria e um lampião; sem enfeite, borda tracejada de muro velho ---------- */
 [data-theme='beco'] {
   --pn-bg: radial-gradient(65% 40% at 50% -6%, rgba(255,196,92,.18), transparent 70%), var(--noise), linear-gradient(180deg, #171b24, #10131a 60%, #0b0d12);

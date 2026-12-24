@@ -49,6 +49,11 @@
         if (d < CATCH) { h.catch(m); return; }
         if (Math.abs(p.x - m.home) > P.giveUp || d > 1600) { m.mode = m.kind === 'afogado' ? 'sink' : 'back'; m.sus = 0; if (m.kind === 'carnical') m.wary = P.wary; h.lost(m); }
         return;
+      case 'down': {                 // a marrada do carneiro: voa para trás, fica tonto e depois volta para casa desconfiado
+        p.x += m.kv * dt; p.tx = p.x; m.kv *= Math.exp(-5 * dt);
+        if ((m.stun -= dt) <= 0) { m.mode = m.kind === 'afogado' ? 'sink' : 'back'; m.sus = 0; p.setState('idle'); if (m.kind === 'carnical') m.wary = P.wary; }
+        return;
+      }
       case 'back': case 'sink': {
         const gs = Math.sign(m.home - p.x); if (Math.abs(m.home - p.x) > 6) { walk(gs, BACK_SPD); return; }
         if (m.mode === 'sink') { m.rise = Math.max(0, m.rise - dt / 0.8); if (m.rise <= 0) { m.mode = 'hide'; p.setState('idle'); } return; }
@@ -58,7 +63,7 @@
     }
   }
 
-  /** Controlador de um lugar. o = { state, hero, G: { NPC_Y }, fight(def), say(pup, name, text), place } */
+  /** Controlador de um lugar. o = { state, hero, G: { NPC_Y }, fight(def), say(pup, name, text), place, ram?(pup) } */
   function make(o) {
     const { hero, G } = o, UI = AoB.UI, R = AoB.Render, EP = R.EncProps, C = AoB.cosmetic;
     let mons = [], t = 0, busy = false, chewT = 0, dripT = 0;
@@ -78,13 +83,19 @@
         mode: kind === 'carnical' ? 'feed' : kind === 'afogado' ? 'hide' : 'drift' };
       wrap(m); mons.push(m); return m;
     }
+    // derrubado: velocidade que cai até parar a ~RAM_KNOCK de distância (v0 / 5 por segundo de atrito), tonto por RAM_STUN
+    function knock(m) {
+      const M = AoB.Game.MOUNT, s = Math.sign(m.pup.x - hero.x) || -hero.facing;
+      m.mode = 'down'; m.kv = s * M.RAM_KNOCK * 5; m.stun = M.RAM_STUN; m.pup.facing = -s; m.pup.setState('stun');
+    }
     function fight(m, ambush) {
       if (busy || UI.stack.length || AoB.Engine.busy) return; busy = true;
       o.fight(Object.assign({}, m.def, ambush ? { ambushed: true } : { charged: true }));
     }
     const H = {
       hero, vx: 0, running: false,
-      catch: m => fight(m, false),
+      // o = { ram(pup) }: montado no carneiro, a marrada da viagem derruba quem alcançou o herói e a luta não acontece
+      catch: m => { if (o.ram && o.ram(m.pup)) { knock(m); return; } fight(m, false); },
       alarm: m => {
         const P = AoB.Data.prowlers[m.kind], B = BANNER[m.kind];
         if (m.kind === 'afogado') { AoB.Audio.play('cave_drip', { vol: 0.6, rate: 0.7 }); AoB.Audio.play('gasp', { vol: 0.4, rate: 0.5, delay: 0.25 }); }
@@ -150,8 +161,10 @@
     }
     function use(n) { if (n && n.m && mons.includes(n.m)) fight(n.m, true); }
     const chasing = () => mons.some(m => m.mode === 'alert' || m.mode === 'chase' || m.mode === 'rise');
+    /** O que ainda não acordou (o faro do lobo marca): carniçal comendo, afogado na poça, vulto vagando. */
+    const hidden = () => mons.filter(m => (m.mode === 'feed' || m.mode === 'hide' || m.mode === 'drift') && m.sus < 1).map(m => ({ id: m, x: m.pup.x, y: m.mode === 'hide' ? G.NPC_Y - 30 : m.pup.y - m.pup.height }));
     // remove: quem saiu do lugar (na mata, o vulto vencido ou a noite que virou dia)
-    return { add, update, cull, pups, drawBack, drawFront, near, use, chasing, list: () => mons, remove: m => { mons = mons.filter(x => x !== m); }, reset: () => { busy = false; } };
+    return { add, update, cull, pups, drawBack, drawFront, near, use, chasing, hidden, list: () => mons, remove: m => { mons = mons.filter(x => x !== m); }, reset: () => { busy = false; } };
   }
   AoB.Prowl = { make, step };
 })(typeof window !== 'undefined' ? window : globalThis);

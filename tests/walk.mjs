@@ -312,6 +312,36 @@ const STEPS = [
     const end = await p.evaluate(() => { const w = AoB.Run.state.world; return { city: w.city, road: !!w.road, seen: w.visited, trips: AoB.Run.state.stats.trips }; });
     t.check('chegou na cidade escolhida', end.city === to && !end.road && end.seen.includes(to) && end.trips === 1, end);
   }],
+  ['montaria', async (p, t) => {
+    // ideia 16: o estábulo da praça (o último lugar da lista, o segundo da rua), comprar o animal da cidade, sair montado,
+    // apear e montar com F, e galopar na estrada (mais rápido que correndo a pé)
+    await newRun(p, { level: 8, time: 14, city: 'porto' }); await p.evaluate(() => { AoB.Run.state.hero.gold = 2000; });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    const pins = await p.locator('.pz-map__pin').count();
+    await p.locator('.pz-map__pin').nth(pins - 1).click(); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'stable'), null, { timeout: 25000 }); await p.waitForTimeout(500);
+    t.check('estábulo abre com o tema dele e o cavalo do porto', await p.evaluate(() => !!document.querySelector('.modal[data-theme="stable"]') && /Cavalo do Porto/.test(document.querySelector('.modal .panel').textContent)));
+    const pic = await p.evaluate(() => { const c = document.querySelector('.stable__pic'); if (!c) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 200) n++; return n; });
+    t.check('retrato do animal desenhado no painel', pic > 800, pic);
+    await t.layout('estábulo'); await t.shot('estabulo');
+    await p.locator('.panel button:has-text("Comprar")').click(); await p.waitForTimeout(400);
+    const h = await p.evaluate(() => { const h = AoB.Run.state.hero; return { mounts: h.mounts, gold: h.gold, riding: h.riding }; });
+    t.check('comprou o cavalo e saiu montado', h.mounts && h.mounts.join() === 'cavalo' && h.gold === 2000 - 900 && h.riding === true, h);
+    await t.layout('estábulo (comprado)'); await p.keyboard.press('Escape'); await p.waitForTimeout(500); await closeTips(p);
+    t.check('na praça, montado', await p.evaluate(() => { const r = AoB.qaPlaza.ride(); return r && r.on && r.kind === 'cavalo' && r.pose === 'ride'; }));
+    await p.keyboard.press('KeyF'); await p.waitForTimeout(400);
+    t.check('F apeia', await p.evaluate(() => !AoB.qaPlaza.ride().on && !AoB.Run.state.hero.riding));
+    await p.keyboard.press('KeyF'); await p.waitForTimeout(400);
+    t.check('F monta de novo (o cavalo estava do lado)', await p.evaluate(() => AoB.qaPlaza.ride().on && AoB.Run.state.hero.riding === true));
+    await p.keyboard.down('KeyD'); await p.waitForTimeout(800); await p.keyboard.up('KeyD'); await p.waitForTimeout(200); await closeTips(p); await t.shot('praca_montado');
+    // estrada: galopar 2 s anda bem mais que correr a pé (370/s)
+    await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(400);
+    await p.locator('.panel button:has-text("Sair a pé")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(1500); await closeTips(p);
+    const a = await p.evaluate(() => AoB.qaRoad.x());
+    await p.keyboard.down('KeyD'); await p.keyboard.down('ShiftLeft'); await p.waitForTimeout(2000); await p.keyboard.up('ShiftLeft'); await p.keyboard.up('KeyD');
+    const b = await p.evaluate(() => AoB.qaRoad.x());
+    t.check(`galope na estrada: ${Math.round(b - a)} passos em 2 s (correndo a pé seriam ~740)`, b - a > 1050, [a, b]);
+    await t.shot('estrada_galope');
+  }],
   ['encontros', async (p, t) => {
     // Encontros da estrada: cada um está no chão (não é pop-up). Chega perto de cada encontro sem luta da viagem, usa, e confere
     // que a conversa abre e cabe no painel; os de luta só são vistos de longe (chegar perto faz o bando agir).

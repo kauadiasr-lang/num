@@ -31,6 +31,9 @@
     // o ouro antes de dormir na rua ou de arriscar uma luta (src/game/bank.js), e o beco onde se dorme de graça (src/game/vitals.js)
     { id: 'bank', role: 'banker', x: 7060, w: 300, h: 300, name: 'Banco', icon: 'coin', verb: 'Entrar no banco' },
     { id: 'beco', role: null, x: 8300, w: 220, h: 200, name: 'Beco', icon: 'sleep', verb: 'Dormir na rua' },
+    // o estábulo fica logo depois do Portão (quem chega de viagem deixa o animal ali), no lugar da primeira casa; acrescentado no
+    // fim da lista pela mesma razão do banco, mas na rua ele é o segundo prédio (a ordem da lista não é a da rua)
+    { id: 'stable', role: null, x: 700, w: 230, h: 280, name: 'Estábulo', icon: 'paw', verb: 'Ver os animais' },
   ];
   const WORLD_W = 9000;
   // postes nos vãos sem placa pendurada (placa e poste no mesmo vão se atropelavam); dois ladeiam a fonte da praça central
@@ -278,6 +281,27 @@
     // sacos de moedas amarrados ao lado da porta: o ofício antes da placa
     for (const [x, sc] of [[-76, 1], [-56, 0.78], [78, 0.9]]) { const r = 14 * sc, y = -28 - r; c.beginPath(); c.ellipse(x, y, r, r * 1.05, 0, 0, 6.283); ink(c, '#a9884e', 2.6); strokes(c, [x - r * 0.45, y - r * 0.95, x + r * 0.45, y - r * 0.95], 3, 1); c.fillStyle = '#e6bf5a'; c.beginPath(); c.arc(x - r * 0.2, y + r * 0.1, r * 0.28, 0, 6.283); c.fill(); }
   };
+  // Estábulo: celeiro baixo e largo com o portão de tábuas aberto. O animal da cidade fica na porta, desenhado ao vivo pela cena
+  // (src/scenes/plaza.js), por isso o vão do portão é escuro e vazio aqui: palha no chão, o cocho d'água e um fardo de feno.
+  PAINT.stable = function (c, S, p, wl) {
+    const pal = S.pal, W = p.w / 2;
+    wall(c, S, -W + 6, -214, p.w - 12, 214, { col: sh(pal.wall2, 0.12) });
+    roof(c, S, -W + 6, W - 6, -214, { h: 58 });
+    c.beginPath(); c.rect(-66, -150, 132, 150); ink(c, DARK, 3);                                   // o vão do portão
+    c.fillStyle = '#c9a85a'; c.fillRect(-63, -13, 126, 11);                                        // palha no chão de dentro
+    strokes(c, [-52, -10, -44, -20, -30, -11, -24, -21, 8, -10, 14, -19, 34, -11, 42, -20, 50, -10, 58, -18], 2, 0.7, '#e6cf88');
+    for (const s of [-1, 1]) {                                                                     // as folhas do portão, abertas
+      const x = s < 0 ? -100 : 66; box(c, x, -150, 34, 150, TIMBER, 3);
+      strokes(c, [x, -150, x + 34, 0, x + 34, -150, x, 0, x, -75, x + 34, -75], 2.4, 0.5);
+    }
+    box(c, -78, -162, 156, 13, TIMBER, 3);                                                         // verga
+    c.beginPath(); c.arc(0, -128, 10, 0.15 * Math.PI, 0.85 * Math.PI, true); c.lineWidth = 5; c.strokeStyle = INK; c.stroke();   // ferradura da sorte (aberta para cima)
+    c.lineWidth = 2.6; c.strokeStyle = '#9aa0a8'; c.stroke();
+    plaque(c, S, 0, -188, 'paw', 50);
+    box(c, W - 74, -30, 58, 30, TIMBER, 3); c.fillStyle = '#5f8fb0'; c.fillRect(W - 70, -27, 50, 7);   // cocho d'água
+    box(c, -W + 12, -34, 46, 34, '#d3b765', 3); strokes(c, [-W + 12, -17, -W + 58, -17, -W + 26, -34, -W + 26, 0, -W + 44, -34, -W + 44, 0], 2, 0.5);   // fardo de feno
+    strokes(c, [-W + 16, -36, -W + 20, -44, -W + 34, -36, -W + 32, -45, -W + 50, -35, -W + 56, -42], 2, 0.8, '#c9a85a');
+  };
   // Beco: o vão escuro entre duas paredes, com palha, um cobertor e caixotes. É de graça e é por sua conta.
   PAINT.beco = function (c, S, p, wl) {
     const pal = S.pal;
@@ -306,7 +330,7 @@
   // Casa: h = altura da parede, f = andares, d = lado da porta (-1, 0, 1), e = enfeites (b sacada, a toldo, c chaminé, t terraço,
   // s degraus). A semente (s) escolhe o tom da parede, a cor da porta e as janelas: nenhuma casa repete a vizinha.
   const HOUSES = [
-    { x: 700, w: 200, h: 220, f: 2, d: -1, e: 'bc' }, { x: 900, w: 160, h: 270, f: 3, d: 0, e: 'ts' },
+    { x: 900, w: 160, h: 270, f: 3, d: 0, e: 'ts' },
     { x: 1480, w: 160, h: 230, f: 2, d: 1, e: 'b' }, { x: 1610, w: 80, kind: 'arco' }, { x: 1735, w: 130, h: 250, f: 2, d: 0, e: 'cs' },
     { x: 2620, w: 170, h: 250, f: 2, d: -1, e: 'bc' }, { x: 2800, w: 170, h: 215, f: 2, d: 1, e: 'a' },
     { x: 4775, w: 170, h: 280, f: 3, d: 1, e: 'bs' }, { x: 4910, w: 90, kind: 'arco' }, { x: 5050, w: 170, h: 230, f: 2, d: -1, e: 'c' }, { x: 5225, w: 140, h: 205, f: 2, d: 0, e: 'a' },
@@ -843,7 +867,7 @@
     // numa perda, telas NOVAS: o contexto da antiga pode ter morrido, e repintar nela não faria nada
     gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.glowR = glowSprite('rgba(255,40,60,.95)'); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
     _loadIcons() {
-      const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book', 'coin'], loads = [];
+      const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book', 'coin', 'paw'], loads = [];
       for (const n of need) {
         const svg = AoB.Icons.svg(n, 64).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ').replace('stroke="currentColor"', 'stroke="#f6e7c3"').replace('stroke-width="1.7"', 'stroke-width="2.2"');
         const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);

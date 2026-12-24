@@ -8,9 +8,9 @@
 <title>Arena of Blades</title>
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/cinzel-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=2ef16d6af9">
-<link rel="stylesheet" href="css/game.css?v=2ef16d6af9">
-<link rel="stylesheet" href="css/themes.css?v=2ef16d6af9">
+<link rel="stylesheet" href="css/style.css?v=22f6348a07">
+<link rel="stylesheet" href="css/game.css?v=22f6348a07">
+<link rel="stylesheet" href="css/themes.css?v=22f6348a07">
 </head>
 <body data-scene="boot" data-input="kbd">
 <div id="app">
@@ -24,6 +24,7 @@
     <div id="stick-zone" aria-label="Direcional"><div id="stick-knob"></div></div>
     <button class="tbtn" id="tb-run" data-act="run" type="button" aria-label="Correr">Correr</button>
     <button class="tbtn" id="tb-interact" data-act="interact" type="button" aria-label="Interagir">Usar</button>
+    <button class="tbtn" id="tb-mount" data-act="mount" type="button" aria-label="Montar" hidden>Montar</button>
   </div>
   <button class="btn btn--icon btn--quiet" id="btn-pause" type="button" aria-label="Pausar" hidden></button>
 </div>
@@ -51,20 +52,20 @@
 <noscript><p style="position:fixed;inset:0;display:grid;place-items:center;background:#14100d;color:#f1e8d6;font:1.2rem sans-serif;text-align:center;padding:2rem">Arena of Blades precisa de JavaScript ativado para rodar.</p></noscript>
 
 <!-- Núcleo: o suficiente para o título aparecer. O resto do jogo carrega por trás (src/boot.js). -->
-<script>window.AOB_V='2ef16d6af9';</script>
-<script src="src/core/util.js?v=2ef16d6af9"></script>
-<script src="src/core/settings.js?v=2ef16d6af9"></script>
-<script src="src/core/input.js?v=2ef16d6af9"></script>
-<script src="src/core/audio.js?v=2ef16d6af9"></script>
-<script src="src/core/music.js?v=2ef16d6af9"></script>
-<script src="src/data/music-manifest.js?v=2ef16d6af9"></script>
-<script src="src/core/save.js?v=2ef16d6af9"></script>
-<script src="src/core/icons.js?v=2ef16d6af9"></script>
-<script src="src/core/ui.js?v=2ef16d6af9"></script>
-<script src="src/core/settings-ui.js?v=2ef16d6af9"></script>
-<script src="src/core/engine.js?v=2ef16d6af9"></script>
-<script src="src/data/audio-manifest.js?v=2ef16d6af9"></script>
-<script src="src/scenes/title.js?v=2ef16d6af9"></script>
-<script src="src/boot.js?v=2ef16d6af9"></script>
+<script>window.AOB_V='22f6348a07';</script>
+<script src="src/core/util.js?v=22f6348a07"></script>
+<script src="src/core/settings.js?v=22f6348a07"></script>
+<script src="src/core/input.js?v=22f6348a07"></script>
+<script src="src/core/audio.js?v=22f6348a07"></script>
+<script src="src/core/music.js?v=22f6348a07"></script>
+<script src="src/data/music-manifest.js?v=22f6348a07"></script>
+<script src="src/core/save.js?v=22f6348a07"></script>
+<script src="src/core/icons.js?v=22f6348a07"></script>
+<script src="src/core/ui.js?v=22f6348a07"></script>
+<script src="src/core/settings-ui.js?v=22f6348a07"></script>
+<script src="src/core/engine.js?v=22f6348a07"></script>
+<script src="src/data/audio-manifest.js?v=22f6348a07"></script>
+<script src="src/scenes/title.js?v=22f6348a07"></script>
+<script src="src/boot.js?v=22f6348a07"></script>
 </body>
 </html>

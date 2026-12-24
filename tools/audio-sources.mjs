@@ -109,6 +109,15 @@ v('chest_open', [{ src: 'mk:190', start: 0.05 }], { ...W, max: 1.7, fade: 0.5, p
 v('rubble', [{ src: 'mk:403', start: 1.6 }], { ...C, max: 2.6, fade: 0.9, peak: -4, lowpass: 5000 });
 // barbeiro da taverna (aba Barbeiro): dois cortes de tesoura de verdade, "tic-tic", de duas gravações diferentes
 v('barber_snip', [{ src: 'fs:390167', start: 0.05, max: 0.75 }, { src: 'fs:445965', start: 0.2, max: 0.8 }], { ...UI, fade: 0.15, peak: -8, highpass: 200 });
+// montaria (src/scenes/ride.js): o grito de cada bicho ao montar e ao chamar, o bufo do cavalo parado e o casco (laço de trote e de
+// galope, com volume e tom acompanhando a velocidade). O cervo não tem gravação de cervo nas bibliotecas livres: usa o bufo, mais
+// agudo e baixinho (fica marcado como reaproveitado no AUDIO.md)
+v('neigh', [{ src: 'mk:76', start: 0.15 }, { src: 'mk:1762', start: 0.1 }], { ...W, max: 2.4, fade: 0.6, peak: -6 });
+v('snort', ['mk:80'], { ...W, max: 1.3, fade: 0.3, peak: -7 });
+v('growl', ['mk:3014'], { ...W, max: 2.2, fade: 0.5, peak: -6, lowpass: 6000 });
+v('bleat', ['mk:1741', 'mk:319'], { ...W, max: 1.2, fade: 0.3, peak: -7 });
+v('hoof_trot', [{ src: 'mk:78', start: 0.4, max: 12 }], { ...W, loop: true, fade: 0, bitrate: '48k', peak: -8 });
+v('hoof_gallop', [{ src: 'mk:77', start: 0.4, max: 12 }], { ...W, loop: true, fade: 0, bitrate: '48k', peak: -7 });
 
 // ---------- ambiências (laços) ----------
 const A = { group: 'amb', loop: true, fade: 0, bitrate: '48k' };

@@ -179,6 +179,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // vida entre lutas, cansaço e banco (saves de antes chegam sem: vida cheia, descansado, conta vazia)
     if (Game.sanitizeVitals) Game.sanitizeVitals(out.hero, h);
     out.hero.bank = Game.sanitizeBank ? Game.sanitizeBank(h.bank) : undefined; if (!out.hero.bank) delete out.hero.bank;
+    // montaria (src/game/mount.js): os animais comprados, o que vai junto, o alugado e se está na sela; saves de antes chegam a pé
+    if (Game.sanitizeMount) Game.sanitizeMount(out.hero, h);
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,

@@ -293,6 +293,13 @@
     const ext = dbg ? 0 : Math.max(0, need(rot('hipF', 0.5), ankF, reachF), need(rot('hipB', 0.5), ankB, reachB));
     drop += ext; Pv.y += ext;
     const SF = rot('shF', 1), SB = rot('shB', 1), NK = rot('neck', 1), hipF = rot('hipF', 0.5), hipB = rot('hipB', 0.5);
+    // montado (P.sit, pose 'ride'): o pé vai para baixo e à frente do quadril, a 88% do alcance — o joelho dobra para a frente,
+    // a coxa deita sobre o flanco e a canela desce reta (os pés do desenho ficam um palmo abaixo da barriga do bicho)
+    const sit = dbg ? 0 : clamp(P.sit || 0, 0, 1);
+    if (sit > 0) {
+      const seat = (hip, a, reach) => { a.x = lerp(a.x, hip.x + reach * 0.36, sit); a.y = lerp(a.y, hip.y + reach * 0.8, sit); };
+      seat(hipF, ankF, reachF); seat(hipB, ankB, reachB);
+    }
     // Lutador destro olhando para a direita: o braço direito dele (lado ESQUERDO da tela, peças "B") é o de PERTO — segura a arma e passa
     // na frente do tronco; o esquerdo (lado para onde ele olha, peças "F") é o de LONGE — fica atrás do tronco, com escudo/arco ou pendurado.
     // A mão da arma mira o mesmo ponto das poses (definidas a partir do ombro "F"). Como o ombro de perto fica ~25 un. mais longe, o alvo recua
@@ -561,7 +568,10 @@
       // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
       // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
       c.save(); c.scale(wx, 1);
+      // _only/_skip: montado, a perna de longe sai antes do corpo do bicho e o resto depois (src/render/mount.js, puppetPart)
+      const only = this._only, skip = this._skip;
       for (const n of ORDER) {
+        if ((only && !only.includes(n)) || (skip && skip.includes(n))) continue;
         if (n === 'armF_up') this._backArt(c, ctx);
         if (n === 'torso' && this._hairBack) this._hairBack(c, ctx);
         if (n === 'armB_lo') {                                   // a arma passa POR BAIXO da mão que a segura (o punho cobre o cabo)

@@ -199,8 +199,16 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `rubble_1.mp3` | Mixkit | Stone debris falling — [página](https://mixkit.co/free-sound-effects/discover/stone/) (mk:403) | Mixkit SFX Free | 194,424 | 21,359 |
 | `barber_snip_1.mp3` | Freesound | Scissors Snipping in Air 170427_1459 (megashroom) — [página](https://freesound.org/s/390167/) (fs:390167; corte 0,05–0,8 s, dois cortes; passa-alta 200 Hz) | CC0 | 131,616 | 6,522 |
 | `barber_snip_2.mp3` | Freesound | Scissors / cutting / hair cutting (Breviceps) — [página](https://freesound.org/s/445965/) (fs:445965; corte 0,2–1,0 s; passa-alta 200 Hz) | CC0 | 69,545 | 6,940 |
+| `neigh_1.mp3` | Mixkit | Intense horse stallion neigh — [página](https://mixkit.co/free-sound-effects/horse/) (mk:76; corte a partir de 0,15 s, até 2,4 s) | Mixkit SFX Free | 81,113 | 18,852 |
+| `neigh_2.mp3` | Mixkit | Stallion horse neigh — [página](https://mixkit.co/free-sound-effects/horse/) (mk:1762; corte a partir de 0,1 s, até 2,4 s) | Mixkit SFX Free | 90,711 | 19,688 |
+| `snort_1.mp3` | Mixkit | Hard big horse snort — [página](https://mixkit.co/free-sound-effects/horse/) (mk:80; até 1,3 s) | Mixkit SFX Free | 46,509 | 10,701 |
+| `growl_1.mp3` | Mixkit | Hellhound monster growl dog wolf creature — [página](https://mixkit.co/free-sound-effects/discover/wolf-growl/) (mk:3014; até 2,2 s, passa-baixa 6 kHz) | Mixkit SFX Free | 46,747 | 17,389 |
+| `bleat_1.mp3` | Mixkit | Sheep sounds — [página](https://mixkit.co/free-sound-effects/discover/sheep/) (mk:1741; até 1,2 s) | Mixkit SFX Free | 31,205 | 10,075 |
+| `bleat_2.mp3` | Mixkit | Little goat bleat — [página](https://mixkit.co/free-sound-effects/discover/bleat/) (mk:319; até 1,2 s) | Mixkit SFX Free | 31,628 | 8,194 |
+| `hoof_trot_1.mp3` | Mixkit | Horse fast walking on dirt ground — [página](https://mixkit.co/free-sound-effects/horse/) (mk:78; laço 0,4–12,4 s, 48 kb/s; nível medido em pedaços de 0,5 s: −35 a −40 dB, sem chegada nem saída) | Mixkit SFX Free | 460,275 | 72,481 |
+| `hoof_gallop_1.mp3` | Mixkit | Horse fast gallop in the dirt — [página](https://mixkit.co/free-sound-effects/horse/) (mk:77; laço 0,4–12,4 s, 48 kb/s; −27 a −33 dB em pedaços de 0,5 s, constante) | Mixkit SFX Free | 463,832 | 72,481 |
 
-**Total:** 26,642,899 → 2,933,296 bytes (89.0% menor).
+**Total:** 27,894,919 → 3,163,157 bytes (88.7% menor).
 
 ## Sons reaproveitados (sem arquivo novo)
 Eventos que usam sons já registrados acima, com outro tom/volume, porque o som novo seria o mesmo tipo de gravação:
@@ -210,6 +218,11 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Semente Voraz brota | `trap_trigger` (1.25) + `heal` (0.8) | estalo de madeira + vida voltando |
 | Coração da Floresta (raízes) | `trap_trigger` (0.8) | raiz saindo do chão |
 | Pele de Musgo / Bênção da Floresta | `heal` (1.25 / 1.0) | cura leve |
+| Cervo Branco (montar, chamar) | `snort` (1.45, vol 0.32) | nenhuma biblioteca livre tem gravação de cervo: o bufo do cavalo mais agudo e baixinho fica no lugar (substituto declarado) |
+| Lobo de Guerra andando | `step_dirt` (1.35, vol 0.15–0.22), um por pisada | pata macia na terra, sem laço de casco (reaproveitado, mais agudo) |
+| Montar / apear | `shuffle` (vol 0.4) + grito do bicho; apear: `step_dirt` + `shuffle` | couro da sela e o pé no chão (reaproveitados) |
+| Marrada do carneiro | `hit_heavy` (vol 0.8) + `slam` (+0,05 s) + `bleat` (+0,08 s) | a pancada dos chifres, o corpo no chão e o carneiro (reaproveitados + o balido novo) |
+| Casco do carneiro e do cervo | `hoof_trot` / `hoof_gallop` (tom 1.22 / 1.12, vol 0.7 / 0.32) | o mesmo laço do cavalo, mais agudo (bicho mais leve) e, no cervo, quase mudo (ele é o bicho silencioso) |
 | Emboscada / Véu | `dodge` (0.6) | sair da sombra |
 | Roubar Sombra | `debuff` (1.3) | algo tirado do alvo |
 | Corrompido perto (praça da mata) | `drum_deep`, `heartbeat` (legenda própria) | ameaça e o coração da mata |
@@ -370,7 +383,7 @@ energia que aparecem são ataques musicais: o pico de 1 ms na emenda não passa 
 | `sting_victory.mp3` | vinheta de vitória | victory_0.mp3 | RandomMind | [medieval-victory-theme](https://opengameart.org/content/medieval-victory-theme) | CC0 | 519.985 | 388.433 | uma vez | — | -10.7 → -14.0 |
 | `sting_defeat.mp3` | vinheta de derrota | defeat_0.mp3 | RandomMind | [medieval-defeat-theme](https://opengameart.org/content/medieval-defeat-theme) | CC0 | 726.746 | 542.033 | uma vez | — | -9.6 → -15.0 |
 
-Total no jogo: 20.785.432 bytes (cada cena baixa só as suas, 0,4–1,5 MB).
+Total no jogo: 21.015.293 bytes (cada cena baixa só as suas, 0,4–1,5 MB).
 
 Trilha procedural de reserva (`src/core/music.js`): título, praça de dia/noite, floresta de dia (dórico, 74 bpm, lira esparsa e aulo) e de noite
 (eólio, 54 bpm, taiko esparso), luta e campeão.

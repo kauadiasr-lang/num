@@ -123,7 +123,7 @@
     // ---------- quem está perto ----------
     const pupsOf = gr => { const out = []; if (gr.npc) out.push(gr.npc.pup); if (gr.npc2) out.push(gr.npc2.pup); for (const b of [gr.band, gr.sub]) if (b) for (const f of b) out.push(f.pup); return out; };
     // quem corre atrás do herói (salteador em investida) fica sempre na cena, por mais longe que o encontro tenha ficado
-    const inView = (gr, x, r) => Math.abs(gr.e.x - x) < r || (gr.band && gr.band.charge && (gr.band.mode === 'alert' || gr.band.mode === 'charge')) || (gr.follow && gr.npc) || gr.picks.some(p => Math.abs(p.x - x) < r) || (gr.sub && Math.abs(gr.sub[0].pup.x - x) < r);
+    const inView = (gr, x, r) => Math.abs(gr.e.x - x) < r || (gr.band && gr.band.charge && (gr.band.mode === 'alert' || gr.band.mode === 'charge' || gr.band.mode === 'down')) || (gr.follow && gr.npc) || gr.picks.some(p => Math.abs(p.x - x) < r) || (gr.sub && Math.abs(gr.sub[0].pup.x - x) < r);
 
     // ---------- passo ----------
     function shout(pup, name, text) { o.say(pup, name, text); }
@@ -140,11 +140,12 @@
         // um respiro entre o "!" e a corrida: dá para ver, decidir e fugir (correndo, o herói é mais rápido que eles)
         if (b.react > 0) { b.react -= dt; for (const f of b) { f.pup.facing = Math.sign(hero.x - f.pup.x) || f.pup.facing; } return; }
         for (const f of b) { const s = Math.sign(hero.x - f.pup.x); f.pup.facing = s || f.pup.facing; if (f.pup.state !== 'walk') f.pup.setState('walk', { dir: 1 }); f.pup.x += s * CHASE_SPD * dt * (f.mate ? 0.92 : 1); f.pup.tx = f.pup.x; f.pup.t += dt * 0.6; }
-        if (d < 70 && !UI.stack.length) { startFight(b[0].def, false, true); return; }          // alcançou: chega golpeando
+        if (d < 70 && !UI.stack.length) { if (o.ram && o.ram(lead)) { knock(b, false); return; } startFight(b[0].def, false, true); return; }          // alcançou: chega golpeando (montado no carneiro, leva uma marrada)
         if (Math.abs(lead.x - b.home) > GIVE_UP || d > 1500) { b.mode = 'back'; b.cool = 6; AoB.Audio.play('ui_back', { vol: 0.3, caption: false }); }
         return;
       }
       if (b.mode === 'back') {
+        if (b.stun > 0) { if (slide(b, dt)) for (const f of b) f.pup.setState('idle'); return; }
         let home = true; for (const f of b) { const goal = b.home + (f.mate ? 130 : -70), s = Math.sign(goal - f.pup.x); if (Math.abs(goal - f.pup.x) > 6) { home = false; f.pup.facing = s; if (f.pup.state !== 'walk') f.pup.setState('walk', { dir: 1 }); f.pup.x += s * 160 * dt; f.pup.tx = f.pup.x; } else if (f.pup.state === 'walk') f.pup.setState('idle'); }
         b.cool -= dt; if (home && b.cool <= 0) { b.mode = 'calm'; b.sus = 0; } return;
       }
@@ -159,9 +160,24 @@
         shout(lead, b[0].def.name, pick(LINES.bandidos.alert)); if (!UI.stack.length) UI.banner('Emboscada!', 'Lute ou fuja correndo', { kind: 'red', ms: 1300 });
       }
     }
+    // marrada do carneiro (o.ram): o bando voa para trás e fica tonto (RAM_STUN); o salteador (final) desiste da emboscada
+    function knock(b, final) {
+      const M = Game.MOUNT;
+      for (const f of b) { const s = Math.sign(f.pup.x - hero.x) || -hero.facing; f.kv = s * M.RAM_KNOCK * 5 * (f === b[0] ? 1 : 0.75); f.pup.facing = -s; f.pup.setState('stun'); }
+      b.mode = final ? 'down' : 'back'; b.stun = M.RAM_STUN; b.cool = 8;
+    }
+    /** Um passo do voo de quem levou a marrada. true quando a tontura acabou. */
+    function slide(b, dt) {
+      const k = Math.exp(-5 * dt); for (const f of b) { f.pup.x += (f.kv || 0) * dt; f.pup.tx = f.pup.x; f.kv = (f.kv || 0) * k; }
+      return (b.stun -= dt) <= 0;
+    }
     // salteador: espera (no mato, ou andando pela estrada na sua direção), grita e corre para cima; não desiste nem perde de vista
     function chargeStep(gr, b, dt) {
       const f = b[0], p = f.pup, dx = hero.x - p.x, d = Math.abs(dx), s = Math.sign(dx) || p.facing;
+      if (b.mode === 'down') {                       // derrubado pela marrada: levanta e some no mato (a emboscada acabou, sem prêmio)
+        if (slide(b, dt) && !UI.stack.length) { Game.encDecline(state, place, gr.i); o.save(); UI.toast(`${f.def.name} levantou tonto e sumiu no mato.`, { icon: 'boot' }); rebuild(gr.i); }
+        return;
+      }
       const alarm = () => {
         b.mode = 'alert'; b.react = gr.e.v === 1 ? 0.35 : 0.55; p.facing = s; p.setState('idle');
         AoB.Audio.play('telegraph', { vol: 0.55 }); AoB.Audio.play('swing_heavy', { vol: 0.3, delay: 0.12, rate: 0.8 });
@@ -178,7 +194,7 @@
       p.facing = s;
       if (b.mode === 'alert') { if ((b.react -= dt) > 0) return; b.mode = 'charge'; }
       if (p.state !== 'walk') p.setState('walk', { dir: 1 }); p.x += s * Math.min(CHARGE_SPD * dt, Math.max(0, d - 50)); p.tx = p.x; p.t += dt * 0.7;
-      if (d < 70 && !UI.stack.length) startFight(f.def, false, true);
+      if (d < 70 && !UI.stack.length) { if (o.ram && o.ram(p)) { knock(b, true); return; } startFight(f.def, false, true); }
     }
     function followStep(gr, dt) {
       const p = gr.npc.pup, goal = hero.x - hero.facing * 90, dx = goal - p.x, far = Math.abs(hero.x - p.x) > 1400;
@@ -492,6 +508,15 @@
     }
     // alguém em investida contra o herói: portão, covil e saída da mata esperam a luta (senão a luta obrigatória vira fuga)
     const charging = () => groups.some(gr => gr.band && gr.band.charge && (gr.band.mode === 'alert' || gr.band.mode === 'charge'));
-    return { update, near, use, hit, pups, charging, drawBack, drawFront, lights, pins, tracker, exit, rebuild, buildAll, forestExit, pay, get groups() { return groups; }, reset() { busy = false; } };
+    /** Quem espera escondido ou parado (o faro do lobo marca): salteador no mato, bando hostil ainda calmo. */
+    function hidden() {
+      const out = [];
+      for (const gr of groups) for (const b of [gr.band, gr.sub]) {
+        if (!b || !b[0]) continue; const p = b[0].pup;
+        if ((b.charge && b.mode === 'hide') || (b.hostile && b.mode === 'calm')) out.push({ id: b, x: p.x, y: p.y - p.height });
+      }
+      return out;
+    }
+    return { update, near, use, hit, pups, charging, hidden, drawBack, drawFront, lights, pins, tracker, exit, rebuild, buildAll, forestExit, pay, get groups() { return groups; }, reset() { busy = false; } };
   };
 })(typeof window !== 'undefined' ? window : globalThis);

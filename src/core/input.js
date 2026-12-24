@@ -5,22 +5,22 @@
   const AoB = g.AoB;
   const doc = g.document;
 
-  const ACTIONS = ['left', 'right', 'up', 'down', 'run', 'interact', 'confirm', 'cancel', 'item', 'sheet', 'map', 'throw',
+  const ACTIONS = ['left', 'right', 'up', 'down', 'run', 'interact', 'confirm', 'cancel', 'item', 'sheet', 'map', 'throw', 'mount',
     'skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6'];
   const LABELS = {
     left: 'Esquerda / Recuar', right: 'Direita / Avançar', up: 'Cima / Segurar posição', down: 'Baixo / Guardar',
     run: 'Correr', interact: 'Interagir', confirm: 'Confirmar / Golpear', cancel: 'Voltar / Pausar',
-    item: 'Itens', sheet: 'Ficha do herói', map: 'Mapa do mundo', throw: 'Arremessar',
+    item: 'Itens', sheet: 'Ficha do herói', map: 'Mapa do mundo', throw: 'Arremessar', mount: 'Montar / Apear',
     skill1: 'Habilidade 1', skill2: 'Habilidade 2', skill3: 'Habilidade 3', skill4: 'Habilidade 4', skill5: 'Habilidade 5', skill6: 'Habilidade 6',
   };
   const DEFAULT_BINDINGS = {
     left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
     run: ['ShiftLeft', 'ShiftRight'], interact: ['KeyE'], confirm: ['Space', 'Enter'], cancel: ['Escape'],
-    item: ['KeyI'], sheet: ['Tab'], map: ['KeyM'], throw: ['KeyR'],
+    item: ['KeyI'], sheet: ['Tab'], map: ['KeyM'], throw: ['KeyR'], mount: ['KeyF'],
     skill1: ['Digit1'], skill2: ['Digit2'], skill3: ['Digit3'], skill4: ['Digit4'], skill5: ['Digit5'], skill6: ['Digit6'],
   };
-  const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 8: 'Select', 9: 'Start', 12: '↑', 13: '↓', 14: '←', 15: '→' };
-  const PAD_MAP = { 0: 'confirm', 1: 'cancel', 2: 'interact', 3: 'item', 9: 'cancel', 8: 'sheet', 5: 'throw', 6: 'map', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+  const PAD_NAMES = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'Select', 9: 'Start', 12: '↑', 13: '↓', 14: '←', 15: '→' };
+  const PAD_MAP = { 0: 'confirm', 1: 'cancel', 2: 'interact', 3: 'item', 9: 'cancel', 8: 'sheet', 5: 'throw', 6: 'map', 7: 'mount', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
   const DEADZONE = 0.18;
 
   const Input = {

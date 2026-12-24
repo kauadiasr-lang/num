@@ -1055,7 +1055,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -1816,7 +1816,10 @@ section('cidade grande', () => {
   const P = AoB.Render.Plaza, PL = P.PLACES, H = P.HOUSES, DE = P.DECOR;
   ok(`rua com ${P.WORLD_W} (antes 4140): mais que o dobro`, P.WORLD_W >= 8280);
   // a ordem das lojas é a primeira caminhada do jogo (e PLACES[2], [4] e [5] são lidos pela posição)
-  ok('lojas na mesma ordem e posição crescente', PL.map(p => p.id).join() === 'gate,tavern,smith,armorer,arena,arcane,school,board,bank,beco' && PL.every((p, i) => !i || p.x > PL[i - 1].x));
+  // o estábulo (montaria) entrou no fim da lista, mas na rua é o segundo prédio, logo depois do Portão
+  const shops = PL.filter(p => p.id !== 'stable'), stb = PL.find(p => p.id === 'stable');
+  ok('lojas na mesma ordem e posição crescente', shops.map(p => p.id).join() === 'gate,tavern,smith,armorer,arena,arcane,school,board,bank,beco' && shops.every((p, i) => !i || p.x > shops[i - 1].x));
+  ok('estábulo no fim da lista, entre o Portão e a Taverna na rua', PL[PL.length - 1] === stb && stb.x > PL[0].x && stb.x < PL[1].x);
   const casas = H.filter(h => !h.kind || h.kind === 'casa').length;
   ok(`casas de morador na rua (${casas})`, casas >= 16);
   ok('passagens em arco para ruas laterais', H.filter(h => h.kind === 'arco').length >= 3);
@@ -1836,6 +1839,81 @@ section('cidade grande', () => {
   ok('seis moradores andando em cada cidade', D.cityOrder.every(c => (D.npcs[c].citizens || []).length >= 6));
   const sc = fs.readFileSync(path.join(__dirname, '..', 'src/scenes/plaza.js'), 'utf8');
   ok('a cena usa os seis e os cantos escuros', /citizens \|\| \[\]\)\.slice\(0, 6\)/.test(sc) && /R\.Plaza\.SHADOWS/.test(sc) && !/1980/.test(sc));
+});
+
+section('montaria', () => {
+  // ideia 16: um animal por povo, cada um com o próprio verbo (src/game/mount.js). Aqui as regras, sem navegador.
+  const M = D.mounts, R = G.ROAD;
+  ok('quatro animais, um por estábulo, cada um da sua cidade', D.mountOrder.length === 4 && D.mountOrder.every(k => M[k] && D.stableOf[M[k].city] === k) && Object.keys(D.stableOf).length === 4);
+  ok('cada animal tem um verbo diferente e um ícone que existe', new Set(D.mountOrder.map(k => M[k].verb)).size === 4 && D.mountOrder.every(k => iconNames.has(M[k].icon)));
+  ok('montado é mais rápido que a pé (210 andando, 370 correndo) em todo animal', D.mountOrder.every(k => M[k].trot > 210 && M[k].gallop > 370 && M[k].gallop > M[k].trot));
+  ok('o cavalo é o mais rápido e o que menos gasta do relógio; o carneiro o mais lento', D.mountOrder.every(k => M.cavalo.gallop >= M[k].gallop && M.cavalo.hours <= M[k].hours && M.carneiro.gallop <= M[k].gallop));
+  ok('todo fator de horas fica entre 0,4 e 1 (montar nunca deixa a viagem mais longa)', D.mountOrder.every(k => M[k].hours >= 0.4 && M[k].hours < 1));
+  // a viagem de 6 h: tempo real galopando (60 000 passos) e horas do relógio
+  const real = k => (R.LEN / M[k].gallop).toFixed(0), walk = (R.LEN / 210).toFixed(0);
+  ok(`viagem galopando: cavalo ${real('cavalo')} s, carneiro ${real('carneiro')} s (a pé ${walk} s)`, R.LEN / M.cavalo.gallop < R.LEN / 210 / 2.5 && R.LEN / M.carneiro.gallop < R.LEN / 210 / 2);
+  // onde se monta
+  ok('estrada e praça: todos; floresta: só o cervo; covil e luta: nenhum', D.mountOrder.every(k => G.mountCanRide(k, 'road') && G.mountCanRide(k, 'plaza') && !G.mountCanRide(k, 'cave') && !G.mountCanRide(k, 'combat')) && D.mountOrder.filter(k => G.mountCanRide(k, 'forest')).join() === 'cervo');
+  // barulho: o que carniçais e bandos ouvem como "correndo"
+  ok('cavalo é barulhento até andando; cervo nunca; lobo e carneiro só galopando', G.mountNoisy('cavalo', true, false) && !G.mountNoisy('cavalo', false, false) && !G.mountNoisy('cervo', true, true) && !G.mountNoisy('lobo', true, false) && G.mountNoisy('lobo', true, true) && G.mountNoisy('carneiro', true, true));
+  // estábulo: comprar
+  const mk = (city, gold, lvl) => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.world.city = city; st.hero.gold = gold; st.hero.level = lvl || 6; return st; };
+  let st = mk('gorkhal', 5000);
+  ok('estábulo só vende o animal da própria cidade', !G.mountBuy(st, 'cavalo').ok && st.hero.gold === 5000 && !st.hero.mounts?.length);
+  const pr = G.mountPrice(st, 'lobo'), b = G.mountBuy(st, 'lobo');
+  ok('comprar: paga, guarda, escolhe e sai montado', b.ok && st.hero.gold === 5000 - pr && st.hero.mounts.join() === 'lobo' && st.hero.mount === 'lobo' && st.hero.riding === true && G.mountOf(st) === 'lobo');
+  ok('não compra o mesmo duas vezes', !G.mountBuy(st, 'lobo').ok && st.hero.gold === 5000 - pr);
+  ok('sem ouro não compra (e diz quanto falta)', (() => { const s2 = mk('porto', 100), r = G.mountBuy(s2, 'cavalo'); return !r.ok && /Faltam \d+/.test(r.why) && s2.hero.gold === 100; })());
+  // alugar: só uma viagem, volta na chegada (e também se voltar para a cidade de saída)
+  st = mk('porto', 1000, 5); const rc = G.mountRentCost(st);
+  ok(`aluguel no nível 5: ${rc} de ouro (30 + 4 por nível)`, rc === 30 + 4 * 5);
+  ok('alugar: paga, sai montado no cavalo do porto', G.mountRent(st).ok && st.hero.gold === 1000 - rc && st.hero.mountRent === 'cavalo' && st.hero.riding && G.mountOf(st) === 'cavalo');
+  ok('não aluga dois de uma vez', !G.mountRent(st).ok && st.hero.gold === 1000 - rc);
+  G.startRoad(st, 'gorkhal'); G.roadWalk(st, 3000); G.arriveRoad(st);
+  ok('chegou: o alugado ficou no estábulo, herói a pé', !st.hero.mountRent && !st.hero.riding && G.mountOf(st) === null && st.world.city === 'gorkhal');
+  st = mk('porto', 1000); G.mountRent(st); G.startRoad(st, 'kharzum'); G.roadWalk(st, 2000); G.abandonRoad(st);
+  ok('voltou para a cidade: o alugado também fica', !st.hero.mountRent && G.mountOf(st) === null);
+  // o alugado vale por cima do seu, e comprar o alugado encerra o aluguel
+  st = mk('porto', 5000); G.mountRent(st); G.mountBuy(st, 'cavalo');
+  ok('comprou o que tinha alugado: o aluguel acaba ali, o cavalo é seu', !st.hero.mountRent && st.hero.mounts.join() === 'cavalo' && G.mountOf(st) === 'cavalo');
+  // relógio: a mesma estrada, montado, gasta menos horas
+  const hrs = (kind) => { const s3 = mk('porto', 5000); if (kind) { s3.world.city = M[kind].city; G.mountBuy(s3, kind); s3.world.city = 'porto'; } const t0 = s3.world.day * 24 + s3.world.time; G.startRoad(s3, 'gorkhal'); for (let i = 0; i < 600; i++) G.roadWalk(s3, 50, kind ? G.mountHours(kind) : 1); return s3.world.day * 24 + s3.world.time - t0; };
+  const h0 = hrs(null), hc = hrs('cavalo');
+  ok(`30 000 passos: a pé ${h0.toFixed(2)} h, a cavalo ${hc.toFixed(2)} h (fator ${M.cavalo.hours})`, Math.abs(hc / h0 - M.cavalo.hours) < 0.01, [h0, hc]);
+  // marrada: só o carneiro, só montado, uma por viagem
+  st = mk('kharzum', 5000); G.mountBuy(st, 'carneiro');
+  ok('sem viagem não há marrada', !G.mountRamReady(st));
+  st.world.city = 'kharzum'; G.startRoad(st, 'porto');
+  ok('marrada pronta no começo da viagem', G.mountRamReady(st));
+  ok('gasta uma vez; a segunda na mesma viagem falha', G.mountUseRam(st) && !G.mountUseRam(st) && st.world.road.ram === 1);
+  ok('a marrada gasta fica no save (recarregar não devolve)', G.sanitize(JSON.parse(JSON.stringify(st))).world.road.ram === 1);
+  G.abandonRoad(st); G.startRoad(st, 'porto');
+  ok('viagem nova, marrada nova', G.mountRamReady(st));
+  st.hero.riding = false; ok('a pé não tem marrada', !G.mountRamReady(st));
+  const lob = mk('gorkhal', 5000); G.mountBuy(lob, 'lobo'); G.startRoad(lob, 'porto');
+  ok('lobo não marra; carneiro não fareja; o lobo fareja montado', !G.mountRamReady(lob) && G.mountScent(lob) === M.lobo.scent && G.mountScent(st) === 0 && (lob.hero.riding = false, G.mountScent(lob) === 0));
+  // save: campos limpos, "a pé" com animal no estábulo sobrevive
+  const sv = s => G.sanitize(JSON.parse(JSON.stringify(s))).hero;
+  st = mk('porto', 9000); G.mountBuy(st, 'cavalo'); st.world.city = 'gorkhal'; G.mountBuy(st, 'lobo'); G.mountPick(st, null);
+  const a = sv(st);
+  ok('"ir a pé" com dois animais volta do save a pé (não monta no primeiro)', a.mount === null && a.mounts.join() === 'cavalo,lobo' && !a.riding && G.mountOf({ hero: a }) === null);
+  G.mountPick(st, 'cavalo'); st.hero.riding = true;
+  ok('animal escolhido e montado voltam do save', (h => h.mount === 'cavalo' && h.riding === true)(sv(st)));
+  const odd = JSON.parse(JSON.stringify(st)); odd.hero.mounts = ['cavalo', 'unicornio', 'cavalo']; odd.hero.mount = 'unicornio'; odd.hero.mountRent = 'dragao'; odd.hero.riding = 'sim';
+  const o2 = G.sanitize(odd).hero;
+  ok('save estranho: animal que não existe some, repetido some, escolha cai no primeiro', o2.mounts.join() === 'cavalo' && o2.mount === 'cavalo' && !o2.mountRent && o2.riding === true);
+  const old = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); delete old.hero.mounts; delete old.hero.mount; delete old.hero.riding;
+  ok('save de antes da montaria: a pé, sem campo novo', (h => !('mounts' in h) && !('mount' in h) && !h.riding && G.mountOf({ hero: h }) === null)(sv(old)));
+  // tecla, botão, desenho, cena e estábulo ligados
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const inp = rd('src/core/input.js'), html = rd('index.html'), boot = rd('src/boot.js');
+  ok('ação "mount" com tecla F e RT no controle', /'mount'/.test(inp) && /mount:\s*\['KeyF'\]/.test(inp) && /7:\s*'mount'/.test(inp));
+  ok('botão Montar no toque', /id="tb-mount"[^>]*data-act="mount"/.test(html));
+  ok('desenho, controlador e estábulo carregam (na ordem)', ['src/render/mount.js', 'src/scenes/ride.js', 'src/ui/stable.js'].every(f => boot.includes(f)) && boot.indexOf('src/render/mount.js') < boot.indexOf('src/scenes/ride.js'));
+  ok('estrada, praça e floresta usam o controlador', ['src/scenes/road.js', 'src/scenes/plaza.js', 'src/scenes/forest.js'].every(f => /AoB\.Ride\.make\(/.test(rd(f)) && /ride\.exit\(\)/.test(rd(f)) && /bedsStop\(\)/.test(rd(f))));
+  ok('o estábulo abre pela praça e tem tema e guia', /stable: \(\) => P\.stable\(\)/.test(rd('src/scenes/plaza.js')) && /stable: 'stable'/.test(rd('src/core/ui.js')) && /guidePage\(\{ id: 'montaria'/.test(rd('src/ui/stable.js')));
+  const man = (() => { const sb = {}; new Function('window', rd('src/data/audio-manifest.js'))(sb); return sb.AoB.AudioManifest; })();
+  ok('sons dos animais existem (relincho, bufo, rosnado, balido, cascos)', ['neigh', 'snort', 'growl', 'bleat', 'hoof_trot', 'hoof_gallop'].every(k => man[k]));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

@@ -160,6 +160,7 @@
       hit: (wx, wy) => { const a = jr.hit(wx, wy); return a != null ? a : enc.hit(wx, wy); },
       pups: (hx, out) => jr.pups(hx, enc.pups(hx, out)),
       charging: () => enc.charging() || jr.charging(),
+      hidden: () => enc.hidden(),
       drawBack: (c, vl, vr) => { enc.drawBack(c, vl, vr); jr.drawBack(c, vl, vr); },
       drawFront: (c, vl, vr) => { enc.drawFront(c, vl, vr); jr.drawFront(c, vl, vr); },
       lights: arr => { enc.lights(arr); jr.lights(arr); },

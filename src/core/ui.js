@@ -61,11 +61,11 @@
     /** open({ id, title, icon, body: Node|string, footer: Node[], width, closable, onClose, cls }) → { el, body, close } */
     /** Tema do painel pelo id (css/themes.css): cada lugar com o seu material, para os menus não serem todos a mesma tela.
      *  d.theme manda; sem tema, o mármore e bronze de sempre (pausa, slots, créditos, resultado). */
-    THEME_OF: { tavern: 'tavern', board: 'board', job: 'board', school: 'school', arena: 'arena', bank: 'bank', gate: 'gate', beco: 'beco',
+    THEME_OF: { tavern: 'tavern', board: 'board', job: 'board', school: 'school', arena: 'arena', bank: 'bank', gate: 'gate', beco: 'beco', stable: 'stable',
       forge: 'forge', sprout: 'sprout', heart: 'grove', spirit: 'grove', sheet: 'sheet', guide: 'guide', enc: 'camp', 'enc-shop': 'camp', 'enc-due': 'camp', worldmap: 'map' },
     /** Som de abrir de cada tema (todos reaproveitados): a porta da taverna, o papel do quadro, a bigorna... Sem entrada, o 'ui_open'. */
     THEME_SFX: { tavern: ['door_open', 0.45], board: ['shuffle', 0.55], smith: ['forge', 0.3], armorer: ['equip', 0.5], arcane: ['star', 0.4],
-      school: ['swing_light', 0.35], arena: ['drum_deep', 0.45], bank: ['coin', 0.4], gate: ['latch', 0.5], beco: ['step_stone', 0.45],
+      school: ['swing_light', 0.35], arena: ['drum_deep', 0.45], bank: ['coin', 0.4], gate: ['latch', 0.5], beco: ['step_stone', 0.45], stable: ['snort', 0.35],
       sheet: ['equip', 0.35], guide: ['shuffle', 0.45], grove: ['step_grass', 0.45], camp: ['step_dirt', 0.4], map: ['shuffle', 0.5] },
     open(d) {
       if (d.id) { const ex = this.stack.find(s => s.id === d.id); if (ex) return ex; }

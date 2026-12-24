@@ -236,7 +236,7 @@ pior quadro ao entrar na praça foi o mesmo da praça humana (≈ 220–270 ms, 
 
 Pedido: "aumente muito o tamanho das cidades, com casas e composição". A rua de cada cidade foi de 4140 para 9000 unidades (≈ 2,2×). As
 dez lojas continuam na mesma ordem; entre elas entraram 16 casas de morador, um barraco perto do beco, 3 passagens em arco para ruas laterais,
-um armazém e a muralha com torre que fecha a rua. Na frente das fachadas: a praça central diante da Arena (o "coração" da cidade entre duas
+um armazém e a muralha com torre que fecha a rua. (Depois, a casa logo depois do Portão deu lugar ao estábulo, seção 1e.) Na frente das fachadas: a praça central diante da Arena (o "coração" da cidade entre duas
 bancas e duas árvores), carroça no portão, banco, poço no largo do Quadro, caixotes, varais e árvores. Total: 46 peças pintadas.
 
 - **Um traçado, quatro estilos.** O traçado é o mesmo nas quatro cidades e cada uma pinta no seu estilo: telha de barro, terraço com
@@ -269,6 +269,48 @@ só as peças perto da câmera existem. Um quadro de 131 ms apareceu numa de tr�
 
 **Substituto declarado:** casas, mobília e o coração da praça são desenhados por código no traço dos prédios, como as lojas. Não há
 interior nas casas: as portas são fechadas de propósito (casa de morador não convida a entrar).
+
+## 1e. Montarias e estábulo (`src/render/mount.js`, `src/scenes/ride.js`, `src/ui/stable.js`)
+
+Pedido: "Montaria: um animal por povo (cavalo no Porto, lobo em Gorkhal, carneiro em Kharzum, cervo em Sylvaneth), com estábulo."
+O jogo antigo tinha um cavalo alugado por viagem que só cortava etapas. Aqui cada animal muda **como** a estrada se joga:
+
+| Animal (cidade) | Verbo | Trote / galope | Viagem de 6 h | Preço | Regra |
+|---|---|---|---|---|---|
+| Cavalo do Porto | Galope | 320 / 640 | 2,7 h | 900 | o mais rápido, mas barulhento: montado, andar já conta como correr para carniçais e bandos |
+| Lobo de Guerra (Gorkhal) | Faro | 300 / 540 | 3,6 h | 1100 | rosna e marca (pata no chão) quem espera escondido a até 1300 de distância |
+| Carneiro da Serra (Kharzum) | Marrada | 280 / 470 | 4,2 h | 800 | uma vez por viagem derruba quem alcança o herói (criatura, bando ou salteador) e ele segue sem lutar |
+| Cervo Branco (Sylvaneth) | Passo leve | 320 / 560 | 3,3 h | 1000 | galope sem barulho; o único que entra na Floresta Ancestral |
+
+A pé o herói anda a 210 e corre a 370: a estrada de 60 000 leva ~4 min 46 s andando e de 1 min 34 s (cavalo) a 2 min 8 s (carneiro)
+galopando. O relógio do mundo anda pela distância vezes o fator do animal. Aluguel por uma viagem: 30 + 4 por nível (volta sozinho na
+chegada ou se o herói voltar para a cidade).
+
+- **Desenho.** Os quatro animais são desenhados por código no traço dos gladiadores (contorno escuro, sombra em faixa), com esqueleto
+  próprio: quatro pernas em duas juntas com passo de trote e galope que acompanha o chão (a fase anda pela distância, sem patinar),
+  balanço e giro do lombo, crina/cauda com atraso, sela e rédeas da cor do povo. Orelhas pontudas no lobo, galhada com folhas no cervo,
+  chifre enrolado no carneiro. O cavaleiro é o boneco do herói na pose "ride" (sentado, perna de longe atrás do bicho, perna de perto
+  na frente, mão nas rédeas), desenhado em duas passadas.
+- **Na rua.** Apeado, o animal segue o herói a 110 de distância (ou vem quando chamado com F longe dele); montar dá um pulo de 0,28 s.
+  No estábulo de cada cidade, o animal da casa espera na porta sem sela (some quando o herói tem esse mesmo animal com ele).
+- **Estábulo.** Prédio novo na rua (segundo depois do Portão, onde antes havia uma casa): vão escuro com palha, portas abertas em X,
+  ferradura, cocho e fardo de feno; placa com a pata. Painel com tema próprio (tábuas de celeiro, palha dourada, ferradura no topo).
+- **Sons.** Relincho, bufo, rosnado, balido e cascos de trote/galope (Mixkit, ver AUDIO.md). Os cascos são um laço contínuo com volume e
+  velocidade seguindo o passo (`Audio.bed`); o lobo usa passos na terra.
+
+**Medido (celular simulado 844×390, DSF 3, CPU 4×, Porto 12h, rua inteira):**
+
+| Herói | Mediana | p95 | Pior | Rua inteira |
+|---|---|---|---|---|
+| A pé, correndo | 50,7–52,7 ms | 59,9–62,8 ms | 69–70 ms | 23,9 s |
+| No cavalo, galopando | 55,3–56,7 ms | 64,1–65,9 ms | 80–83 ms | 13,8 s |
+| No carneiro, galopando | 56,6 ms | 68,1 ms | 77 ms | 18,8 s |
+
+Montado custa ~1,6 ms de JS por quadro nessa CPU (o herói a pé, ~0,3 ms); o resto da diferença é pintura em DSF 3. Tirar só o corpo do
+animal não muda a mediana; tirar o cavaleiro inteiro volta a ~49 ms.
+
+**Substituto declarado:** os animais são desenhados por código (não há desenho feito à mão deles). O bufo do cervo é o do cavalo, mais agudo.
+Os cascos na rua de pedra da praça usam a mesma gravação da terra.
 
 ## 2. O que ainda é substituto (código, não arte)
 

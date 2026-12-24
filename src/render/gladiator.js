@@ -62,7 +62,7 @@
   // ---------- poses: cada estado devolve parâmetros; o Puppet mistura entre eles ----------
   // breath: o peito enche (0..1, o tronco estica a partir da pelve); sway: o peso passa de um pé ao outro (unidades de mundo);
   // grip: a mão de longe vai ao cabo (armas de duas mãos). Os três ficam em 0 nos golpes que não os pedem.
-  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 15, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0, breath: 0, sway: 0, grip: 0 };
+  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 15, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0, breath: 0, sway: 0, grip: 0, sit: 0 };
   // Respiração de lutador: inspira em ~1,4 s e solta em ~2 s (a curva assimétrica é o que faz parecer respiração, não mola)
   const breathe = t => { const ph = ((t / 3.4) % 1 + 1) % 1; return ph < 0.42 ? easeInOutQuad(ph / 0.42) : 1 - easeInOutQuad((ph - 0.42) / 0.58); };
   // Guarda de cada arma: onde a mão da arma fica, o ângulo da arma, se a outra mão vai ao cabo e se o lutador quica na ponta dos pés.
@@ -86,6 +86,9 @@
         crouch: S.bounce ? 1.05 + bo * 1.2 : 0.6, tilt: Math.sin(t * 0.9) * 0.02 - br * 0.025, wa: S.wa + sh * 0.045 + br * 0.04, grip: S.grip || 0 };
     },
     walk: (t, k, o) => ({ lean: 0.17 * o.dir, phase: t * 9 * o.dir, stride: 13, crouch: 1.2, fx: 12, fy: 8, bx: 6, by: 9, wa: -0.8 }),
+    // montado (src/render/mount.js): sit = 1 dobra os joelhos com o pé embaixo e à frente do quadril (Body.solve); as duas mãos vão
+    // à frente, baixas, nas rédeas; o tronco inclina com o passo do bicho (o.gait: 0 parado, 1 trote, 2 galope) e a arma fica em pé
+    ride: (t, k, o) => { const g = o.gait || 0, br = breathe(t); return { sit: 1, lean: 0.08 + g * 0.08, crouch: 0.6, fx: 19, fy: 15 - br * 0.8, bx: 17, by: 14, wa: -1.2 + g * 0.12, breath: br * 0.6, stance: 15 }; },
     hold: (t) => { const b = Math.sin(t * 3.4), br = breathe(t * 1.3); return { lean: -0.02, crouch: 3.5, fx: 17, fy: 2 - br, wa: -0.4, glow: 0.35 + b * 0.15, stance: 16, by: 6, breath: br * 0.8 }; },
     guard: (t) => { const br = breathe(t * 1.5); return { lean: 0.12, crouch: 3.5, fx: 9, fy: -6 - br * 0.8, wa: -1.55, bx: 17, by: 0 - br * 0.6, shield: 1, stance: 15, glow: 0, breath: br * 0.6 }; },
     hurt: (t) => { const k = 1 - clamp(t / 0.34, 0, 1); return { lean: -0.38 * k, ox: -7 * k, fx: 6, fy: 11, wa: -0.2, tilt: -0.3 * k, flash: k, crouch: 2 * k }; },
@@ -284,7 +287,7 @@
       // pose-alvo
       let tgt;
       if (this.state === 'swing' && this.swing) tgt = this.swing.K.f(clamp(this.stT / this.swing.dur, 0, 1));
-      else { const fn = POSE[this.state] || POSE.idle, o = { dir: this.walkDir, cls: this.equip.cls, fight: this.fight }; tgt = fn(this.stT, 0, o); if (this.state === 'idle' || this.state === 'hold' || this.state === 'guard' || this.state === 'charge' || this.state === 'stun' || this.state === 'walk') tgt = fn(this.t, 0, o); }
+      else { const fn = POSE[this.state] || POSE.idle, o = { dir: this.walkDir, cls: this.equip.cls, fight: this.fight, gait: this.gait || 0 }; tgt = fn(this.stT, 0, o); if (this.state === 'idle' || this.state === 'hold' || this.state === 'guard' || this.state === 'charge' || this.state === 'stun' || this.state === 'walk' || this.state === 'ride') tgt = fn(this.t, 0, o); }
       const P = Object.assign({}, BASE, tgt), m = easeOutCubic(this.mix), out = this.pose;
       for (const key in BASE) out[key] = lerp(this.from[key] === undefined ? BASE[key] : this.from[key], P[key], m);
       // a fase da caminhada precisa continuar de onde estava (não pode interpolar)

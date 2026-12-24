@@ -30,7 +30,7 @@
   AoB.Scenes.road = function () {
     const S = { id: 'road' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels;
     const RR = R.Road, LEN = Game.ROAD.LEN, GATE = Game.ROAD.GATE, EDGE = Game.ROAD.EDGE, CROSS = Game.ROAD.CROSS;
-    let state, trip, L, road, hero, guards = [], walkers = [], animals = [], carts = [], all = [], lights = [], cast = [], driver = null, prowl = null, prowlT = 2;
+    let state, trip, L, road, hero, guards = [], walkers = [], animals = [], carts = [], all = [], lights = [], cast = [], driver = null, prowl = null, prowlT = 2, ride = null, scentT = 0;
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0, music = null, zone = null, zoneT = 0, saveT = 0, spawnT = { walker: 2, cart: 14, animal: 3 };
     let hud = {}, cleanups = [], say = null, shownHour = -1, enc = null, drawList = [], crossAsk = false;
     const C = () => AoB.cosmetic;
@@ -346,12 +346,14 @@
       makeGuards(); makeCast();
       if (Game.encEnsure) Game.encEnsure(state);
       const encO = { state, place: 'road', hero, G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
-        refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, body: castBody, isNight, after };
+        refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, body: castBody, isNight, after, ram: p => !!(ride && ride.ram(p)) };
       enc = AoB.Enc && Game.encList ? AoB.Enc.make(encO) : null;
       // jornadas das cidades (src/scenes/journey.js): as paradas da vez entram junto com os encontros, no mesmo controlador
       if (enc && AoB.Journey && Game.journeyStops) enc = AoB.Journey.join(enc, AoB.Journey.make(encO));
       // criaturas da noite (src/scenes/prowl.js): aparecem andando pela estrada, cada uma acha o herói de um jeito
-      prowl = AoB.Prowl ? AoB.Prowl.make({ state, hero, G: { NPC_Y: RR.NPC_Y }, fight, say: showSay, place: 'road' }) : null; prowlT = 2;
+      prowl = AoB.Prowl ? AoB.Prowl.make({ state, hero, G: { NPC_Y: RR.NPC_Y }, fight, say: showSay, place: 'road', ram: p => !!(ride && ride.ram(p)) }) : null; prowlT = 2;
+      // montaria (src/scenes/ride.js): montado ou apeado com o bicho seguindo; volta da luta e da caverna como estava
+      ride = AoB.Ride && Game.mountOf ? AoB.Ride.make({ state, hero, place: 'road', y: RR.WALK, save: () => Run.save() }) : null;
       rebuildAll(); buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       music = null; syncWorld();
@@ -380,6 +382,7 @@
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
       if (enc) enc.exit(); enc = null; prowl = null; drawList = [];
+      if (ride) ride.exit(); ride = null; AoB.Audio.bedsStop();
       road = null; hero = null; guards = []; walkers = []; animals = []; carts = []; all = []; cast = []; driver = null;
     };
     S.resize = function (W, H) { w = W; h = H; k = h / RR.H0; if (road) road.resize(w, h, AoB.Engine.dpr); };
@@ -402,17 +405,20 @@
       if (!hero) return;
       time += dt;
       const In = AoB.Input, ax = In.axis().x, run = In.down('run'), x0 = hero.x;
+      // montado, o passo é o do bicho (trote; Correr galopa); a pé, andar e correr
+      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : r ? RUN_SPD : WALK_SPD);
       let vx = 0;
-      if (Math.abs(ax) > 0.15) { target = null; vx = ax * (run ? RUN_SPD : WALK_SPD); }
+      if (Math.abs(ax) > 0.15) { target = null; vx = ax * spdOf(run); }
       else if (target) {
-        const dx = target.x - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
+        const dx = target.x - hero.x, spd = spdOf(target.run || run);
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
           if (t0.cave) use({ kind: 'cave', cv: t0.cave }); else if (t0.cross) use({ kind: 'cross' }); else if (t0.gate) use({ kind: 'gate', id: t0.gate }); else if (t0.guard) use({ kind: 'guard', g: t0.guard }); else if (t0.walker && walkers.includes(t0.walker)) use({ kind: 'walker', n: t0.walker }); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
         } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
-      if (vx) {
+      if (vx && riding) { hero.x = clamp(hero.x + vx * dt, EDGE, maxX()); hero.tx = hero.x; }       // montado: o passo, o som e o boneco ficam com o ride.step
+      else if (vx) {
         hero.x = clamp(hero.x + vx * dt, EDGE, maxX()); hero.tx = hero.x;
         const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
         if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
@@ -420,12 +426,15 @@
         const z = Game.biomeAt(L, hero.x), snd = z === 'serra' || z === 'ermo' ? 'step_stone' : z === 'bosque' || z === 'campos' ? 'step_grass' : 'step_dirt';
         const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 4 ? 'step_dirt' : snd, { vol: Math.abs(vx) > WALK_SPD ? 0.3 : 0.2, rate: 1 + C().float(-0.08, 0.08) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
+      if (ride) ride.step(dt, vx);
+      // ouvidos da estrada: a pé, correr faz barulho; montado, depende do bicho (cavalo sempre, cervo nunca, os outros no galope)
+      const loud = ride ? ride.noisy(vx, Math.abs(vx) > WALK_SPD + 1) : Math.abs(vx) > WALK_SPD + 1;
       // sem destino, andar contra a placa abre a escolha (uma vez por chegada: afastar-se dela arma de novo)
       if (!trip.to && vx > 0 && hero.x >= maxX() - 1 && !crossAsk && !UI.stack.length) openCross();
       // o relógio anda com os passos (a regra decide quanto); salva a cada ~8 s de caminhada
       const moved = hero.x - x0;
       if (moved) {
-        const rolled = Game.roadWalk(state, moved); trip.x = hero.x; saveT += dt;
+        const rolled = Game.roadWalk(state, moved, ride ? ride.hours() : 1); trip.x = hero.x; saveT += dt;
         if (rolled) { refreshHud(true); syncWorld(); }
         if (saveT > 8) { saveT = 0; Run.save(); }
       }
@@ -455,7 +464,7 @@
         if (Math.abs(hero.x - c.x) < 220 && !c.greeted && !UI.stack.length) { c.greeted = true; showSay(c.pup, 'Caravaneiro', c.line); }
       }
       for (const a of animals) {
-        a.t += dt; const d = Math.abs(hero.x - a.x), fleeR = Math.abs(vx) > WALK_SPD ? 300 : vx ? 170 : 90;
+        a.t += dt; const d = Math.abs(hero.x - a.x), fleeR = loud ? 300 : vx ? 170 : 90;
         if (d < fleeR && a.run <= 0) { a.run = C().float(2.2, 3.4); a.facing = a.x >= hero.x ? 1 : -1; }
         if (a.run > 0) { a.run -= dt; a.x += a.facing * (a.kind === 'lagarto' ? 260 : 330) * dt; }
         else if ((a.nibble -= dt) <= 0) { a.nibble = C().float(2, 6); if (C().float(0, 1) < 0.3) a.facing = -a.facing; }
@@ -472,7 +481,7 @@
       walkers = walkers.filter(n => { const keep = Math.abs(n.pup.x - cam.x) < far + 400; if (!keep) n.m.busy = false; return keep; }); carts = carts.filter(c => Math.abs(c.x - cam.x) < far + 900); animals = animals.filter(a => Math.abs(a.x - cam.x) < far);
       if (walkers.length !== nW || carts.length !== nC) rebuildAll();
       lights.length = 0; if (isNight() || state.world.weather === 'rain') for (const c of carts) lights.push({ x: c.x + c.dir * 72, y: RR.WALK - 120, r: 170, a: 0.8 });
-      if (enc) { enc.update(dt, vx, Math.abs(vx) > WALK_SPD + 1); enc.lights(lights); }
+      if (enc) { enc.update(dt, vx, loud); enc.lights(lights); }
       if (prowl) {
         // de noite, uma criatura por trecho: nasce à frente, fora da tela, na terra de onde ela é (a regra decide quando e onde)
         if ((prowlT -= dt) <= 0) {
@@ -482,7 +491,12 @@
             if (kind) { const n = Game.prowlMark(state, hero.x); prowl.add(kind, at, Game.prowlFoe(state, kind, n, b)); }
           }
         }
-        prowl.update(dt, vx, Math.abs(vx) > WALK_SPD + 1); prowl.cull(cam.x, far + 1500);
+        prowl.update(dt, vx, loud); prowl.cull(cam.x, far + 1500);
+      }
+      // faro do lobo: 4 vezes por segundo, o que espera escondido à frente (o ride marca e rosna; sem lobo, não faz nada)
+      if (ride && ride.on && (scentT -= dt) <= 0) {
+        scentT = 0.25; const hid = enc && enc.hidden ? enc.hidden() : [];
+        ride.scent(prowl ? hid.concat(prowl.hidden()) : hid);
       }
 
       // o que dá para usar agora (o mais perto ganha)
@@ -499,13 +513,14 @@
       if (Math.abs(hero.x - (CROSS - 60)) < 180) { near = { kind: 'cross' }; } else if (hero.x < CROSS - 500) crossAsk = false;      // a placa ganha de quem passa
       for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
+      if (In.pressed('mount') && ride && !UI.stack.length) ride.toggle();
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('road');
       if (In.pressed('item')) openSheet('gear');
       if (In.pressed('cancel')) openPause();
 
       cam.px = cam.x;
-      let tx = hero.x + hero.facing * (vx ? 110 : 40);
+      let tx = hero.x + hero.facing * (vx ? (Math.abs(vx) > 420 ? 200 : 110) : 40);      // no galope a câmera olha mais à frente
       tx = clamp(tx, -700 + vw / 2, LEN + 700 - vw / 2);       // nas pontas a câmera mostra o muro da cidade (nunca o vazio além dele)
       cam.x += (tx - cam.x) * (1 - Math.exp(-CAM_EASE * dt));
       road.update(dt, cam.x);
@@ -524,11 +539,12 @@
       if (enc) enc.drawBack(c, vl, vr);
       if (prowl) prowl.drawBack(c, vl, vr);
       for (const cr of carts) if (cr.x > vl - 200 && cr.x < vr + 200) RR.drawCart(c, cr.x, cr.y, time, cr.dir, cr.col, true);
-      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList); if (prowl) prowl.pups(drawList);
+      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList); if (prowl) prowl.pups(drawList); if (ride) ride.pups(drawList);
       drawList.sort((a, b) => a.y - b.y);
       for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
       if (enc) enc.drawFront(c, vl, vr);
       if (prowl) prowl.drawFront(c, vl, vr);
+      if (ride) ride.drawFront(c);
       for (const a of animals) if (a.y >= RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
       c.restore();
       road.drawFront(c, cx, hero, lights);

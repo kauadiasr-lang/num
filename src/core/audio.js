@@ -140,6 +140,23 @@
       this._pendingAmb = null;
     },
     silenceAmbience() { this.ambience({}); },
+    /** Laço de efeito com volume e tom controlados a cada quadro (o casco da montaria: trote/galope acompanham a velocidade).
+     *  bed('hoof_trot', 0.4, 1.1); volume 0 desce em ~80 ms e o laço continua mudo (barato) até bedsStop() na saída da cena. */
+    bed(key, vol, rate = 1) {
+      const ctx = this.ctx; if (!ctx || ctx.state !== 'running') return;
+      const beds = this.beds || (this.beds = {}); let b = beds[key];
+      if (!b) {
+        if (!(vol > 0.001)) return;
+        const files = AoB.AudioManifest && AoB.AudioManifest[key] && AoB.AudioManifest[key].files, buf = files && this.buffers[files[0]]; if (!buf) return;
+        const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; const gain = ctx.createGain(); gain.gain.value = 0;
+        src.connect(gain); gain.connect(this.bus.sfx); src.start(0, AoB.cosmetic.next() * Math.max(0, buf.duration - 1));
+        b = beds[key] = { src, gain, vol: 0, rate: 1 };
+      }
+      // só mexe no áudio quando muda de verdade (chamado a cada quadro)
+      if (Math.abs(b.vol - vol) > 0.01) { b.vol = vol; b.gain.gain.setTargetAtTime(Math.max(0, vol), ctx.currentTime, 0.08); }
+      if (Math.abs(b.rate - rate) > 0.01) { b.rate = rate; b.src.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.12); }
+    },
+    bedsStop() { for (const k in this.beds || {}) { try { this.beds[k].src.stop(); } catch (e) { /* já parou */ } } this.beds = {}; },
   };
   AoB.Audio = Audio;
   AoB.bus.on('audio-loaded', () => { if (Audio._pendingAmb) Audio.ambience(Audio._pendingAmb); });

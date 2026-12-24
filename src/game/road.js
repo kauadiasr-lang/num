@@ -97,11 +97,12 @@
     if (Game.mapOnRoad) Game.mapOnRoad(state);
     return r;
   };
-  /** Um passo de dx unidades: anda o relógio pela distância (ida ou volta, tanto faz). Devolve quantos dias viraram. */
-  Game.roadWalk = function (state, dx) {
+  /** Um passo de dx unidades: anda o relógio pela distância (ida ou volta, tanto faz). hk: fator de horas (montado, o do animal:
+   *  Game.mountHours; a pé, 1). Devolve quantos dias viraram. */
+  Game.roadWalk = function (state, dx, hk) {
     const r = state.world.road; if (!r || !dx) return 0;
     const nx = clamp(r.x + dx, EDGE, Game.roadMax(r)), moved = Math.abs(nx - r.x);
-    r.x = nx; r.walked += moved; r.acc = (r.acc || 0) + moved / LEN * HOURS;
+    r.x = nx; r.walked += moved; r.acc = (r.acc || 0) + moved / LEN * HOURS * (hk > 0 ? hk : 1);
     if (Game.mapOnRoad) Game.mapOnRoad(state);   // o mapa do mundo (src/game/worldmap.js): o trecho onde o herói pisa sai das nuvens
     if (r.acc < 0.02) return 0;              // junta ~1 minuto de jogo antes de mexer no relógio (o céu é repintado por hora cheia)
     const h = r.acc; r.acc = 0; return Game.advanceTime(state, h);
@@ -113,10 +114,11 @@
     const w = state.world, r = w.road; if (!r || !r.to) return null;
     w.city = r.to; if (!w.visited.includes(r.to)) w.visited.push(r.to);
     state.stats.trips = (state.stats.trips || 0) + 1;
+    if (Game.mountReturnRent) Game.mountReturnRent(state);    // o animal alugado fica no estábulo da chegada (src/game/mount.js)
     delete w.road; return w.city;
   };
   /** Voltou pelo portão de saída: a viagem acaba sem chegar (a cidade continua a de origem). */
-  Game.abandonRoad = function (state) { const w = state.world; if (!w.road) return null; delete w.road; return w.city; };
+  Game.abandonRoad = function (state) { const w = state.world; if (!w.road) return null; if (Game.mountReturnRent) Game.mountReturnRent(state); delete w.road; return w.city; };
 
   /** Save: viagem válida ou nada. to = null é uma viagem que ainda não passou da placa do meio. */
   Game.sanitizeRoad = function (r) {
@@ -125,6 +127,7 @@
     const n = (v, d, lo, hi) => (typeof v === 'number' && isFinite(v) ? clamp(v, lo, hi) : d);
     const out = { from: r.from, to, x: Math.round(n(r.x, START, EDGE, to ? LEN - EDGE : CROSS)), seed: (Math.round(n(r.seed, 1, 1, 4294967295)) >>> 0) || 1,
       day: Math.round(n(r.day, 1, 1, 1e6)), walked: Math.round(n(r.walked, 0, 0, 1e8)), acc: 0 };
+    if (r.ram) out.ram = 1;                                   // a marrada do carneiro já gasta nesta viagem (src/game/mount.js)
     // emboscadas de jornada já perdidas nesta viagem (src/game/journey.js): recarregar não faz o capanga se esconder de novo
     if (r.jl && typeof r.jl === 'object') { const jl = {}; for (const c in r.jl) if (D.cities[c] && r.jl[c]) jl[c] = 1; if (Object.keys(jl).length) out.jl = jl; }
     // encontros e pedidos da viagem (uma viagem salva antes deles chega sem: a cena planeja do ponto onde o herói está)

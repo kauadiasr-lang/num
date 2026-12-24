@@ -33,7 +33,7 @@
     const FR = R.Forest, POIS = FR.POIS, SAP = FR.SAP, WORLD_W = FR.WORLD_W, F = D.forest;
     let state, forest, hero, spirit = null, guard = null, foes = [], all = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, moved = false, time = 0, musicNight = null, beatT = -10, fireVol = -1;
-    let hud = {}, cleanups = [], say = null, enc = null, drawList = [], prowl = null;
+    let hud = {}, cleanups = [], say = null, enc = null, drawList = [], prowl = null, ride = null;
     const poi = id => POIS.find(p => p.id === id);
     const isNight = () => Game.nightKey(state) !== null;
     const heartState = () => { const hr = state.hero; return hr.lineage === 'natureza' || hr.lineage === 'sombras' ? hr.lineage : hr.heartWon ? 'won' : 'alive'; };
@@ -289,6 +289,9 @@
       enc = AoB.Enc && Game.encList ? AoB.Enc.make({ state, place: 'forest', hero, G: { WALK: FR.WALK, NPC_Y: FR.NPC_Y, PROP: FR.BASE + 30 }, say: showSay, stop, fight, save: () => Run.save(),
         refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, isNight, after }) : null;
       buildHud();
+      // montaria (src/scenes/ride.js): só o Cervo Branco entra na mata; os outros ficam na beira da trilha e voltam na estrada
+      ride = AoB.Ride && Game.mountOf ? AoB.Ride.make({ state, hero, place: 'forest', y: FR.WALK, save: () => Run.save() }) : null;
+      { const mk = Game.mountOf && Game.mountOf(state); if (params.arrive && mk && !Game.mountCanRide(mk, 'forest')) g.setTimeout(() => { if (AoB.Engine.sceneId === 'forest') UI.toast(`O ${D.mounts[mk].short.toLowerCase()} ficou esperando na beira da trilha: só o Cervo Branco entra na mata.`, { icon: 'leaf' }); }, 2200); }
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       musicNight = null; syncWorld();
       const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'forest') openPause(); });
@@ -308,6 +311,7 @@
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
       if (enc) enc.exit(); enc = null; drawList = [];
+      if (ride) ride.exit(); ride = null; AoB.Audio.bedsStop();
       forest = null; hero = null; spirit = null; guard = null; foes = []; all = []; prowl = null;
     };
     S.resize = function (W, H) { w = W; h = H; k = h / FR.H0; if (forest) forest.resize(w, h, AoB.Engine.dpr); };
@@ -333,10 +337,11 @@
       if (!hero) return;
       time += dt; forest.update(dt);
       const In = AoB.Input, ax = In.axis().x, run = In.down('run');
+      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : r ? RUN_SPD : WALK_SPD);      // no cervo: trote e galope
       let vx = 0;
-      if (Math.abs(ax) > 0.15) { target = null; vx = ax * (run ? RUN_SPD : WALK_SPD); }
+      if (Math.abs(ax) > 0.15) { target = null; vx = ax * spdOf(run); }
       else if (target) {
-        const dx = target.x - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
+        const dx = target.x - hero.x, spd = spdOf(target.run || run);
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
           if (t0.place) use({ kind: 'place', p: t0.place }); else if (t0.sap) { const on = forest.sapOn.find(s => s.i === t0.sap.i); if (on) takeSap(t0.sap); }
@@ -345,7 +350,8 @@
         } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
-      if (vx) {
+      if (vx && riding) { if (!moved) moved = true; hero.x = clamp(hero.x + vx * dt, 110, WORLD_W - 80); hero.tx = hero.x; ambience(); }
+      else if (vx) {
         if (!moved) moved = true;
         hero.x = clamp(hero.x + vx * dt, 110, WORLD_W - 80); hero.tx = hero.x;
         const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
@@ -354,6 +360,8 @@
         const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 5 ? 'step_dirt' : 'step_grass', { vol: Math.abs(vx) > WALK_SPD ? 0.3 : 0.2, rate: 1 + AoB.cosmetic.float(-0.08, 0.08) }); }
         ambience();
       } else if (hero.state === 'walk') hero.setState('idle');
+      if (ride) ride.step(dt, vx);
+      const loud = ride ? ride.noisy(vx, Math.abs(vx) > WALK_SPD + 1) : Math.abs(vx) > WALK_SPD + 1;      // o cervo galopa sem barulho
 
       // caçadores: olham o herói e, de vez em quando, testam o arco/lança. Os vultos andam pelo controlador da noite (prowl)
       for (const f of foes) {
@@ -364,7 +372,7 @@
         if (Math.abs(dx) < 180 && !f.greeted && !UI.stack.length) { f.greeted = true; showSay(f.pup, f.def.name, f.def.line); if (f.def.creature === 'corrompido') AoB.Audio.play('gasp', { vol: 0.25, rate: 0.6, caption: false }); }
         if (Math.abs(dx) > 620) f.greeted = false;
       }
-      if (prowl) prowl.update(dt, vx, Math.abs(vx) > WALK_SPD + 1);
+      if (prowl) prowl.update(dt, vx, loud);
       for (const s2 of forest.shades) { const a = s2.pup.anchor('head', 1); s2.x = s2.pup.x; s2.eye = { x: a.x + s2.pup.facing * 5, y: a.y + 9 }; }      // o escuro recortado e os olhos seguem o vulto
       if (spirit) {
         spirit.pup.update(dt); const dx = hero.x - spirit.pup.x; if (Math.abs(dx) < 400 && Math.abs(dx) > 14) spirit.pup.facing = Math.sign(dx);
@@ -384,7 +392,7 @@
         beatT = 1.15; AoB.Audio.play('heartbeat', { vol: 0.12 + 0.4 * (1 - hd / 1100), caption: false });
       } else if (hd >= 1100) beatT = -10;
 
-      if (enc) enc.update(dt, vx, Math.abs(vx) > WALK_SPD + 1);
+      if (enc) enc.update(dt, vx, loud);
       // o que dá para usar agora (o mais perto ganha)
       near = null; let best = 1e9;
       for (const p of POIS) { if (!p.verb) continue; const d = Math.abs(hero.x - p.x), r = Math.max(90, p.w * 0.3); if (d < r && d < best) { best = d; near = { kind: 'place', p }; } }
@@ -395,13 +403,14 @@
       if (prowl) { const pn = prowl.near(); if (pn && (!near || best > 60)) near = { kind: 'prowl', n: pn }; }
       if (enc && (!near || best > 40)) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
+      if (In.pressed('mount') && ride && !UI.stack.length) ride.toggle();
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('forest');
       if (In.pressed('item')) openSheet('gear');
       if (In.pressed('cancel')) openPause();
 
       cam.px = cam.x; const viewW = w / k;
-      let tx = hero.x + hero.facing * (vx ? 90 : 40);
+      let tx = hero.x + hero.facing * (vx ? (Math.abs(vx) > 420 ? 170 : 90) : 40);
       tx = viewW >= WORLD_W ? WORLD_W / 2 : clamp(tx, viewW / 2, WORLD_W - viewW / 2);
       cam.x += (tx - cam.x) * (1 - Math.exp(-CAM_EASE * dt));
       if (say && say._t > 0) { say._t -= dt; if (say._t <= 0) say.classList.remove('is-on'); }
@@ -415,7 +424,7 @@
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
       if (enc) enc.drawBack(c, vl, vr);
-      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList);
+      drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList); if (ride) ride.pups(drawList);
       drawList.sort((a, b) => a.y - b.y);
       for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
       if (enc) enc.drawFront(c, vl, vr);
