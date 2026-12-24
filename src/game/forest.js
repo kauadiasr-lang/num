@@ -165,14 +165,14 @@
         out.push(Object.assign(base, { creature: 'cacador', name: nm, title: 'Caçador da Trilha', origin: r.pick(['humano', 'elfo']),
           weapon: bow ? `w_bow_${tier}` : `w_spear_${tier}`, body: `b_light_${tier}`, profile: { for: 3, agi: 4, def: 2, pre: 4, int: 1, sor: 1 },
           skills: bow ? ['precise_shot', 'set_trap', 'volley'] : ['power_strike', 'set_trap', 'deep_cut'], ai: 'cacador',
-          look: { sex: fem ? 'f' : 'm', skin: r.pick(['#e8b48c', '#c98e62', '#a8714a']), hair: r.pick(['#3a2414', '#6a4a2a', '#2a1a10', '#b08a5a']), tint: r.pick(['#4a5a2a', '#5a4a2e', '#3e4a32']), plume: '#7a5a30', hairStyle: r.int(0, 5), beard: fem ? 0 : r.int(0, 2), scale: r.float(0.98, 1.04) },
+          look: { sex: fem ? 'f' : 'm', skin: r.pick(['#e8b48c', '#c98e62', '#a8714a']), hair: r.pick(['#3a2414', '#6a4a2a', '#2a1a10', '#b08a5a']), tint: r.pick(['#4a5a2a', '#5a4a2e', '#3e4a32']), plume: '#7a5a30', ...Game.npcHair(r, fem ? 'f' : 'm', 'humano'), scale: r.float(0.98, 1.04) },
           quickGold: 1.1, quickXp: 0.8, mats: { presa: [1, 1] }, line: r.pick(D.forest.hunterLines),
           intro: 'O caçador assobia. Do mato, dois laços se esticam na trilha.', defeat: 'Cai sobre as próprias peles. Uma presa de lobo rola até você.' }));
       } else {
         out.push(Object.assign(base, { creature: 'corrompido', name: nm, title: 'Vulto Corrompido', origin: r.pick(['humano', 'elfo', 'orc']),
           weapon: `w_${r.pick(['fist', 'dagger', 'axe'])}_${tier}`, body: `b_light_${tier}`, profile: { for: 4, agi: 3, def: 3, pre: 3, int: 1, sor: 1 },
           skills: ['power_strike', 'deep_cut'], ai: 'bruto',
-          look: { sex: r.pick(['m', 'f']), skin: r.pick(['#6e6478', '#5e5868', '#746a7c']), hair: '#1a1420', tint: '#2a2234', plume: '#6a3aa0', hairStyle: r.int(0, 5), beard: 0, scale: r.float(1, 1.06), shade: true },
+          look: { sex: r.pick(['m', 'f']), skin: r.pick(['#6e6478', '#5e5868', '#746a7c']), hair: '#1a1420', tint: '#2a2234', plume: '#6a3aa0', hairStyle: r.int(0, D.hairStyles.length - 1), beard: 0, scale: r.float(1, 1.06), shade: true },
           quickGold: 1.2, quickXp: 0.85, mats: { seiva: [1, 2] }, line: r.pick(D.forest.shadeLines),
           intro: 'Um vulto se solta da casca de uma árvore. Os olhos são dois carvões violeta.', defeat: 'Desmancha em folhas podres. Sobra um fio de seiva dourada.' }));
       }

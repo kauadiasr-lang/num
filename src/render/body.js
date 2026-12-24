@@ -652,8 +652,14 @@
       this._headFrame(c, ctx, () => { if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw); });
     },
     _hairBack(c, ctx) {                                         // cabelo comprido e rabo de cavalo: caem por trás do tronco, desenhados antes dele
-      const hs = this.look.hairStyle | 0; if (hs !== 2 && hs !== 3) return;
+      let hs = this.look.hairStyle | 0;
       const { hair, sx } = ctx, E = ctx.fe ? 0.9 : 1, sw = Math.sin(this.t * 3.2) * 6 + this.pose.lean * -20, X = (x, y) => [x * E, y];
+      if (hs >= 6) {                                            // os novos: só os que caem pelas costas; preso no alto (helm: false) some sob o elmo
+        const A = Body.HAIR[hs];
+        if (A) { if (A.back && !(A.helm === false && this.equip.head >= 0)) this._headFrame(c, ctx, () => A.back.call(this, c, ctx, sw)); return; }
+        hs = ((AoB.Data.hairStyles || [])[hs] || {}).base | 0;
+      }
+      if (hs !== 2 && hs !== 3) return;
       this._headFrame(c, ctx, () => {
         if (hs === 2) {                                         // cai atrás da orelha e do pescoço até as costas e termina em três pontas
           const p = runs([[X(-30, -24), onSkull(sx, -160, 9), X(-70 + sw * 0.3, 16), X(-73 + sw, 66), X(-66 + sw * 1.3, 112), X(-58 + sw * 1.4, 134)],
@@ -672,8 +678,9 @@
      *  - a mecha da frente termina EM CIMA do contorno da testa (o traço do cabelo continua o do crânio);
      *  - atrás, o cabelo assenta sobre a orelha (y≈-2); a costeleta desce na frente dela e para antes do olho (x < -30). */
     _hairArt(c, ctx, hs, sw) {
+      if (hs >= 6) { const A = Body.HAIR[hs]; if (A) { A.front.call(this, c, ctx, sw); return; } hs = ((AoB.Data.hairStyles || [])[hs] || {}).base | 0; }
       const { hair, plume, sx } = ctx, E = ctx.fe ? 0.9 : 1, t = this.t, X = (x, y) => [x * E, y];
-      const bearded = !ctx.fe && ((this.look.beard | 0) > 0 || this.origin === 'anao');
+      const bearded = !ctx.fe && Body.cheekBeard(this);
       const F = onSkull(sx, -22), cap = behind([[-6, -96], [-24, -50], [-33, -22], [-36, 0], [-38, 80]]);
       // borda de baixo, comum aos penteados curtos: da nuca, por cima da orelha, até a têmpora (com costeleta se não houver barba)
       const lower = (tb) => {
@@ -745,6 +752,7 @@
      *  maxilar da orelha (-46,45) ao queixo (20,71); frente do rosto em x≈42..46 (y 15..43). A barba acompanha essas linhas com
      *  poucas unidades de volume e nunca passa por cima dos olhos; a boca do rosto atual volta por cima (_faceArt 'fronts'). */
     _beardArt(c, ctx, kind, sw) {
+      if (kind >= 3) { const A = Body.BEARD[kind]; if (A) { A.draw.call(this, c, ctx, sw); return; } kind = ((AoB.Data.beards || [])[kind] || {}).base | 0; if (!kind) return; }
       const { hair } = ctx, dw = this.origin === 'anao', long = dw && kind >= 2;
       if (kind <= 1 && !dw) {                                    // cavanhaque: bigode logo acima da boca + tufo no queixo
         const tuft = runs([[[-2, 55], [12, 58], [27, 61], [31, 70], [24 + sw * 0.15, 90]], [[24 + sw * 0.15, 90], [12, 76], [2, 64], [-2, 55]]]);
@@ -940,4 +948,13 @@
     },
   });
   Body.part = part;
+  // os penteados e barbas novos (src/render/hair.js) usam as mesmas formas e o mesmo contorno do crânio
+  Body.kit = { onSkull, skullArc, ramp, runs, behind, strip, taper, cel, poly, smooth, fs, mix, INK, shade, LWP };
+  Body.HAIR = Body.HAIR || {}; Body.BEARD = Body.BEARD || {};
+  /** A barba cobre a costeleta? (então o cabelo não desenha a dele: a costeleta é a própria barba) */
+  Body.cheekBeard = function (pup) {
+    const b = pup.look.beard | 0;
+    if (b < 3) return b > 0 || pup.origin === 'anao';
+    const B = Body.BEARD[b]; return !!(B && B.cheek);
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -91,7 +91,7 @@
     const level = clamp(hero.level, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
     const cls = K.weapon || r.pick(['fist', 'dagger', 'axe']), sex = r.chance(0.35) ? 'f' : 'm';
     const look = { sex, skin: r.pick(SKINS[kind]), hair: kind === 'afogado' ? '#1e2a2a' : kind === 'vulto' ? '#1a1420' : '#2a2620', tint: kind === 'afogado' ? '#2e4a44' : kind === 'vulto' ? '#2a2234' : '#4a4034',
-      plume: kind === 'vulto' ? '#6a3aa0' : '#3a2a22', hairStyle: r.int(0, 5), beard: 0, scale: +r.float(1.0, 1.07).toFixed(3) };
+      plume: kind === 'vulto' ? '#6a3aa0' : '#3a2a22', hairStyle: Game.pickHair(r.float(), sex, 'humano'), beard: 0, scale: +r.float(1.0, 1.07).toFixed(3) };
     if (kind === 'vulto') look.shade = true; else look.eyes = kind === 'carnical' ? 'ghoul' : 'drown';     // olhos de brasa: violeta, amarelo-pus, verde-água
     return { id: `prowl_${kind}_${seed}`, quick: true, prowl: kind, place: biome === 'bosque' ? 'forest' : 'road', biome, league: tier, level,
       name: r.pick(P.names), title: P.name, origin: kind === 'carnical' ? r.pick(['humano', 'orc']) : kind === 'afogado' ? 'humano' : r.pick(['humano', 'elfo', 'orc']), creature: P.creature,

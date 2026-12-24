@@ -1665,5 +1665,59 @@ section('temas', () => {
   ok('o CSS dos temas está no index.html', /css\/themes\.css\?v=/.test(read('index.html')));
 });
 
+section('cabelos e barbas', () => {
+  // usuário: "Faça mais 50 modelos de cabelo e barba" — 30 penteados novos (6..35) e 20 barbas novas (3..22)
+  const H = D.hairStyles, B = D.beards, ORG = D.originOrder;
+  ok('catálogo: 36 penteados e 23 barbas', H.length === 36 && B.length === 23, [H.length, B.length]);
+  ok('os 6 penteados e as 3 barbas antigos no mesmo lugar (saves de antes)', ['Curto', 'Crista', 'Longo', 'Rabo', 'Careca', 'Chamas'].every((n, i) => H[i].name === n) && ['Sem barba', 'Cavanhaque', 'Barba cheia'].every((n, i) => B[i].name === n));
+  ok('nomes sem repetição', new Set(H.map(x => x.name)).size === H.length && new Set(B.map(x => x.name)).size === B.length);
+  ok('reserva (base) de cada um aponta para um antigo', H.every(x => x.base >= 0 && x.base <= 5) && B.every(x => x.base >= 0 && x.base <= 2));
+  ok('sexo e povos do catálogo existem', H.concat(B).every(x => (!x.sx || x.sx === 'm' || x.sx === 'f') && (!x.org || x.org.every(o => ORG.includes(o)))));
+  // os desenhos: cada número tem o seu (src/render/hair.js), e quem cai pelas costas tem a parte de trás
+  const art = fs.readFileSync(path.join(__dirname, '..', 'src/render/hair.js'), 'utf8'), blocks = {};
+  art.split(/\n  (?=HAIR\[\d+\] = )/).forEach(b => { const m = /^HAIR\[(\d+)\] = /.exec(b); if (m) blocks[m[1]] = b; });
+  const noArt = []; for (let i = 6; i < H.length; i++) if (!blocks[i]) noArt.push('h' + i); for (let i = 3; i < B.length; i++) if (!new RegExp(`BEARD\\[${i}\\] = `).test(art)) noArt.push('b' + i);
+  ok('todo penteado e toda barba novos têm desenho', !noArt.length, noArt);
+  const backBad = []; for (let i = 6; i < H.length; i++) if (blocks[i] && !!H[i].back !== /\bback\(c, ctx/.test(blocks[i])) backBad.push(H[i].name);
+  ok('cai pelas costas (back) ⇔ o desenho tem a parte de trás', !backBad.length, backBad);
+  // sorteio pesado: determinístico, dentro da faixa, todos alcançáveis, mulher sem barba, anão sempre de barba grande
+  ok('pickHair/pickBeard: mesmo número, mesmo resultado', G.pickHair(0.37, 'm', 'orc') === G.pickHair(0.37, 'm', 'orc') && G.pickBeard(0.61, 'm', 'anao') === G.pickBeard(0.61, 'm', 'anao'));
+  ok('pickHair/pickBeard: bordas e lixo ficam na faixa', [0, 1, -3, 7, NaN, undefined].every(u => { const h = G.pickHair(u, 'm', 'humano'), b = G.pickBeard(u, 'm', 'humano'); return h >= 0 && h < H.length && b >= 0 && b < B.length; }));
+  const seenH = new Set(), seenB = new Set(); let femB = 0, dwSmall = 0, none = 0;
+  for (let k = 0; k < 4000; k++) {
+    const u = (k + 0.5) / 4000; seenH.add(G.pickHair(u, k % 2 ? 'f' : 'm', ORG[k % 4])); const b = G.pickBeard(u, 'm', ORG[k % 4]); seenB.add(b);
+    if (G.pickBeard(u, 'f', ORG[k % 4])) femB++; if (!B[G.pickBeard(u, 'm', 'anao')].big) dwSmall++; if (ORG[k % 4] === 'humano' && b === 0) none++;
+  }
+  ok('todo penteado e toda barba saem no sorteio', seenH.size === H.length && seenB.size === B.length, [seenH.size, seenB.size]);
+  ok('mulher nunca sai de barba; anão sempre de barba grande', femB === 0 && dwSmall === 0, [femB, dwSmall]);
+  // "sem barba" continua o mais comum entre os humanos (peso 7 contra 1 de cada barba): entre 15% e 40% dos homens
+  ok(`humanos sem barba: ${Math.round(none / 10)}% (faixa 15–40%)`, none > 1000 * 0.15 && none < 1000 * 0.4);
+  // npcHair faz os MESMOS sorteios do código antigo (r.int(0,5) e r.int(0,2) só para homem não-anão): o resto da semente não muda
+  const same = (sex, org, skip, oldDraws) => { const a = AoB.makeRng(77), b = AoB.makeRng(77); G.npcHair(a, sex, org, skip); oldDraws(b); return a.float() === b.float(); };
+  ok('npcHair: mesmo número de sorteios do código antigo', same('m', 'humano', false, b => { b.int(0, 5); b.int(0, 2); }) && same('f', 'elfo', false, b => b.int(0, 5)) && same('m', 'anao', true, b => b.int(0, 5)) && same('m', 'anao', false, b => { b.int(0, 5); b.int(0, 2); }));
+  // os NPCs do mundo usam o catálogo inteiro (40 dias de duelos: mais de 15 penteados diferentes, nenhuma mulher de barba)
+  const hsSeen = new Set(); let femBeard = 0;
+  for (let d = 0; d < 40; d++) { const hs = bots.heroAt('danca', 6, 7000 + d); hs.world.day = d + 1; for (const f of G.quickDuels(hs)) { hsSeen.add(f.look.hairStyle); if (f.look.sex === 'f' && f.look.beard) femBeard++; } }
+  ok(`duelos usam o catálogo novo (${hsSeen.size} penteados em 40 dias)`, hsSeen.size > 15 && [...hsSeen].some(i => i >= 6) && femBeard === 0);
+  // save: os números novos voltam iguais; número fora do catálogo é preso na faixa
+  const st = G.newHero({ name: 'Barbudo', origin: 'humano', styleId: 'danca' }); st.hero.look.hairStyle = 35; st.hero.look.beard = 22;
+  const sv = G.sanitize(JSON.parse(JSON.stringify(st)));
+  ok('save guarda penteado 35 e barba 22', sv.hero.look.hairStyle === 35 && sv.hero.look.beard === 22);
+  st.hero.look.hairStyle = 99; st.hero.look.beard = -4; const s2 = G.sanitize(JSON.parse(JSON.stringify(st)));
+  ok('save editado: fora do catálogo fica no limite', s2.hero.look.hairStyle === 35 && s2.hero.look.beard === 0, s2.hero.look);
+  // barbeiro da taverna: cobra só se mudou, não cobra sem ouro, mulher não tem barba, cor fora da paleta é ignorada
+  const bb = G.newHero({ name: 'Cliente', origin: 'anao', styleId: 'danca' }), h = bb.hero; h.gold = 100; h.level = 1;
+  ok('barbeiro: 12 de ouro no nível 1, teto 60', G.barberPrice(h) === 12 && G.barberPrice(Object.assign({}, h, { level: 40 })) === 60);
+  const lk0 = Object.assign({}, h.look), r0 = G.barber(bb, { hairStyle: lk0.hairStyle, beard: lk0.beard, hair: lk0.hair });
+  ok('barbeiro: nada mudou, nada cobrado', !r0.ok && r0.why === 'same' && h.gold === 100);
+  const r1 = G.barber(bb, { hairStyle: 22, beard: 14, hair: '#zzzzzz' });
+  ok('barbeiro: trança de guerra + barba trançada por 12', r1.ok && h.gold === 88 && h.look.hairStyle === 22 && h.look.beard === 14 && h.look.hair === lk0.hair, [h.gold, h.look]);
+  h.gold = 5; const r2 = G.barber(bb, { hairStyle: 3, beard: 14, hair: h.look.hair });
+  ok('barbeiro: sem ouro não corta', !r2.ok && r2.why === 'gold' && h.look.hairStyle === 22 && h.gold === 5);
+  const fb = G.newHero({ name: 'Cliente', origin: 'humano', styleId: 'danca', look: { sex: 'f' } }); fb.hero.gold = 50;
+  const r3 = G.barber(fb, { hairStyle: 28, beard: 16, hair: D.looks.hair[2] });
+  ok('barbeira: mulher troca o cabelo e a cor, barba fica 0', r3.ok && fb.hero.look.hairStyle === 28 && fb.hero.look.beard === 0 && fb.hero.look.hair === D.looks.hair[2]);
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

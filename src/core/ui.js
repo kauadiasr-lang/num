@@ -131,6 +131,7 @@
       const cur = doc.activeElement && root.contains(doc.activeElement) ? doc.activeElement : null;
       if (!cur) { items[0].focus(); return; }
       if (cur.type === 'range' && dy === 0) return; // setas ajustam o slider
+      if (cur._step && dx) { if (AoB.Input.mode === 'pad') cur._step(dx); return; }   // o seletor troca de item (o teclado já trocou no keydown)
       const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
       let best = null, bs = Infinity;
       for (const it of items) {
@@ -235,6 +236,26 @@
         oninput: e => { const v = +e.target.value; out.textContent = o.fmt ? o.fmt(v) : String(v); o.onInput && o.onInput(v); const now = performance.now(); if (now - (inp._lt || 0) > 70) { inp._lt = now; AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.8 + (v - o.min) / (o.max - o.min) * 0.6 }); } },
         onchange: e => o.onChange && o.onChange(+e.target.value) });
       return el('label', { class: 'field field--slider' }, el('span', { class: 'field__label' }, o.label), inp, out);
+    },
+    /** Seletor de lista longa (36 penteados não cabem em botões soltos): ‹ nome n/N ›. As setas do teclado trocam quando ele
+     *  tem o foco; no controle, esquerda/direita trocam (ver _moveFocus). Dá a volta no fim da lista. */
+    stepper(o) {
+      const N = o.names.length; let i = Math.max(0, Math.min(N - 1, o.value | 0));
+      const name = el('span', { class: 'stepper__name' }), count = el('span', { class: 'stepper__n' });
+      const mid = el('div', { class: 'stepper__mid', tabindex: 0, role: 'spinbutton', 'aria-label': o.label, 'aria-valuemin': 1, 'aria-valuemax': N });
+      const show = d => {
+        name.textContent = o.names[i]; count.textContent = `${i + 1}/${N}`; mid.setAttribute('aria-valuenow', i + 1); mid.setAttribute('aria-valuetext', o.names[i]);
+        if (d) { name.classList.remove('step-l', 'step-r'); void name.offsetWidth; name.classList.add(d > 0 ? 'step-r' : 'step-l'); }
+      };
+      const step = d => { i = (i + d + N) % N; show(d); AoB.Audio.play('ui_click', { rate: 0.9 + (i / Math.max(1, N - 1)) * 0.3, minGap: 0.03 }); o.onChange && o.onChange(i); };
+      mid._step = step;
+      mid.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(e.key === 'ArrowLeft' ? -1 : 1); } });
+      mid.append(name, count); show(0);
+      const node = el('div', { class: 'stepper' + (o.cls ? ' ' + o.cls : '') },
+        this.iconBtn('chevronL', `${o.label}: anterior`, () => step(-1), { size: 16, sfx: 'none', cls: 'stepper__b' }), mid,
+        this.iconBtn('chevron', `${o.label}: próximo`, () => step(1), { size: 16, sfx: 'none', cls: 'stepper__b' }));
+      node.set = v => { i = Math.max(0, Math.min(N - 1, v | 0)); show(0); }; node.value = () => i;
+      return node;
     },
     toggle(o) {
       const inp = el('input', { type: 'checkbox', role: 'switch', checked: o.value ? true : null, 'data-sfx': 'none',

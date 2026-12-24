@@ -515,7 +515,7 @@
       c.restore();
     }
     _head(c, x, y, P, B, o) {
-      const { skin, hair, plume, mt, mtd } = o, org = this.origin, eq = this.equip, lk = this.look, hs = (lk.hairStyle | 0), bd = (lk.beard | 0), s = B.head * 1.2, fe = !!o.fe;
+      const { skin, hair, plume, mt, mtd } = o, org = this.origin, eq = this.equip, lk = this.look, hs = R.hairBase(lk.hairStyle), bd = R.beardBase(lk.beard), s = B.head * 1.2, fe = !!o.fe;
       const skinD = shade(skin, -0.3), skinL = shade(skin, 0.16), helm = eq.head >= 0, ht = clamp(eq.head, 0, 4);
       const angry = this.state === 'swing' || this.state === 'charge' || this.state === 'guard' || org === 'orc', hurt = this.state === 'hurt' || this.state === 'stun', dead = this.state === 'dead' || this.dead, shout = this.state === 'victory' || (this.state === 'swing' && this.swing && this.swing.heavy);
       c.save(); c.translate(x, y); c.rotate(P.lean * 0.5 + P.tilt); c.scale(s, s);
@@ -744,6 +744,10 @@
   R.ik = ik; R.METAL_D = METAL_D; R.PS = PS; R.WS = WS; R.BODY = BODY; R.SKIN0 = SKIN0; R.POSE = POSE;
   /** Converte o equipamento do herói/rival (ids de item) no que o Puppet precisa desenhar. */
   /** enchants (opcional): hero.enchants — a arma encantada brilha também na praça e no boneco do inventário, não só na luta. */
+  // O boneco de reserva (desenhado por código, quando a arte do corpo não carrega) só conhece os 6 penteados e as 3 barbas antigos:
+  // os novos usam o antigo mais parecido (base, no catálogo de src/game/progression.js).
+  R.hairBase = i => { i = i | 0; const L = AoB.Data.hairStyles; return i < 6 ? i : ((L && L[i]) || {}).base | 0; };
+  R.beardBase = i => { i = i | 0; const L = AoB.Data.beards; return i < 3 ? i : ((L && L[i]) || {}).base | 0; };
   R.equipLook = function (equip, enchants, runes) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
     const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged);

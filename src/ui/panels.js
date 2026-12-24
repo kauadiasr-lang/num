@@ -221,6 +221,7 @@
               buyButton(s.price, have >= 9 ? 'Limite de 9 por item.' : '', () => doBuy(s.id, s.price, draw))));
           }
           return box; } },
+        { id: 'barber', label: 'Barbeiro', icon: 'mirror', render: () => P.barberTab(state, draw) },
         { id: 'rumor', label: 'Boatos', icon: 'scroll', render: () => {
           const r = AoB.dailyRng(state.seed, state.world.day, 'rumor'), list = D.rumors.slice(), picks = []; for (let i = 0; i < 3; i++) picks.push(list.splice(r.int(0, list.length - 1), 1)[0]);
           return el('div', { class: 'stack' }, el('p', { class: 'prose muted' }, 'A taverna sabe de tudo. Hoje, três conversas ouvidas:'), ...picks.map(t => el('div', { class: 'card row' }, el('span', { html: I().svg('info', 20) }), el('p', { class: 'prose grow', style: { margin: 0 } }, t))));
@@ -228,6 +229,58 @@
       h.body.innerHTML = ''; h.body.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.chip('coin', AoB.fmt(hero.gold) + ' de ouro', 'chip--gold')), tabs);
     };
     AoB.bus.on('gold-changed', draw); draw(); return h;
+  };
+
+  /** Barbeiro: o herói no espelho (com o penteado escolhido, sem elmo) e os seletores de penteado, barba e cor. Mexer só muda a
+   *  prévia; o ouro sai ao apertar "Cortar" (Game.barber, que não cobra se nada mudou). */
+  P.barberTab = function (state, redraw) {
+    const R = AoB.Render, hero = state.hero, lk = hero.look, fem = lk.sex === 'f', pick = { hairStyle: lk.hairStyle | 0, beard: lk.beard | 0, hair: lk.hair };
+    const cv = el('canvas', { class: 'barber__mirror', 'aria-label': 'Prévia do herói no espelho' });
+    const price = Game.barberPrice(hero), same = () => pick.hairStyle === (lk.hairStyle | 0) && pick.beard === (lk.beard | 0) && pick.hair === lk.hair;
+    let cutBtn = null, undoBtn = null;
+    const refreshBtns = () => {
+      const s = same(), short = hero.gold < price;
+      if (s || short) cutBtn.setAttribute('aria-disabled', 'true'); else cutBtn.removeAttribute('aria-disabled'); cutBtn.dataset.why = s ? 'Escolha outro penteado, barba ou cor primeiro.' : short ? `Faltam ${AoB.fmt(price - hero.gold)} de ouro.` : '';
+      if (!cutBtn.dataset.why) delete cutBtn.dataset.why; undoBtn.hidden = s;
+    };
+    const steppers = [];
+    const row = (label, node) => el('div', { class: 'look-row' }, el('span', { class: 'look-row__l' }, label), node);
+    const hs = UI.stepper({ label: 'Penteado', names: D.hairStyles.map(x => x.name), value: pick.hairStyle, cls: 'stepper--hairStyle', onChange: i => { pick.hairStyle = i; refreshBtns(); } }); steppers.push(hs);
+    const bd = fem ? null : UI.stepper({ label: 'Barba', names: D.beards.map(x => x.name), value: pick.beard, cls: 'stepper--beard', onChange: i => { pick.beard = i; refreshBtns(); } }); if (bd) steppers.push(bd);
+    const sw = el('div', { class: 'swatches', role: 'group', 'aria-label': 'Cor do cabelo' });
+    const paintSw = () => { sw.innerHTML = ''; D.looks.hair.forEach((col, i) => { const on = pick.hair === col; sw.append(el('button', { type: 'button', class: 'swatch' + (on ? ' is-on' : ''), style: { '--sw': col }, 'aria-pressed': on, 'aria-label': `Cor ${i + 1}`, 'data-tip': `Cor ${i + 1}`, 'data-sfx': 'none', onclick: () => { pick.hair = col; AoB.Audio.play('ui_click', { rate: 1 + i * 0.04 }); paintSw(); refreshBtns(); } }, on ? el('span', { html: I().svg('check', 14) }) : null)); }); };
+    paintSw();
+    cutBtn = UI.btn(`Cortar · ${AoB.fmt(price)}`, { variant: 'primary', icon: 'coin', sfx: 'none', onClick: () => {
+      if (cutBtn.hasAttribute('aria-disabled')) { AoB.Audio.play('ui_deny'); UI.shake(cutBtn); return; }
+      const r = Game.barber(state, pick);
+      if (!r.ok) { AoB.Audio.play('ui_deny'); UI.toast(r.why === 'gold' ? 'Ouro insuficiente para o barbeiro.' : 'Nada mudou.', { icon: 'lock', kind: 'warn' }); return; }
+      AoB.Audio.play('barber_snip'); AoB.Audio.play('coin', { delay: 0.12 });
+      UI.toast(`Cabelo novo: ${D.hairStyles[lk.hairStyle].name}${fem ? '' : ' · ' + D.beards[lk.beard].name}.`, { icon: 'check' });
+      Run.save(); AoB.bus.emit('look-changed'); AoB.bus.emit('gold-changed');
+    } });
+    undoBtn = UI.btn('Desfazer', { variant: 'ghost', cls: 'btn--sm', icon: 'refresh', onClick: () => { pick.hairStyle = lk.hairStyle | 0; pick.beard = lk.beard | 0; pick.hair = lk.hair; hs.set(pick.hairStyle); if (bd) bd.set(pick.beard); paintSw(); refreshBtns(); } });
+    refreshBtns();
+    const box = el('div', { class: 'barber' }, el('div', { class: 'barber__glass' }, cv),
+      el('div', { class: 'stack barber__ctl' }, el('p', { class: 'prose muted', style: { margin: 0 } }, `O barbeiro corta, apara e tinge. ${AoB.fmt(price)} de ouro, só se mudar alguma coisa.`),
+        row('Penteado', hs), bd ? row('Barba', bd) : null, row('Cor', sw), el('div', { class: 'row', style: { gap: '.5rem', justifyContent: 'flex-end' } }, undoBtn, cutBtn)));
+    // espelho: o herói da cintura para cima, sem elmo (o penteado precisa aparecer), respirando no seu próprio laço
+    const eq = R.equipLook(Object.assign({}, hero.equipment, { head: null }), hero.enchants, hero.runes);
+    const pup = new R.Puppet({ look: Object.assign({}, lk), origin: hero.origin, style: hero.styleId, equip: eq, facing: 1 });
+    const ctx = cv.getContext('2d'); let last = performance.now();
+    const frame = now => {
+      if (!cv.isConnected) return; g.requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const dpr = Math.min(2, g.devicePixelRatio || 1), w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      Object.assign(pup.look, { hairStyle: pick.hairStyle, beard: fem ? 0 : pick.beard, hair: pick.hair }); pup.update(dt);
+      // a cabeça ocupa o espelho: escala pela altura do quadro, pés bem abaixo da borda
+      const B = R.BODY[hero.origin] || R.BODY.humano; pup.scale = h / (58 * B.h); pup.x = pup.px = pup.tx = w / 2 - 6; pup.y = 0;
+      const a = pup.anchor('head', 1); pup.y = h * 0.42 - a.y;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); pup.draw(ctx, 1);
+    };
+    g.requestAnimationFrame(frame);
+    box.qa = { pick, pup };
+    return box;
   };
 
   // ---------- quadro de contratos ----------

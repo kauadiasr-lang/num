@@ -107,6 +107,8 @@ v('cave_drip', ['mk:3179'], { ...W, max: 1.1, fade: 0.4, peak: -6 });
 v('bat_flap', [{ src: 'fs:546823', start: 6.2, max: 2.4, fade: 0.7, peak: -4 }, { src: 'mk:2694', max: 1.6, peak: -4 }, { src: 'fs:561009', max: 1.4, peak: -5 }], { ...W, fade: 0.5, highpass: 280 });
 v('chest_open', [{ src: 'mk:190', start: 0.05 }], { ...W, max: 1.7, fade: 0.5, peak: -5 });
 v('rubble', [{ src: 'mk:403', start: 1.6 }], { ...C, max: 2.6, fade: 0.9, peak: -4, lowpass: 5000 });
+// barbeiro da taverna (aba Barbeiro): dois cortes de tesoura de verdade, "tic-tic", de duas gravações diferentes
+v('barber_snip', [{ src: 'fs:390167', start: 0.05, max: 0.75 }, { src: 'fs:445965', start: 0.2, max: 0.8 }], { ...UI, fade: 0.15, peak: -8, highpass: 200 });
 
 // ---------- ambiências (laços) ----------
 const A = { group: 'amb', loop: true, fade: 0, bitrate: '48k' };

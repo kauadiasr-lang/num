@@ -40,17 +40,18 @@
     const maxX = () => Game.roadMax(trip), TRK = () => (trip.to ? LEN : CROSS);
 
     function heroEquip() { return R.equipLook(state.hero.equipment, state.hero.enchants, state.hero.runes); }
-    function npcLook(base, name) {
-      // o sexo vem do dado (D.npcs: look.sex); o palpite pelo nome só fica para um morador novo que ainda não tenha
-      const hsh = AoB.hashStr(name), first = name.split(' ')[0].replace(/[^a-zà-ú]/gi, ''), fem = base.sex ? base.sex === 'f' : /a$/i.test(first);
-      return Object.assign({ sex: fem ? 'f' : 'm', hairStyle: [0, 2, 3, 0, 1, 5][hsh % 6], beard: fem ? 0 : (hsh >> 3) % 3, plume: base.tint }, base);
+    function npcLook(base, name, origin) {
+      // o sexo vem do dado (D.npcs: look.sex); o palpite pelo nome só fica para um morador novo que ainda não tenha.
+      // Penteado e barba saem do nome (o mesmo morador tem sempre o mesmo cabelo), pesados pelo que combina com o sexo e o povo.
+      const hsh = AoB.hashStr(name) >>> 0, first = name.split(' ')[0].replace(/[^a-zà-ú]/gi, ''), fem = base.sex ? base.sex === 'f' : /a$/i.test(first), sex = fem ? 'f' : 'm';
+      return Object.assign({ sex, hairStyle: Game.pickHair((hsh % 997) / 997, sex, origin), beard: Game.pickBeard(((hsh >>> 10) % 991) / 991, sex, origin), plume: base.tint }, base);
     }
     // ---------- guardas dos portões (o vigia de cada cidade fica do lado de fora, andando de um lado para o outro) ----------
     function makeGuards() {
       guards = [];
       for (const [cityId, gx, dir] of [[trip.from, GATE, 1], [trip.to, LEN - GATE, -1]]) {
         const def = cityId && (D.npcs[cityId] || {}).gate; if (!def) continue;          // sem destino ainda: só o vigia da saída
-        const pup = new R.Puppet({ look: npcLook(def.look, def.name), origin: ORIGIN_OF[cityId], equip: GATE_EQUIP, facing: dir, scale: 0.96 });
+        const pup = new R.Puppet({ look: npcLook(def.look, def.name, ORIGIN_OF[cityId]), origin: ORIGIN_OF[cityId], equip: GATE_EQUIP, facing: dir, scale: 0.96 });
         // a ronda fica fora da área do portão (até 260 passos dele): perto do portão, "usar" é sempre entrar ou voltar
         pup.driven = true; pup.x = pup.px = pup.tx = gx + dir * 420; pup.y = RR.NPC_Y;
         guards.push({ pup, def, city: cityId, a: gx + dir * 380, b: gx + dir * 820, goal: gx + dir * 820, wait: 1.5, greeted: false, home: cityId === trip.to });
@@ -81,7 +82,7 @@
       if (Math.abs(x - hero.x) < vw / 2) return;
       const B = D.biomes[Game.biomeAt(L, x)], free = cast.filter(m => !m.busy); if (!free.length) return;
       const m = free.find(f => B.people.includes(f.origin) && C().float(0, 1) < 0.8) || C().pick(free), pup = m.pup, lk = pup.look;
-      m.busy = true; lk.hair = C().pick(D.looks.hair); lk.plume = C().pick(D.looks.plume); lk.hairStyle = Math.floor(C().float(0, 6)); lk.beard = lk.sex === 'f' ? 0 : m.origin === 'anao' ? 2 : Math.floor(C().float(0, 3));
+      m.busy = true; lk.hair = C().pick(D.looks.hair); lk.plume = C().pick(D.looks.plume); lk.hairStyle = Game.pickHair(C().float(0, 1), lk.sex, m.origin); lk.beard = Game.pickBeard(C().float(0, 1), lk.sex, m.origin);
       const dir = C().float(0, 1) < 0.5 ? 1 : -1; pup.scale = C().float(0.88, 0.98); pup.facing = dir;
       pup.x = pup.px = pup.tx = x; pup.y = RR.WALK - 10 + C().float(-6, 6); pup.setState('walk', { dir: 1 });
       walkers.push({ pup, m, dir, spd: C().float(62, 92), line: C().pick(B.lines.concat(D.roadLines)), greeted: false, pause: 0 });

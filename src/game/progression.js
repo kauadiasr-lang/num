@@ -12,6 +12,59 @@
     tint: ['#8a2a2a', '#2a4a8a', '#2a6a4a', '#8a6a2a', '#5a2a6a', '#3a3a3a'],
     plume: ['#d6483f', '#e6bf5a', '#6dbb8a', '#5b8fd6', '#9a7bd0', '#f1e8d6'],
   };
+  // Penteados e barbas. O número guardado no save é a posição na lista: os 6 penteados e as 3 barbas do começo são os antigos,
+  // na mesma ordem (saves velhos continuam iguais). O desenho de cada um fica em src/render/hair.js.
+  //   base = o antigo mais parecido: o boneco de reserva (desenhado por código, quando a arte não carrega) só conhece os primeiros;
+  //   sx   = para quem o mundo sorteia mais (o jogador escolhe qualquer um; quem é do outro sexo ainda aparece, só que menos);
+  //   org  = povos que usam mais;  back = cai por trás das costas (aparece por baixo do elmo, como o longo e o rabo);
+  //   big  = barba farta (a do anão: ele nunca anda de rosto limpo).
+  D.hairStyles = [
+    { name: 'Curto', base: 0 }, { name: 'Crista', base: 1, sx: 'm', org: ['orc'] }, { name: 'Longo', base: 2, sx: 'f', org: ['elfo'], back: true },
+    { name: 'Rabo', base: 3, back: true }, { name: 'Careca', base: 4, sx: 'm' }, { name: 'Chamas', base: 5, sx: 'm', org: ['orc'] },
+    { name: 'Raspado', base: 0, sx: 'm', org: ['orc', 'humano'] }, { name: 'Corte César', base: 0, sx: 'm', org: ['humano'] },
+    { name: 'Cachos curtos', base: 0, org: ['humano'] }, { name: 'Topete', base: 0, sx: 'm' }, { name: 'Penteado para trás', base: 0 },
+    { name: 'Repartido', base: 0 }, { name: 'Desgrenhado', base: 0, sx: 'm', org: ['orc', 'anao'] }, { name: 'Espetado', base: 1, org: ['orc'] },
+    { name: 'Laterais raspadas', base: 0, org: ['orc', 'humano'] }, { name: 'Entradas', base: 0, sx: 'm', org: ['anao', 'humano'] },
+    { name: 'Coroa de monge', base: 4, sx: 'm', org: ['anao'] }, { name: 'Coque alto', base: 3, sx: 'f' }, { name: 'Coque grego', base: 3, sx: 'f', org: ['humano'] },
+    { name: 'Rabo alto', base: 3, sx: 'f', back: true }, { name: 'Trança', base: 3, org: ['anao', 'elfo'], back: true },
+    { name: 'Duas tranças', base: 2, sx: 'f', org: ['anao'], back: true }, { name: 'Trança de guerra', base: 5, org: ['orc', 'anao'], back: true },
+    { name: 'Coroa de tranças', base: 0, sx: 'f', org: ['elfo'] }, { name: 'Meio preso', base: 2, sx: 'f', org: ['elfo'], back: true },
+    { name: 'Chanel', base: 2, sx: 'f' }, { name: 'Curtinho de lado', base: 0, sx: 'f' }, { name: 'Ondulado', base: 2, org: ['humano'], back: true },
+    { name: 'Cascata', base: 2, sx: 'f', org: ['elfo'], back: true }, { name: 'Cachos longos', base: 2, sx: 'f', back: true }, { name: 'Black power', base: 0, org: ['humano'] },
+    { name: 'Dreads', base: 2, org: ['orc', 'humano'], back: true }, { name: 'Fita grega', base: 0, org: ['humano'] }, { name: 'Coques duplos', base: 3, sx: 'f' },
+    { name: 'Tigela', base: 0, org: ['anao'] }, { name: 'Moicano', base: 5, sx: 'm', org: ['orc'] },
+  ];
+  D.beards = [
+    { name: 'Sem barba', base: 0 }, { name: 'Cavanhaque', base: 1 }, { name: 'Barba cheia', base: 2, big: true },
+    { name: 'Bigode', base: 1 }, { name: 'Bigodão', base: 1, org: ['anao'] }, { name: 'Bigode torcido', base: 1, org: ['humano'] },
+    { name: 'Por fazer', base: 0, org: ['humano', 'orc'] }, { name: 'Costeletas', base: 0, org: ['humano'] }, { name: 'Contorno', base: 1 },
+    { name: 'Barbicha', base: 1, org: ['elfo'] }, { name: 'Cavanhaque fechado', base: 1 }, { name: 'Barba curta', base: 2 },
+    { name: 'Barba de bode', base: 1, org: ['elfo', 'orc'] }, { name: 'Bifurcada', base: 2, big: true, org: ['anao'] }, { name: 'Trançada', base: 2, big: true, org: ['anao', 'orc'] },
+    { name: 'Duas tranças', base: 2, big: true, org: ['anao'] }, { name: 'Barba de mago', base: 2, big: true, org: ['anao', 'elfo'] }, { name: 'Quadrada', base: 2, big: true, org: ['anao'] },
+    { name: 'Cacheada', base: 2, big: true, org: ['humano'] }, { name: 'Desgrenhada', base: 2, big: true, org: ['orc', 'anao'] }, { name: 'Bigode caído', base: 1, org: ['orc'] },
+    { name: 'Âncora', base: 1, org: ['humano'] }, { name: 'Suíças', base: 0, org: ['humano', 'anao'] },
+  ];
+  /** Penteado sorteado para um morador/inimigo: u em [0,1) (um único número do sorteio, para não mudar o resto da sequência).
+   *  Quem é do outro sexo do penteado aparece 1/4 das vezes; os povos que usam mais, 2,5 vezes. */
+  Game.pickHair = function (u, sex, origin) {
+    const w = D.hairStyles.map(s => (s.sx && s.sx !== sex ? 0.25 : 1) * (s.org && s.org.includes(origin) ? 2.5 : 1));
+    return pickW(w, u);
+  };
+  /** Barba sorteada: mulher nunca tem; o anão só sorteia as fartas; quem passa ganha "sem barba" em 1/4 das vezes. */
+  Game.pickBeard = function (u, sex, origin) {
+    if (sex === 'f') return 0;
+    const w = D.beards.map((b, i) => (origin === 'anao' ? (b.big ? 1 : 0) : i === 0 ? 7 : 1) * (b.org && b.org.includes(origin) ? 2.5 : 1));
+    return pickW(w, u);
+  };
+  /** Penteado e barba de um NPC sorteado com o gerador r da sua semente. Faz o MESMO número de sorteios do código antigo (um para o
+ * cabelo; um para a barba só onde havia sorteio — homem e, se skipBeardDraw, não anão), para que tudo o mais que a mesma semente
+ * escolhe depois (nomes, armas, rotas, saques) continue igual nos saves de antes. Sem o sorteio, a barba sai do mesmo número do cabelo. */
+Game.npcHair = function (r, sex, origin, skipBeardDraw) {
+  const u = r.float(), hairStyle = Game.pickHair(u, sex, origin);
+  const beard = sex === 'f' ? 0 : Game.pickBeard(skipBeardDraw ? (u * 7.919) % 1 : r.float(), sex, origin);
+  return { hairStyle, beard };
+};
+function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u || 0, 0, 0.999999) * t; for (let i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i; } return w.length - 1; }
   const LEAGUE_UNLOCK_BONUS = 1;
   void LEAGUE_UNLOCK_BONUS;
 
@@ -91,7 +144,7 @@
     const inv = {}; if (h.inventory && typeof h.inventory === 'object') for (const id in h.inventory) if (D.consumables[id]) { const n = Math.round(num(h.inventory[id], 0, 0, 99)); if (n > 0) inv[id] = n; }
     const look = h.look && typeof h.look === 'object' ? h.look : {};
     const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
-    out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { sex: look.sex === 'f' ? 'f' : 'm', skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, 5)), beard: Math.round(num(look.beard, 0, 0, 2)), snout: look.snout ? 1 : 0 },   // focinho: só por escolha do jogador (save antigo: sem)
+    out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { sex: look.sex === 'f' ? 'f' : 'm', skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, D.hairStyles.length - 1)), beard: Math.round(num(look.beard, 0, 0, D.beards.length - 1)), snout: look.snout ? 1 : 0 },   // focinho: só por escolha do jogador (save antigo: sem)
       level: Math.round(num(h.level, 1, 1, Game.MAX_LEVEL)), xp: Math.round(num(h.xp, 0, 0, 1e9)), attrs, unspent: Math.round(num(h.unspent, 0, 0, 999)), styleId, stylePoints: Math.round(num(h.stylePoints, 0, 0, 999)), styleNodes: nodes,
       skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable').slice(0, 60) : [], rested: Math.round(num(h.rested, 0, 0, 9)),
       // encantamentos (arma → id) e materiais: campos novos; saves antigos chegam sem eles e começam vazios
@@ -185,6 +238,18 @@
   };
   Game.unequip = function (hero, slot) { const cur = hero.equipment[slot]; if (!cur) return false; hero.equipment[slot] = null; hero.bag.push(cur); return true; };
   Game.canAfford = (hero, price) => hero.gold >= price;
+  /** Barbeiro da taverna: o herói já criado troca penteado, barba e cor do cabelo (antes só dava na criação). Preço pequeno que
+   *  sobe devagar com o nível (12 no nível 1, teto 60): um luxo, não um imposto. Só cobra se algo mudou; mulher não tem barba. */
+  Game.barberPrice = function (hero) { return Math.min(60, 12 + 2 * Math.max(0, (hero.level | 0) - 1)); };
+  Game.barber = function (state, pick) {
+    const hero = state.hero, lk = hero.look, sex = lk.sex === 'f' ? 'f' : 'm';
+    const hs = Math.round(clamp(+pick.hairStyle || 0, 0, D.hairStyles.length - 1)), bd = sex === 'f' ? 0 : Math.round(clamp(+pick.beard || 0, 0, D.beards.length - 1));
+    const hair = D.looks.hair.includes(pick.hair) ? pick.hair : lk.hair, cost = Game.barberPrice(hero);
+    if (hs === (lk.hairStyle | 0) && bd === (lk.beard | 0) && hair === lk.hair) return { ok: false, why: 'same', cost };
+    if (hero.gold < cost) return { ok: false, why: 'gold', cost };
+    hero.gold -= cost; lk.hairStyle = hs; lk.beard = bd; lk.hair = hair;
+    return { ok: true, cost };
+  };
   Game.buy = function (state, itemId, price) {
     const hero = state.hero, it = D.item(itemId); if (!it || hero.gold < price) return false;
     if (it.slot === 'consumable') { if ((hero.inventory[itemId] || 0) >= 9) return false; hero.inventory[itemId] = (hero.inventory[itemId] || 0) + 1; }
@@ -301,7 +366,7 @@
       const sex = r.chance(0.4) ? 'f' : 'm';
       out.push({ id: 'duel_' + df.id, quick: true, name: `${r.pick(D.duelNames[sex])} ${D.forSex(r.pick(D.duelNames.epithet), sex)}`, title: `Duelo ${df.name}`, league: Math.min(4, tier), level, origin: originId, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
         body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai, hpMul: +(1 + (df.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (df.dm - 1) * ramp).toFixed(2),
-        look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : r.int(0, 2), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * (Game.ARENA ? Game.ARENA.QUICK_XP : 0.55), arena: true, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
+        look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), ...Game.npcHair(r, sex, originId), scale: r.float(0.95, 1.08) }, reward: null, quickGold: df.mul * 1.15, quickXp: df.mul * (Game.ARENA ? Game.ARENA.QUICK_XP : 0.55), arena: true, diff: df.id, intro: 'Um desafiante do quadro de duelos entra na areia.', defeat: 'Boa luta.', taughtBy: 'Duelo rápido: sem história, só prática.' });
       // humano: ganha uma cultura (e o nome de lá), sorteada à parte — o resto do duelo fica idêntico ao de antes
       if (originId === 'humano') { const dd = out[out.length - 1], C = D.cultures[rc.pick(D.cultureOrder)]; dd.culture = C.id; if (C.names) dd.name = `${rc.pick(C.names[sex])} ${dd.name.split(' ').slice(1).join(' ')}`; }
     }

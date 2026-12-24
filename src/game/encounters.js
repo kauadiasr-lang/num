@@ -222,7 +222,7 @@
     let origin = ev.t === 'ferido' && place === 'forest' ? r.pick(['humano', 'elfo']) : r.pick(B.people), sex = r.chance(0.42) ? 'f' : 'm';
     if (body && NAMES[body.origin]) { origin = body.origin; sex = body.sex === 'f' ? 'f' : 'm'; }
     const name = r.pick(NAMES[origin][sex]);
-    const look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : origin === 'anao' ? 2 : r.int(0, 2), scale: r.float(0.92, 1) };
+    const look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), ...Game.npcHair(r, sex, origin, origin === 'anao'), scale: r.float(0.92, 1) };
     const role = D.forSex({ carroca: 'Mercador|Mercadora', mercador: 'Mercador|Mercadora', herbalista: 'Herbalista', mensageiro: 'Mensageiro|Mensageira', perdido: place === 'forest' ? 'Perdido na mata|Perdida na mata' : 'Peregrino|Peregrina',
       ferido: place === 'forest' ? 'Caçador ferido|Caçadora ferida' : 'Gladiador ferido|Gladiadora ferida', atacado: 'Viajante', fogueira: 'Viajante', patrulha: 'Guarda' }[ev.t] || 'Viajante', sex);   // o papel no gênero de quem está ali
     return { name, origin, sex, look, role };
@@ -251,7 +251,7 @@
    * que mora nos covis (src/game/cave.js). r = gerador já semeado; o nome sai da lista do povo. */
   Game.outlawKit = function (r, biome) {
     const O = D.outlaws[biome] || D.outlaws.campos, origin = r.pick(O.origins), cls = r.pick(O.weapons), sex = r.chance(0.3) ? 'f' : 'm';
-    const look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: r.pick(O.tint), plume: '#3a2a22', hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : origin === 'anao' ? 2 : r.int(0, 2), scale: r.float(0.96, 1.06) };
+    const look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: r.pick(O.tint), plume: '#3a2a22', ...Game.npcHair(r, sex, origin, origin === 'anao'), scale: r.float(0.96, 1.06) };
     return { O, origin, cls, sex, look, name: r.pick(NAMES[origin][sex]), profile: Object.assign({}, PROFILE[cls]), skills: SKILLS[cls].slice(), ai: AI_OF[cls] };
   };
   /** Inimigo de um encontro: role = bandido | guardiao | duelista | ladrao | procurado | vulto. Mesma semente → mesmo rival. */
@@ -281,8 +281,8 @@
       else if (ev.t === 'tesouro') { line = 'Gostou do brilho? Era isca.'; intro = 'Do mato sai quem deixou a moeda ali de isca.'; defeat = 'Cai por cima da própria isca.'; }
       else { intro = `O bando se espalha pela estrada. ${G('O chefe|A chefe')} aponta para você com a arma.`; defeat = `${G('O chefe|A chefe')} cai. O resto do bando some no mato.`; }
     }
-    if (role !== 'vulto') look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: role === 'duelista' ? r.pick(D.looks.tint) : r.pick(O.tint), plume: role === 'duelista' ? r.pick(D.looks.plume) : '#3a2a22', hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : origin === 'anao' ? 2 : r.int(0, 2), scale: r.float(0.98, 1.08) };
-    else look = { sex: r.pick(['m', 'f']), skin: r.pick(['#6e6478', '#5e5868', '#746a7c']), hair: '#1a1420', tint: '#2a2234', plume: '#6a3aa0', hairStyle: r.int(0, 5), beard: 0, scale: r.float(1, 1.06), shade: true };
+    if (role !== 'vulto') look = { sex, skin: r.pick(SKIN[origin]), hair: r.pick(D.looks.hair), tint: role === 'duelista' ? r.pick(D.looks.tint) : r.pick(O.tint), plume: role === 'duelista' ? r.pick(D.looks.plume) : '#3a2a22', ...Game.npcHair(r, sex, origin, origin === 'anao'), scale: r.float(0.98, 1.08) };
+    else look = { sex: r.pick(['m', 'f']), skin: r.pick(['#6e6478', '#5e5868', '#746a7c']), hair: '#1a1420', tint: '#2a2234', plume: '#6a3aa0', hairStyle: r.int(0, D.hairStyles.length - 1), beard: 0, scale: r.float(1, 1.06), shade: true };
     const body = role === 'procurado' || role === 'guardiao' ? 'medium' : 'light';
     return { id: `enc_${st.seed}_${i}_${role}`, quick: true, enc: { place, i, role }, place: place === 'forest' || B === 'bosque' ? 'forest' : 'road', biome: B, league: tier, level, name, title, origin, creature,   // no bosque, a luta é na clareira da mata
       weapon: `w_${cls}_${tier}`, body: `b_${body}_${tier}`, offhand: null, head: role === 'procurado' && tier > 0 ? `h_${tier - 1}` : null,

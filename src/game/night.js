@@ -48,7 +48,7 @@
         hpMul: +(1 + 0.08 * ramp).toFixed(2), dmgMul: +(1 + 0.05 * ramp).toFixed(2),
         // pele sem sangue, roupa vinho e cabelo escuro: o vampiro se lê pela cor antes do nome
         look: { sex: fem ? 'f' : 'm', skin: r.pick(['#e4dde3', '#d9d0da', '#cfc6d4']), hair: r.pick(['#141016', '#2a1a22', '#e8e2d8']), tint: r.pick(['#5a0f1e', '#3a0c2a', '#2a0f14']), plume: '#8a1020',
-          hairStyle: r.int(0, 5), beard: 0, scale: r.float(0.98, 1.06), vamp: true },
+          hairStyle: Game.pickHair(r.float(), fem ? 'f' : 'm', 'humano'), beard: 0, scale: r.float(0.98, 1.06), vamp: true },
         reward: null, quickGold: 1.25, quickXp: 0.7, mats: { ess_vamp: [1, 2] },
         line: r.pick(D.vampLines), intro: 'Um vulto pálido entra na arena vazia. A tocha mais próxima se apaga.', defeat: 'Vira cinza antes de tocar o chão.' });
     }

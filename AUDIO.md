@@ -197,8 +197,10 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `bat_flap_3.mp3` | Freesound | Light Wing Flap (TurboFool) — [página](https://freesound.org/people/TurboFool/sounds/561009/) (fs:561009; passa-alta 280 Hz) | CC0 | 51,658 | 11,746 |
 | `chest_open_1.mp3` | Mixkit | Scary wooden door opening — [página](https://mixkit.co/free-sound-effects/discover/wooden/) (mk:190) | Mixkit SFX Free | 112,637 | 14,254 |
 | `rubble_1.mp3` | Mixkit | Stone debris falling — [página](https://mixkit.co/free-sound-effects/discover/stone/) (mk:403) | Mixkit SFX Free | 194,424 | 21,359 |
+| `barber_snip_1.mp3` | Freesound | Scissors Snipping in Air 170427_1459 (megashroom) — [página](https://freesound.org/s/390167/) (fs:390167; corte 0,05–0,8 s, dois cortes; passa-alta 200 Hz) | CC0 | 131,616 | 6,522 |
+| `barber_snip_2.mp3` | Freesound | Scissors / cutting / hair cutting (Breviceps) — [página](https://freesound.org/s/445965/) (fs:445965; corte 0,2–1,0 s; passa-alta 200 Hz) | CC0 | 69,545 | 6,940 |
 
-**Total:** 26,441,738 → 2,919,834 bytes (89.0% menor).
+**Total:** 26,642,899 → 2,933,296 bytes (89.0% menor).
 
 ## Sons reaproveitados (sem arquivo novo)
 Eventos que usam sons já registrados acima, com outro tom/volume, porque o som novo seria o mesmo tipo de gravação:
@@ -228,6 +230,7 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Rival bebe poção | `potion` (0.9) + `heal` (0.9), as bolinhas do nome apagam com um pulo | os mesmos do herói: o rival usa a mesma poção (reaproveitados) |
 | Espólio: poção que o rival não bebeu | `potion` (0.7, rate 1.1) na tela de resultado | o vidro tilintando na bolsa (reaproveitado, um pouco mais agudo) |
 | Treino com o mestre | `swing_heavy` (0.6) + `clash` (0.45, +0,25 s) + `coin` (0.5, +0,5 s) | um golpe, o mestre apara, o ouro pago (reaproveitados) |
+| Barbeiro: pagar o corte | `barber_snip` (novo, acima) + `coin` (+0,12 s) | a tesoura e depois o ouro no balcão (a moeda é a de sempre) |
 | Bico em Porto (amarrar carga): acerto / erro | `knock` (0.7, sobe 4% a cada acerto) / `whiff` (0.5, rate 0.9) | o nó batendo na madeira do fardo / a corda que escapa |
 | Bico em Gorkhal (quebrar pedra): acerto / erro | `slam` / `hit_blunt` | a marreta no veio / a pancada seca que não racha |
 | Bico em Sylvaneth (encordoar arcos): acerto / erro | `arrow_shot` / `whiff` | a corda que canta / a corda frouxa |

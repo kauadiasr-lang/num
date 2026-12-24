@@ -47,24 +47,25 @@
     const isNight = () => { const t = state.world.time; return t >= 20 || t < 6; };
 
     // ---------- moradores ----------
-    function npcLook(base, name) {
-      // o sexo vem do dado (D.npcs: look.sex); o palpite pelo nome só fica para um morador novo que ainda não tenha
-      const hsh = AoB.hashStr(name), first = name.split(' ')[0].replace(/[^a-zà-ú]/gi, ''), fem = base.sex ? base.sex === 'f' : /a$/i.test(first);
-      return Object.assign({ sex: fem ? 'f' : 'm', hairStyle: [0, 2, 3, 0, 1, 5][hsh % 6], beard: fem ? 0 : (hsh >> 3) % 3, plume: base.tint }, base);
+    function npcLook(base, name, origin) {
+      // o sexo vem do dado (D.npcs: look.sex); o palpite pelo nome só fica para um morador novo que ainda não tenha.
+      // Penteado e barba saem do nome (o mesmo morador tem sempre o mesmo cabelo), pesados pelo que combina com o sexo e o povo.
+      const hsh = AoB.hashStr(name) >>> 0, first = name.split(' ')[0].replace(/[^a-zà-ú]/gi, ''), fem = base.sex ? base.sex === 'f' : /a$/i.test(first), sex = fem ? 'f' : 'm';
+      return Object.assign({ sex, hairStyle: Game.pickHair((hsh % 997) / 997, sex, origin), beard: Game.pickBeard(((hsh >>> 10) % 991) / 991, sex, origin), plume: base.tint }, base);
     }
     function makeNpcs() {
       const roster = D.npcs[city.id] || {}, origin = ORIGIN_OF[city.id] || 'humano';
       npcs = []; walkers = [];
       for (const p of PL) {
         const def = p.role && roster[p.role]; if (!def) continue;
-        const pup = new R.Puppet({ look: npcLook(def.look, def.name), origin, equip: Object.assign({ head: -1 }, ROLE_EQUIP[p.role] || {}), facing: -1, scale: 0.96 });
+        const pup = new R.Puppet({ look: npcLook(def.look, def.name, origin), origin, equip: Object.assign({ head: -1 }, ROLE_EQUIP[p.role] || {}), facing: -1, scale: 0.96 });
         pup.driven = true; pup.x = pup.px = pup.tx = p.x + p.w * (p.id === 'arena' ? 0.3 : 0.36); pup.y = R.Plaza.NPC_Y;
         npcs.push({ pup, def, place: p, nextAct: AoB.cosmetic.float(2, 6), greeted: false });
       }
       // passantes: andam devagar entre pontos da rua, param, olham em volta (nunca bloqueiam uma porta por muito tempo)
       const cits = (roster.citizens || []).slice(0, 3);
       cits.forEach((def, i) => {
-        const pup = new R.Puppet({ look: npcLook(def.look, def.name), origin, equip: { cls: 'fist', body: 'light', head: -1 }, facing: i % 2 ? -1 : 1, scale: 0.94 });
+        const pup = new R.Puppet({ look: npcLook(def.look, def.name, origin), origin, equip: { cls: 'fist', body: 'light', head: -1 }, facing: i % 2 ? -1 : 1, scale: 0.94 });
         pup.driven = true; pup.x = pup.px = pup.tx = 500 + i * 1100 + AoB.cosmetic.float(-120, 120); pup.y = R.Plaza.WALK + 8 + i * 5;
         walkers.push({ pup, def, goal: pup.x, wait: AoB.cosmetic.float(0.5, 3), spd: AoB.cosmetic.float(70, 95), line: i });
       });

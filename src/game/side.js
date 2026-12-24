@@ -109,7 +109,7 @@
     return { quick: true, name: `${first} ${epi}`, sex, league: tier, level, origin, weapon: `w_${cls}_${tier}`, offhand: cls === 'sword' && r.chance(0.5) ? `s_${tier}` : null,
       body: `b_${kind}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null, profile: prof, skills, ai,
       hpMul: +(1 + (o.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (o.dm - 1) * ramp).toFixed(2), quickGold: o.gold, quickXp: o.xp, reward: null,
-      look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), hairStyle: r.int(0, 5), beard: sex === 'f' ? 0 : r.int(0, 2), scale: r.float(0.95, 1.08) } };
+      look: { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume), ...Game.npcHair(r, sex, origin), scale: r.float(0.95, 1.08) } };
   }
 
   // ---------- cartaz de procurado (Quadro de cada cidade; um por semana) ----------

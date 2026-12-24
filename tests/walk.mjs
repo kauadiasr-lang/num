@@ -94,10 +94,18 @@ const STEPS = [
     await p.click('.pick:has-text("Humano")'); await p.waitForTimeout(300); await p.click('.cult .choice:has-text("Espartano")'); await p.waitForTimeout(400);
     await t.layout('criação/cultura'); await t.shot('cultura');
     t.check('passiva do espartano no cartão', await p.locator('.pick.is-on .pick__pass:has-text("Agogê")').count() === 1);
-    await p.click('.tab:has-text("Aparência")'); await p.waitForTimeout(300); await t.layout('criação/aparência'); await t.shot('aparencia');
+    await p.click('.tab:has-text("Aparência")'); await p.waitForTimeout(300);
+    // 36 penteados e 23 barbas num seletor ‹ nome n/N ›: 7 para a frente no penteado (Curto → Corte César), 2 para trás na barba (dá a volta)
+    const hs0 = await p.evaluate(() => +document.querySelector('.stepper--hairStyle .stepper__mid').getAttribute('aria-valuenow'));
+    for (let i = 0; i < 7; i++) await p.click('.stepper--hairStyle .stepper__b >> nth=1');
+    for (let i = 0; i < 2; i++) await p.click('.stepper--beard .stepper__b >> nth=0');
+    const stp = await p.evaluate(() => ({ h: document.querySelector('.stepper--hairStyle .stepper__name').textContent, n: document.querySelector('.stepper--hairStyle .stepper__n').textContent, b: document.querySelector('.stepper--beard .stepper__name').textContent }));
+    t.check(`seletor de penteado anda (${stp.h} ${stp.n}) e a barba dá a volta (${stp.b})`, hs0 === 1 && stp.n === '8/36' && stp.h === 'Corte César' && stp.b === 'Suíças');
+    await p.waitForTimeout(250); await t.layout('criação/aparência'); await t.shot('aparencia');
     await p.click('.tab:has-text("Atributos")'); await p.waitForTimeout(300); await t.layout('criação/atributos');
     await p.click('text=Começar a jornada'); await t.scene('plaza'); await p.waitForTimeout(2000); await t.shot('praca');
     t.check('herói criado espartano', await p.evaluate(() => AoB.Run.state.hero.culture) === 'esparta');
+    t.check('penteado e barba escolhidos no seletor foram para o herói', await p.evaluate(() => AoB.Run.state.hero.look.hairStyle === 7 && AoB.Run.state.hero.look.beard === 22));
     const x0 = await p.evaluate(() => AoB.Run.state.world.time);
     await p.keyboard.down('KeyD'); await p.waitForTimeout(1200); await p.keyboard.up('KeyD');
     t.check('jogo salvo ao entrar na praça', await p.evaluate(() => !!AoB.Save.summary(AoB.Run.slot).name));
@@ -116,6 +124,23 @@ const STEPS = [
     t.check('duelo termina', await fightToEnd(p)); await p.waitForTimeout(900); await t.layout('resultado'); await t.shot('resultado');
     await p.locator('.panel .btn--primary:visible').last().click();
     await t.scene('plaza', 15000); await p.waitForTimeout(1200);          // a praça ignora teclas durante a transição
+  }],
+  ['barbeiro', async (p, t) => {
+    // aba Barbeiro da taverna: o herói no espelho, os seletores e o corte pago (só se mudou algo)
+    await p.evaluate(() => { const h = AoB.Run.state.hero; h.gold = Math.max(h.gold, 200); AoB.Panels.tavern(); });
+    await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'tavern'), null, { timeout: 15000 }); await p.waitForTimeout(350);
+    await p.click('.tab:has-text("Barbeiro")'); await p.waitForTimeout(450);
+    const b0 = await p.evaluate(() => { const h = AoB.Run.state.hero; return { gold: h.gold, hs: h.look.hairStyle, bd: h.look.beard, price: AoB.Game.barberPrice(h) }; });
+    t.check('barbeiro: "Cortar" travado enquanto nada mudou', await p.locator('.barber .btn--primary[aria-disabled="true"]').count() === 1);
+    for (let i = 0; i < 3; i++) await p.click('.barber .stepper--hairStyle .stepper__b >> nth=1');
+    await p.click('.barber .stepper--beard .stepper__b >> nth=1');
+    await p.waitForTimeout(300); await t.layout('barbeiro'); await t.shot('barbeiro');
+    const mirror = await p.evaluate(() => { const c = document.querySelector('.barber__mirror'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 0) n++; return n; });
+    t.check('espelho desenha o herói', mirror > 500, mirror);
+    await p.click('.barber .btn--primary'); await p.waitForTimeout(500);
+    const b1 = await p.evaluate(() => { const h = AoB.Run.state.hero; return { gold: h.gold, hs: h.look.hairStyle, bd: h.look.beard }; });
+    t.check(`barbeiro cobra ${b0.price} e troca o cabelo (${b0.hs}→${b1.hs}, barba ${b0.bd}→${b1.bd})`, b1.gold === b0.gold - b0.price && b1.hs === (b0.hs + 3) % 36 && b1.bd === (b0.bd + 1) % 23);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(350);
   }],
   ['banco e descanso', async (p, t) => {
     // a vida fica entre lutas (src/game/vitals.js): a barra no topo, o banco no fim da rua e o beco para dormir de graça

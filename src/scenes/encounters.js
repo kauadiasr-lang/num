@@ -65,10 +65,17 @@
       const look = body ? Object.assign({}, n.look, { sex: body.look.sex, skin: body.look.skin, tint: body.look.tint }) : n.look;
       return { pup: pupAt(look, n.origin, body ? Object.assign({}, body.equip) : { cls: 'staff', body: 'light', head: -1 }, x, G.NPC_Y, facing, 0.94), name: n.name, role: n.role };
     }
+    /** Cabelo e barba do comparsa: sai do id do encontro (estável) e nunca é igual ao do chefe. */
+    function buddyHair(def, what) {
+      const G = AoB.Game, D = AoB.Data, u = ((AoB.hashStr(def.id + '|' + what) >>> 0) % 997) / 997, sex = def.look.sex === 'f' ? 'f' : 'm';
+      if (what === 'h') { const v = G.pickHair(u, sex, def.origin); return v === (def.look.hairStyle | 0) ? (v + 1) % D.hairStyles.length : v; }
+      if (sex === 'f') return 0;
+      const v = G.pickBeard(u, sex, def.origin); return v === (def.look.beard | 0) && def.origin !== 'anao' ? 0 : v;
+    }
     function foes(def, x, n, facing) {
       const out = [{ pup: pupAt(def.look, def.origin, equipOf(def), x, G.NPC_Y + 6, facing, def.look.scale), def }];
       // o comparsa usa o MESMO corpo pintado (sexo, pele, roupa e armas): outro cabelo, outra barba, outro tamanho — de graça
-      if (n > 1) { const lk = Object.assign({}, def.look, { hairStyle: (def.look.hairStyle + 3) % 6, beard: def.look.sex === 'f' ? 0 : (def.look.beard + 1) % 3, hair: AoB.Data.looks.hair[(AoB.hashStr(def.id) >>> 0) % AoB.Data.looks.hair.length] }); out.push({ pup: pupAt(lk, def.origin, equipOf(def), x + 130 * facing * -1, G.NPC_Y - 4, facing, (def.look.scale || 1) * 0.94), def, mate: true }); }
+      if (n > 1) { const lk = Object.assign({}, def.look, { hairStyle: buddyHair(def, 'h'), beard: buddyHair(def, 'b'), hair: AoB.Data.looks.hair[(AoB.hashStr(def.id) >>> 0) % AoB.Data.looks.hair.length] }); out.push({ pup: pupAt(lk, def.origin, equipOf(def), x + 130 * facing * -1, G.NPC_Y - 4, facing, (def.look.scale || 1) * 0.94), def, mate: true }); }
       // estado do bando (quem é hostil usa: calmo → desconfiado → alerta → voltando)
       out.mode = 'calm'; out.sus = 0; out.turnT = C.float(2, 5); out.cool = 0;
       return out;

@@ -12,7 +12,6 @@
     elfo: { skin: 0, hair: 3, hairStyle: 2, beard: 0, tint: 2, plume: 2 },
     anao: { skin: 2, hair: 5, hairStyle: 3, beard: 2, tint: 3, plume: 1 },
   };
-  const HAIR_NAMES = ['Curto', 'Crista', 'Longo', 'Rabo', 'Careca', 'Chamas'], BEARD_NAMES = ['Sem barba', 'Cavanhaque', 'Barba cheia'];
   // Distribuição inicial sugerida por estilo (a mesma usada nos bots de balanceamento): soma 8 pontos.
   const ALLOC = {
     colosso: { for: 4, agi: 1, int: 0, def: 2, pre: 0, sor: 1 }, danca: { for: 1, agi: 4, int: 0, def: 1, pre: 1, sor: 1 },
@@ -144,6 +143,11 @@
       names.forEach((nm, i) => { const on = (m.look[field] | 0) === i; row.append(el('button', { type: 'button', class: 'choice' + (on ? ' is-on' : ''), 'aria-pressed': on, 'data-sfx': 'none', onclick: () => { m.look[field] = i; touched[field] = true; AoB.Audio.play('ui_click', { rate: 1 + i * 0.03 }); refresh({ swing: false }); tabs.select('look', true); } }, nm)); });
       return el('div', { class: 'look-row' }, el('span', { class: 'look-row__l' }, label), row);
     }
+    // Penteado e barba: 36 e 23 modelos (D.hairStyles, D.beards) num seletor ‹ nome n/N ›; o boneco ao lado muda a cada passo.
+    function lookStepper(field, list, label) {
+      const st = UI.stepper({ label, names: list.map(x => x.name), value: m.look[field] | 0, cls: 'stepper--' + field, onChange: i => { m.look[field] = i; touched[field] = true; refresh(); } });
+      return el('div', { class: 'look-row' }, el('span', { class: 'look-row__l' }, label), st);
+    }
     // Corpo: o desenho muda de verdade (ombros, cintura, quadril, rosto, faixa de busto), não é só um rótulo.
     function bodyChoice() {
       const row = el('div', { class: 'choices', role: 'group', 'aria-label': 'Corpo' });
@@ -160,7 +164,7 @@
     function tabLook() {
       const box = el('div', { class: 'stack' });
       box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Surpreenda-me', { variant: 'ghost', cls: 'btn--sm', icon: 'sparkle', onClick: () => randomLook() })));
-      box.append(bodyChoice(), choices('hairStyle', HAIR_NAMES, 'Penteado'), ...((m.look.sex || 'm') === 'f' ? [] : [choices('beard', BEARD_NAMES, 'Barba')]),
+      box.append(bodyChoice(), lookStepper('hairStyle', D.hairStyles, 'Penteado'), ...((m.look.sex || 'm') === 'f' ? [] : [lookStepper('beard', D.beards, 'Barba')]),
         choices('snout', ['Sem', 'Com focinho'], 'Focinho'),          // escolha só do jogador: ninguém do mundo nasce com focinho
         swatches('skin', D.looks.skin, 'Pele'), swatches('hair', D.looks.hair, 'Cabelo'), swatches('tint', D.looks.tint, 'Saiote e faixas'), swatches('plume', D.looks.plume, 'Crista do elmo'));
       return box;
@@ -172,8 +176,8 @@
     }
     function randomLook() {
       const r = AoB.cosmetic;
-      Object.assign(m.look, { sex: r.chance(0.5) ? 'f' : 'm', skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), hairStyle: r.int(0, 5), beard: r.int(0, 2), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume) });
-      if (m.look.sex === 'f') m.look.beard = 0;
+      const sex = r.chance(0.5) ? 'f' : 'm';             // o sorteio pesa o que combina com o sexo e a origem (Game.pickHair/pickBeard), sem proibir nada
+      Object.assign(m.look, { sex, skin: r.pick(D.looks.skin), hair: r.pick(D.looks.hair), hairStyle: Game.pickHair(r.float(), sex, m.origin), beard: Game.pickBeard(r.float(), sex, m.origin), tint: r.pick(D.looks.tint), plume: r.pick(D.looks.plume) });
       nameForSex();
       for (const k of ['sex', 'skin', 'hair', 'hairStyle', 'beard', 'tint', 'plume']) touched[k] = true;
       AoB.Audio.play('reveal_rare', { vol: 0.5 }); refresh({ swing: true }); tabs.select('look', true);
