@@ -2,7 +2,8 @@
 """Corta o rascunho do usuário (base masculina e feminina) em peças de um boneco articulado.
 
 Entrada : art/src/rascunho-base.png  (as duas figuras lado a lado, traço preto sobre branco)
-Saída   : assets/art/body_{m,f}_{ink,skin,cloth}.png  (mesmo desenho de atlas nas três camadas)
+          art/src/racas/{anao,elfo,orc}.*  (um corpo masculino por origem, no mesmo traço e na mesma pose)
+Saída   : assets/art/body_{m,f,anao,elfo,orc}_{ink,skin,cloth}.png  (mesmo desenho de atlas nas três camadas)
           assets/art/body-meta.js                     (retângulos das peças + juntas, em pixels do atlas)
 
 Como funciona (resumo, para quem for mexer):
@@ -22,6 +23,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True                   # nada de __pycache__ dentro de tools/
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # com python3 -I a pasta do script não entra no caminho sozinha
 import rostos
+import racas
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
@@ -30,10 +32,16 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'art' / 'src' / 'rascunho-base.png'
 OUT = ROOT / 'assets' / 'art'
 S = 0.5            # escala do atlas em relação ao desenho original (o jogo desenha a ~0.4x, então sobra nitidez)
+# Escala por corpo. Os rascunhos das origens têm o traço da mesma grossura do humano (mediana 4 px), então ficam na mesma escala e a
+# altura sai do próprio desenho: anão 0,78 do humano, elfo 1,03. O orc vai 6% maior (1,10): o desenho é quase da altura do elfo, e o
+# jogo sempre tratou o orc como o mais pesado.
+SC = {'m': S, 'f': S, 'anao': S, 'elfo': S, 'orc': S * 1.06}
+SRCS = {'m': SRC, 'f': SRC, 'anao': ROOT / 'art' / 'src' / 'racas' / 'anao.jpg', 'elfo': ROOT / 'art' / 'src' / 'racas' / 'elfo.png',
+        'orc': ROOT / 'art' / 'src' / 'racas' / 'orc.png'}
 INK_GROW = 2       # engrossa o traço (px do original) para ele continuar legível quando a figura fica pequena
 EXT = 26           # px do original: quanto a peça filha entra por baixo da mãe
 
-# Recorte de cada figura na imagem original (x0, x1, y0, y1)
+# Recorte de cada figura na imagem original (x0, x1, y0, y1); sem recorte = a imagem inteira (uma figura só)
 CROP = {'m': (540, 1140, 200, 1496), 'f': (1560, 2125, 270, 1482)}
 
 PARTS = ['legB_up', 'legB_lo', 'legF_up', 'legF_lo', 'armB_up', 'armB_lo', 'torso', 'head', 'armF_up', 'armF_lo']
@@ -61,14 +69,44 @@ CFG = {
         walls={},
         walls_old={'elB': [(40, 470), (160, 470)], 'elF': [(350, 470), (480, 470)], 'knB': [(60, 850), (230, 850)], 'knF': [(290, 850), (440, 850)]},
     ),
+    # Origens (rascunhos do usuário: anão, elfo, orc). Coordenadas em px do desenho recortado na caixa do traço. Nos três, tronco e braços
+    # são uma região só: ombros, cotovelos e joelhos levam paredes (ponto + ângulo, ver snap_walls: no ombro, do contorno de cima até o
+    # traço do deltoide; no cotovelo e no joelho, de um lado ao outro da dobra). eye_r: raio do olho menor que o do humano, porque a orelha pontuda de longe fica colada no olho.
+    'anao': dict(
+        targets=[('head', 233, 116, ''), ('torso', 230, 400, ''), ('torso', 262, 529, 'cloth'), ('armB_up', 75, 340, ''), ('armB_lo', 60, 500, ''),
+                 ('armF_up', 350, 340, ''), ('armF_lo', 395, 480, ''), ('legB_up', 175, 620, ''), ('legB_lo', 100, 820, ''),
+                 ('legF_up', 300, 620, ''), ('legF_lo', 320, 820, '')],
+        eyes=[(222, 139), (316, 148)], eye_r=14,
+        # o vão entre o antebraço de perto e a barriga fecha (o braço encosta na sunga): é fundo, não pele
+        void=[(120, 477)],
+        walls={'shB': (155, 275, 94), 'shF': (320, 285, 92), 'elB': (68, 428, 0), 'elF': (348, 391, -5), 'knB': (127, 720, -2), 'knF': (315, 722, 0)},
+        walls_old={},
+    ),
+    'elfo': dict(
+        targets=[('head', 293, 109, ''), ('torso', 290, 400, ''), ('torso', 321, 592, 'cloth'), ('armB_up', 130, 380, ''), ('armB_lo', 100, 600, ''),
+                 ('armF_up', 410, 380, ''), ('armF_lo', 460, 600, ''), ('legB_up', 225, 720, ''), ('legB_lo', 120, 1050, ''),
+                 ('legF_up', 345, 720, ''), ('legF_lo', 400, 1050, '')],
+        eyes=[(285, 134), (382, 143)], eye_r=14,
+        walls={'shB': (211, 295, 92), 'shF': (381, 300, 90), 'elB': (112, 490, 0), 'elF': (405, 478, -4), 'knB': (150, 870, -5), 'knF': (389, 880, -2)},
+        walls_old={},
+    ),
+    'orc': dict(
+        targets=[('head', 302, 115, ''), ('torso', 290, 420, ''), ('torso', 337, 605, 'cloth'), ('armB_up', 140, 390, ''), ('armB_lo', 105, 620, ''),
+                 ('armF_up', 425, 390, ''), ('armF_lo', 480, 620, ''), ('legB_up', 235, 740, ''), ('legB_lo', 130, 1060, ''),
+                 ('legF_up', 365, 740, ''), ('legF_lo', 420, 1060, '')],
+        eyes=[(297, 135), (397, 143)], eye_r=14,
+        walls={'shB': (224, 300, 92), 'shF': (398, 305, 90), 'elB': (120, 491, 0), 'elF': (420, 480, -3), 'knB': (180, 888, -3), 'knF': (410, 884, -2)},
+        walls_old={},
+    ),
 }
+RACES = ('anao', 'elfo', 'orc')
 
 
 def load_figure(sex):
-    im = Image.open(SRC).convert('RGB')
+    im = Image.open(SRCS[sex]).convert('RGB')
     a = np.array(im).astype(float).mean(axis=2)
     alpha = np.clip((235 - a) / 235 * 255 * 1.15, 0, 255).astype(np.uint8)
-    x0, x1, y0, y1 = CROP[sex]
+    x0, x1, y0, y1 = CROP.get(sex, (0, alpha.shape[1], 0, alpha.shape[0]))
     sub = alpha[y0:y1, x0:x1]
     ys, xs = np.where(sub > 20)
     bx0, bx1, by0, by1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
@@ -76,6 +114,28 @@ def load_figure(sex):
 
 
 META = {}
+
+
+def snap_walls(a0, walls):
+    """Paredes dadas por (x, y, ângulo°): um ponto no meio do membro e a direção de um lado ao outro. A parede cresce para os dois
+    lados até bater num traço LONGO do desenho (contorno); os traços curtos soltos (vincos de músculo, do joelho) são atravessados.
+    Assim ninguém precisa acertar no pixel onde o contorno passa (as primeiras paredes medidas a olho paravam antes dele)."""
+    ink = a0 > 110; lab, n = ndi.label(ink, structure=np.ones((3, 3)))
+    big = np.r_[False, ndi.sum(ink, lab, range(1, n + 1)) > 1500]
+    H, Wd = ink.shape; out = {}
+    for k, v in walls.items():
+        if len(v) != 3: out[k] = v; continue
+        x, y, deg = v; dx, dy = np.cos(np.radians(deg)), np.sin(np.radians(deg)); ends = []
+        for sg in (-1, 1):
+            t = 0.0
+            while t < 160:
+                px, py = int(round(x + sg * dx * t)), int(round(y + sg * dy * t))
+                if not (0 <= px < Wd and 0 <= py < H): break
+                if big[lab[py, px]]: t += 3; break                  # entra 3 px no traço: a parede encosta nele de verdade
+                t += 0.5
+            ends.append((x + sg * dx * t, y + sg * dy * t))
+        out[k] = ends
+    return out
 
 
 def draw_walls(shape, walls):
@@ -93,14 +153,15 @@ def draw_walls(shape, walls):
 
 
 def build(sex, dbg_dir=None):
-    cfg = CFG[sex]
+    cfg = CFG[sex]; race = sex in RACES; S = SC[sex]
     a0 = load_figure(sex)                                      # 0..255, o rascunho como está
-    ink_a = rostos.faceless(sex, a0)                           # a cabeça do atlas fica sem rosto: os rostos são peças por cima (rostos.py)
+    if race: racas.setup(sex, a0)                              # olhos, boca, orelhas e a deformação humano -> origem (racas.py)
+    ink_a = racas.faceless(sex, a0) if race else rostos.faceless(sex, a0)   # a cabeça do atlas fica sem rosto: os rostos são peças por cima
     h, w = ink_a.shape
     ink = ink_a > 110
     inkd = ndi.binary_dilation(ink, iterations=2)
     yy, xx = np.mgrid[0:h, 0:w]
-    walls = {k: v for k, v in list(cfg['walls_old'].items()) + list(cfg['walls'].items())}
+    walls = snap_walls(a0, {k: v for k, v in list(cfg['walls_old'].items()) + list(cfg['walls'].items())})
     wall, wall_by = draw_walls((h, w), {k: tuple(v) for k, v in walls.items()})
     free = ~(inkd | wall)
     lab, n = ndi.label(free)
@@ -110,6 +171,8 @@ def build(sex, dbg_dir=None):
     lab0, _ = ndi.label(~inkd)
     border0 = set(np.unique(np.r_[lab0[0], lab0[-1], lab0[:, 0], lab0[:, -1]])); border0.discard(0)
     ext = np.isin(lab0, list(border0))
+    for vx, vy in cfg.get('void', []):                         # vão fechado entre membro e corpo: conta como fundo (nada de pele ali)
+        if lab0[vy, vx]: ext |= lab0 == lab0[vy, vx]
     wall = wall & ~ext
     pid = {p: i + 1 for i, p in enumerate(PARTS)}
     # cada região interna (não-fundo) -> alvo mais próximo do centróide
@@ -121,7 +184,7 @@ def build(sex, dbg_dir=None):
         if (m & ext).sum() > 0.5 * area: continue                # bolsão de fundo cortado por um muro: não é corpo
         if area < 40: continue
         ys, xs = np.where(m); cx, cy = xs.mean(), ys.mean()
-        if any(np.hypot(cx - ex, cy - ey) < 40 for ex, ey in cfg['eyes']) and area < 9000:
+        if any(np.hypot(cx - ex, cy - ey) < cfg.get('eye_r', 40) for ex, ey in cfg['eyes']) and area < 9000:
             eye_mask |= m; info.append((c, area, 'olho')); continue
         if area < 300: continue                                  # pontinhos: herdam da vizinha mais próxima
         best = min(cfg['targets'], key=lambda t: np.hypot(cx - t[1], cy - t[2]))
@@ -132,7 +195,7 @@ def build(sex, dbg_dir=None):
     idx = ndi.distance_transform_edt(~seeded, return_distances=False, return_indices=True)
     part_full = part_img[idx[0], idx[1]]                       # todo pixel -> peça mais próxima
     interior = (lab > 0) & ~np.isin(lab, list(border)) & ~ext
-    sil = ndi.binary_fill_holes(interior | inkd | wall)
+    sil = ndi.binary_fill_holes(interior | inkd | wall) & ~ndi.binary_erosion(ext, iterations=INK_GROW + 3)
     fill = (ndi.binary_closing(interior | wall, iterations=3) | ndi.binary_dilation(interior, iterations=INK_GROW + 3)) & ~ink
     cloth_near = ndi.binary_dilation(cloth_mask, iterations=INK_GROW + 3)
     eye_near = ndi.binary_dilation(eye_mask, iterations=INK_GROW + 2)
@@ -172,7 +235,7 @@ def build(sex, dbg_dir=None):
 
     # ---- rostos: peças que cobrem a zona do rosto, uma por expressão (rostos.py) ----
     log = []
-    faces = rostos.build_faces(sex, a0, ink_a, part_full == pid['head'], sil, h, INK_GROW, log)
+    faces = (racas.build_faces if race else rostos.build_faces)(sex, a0, ink_a, part_full == pid['head'], sil, h, INK_GROW, log)
     for ln in log: print('  [' + sex + '] ' + ln)
 
     # ---- recorte, extensão por baixo da mãe, atlas ----
@@ -188,8 +251,19 @@ def build(sex, dbg_dir=None):
         if len(xs) == 0: print('  peça vazia', p); continue
         x0, x1, y0, y1 = max(0, xs.min() - 2), min(w, xs.max() + 3), max(0, ys.min() - 2), min(h, ys.max() + 3)
         cells[p] = (m[y0:y1, x0:x1], (x0, y0, x1, y1), layers)
+    # Pernas gêmeas (body.js twinLegs): no jogo a coxa e a canela de longe ("F") são copiadas para o lugar das de perto ("B"). A cópia
+    # só cabe se as células "B" forem pelo menos do tamanho das "F" (+ a folga de 5 px entre elas); nas origens a perna de longe é a mais
+    # larga, então as células "B" crescem para a direita e para baixo (área transparente, recortada pela máscara).
+    if race:
+        for b, f_ in (('legB_up', 'legF_up'), ('legB_lo', 'legF_lo')):
+            m, (x0, y0, x1, y1), L = cells[b]; fw, fh = cells[f_][1][2] - cells[f_][1][0], cells[f_][1][3] - cells[f_][1][1]
+            nx1, ny1 = x0 + max(x1 - x0, fw + 12), y0 + max(y1 - y0, fh + 4)
+            if nx1 > w or ny1 > h: print('  [' + sex + '] sem espaço para a perna gêmea em', b); continue
+            m2 = np.zeros((ny1 - y0, nx1 - x0), bool); m2[:m.shape[0], :m.shape[1]] = m
+            cells[b] = (m2, (x0, y0, nx1, ny1), L)
     for p, (Li, Ls, m) in faces.items():
         ys, xs = np.where(m & ((Li[..., 3] > 4) | (Ls[..., 3] > 4)))
+        if len(xs) == 0: print('  [' + sex + '] rosto vazio', p); continue
         x0, x1, y0, y1 = max(0, xs.min() - 2), min(w, xs.max() + 3), max(0, ys.min() - 2), min(h, ys.max() + 3)
         cells[p] = (m[y0:y1, x0:x1], (x0, y0, x1, y1), {'ink': Li, 'skin': Ls, 'cloth': zero})
     PADX = 2; shelf_w, x, y, rowh, place = 1024, 0, 0, 0, {}
@@ -217,8 +291,9 @@ def build(sex, dbg_dir=None):
     OUT.mkdir(parents=True, exist_ok=True)
     for k, im in atlas.items(): im.save(OUT / f'body_{sex}_{k}.png', optimize=True)
     joints = {k: [round(v[0] * S, 2), round(v[1] * S, 2)] for k, v in J.items()}
-    META[sex] = dict(sex=sex, scale=S, w=round(w * S, 2), h=round(h * S, 2), atlas=[shelf_w, AH], parts=meta, faces=fmeta['face'], fronts=fmeta['front'],
-                     joints=joints, parent=PARENT, order=PARTS)
+    META[sex] = dict(sex='m' if race else sex, scale=S, w=round(w * S, 2), h=round(h * S, 2), atlas=[shelf_w, AH], parts=meta, faces=fmeta['face'],
+                     fronts=fmeta['front'], joints=joints, parent=PARENT, order=PARTS)
+    if race: META[sex].update(racas.meta(sex, S, meta, joints, META['m'], fmeta))   # crânio, contorno, cinto, presas e olhos medidos no desenho
     if dbg_dir:
         from PIL import ImageDraw
         dbg = np.full((h, w, 3), 255, np.uint8); rng = np.random.default_rng(5)
@@ -247,7 +322,10 @@ if __name__ == '__main__':
     if not SRC.exists():
         print('falta', SRC); sys.exit(1)
     dbg = sys.argv[1] if len(sys.argv) > 1 else None
-    for sx in ('m', 'f'): build(sx, dbg)
+    only = sys.argv[2].split(',') if len(sys.argv) > 2 else None   # QA: montar só alguns corpos (o humano masculino entra sempre: as origens usam os rostos dele)
+    for sx in ('m', 'f') + RACES:
+        if only and sx not in only and sx != 'm': continue
+        build(sx, dbg)
     # os metadados vão num .js (e não .json) para o jogo carregar igual por http e por file://
     (OUT / 'body-meta.js').write_text('/* gerado por tools/build-body.py — não editar */\nwindow.AoB = window.AoB || {}; window.AoB.BodyMeta = ' + json.dumps(META, separators=(',', ':')) + ';\n')
     print('meta:', (OUT / 'body-meta.js').stat().st_size, 'bytes')

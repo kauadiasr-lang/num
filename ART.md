@@ -185,14 +185,61 @@ herói orc mostrou orc, orc_medo e orc_dor, e o rival humano bravo, dor, medo e 
 1024 × 392. Os PNG passaram de 206 686 para 369 509 bytes. No celular simulado (844 × 390, CPU 4×), o trabalho por quadro na luta foi de
 4,1–4,7 ms para 5,0–5,1 ms (mediana) e a carga até a luta foi de ≈2,2 s para ≈2,3 s. Na praça a diferença ficou dentro do ruído.
 
+## 1c. Corpos do anão, do elfo e do orc — desenhos do usuário (homem)
+
+**Pedido do usuário:** "Ork, anão e elfo" (três rascunhos em linha, homem, mesma pose e traço do rascunho base) e "lembra de ajustar as
+expressões, e formas de rosto como o focinho de porco".
+
+**Fontes:** `art/src/racas/` — os três rascunhos como chegaram (só desenho, nada pessoal).
+
+| Arquivo | Dimensões | Bytes |
+| --- | --- | --- |
+| `anao.jpg` | 928 × 1111 | 88 414 |
+| `elfo.png` | 1147 × 1372 | 894 012 |
+| `orc.png` | 1147 × 1372 | 902 525 |
+
+**Processamento:** o mesmo `tools/build-body.py` (peças, camadas, juntas, atlas) + `tools/racas.py` (o que muda por origem):
+- **Muros por ângulo:** ombro, cotovelo e joelho de cada desenho são dados como ponto + ângulo, e o muro cresce até encostar no traço longo
+  (`snap_walls`). Com as pontas marcadas à mão, o braço de trás do elfo ficava vazio.
+- **Vão entre braço e tronco do anão:** marcado como fundo (`void`). Antes ele virava pele (usuário: "tá colorido em baixo do suvaco").
+- **Orelha de longe** do elfo e do orc: o traço dela fica na cabeça sem rosto e o miolo é pele (usuário: "a orelha tá branca").
+- **Expressões:** os olhos, as sobrancelhas e a boca do humano (medo, dor, tonto) vão para a cabeça da origem por uma semelhança medida nos
+  brancos dos dois olhos, mais uma faixa que desce a boca e o queixo até os da origem. A boca vai à parte: fica no centro da boca da origem,
+  com a largura dela (anão ×0,98, elfo ×0,65, orc ×1,88), e nunca passa do contorno do rosto. As presas do orc acompanham a boca de cada
+  expressão. "Bravo" é o próprio rosto do desenho da origem.
+- **Focinho** (usuário: "os rostos com focinho de porco estão bugados"): é o do desenho humano inteiro (disco, narinas, ponte e lábios) como
+  uma peça rígida, com uma escala só, o topo no mesmo lugar em relação aos olhos e o lábio 14 px acima do queixo da origem (anão 0,94, elfo
+  0,91, orc 1,05). No orc, as presas saem dos lábios do focinho. Antes ele passava pela mesma deformação dos olhos e saía em pedaços, e no orc
+  a cor das presas vazava como uma mancha creme. Rostos por origem: os mesmos 8 do humano.
+- **Medidas para o jogo** (em `body-meta.js`, por origem): centro e contorno do crânio (o cabelo e o capacete crescem com ele: anão 0,95,
+  elfo 1,04, orc 1,09 do humano); cinto e tanga, levados pelo pescoço e pelos quadris; presas de vampiro na boca de cada expressão; faixa dos
+  olhos; e uma afim para a barba, que leva o maxilar, o queixo e a boca do humano aos da origem (erro médio 0,1 / 1,8 / 4,3 px).
+
+**Arquivos gerados (`assets/art/`):** `body_anao_*` 1024 × 304 (145 699 bytes as três camadas), `body_elfo_*` 1024 × 515 (196 303 bytes),
+`body_orc_*` 1024 × 555 (248 436 bytes); `body-meta.js` foi para 13 248 bytes. Na memória, decodificados, ≈ 17 MB a mais.
+
+**No jogo** (`src/render/body.js`): o homem de cada origem usa o seu corpo (`Body.keyOf`). As orelhas já estão no desenho (as feitas por código
+saíram), e a largura e a altura também (nada de `WX` nem `BODY.h` por cima). Altura em unidades: anão 109, humano 140, elfo 144, orc 154
+(antes 126, 140, 154 e 150, esticando o humano). As âncoras da cabeça e do peito do anão saem do desenho dele, porque ele tem a cabeça grande
+e as pernas curtas.
+
+**Substituto declarado:** a mulher anã, elfa ou orc continua sendo o corpo humano feminino alargado (`WX`) com orelhas feitas por código. Só
+chegaram rascunhos masculinos; um rascunho feminino de cada origem entra pelo mesmo caminho, sem mexer no código. Medo, dor, tonto e o
+focinho das origens são os desenhos humanos encaixados, não desenhos novos.
+
+**Verificações:** o corpo humano (homem e mulher) saiu idêntico byte a byte (PNG e `body-meta.js`). `tests/walk.mjs`, passo "origens":
+corpo próprio para o homem e humano para a mulher, 8 rostos e 8 bocas por origem, pernas gêmeas, alturas anão < humano < elfo < orc, e o
+corpo pinta com focinho apanhando. Criação, praça (Kharzum, só anões) e duelos orc × anão, elfo × orc e anão × elfo sem erro no console. O
+pior quadro ao entrar na praça foi o mesmo da praça humana (≈ 220–270 ms, é a abertura da cena).
+
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
 
-- Cabelo (6 estilos), barba, capacete (5 níveis, com pluma) e orelhas de elfo/orc: agora encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código. (O focinho do orc agora é o desenho do usuário.)
+- Cabelo, barba e capacete (5 níveis, com pluma): encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código. Orelhas de elfo/orc feitas por código só na mulher (o homem tem as do desenho, seção 1c).
 - Couraça, manica, ombreira, caneleiras, cinto, saiote, faixas, sandálias, escudo, aljava, cachecol e capa (o recorte vem do contorno do desenho, mas as peças em si são código).
 - Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
-- Orc, elfo e anão são o corpo humano do desenho com cor, largura/altura e peças próprias (orelhas, barba; o orc tem o rosto desenhado pelo usuário); não têm corpo desenhado à parte.
+- A mulher anã, elfa ou orc é o corpo humano feminino com cor, largura/altura e orelhas por código (só chegaram rascunhos masculinos; o homem de cada origem tem corpo desenhado, seção 1c).
 - Uma única pose no desenho → movimento de "recorte" (peças rígidas girando em juntas). Expressões: os 4 rostos do usuário (seção 1b); medo e dor femininos são adaptados do masculino.
 
 **Para trocar por arte feita à mão:** basta desenhar camadas no mesmo formato (cabelo, armaduras, armas); o ponto de encaixe de cada uma já existe (juntas em `body-meta.js`).

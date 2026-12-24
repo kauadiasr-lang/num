@@ -144,6 +144,31 @@ const STEPS = [
     t.check(`barbeiro cobra ${b0.price} e troca o cabelo (${b0.hs}→${b1.hs}, barba ${b0.bd}→${b1.bd})`, b1.gold === b0.gold - b0.price && b1.hs === (b0.hs + 3) % 36 && b1.bd === (b0.bd + 1) % 23);
     await p.keyboard.press('Escape'); await p.waitForTimeout(350);
   }],
+  ['origens', async (p, t) => {
+    // corpos do anão, do elfo e do orc (desenhos do usuário, tools/racas.py): cada homem usa o seu, a mulher usa o humano;
+    // os oito rostos existem, as pernas gêmeas valeram, a altura segue o desenho (anão < humano < elfo < orc) e o corpo pinta de verdade
+    const r = await p.evaluate(() => {
+      const R = AoB.Render, B = R.Body, out = {}, cv = AoB.canvas(320, 420), c = cv.getContext('2d');
+      for (const o of ['humano', 'anao', 'elfo', 'orc']) {
+        const m = new R.Puppet({ origin: o, look: { sex: 'm', skin: '#9a7a5a' }, equip: { cls: 'sword', head: -1 }, x: 160, y: 400, facing: 1, scale: 2 });
+        const f = new R.Puppet({ origin: o, look: { sex: 'f', skin: '#9a7a5a' }, equip: { cls: 'sword', head: -1 }, x: 160, y: 400, facing: 1, scale: 2 });
+        const S = B.sets[B.keyOf(m)], P = S.meta.parts;
+        c.clearRect(0, 0, 320, 420); m.look.snout = true; m.freeze('hurt', 0.2); m.draw(c, 1);
+        const d = c.getImageData(0, 0, 320, 420).data; let px = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) px++;
+        out[o] = { key: B.keyOf(m), fkey: B.keyOf(f), faces: Object.keys(S.meta.faces || {}).length, fronts: Object.keys(S.meta.fronts || {}).length,
+          twin: P.legB_up.w === P.legF_up.w && P.legB_lo.w === P.legF_lo.w, h: m.height, wx: B.wxOf(m), fwx: B.wxOf(f), px };
+      }
+      return out;
+    });
+    for (const o of ['anao', 'elfo', 'orc']) {
+      const x = r[o];
+      t.check(`${o}: homem com o corpo próprio, mulher com o humano`, x.key === o && x.fkey === 'f' && x.wx === 1 && x.fwx !== 1, x);
+      t.check(`${o}: 8 rostos e 8 bocas por cima da barba`, x.faces === 8 && x.fronts === 8, x);
+      t.check(`${o}: pernas gêmeas`, x.twin, x);
+    }
+    t.check('alturas do desenho: anão < humano < elfo < orc', r.anao.h < r.humano.h && r.humano.h < r.elfo.h && r.elfo.h < r.orc.h, Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v.h)])));
+    t.check('todo corpo pinta (com focinho, apanhando)', Object.values(r).every(v => v.px > 4000), Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.px])));
+  }],
   ['banco e descanso', async (p, t) => {
     // a vida fica entre lutas (src/game/vitals.js): a barra no topo, o banco no fim da rua e o beco para dormir de graça
     t.check('barra de vida no topo da praça', await p.locator('.pz-hero .pz-vit .bar--hp').count() === 1);

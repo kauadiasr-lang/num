@@ -135,17 +135,31 @@
 
   // ---------- carregamento ----------
   const img = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('arte não carregou: ' + src)); im.src = AoB.v(src); });
-  /** Carrega as camadas dos dois corpos. Se algo falhar, o jogo segue com o boneco por código (Body.ready fica falso) e avisa uma vez no console. */
+  /** Carrega as camadas de todos os corpos (homem, mulher e os homens anão, elfo e orc, cada um do seu desenho). Se algo falhar, o jogo
+   *  segue com o boneco por código (Body.ready fica falso) e avisa uma vez no console. */
   Body.load = function () {
     if (Body._p) return Body._p;
     if (AoB.qa && /[?&]proc=1/.test(g.location.search)) return (Body._p = Promise.resolve(false));      // QA: força o desenho por código (comparar custo e testar a reserva)
     const meta = AoB.BodyMeta;
-    Body._p = !meta ? Promise.resolve(false) : Promise.all(['m', 'f'].map(sx => Promise.all(['ink', 'skin', 'cloth'].map(k => img(`assets/art/body_${sx}_${k}.png`)))
-      .then(([ink, skin, cloth]) => { Body.sets[sx] = { meta: meta[sx], ink, skin, cloth, mips: new Map() }; prep(sx); })))
+    Body._p = !meta ? Promise.resolve(false) : Promise.all(Object.keys(meta).map(sx => Promise.all(['ink', 'skin', 'cloth'].map(k => img(`assets/art/body_${sx}_${k}.png`)))
+      .then(([ink, skin, cloth]) => { Body.sets[sx] = { meta: meta[sx], ink, skin, cloth, mips: new Map() }; race(sx); prep(sx); })))
       .then(() => { Body.ready = true; return true; })
       .catch(e => { console.warn('[corpo]', e.message, '— usando o desenho por código'); return false; });
     return Body._p;
   };
+  /** Corpos das origens (tools/racas.py): o desenho do usuário já tem o crânio, as orelhas e a largura de cada uma. As medidas que
+   *  no humano são escritas à mão aqui (centro e contorno do crânio, cinto e tanga, presas) vêm medidas no desenho dela. */
+  function race(k) {
+    const M = Body.sets[k].meta; if (!M.race) return;
+    SKULL[k] = M.skull; SKR[k] = M.skr; WAIST[k] = M.waist; FANGS[k] = M.fangs;
+  }
+  /** Qual corpo desenhar: o homem de uma origem que tem desenho próprio usa o dele; a mulher (só há o desenho humano) e o humano usam
+   *  o do sexo. Os corpos de origem já têm a largura e a altura certas: nada de alargar (WX) nem de esticar (BODY.h) por cima. */
+  Body.keyOf = pup => {
+    const lk = pup.look || {}; if (lk.sex === 'f') return 'f';
+    return Body.sets[pup.origin] ? pup.origin : 'm';
+  };
+  Body.wxOf = pup => { const S = Body.sets[Body.keyOf(pup)]; return S && S.meta.race ? 1 : WX[pup.origin] || 1; };
   /** Esqueleto de repouso em unidades de mundo (pés em y=0, pelve em x=0) e comprimentos/ângulos dos ossos. */
   function prep(sx) {
     const twin = twinLegs(Body.sets[sx]);
@@ -169,6 +183,12 @@
     // o punha, longe demais: a perna esticava, o pé ficava na ponta e o joelho da outra dobrava).
     if (twin) r.anB = { x: r.hipB.x - (r.anF.x - r.hipF.x), y: r.anF.y };
     S.rest = r; S.height = H * U;
+    // âncoras da cabeça e do peito (frações da altura, de baixo): no humano são as do boneco por código (0,915 e 0,69); o anão tem
+    // cabeça grande e pernas curtas, então elas saem do desenho (centro do crânio; o peito na mesma fração entre pescoço e pelve)
+    if (S.meta.race) {
+      const hm = Body.sets.m && Body.sets.m.meta, Jm = hm ? hm.joints : J, k = ((1 - 0.69) * (hm ? hm.h : H) - Jm.neck[1]) / (Jm.pelvis[1] - Jm.neck[1]);
+      S.headF = 1 - (S.meta.parts.head.oy + S.meta.skull[1]) / H; S.chestF = 1 - (J.neck[1] + k * (J.pelvis[1] - J.neck[1])) / H;
+    }
   }
   /** As duas pernas iguais (pedido do usuário: "deixe as duas pernas iguais"). O rascunho é de frente: a perna "B" (a de perto) tem o pé
    *  virado para a câmera e a barriga da panturrilha para a frente do corpo — de perfil lia como perna torta. A "F" já é de perfil (pé
@@ -235,7 +255,7 @@
 
   /** Pinta o corpo de um lutador antes do primeiro desenho (evita um engasgo no primeiro quadro da cena). */
   Body.warm = function (pup) {
-    const lk = pup.look || {}, sx = lk.sex === 'f' ? 'f' : 'm';
+    const lk = pup.look || {}, sx = Body.keyOf(pup);
     const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, Body.gearOf(eq));
   };
 
@@ -287,7 +307,7 @@
     let bh = hang ? { x: SF.x + (r.haF.x - r.shF.x) - 1.5 + P.stride * 0.25, y: SF.y + (r.haF.y - r.shF.y) - 1.2 + (dbg ? 0 : Math.sin(pup.t * 2.3 + 1) * 0.9) } : { x: SF.x + (P.bx - 9) * PS + 6, y: SF.y + 26 + (P.by - 11) * PS };
     // armas de duas mãos: a mão de longe vai ao cabo, um palmo à frente da mão da arma, ao longo da haste (P.wa); grip 0..1 mistura com a pose
     const gp = dbg || eq.shield || eq.cls === 'bow' || eq.cls === 'fist' ? 0 : clamp(P.grip || 0, 0, 1);
-    if (gp > 0) { const d = 13, gx = fh.x + Math.cos(P.wa) * d / (WX[pup.origin] || 1), gy = fh.y + Math.sin(P.wa) * d; bh = { x: bh.x + (gx - bh.x) * gp, y: bh.y + (gy - bh.y) * gp }; }
+    if (gp > 0) { const d = 13, gx = fh.x + Math.cos(P.wa) * d / Body.wxOf(pup), gy = fh.y + Math.sin(P.wa) * d; bh = { x: bh.x + (gx - bh.x) * gp, y: bh.y + (gy - bh.y) * gp }; }
     const jO = ik2(SF.x, SF.y, bh.x, bh.y, r.len.uaF, r.len.laF, 1);
     const lF = ik2(hipF.x, hipF.y, ankF.x, ankF.y, eF[0], eF[1], -1), lB = ik2(hipB.x, hipB.y, ankB.x, ankB.y, eB[0], eB[1], -1);
     const set = (n, x, y, a) => { const t = T[n] || (T[n] = {}); t.x = x; t.y = y; t.a = a; };
@@ -532,11 +552,11 @@
   Object.assign(R.Puppet.prototype, {
     /** Corpo feito do desenho do usuário. Mesma assinatura do _body procedural: o resto do Puppet (poses, ataques, âncoras) não muda. */
     _bodyArt(c, P, B) {
-      const eq = this.equip, lk = this.look, o = this.origin, sx = lk.sex === 'f' ? 'f' : 'm', S = Body.sets[sx], J = S.meta.joints;
+      const eq = this.equip, lk = this.look, o = this.origin, sx = Body.keyOf(this), S = Body.sets[sx], J = S.meta.joints;
       const skin = lk.skin || R.SKIN0[o] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c';
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
-      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq)), rig = Body.solve(this, P, sx), T = rig.T, wx = WX[o] || 1;
+      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq)), rig = Body.solve(this, P, sx), T = rig.T, wx = Body.wxOf(this);
       const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body, atlas, lvl };
       // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
       // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
@@ -579,19 +599,19 @@
       // olhos de linhagem: a pupila do desenho vira uma brasa (vermelha no vampiro, verde na Natureza, violeta nas Sombras)
       const lk = this.look, eid = lk.vamp ? 'vamp' : lk.leaf ? 'leaf' : lk.shade ? 'shade' : EYE_COL[lk.eyes] ? lk.eyes : null;
       // faixa dos olhos: até 34 unidades abaixo do centro do crânio (a boca e os dentes começam em ~36; ver tools/rostos.py EYE_Z)
-      const eyeY = S.meta.parts.head.oy + SKULL[lk.sex === 'f' ? 'f' : 'm'][1] + 34 - p.oy;      // (mesmo espaço do _headFrame)
+      const eyeY = (S.meta.race ? S.meta.eyeBand : S.meta.parts.head.oy + SKULL[ctx.sx][1] + 34) - p.oy;      // (mesmo espaço do _headFrame; na origem, medida no desenho)
       const pf = eid ? pupilFace(atlas, p, lvl, EYE_COL[eid], `${kind}|${key}|${eid}`, eyeY) : null;
       frame(c, S, T, 'head', () => {
         if (pf) {
           c.drawImage(pf.cv, 0, 0, pf.cv.width, pf.cv.height, p.ox, p.oy, p.w, p.h);
           if (kind === 'faces') { c.fillStyle = EYE_COL[eid][0]; for (const [dx, dy, r] of pf.dots) { c.beginPath(); c.arc(p.ox + dx, p.oy + dy, r * 1.25 + 3, 0, 6.283); c.fill(); } }   // brilho em volta, um por pupila
         } else c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox, p.oy, p.w, p.h);
-        if (lk.vamp && !lk.snout) this._fangs(c, S, key);         // também na volta da boca por cima da barba ('fronts')
+        if (lk.vamp && !lk.snout) this._fangs(c, S, key, ctx.sx);  // também na volta da boca por cima da barba ('fronts')
       });
     },
     /** Duas presas brancas com contorno, no lábio de cima da boca atual (ver FANGS). Desenhadas no espaço da cabeça, dentro do frame dela. */
-    _fangs(c, S, key) {
-      const sx = this.look.sex === 'f' ? 'f' : 'm', pts = FANGS[sx][key], fr = S.meta.fronts && S.meta.fronts[key]; if (!pts || !fr) return;
+    _fangs(c, S, key, sx) {
+      const pts = (FANGS[sx] || {})[key], fr = S.meta.fronts && S.meta.fronts[key]; if (!pts || !fr) return;
       c.fillStyle = '#fbf7f2'; c.strokeStyle = '#1a1014'; c.lineWidth = 1.6; c.lineJoin = 'round';
       for (const [x, y] of pts) {
         const hx = fr.ox + x, hy = fr.oy + y;
@@ -636,18 +656,26 @@
     },
 
     // ---------- cabeça: cabelo, barba, orelhas, capacete ----------
-    _headFrame(c, ctx, fn) {
-      const { S, T, sx } = ctx, sk = SKULL[sx], hp = S.meta.parts.head;
-      frame(c, S, T, 'head', () => { c.translate(hp.ox + sk[0], hp.oy + sk[1]); fn(); });
+    /** Quadro do crânio: origem no centro dele, 1 unidade = 1 px do crânio humano. Na cabeça de uma origem, o cabelo e o capacete
+     *  crescem com o crânio dela (skullK; o contorno SKR já vem dividido por ele) e a barba vai pela afim medida no desenho (beard),
+     *  que leva o maxilar, o queixo e a boca do humano aos dela. */
+    _headFrame(c, ctx, fn, beard) {
+      const { S, T, sx } = ctx, sk = SKULL[sx], hp = S.meta.parts.head, M = S.meta;
+      frame(c, S, T, 'head', () => {
+        c.translate(hp.ox + sk[0], hp.oy + sk[1]);
+        if (M.race) { if (beard && M.beard) c.transform(...M.beard); else c.scale(M.skullK, M.skullK); }
+        fn();
+      });
     },
     _headGear(c, ctx, P) {
       const lk = this.look, eq = this.equip, org = this.origin, helm = eq.head >= 0, hs = lk.hairStyle | 0, bd = lk.beard | 0, fe = ctx.fe;
       const sw = Math.sin(this.t * 3.2) * 5 + P.lean * -20, beard = !fe && (bd > 0 || org === 'anao');
-      this._headFrame(c, ctx, () => {
+      const drawn = !!ctx.S.meta.race;                                 // orelhas já estão no desenho da origem
+      if (!drawn) this._headFrame(c, ctx, () => {
         if (org === 'elfo') { fs(c, poly([[-46, 6], [-96, -26], [-52, 40]]), ctx.skin); c.strokeStyle = shade(ctx.skin, -0.3); c.lineWidth = 2.4; c.beginPath(); c.moveTo(-52, 12); c.lineTo(-84, -14); c.stroke(); }
         if (org === 'orc') { fs(c, poly([[-46, 4], [-80, -16], [-62, 30], [-48, 34]]), ctx.skin); c.fillStyle = '#e6bf5a'; c.beginPath(); c.arc(-60, 30, 5, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(); }
-        if (beard) this._beardArt(c, ctx, org === 'anao' ? Math.max(bd, 2) : bd, sw);
       });
+      if (beard) this._headFrame(c, ctx, () => this._beardArt(c, ctx, org === 'anao' ? Math.max(bd, 2) : bd, sw), true);
       // A boca do rosto atual (no orc: o focinho, que é do desenho do usuário) volta por cima da barba.
       // Os olhos em "X" de quem cai saíram: o rosto "tonto" desenhado pelo usuário faz esse papel.
       if (beard) this._faceArt(c, ctx, 'fronts');

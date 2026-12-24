@@ -274,7 +274,7 @@
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       Object.assign(pup.look, { hairStyle: pick.hairStyle, beard: fem ? 0 : pick.beard, hair: pick.hair }); pup.update(dt);
       // a cabeça ocupa o espelho: escala pela altura do quadro, pés bem abaixo da borda
-      const B = R.BODY[hero.origin] || R.BODY.humano; pup.scale = h / (58 * B.h); pup.x = pup.px = pup.tx = w / 2 - 6; pup.y = 0;
+      const B = pup.bodyB(); pup.scale = h / (58 * B.h); pup.x = pup.px = pup.tx = w / 2 - 6; pup.y = 0;
       const a = pup.anchor('head', 1); pup.y = h * 0.42 - a.y;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h); pup.draw(ctx, 1);
     };

@@ -298,7 +298,7 @@
     }
     // ---------- desenho ----------
     draw(c, alpha) {
-      const B = BODY[this.origin] || BODY.humano, P = this.pose, sc = this.scale * (this.look.scale || 1) * B.h, face = this.facing;
+      const B = this.bodyB(), P = this.pose, sc = this.scale * (this.look.scale || 1) * B.h, face = this.facing;
       const wx = lerp(this.px, this.x, alpha);
       const sh = P.shake ? (Math.random() - 0.5) * P.shake : 0;
       c.save(); c.translate(wx + sh, this.y); c.scale(face * sc, sc);
@@ -713,7 +713,7 @@
     /** Círculo do feitiço sendo proferido: dois anéis girando ao contrário com runas, entre as mãos, crescendo com a carga (P.glow).
      *  Só traços (sem gradiente), para custar pouco. A cena define this.spell = {c:'r,g,b'} antes do gesto e limpa depois. */
     _spellCircle(c, P) {
-      const rig = this._rig, wx = (R.Body && R.Body.WX && R.Body.WX[this.origin]) || 1, g = clamp(P.glow, 0, 1), col = this.spell.c, t = this.t;
+      const rig = this._rig, wx = R.Body && R.Body.ready && !this.proc ? R.Body.wxOf(this) : 1, g = clamp(P.glow, 0, 1), col = this.spell.c, t = this.t;
       let x, y; if (rig && rig.hand && rig.bhand && R.Body && R.Body.ready && !this.proc) { x = (rig.hand.x + rig.bhand.x) / 2 * wx; y = (rig.hand.y + rig.bhand.y) / 2; } else if (this._handLocal) { x = this._handLocal.x; y = this._handLocal.y; } else return;
       x += 6; const r = 7 + 15 * g;
       c.save(); c.translate(x, y); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round';
@@ -728,18 +728,27 @@
     }
     /** Ponta da arma e peito em coordenadas de tela (para faíscas, rastros e números flutuantes). Usa a pose atual. */
     anchor(kind, alpha) {
-      const B = BODY[this.origin] || BODY.humano, sc = this.scale * (this.look.scale || 1) * B.h, wx = lerp(this.px, this.x, alpha), f = this.facing, P = this.pose;
+      const B = this.bodyB(), S = this._artSet(), sc = this.scale * (this.look.scale || 1) * B.h, wx = lerp(this.px, this.x, alpha), f = this.facing, P = this.pose;
       let lx, ly;
       if (kind === 'tip' && this._tipLocal) { lx = this._tipLocal.x + P.ox; ly = this._tipLocal.y + P.oy; }
       else if (kind === 'hand' && this._handLocal) { lx = this._handLocal.x + P.ox; ly = this._handLocal.y + P.oy; }
-      else if (kind === 'head') { lx = P.ox + 6; ly = -0.915 * this._bodyH() + P.oy; }
+      else if (kind === 'head') { lx = P.ox + 6; ly = -((S && S.headF) || 0.915) * this._bodyH() + P.oy; }
       else if (kind === 'feet') { lx = 0; ly = 0; }
-      else { lx = P.ox + 6; ly = -0.69 * this._bodyH() + P.oy; }
+      else { lx = P.ox + 6; ly = -((S && S.chestF) || 0.69) * this._bodyH() + P.oy; }
       return { x: wx + lx * sc * f, y: this.y + ly * sc };
     }
     /** Altura da figura em unidades do boneco: 140 no desenho por código; com a arte do usuário, a mulher é um pouco mais baixa que o homem (como no rascunho). */
-    _bodyH() { const Bd = R.Body; return Bd && Bd.ready && !this.proc ? Bd.sets[this.look.sex === 'f' ? 'f' : 'm'].height : 140; }
-    get height() { const B = BODY[this.origin] || BODY.humano; return this._bodyH() * this.scale * (this.look.scale || 1) * B.h; }
+    _bodyH() { const S = this._artSet(); return S ? S.height : 140; }
+    /** O corpo desenhado (render/body.js) quando a arte está carregada: o da origem (anão, elfo, orc) ou o do sexo. */
+    _artSet() { const Bd = R.Body; return Bd && Bd.ready && !this.proc ? Bd.sets[Bd.keyOf(this)] : null; }
+    /** Proporções da origem. O corpo desenhado da origem já tem a altura e a largura dela: aí não se estica nada por cima
+     *  (w só diz quanto ele é mais largo que o humano, para quem enquadra o boneco num painel). */
+    bodyB() {
+      const S = this._artSet();
+      if (S && S.meta.race) return S.B || (S.B = { h: 1, w: S.meta.w / R.Body.sets.m.meta.w, head: 1 });
+      return BODY[this.origin] || BODY.humano;
+    }
+    get height() { return this._bodyH() * this.scale * (this.look.scale || 1) * this.bodyB().h; }
   }
 
   R.Puppet = Puppet; R.shade = shade; R.METAL = METAL; R.FLAIR = FLAIR; R.INK = INK;

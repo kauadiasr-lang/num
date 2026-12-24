@@ -281,7 +281,7 @@
       if (idleAt && pup.t >= idleAt) { idleAt = 0; pup.setState('idle'); }
       pup.update(dt);
       // o canvas ocupa o quadro todo, por trás dos espaços: o boneco cresce até a altura do quadro, sem invadir as colunas dos espaços
-      const B = R.BODY[hero.origin] || R.BODY.humano, side = slotEls.head.offsetWidth || 64;
+      const B = pup.bodyB(), side = slotEls.head.offsetWidth || 64;
       pup.scale = Math.max(0.6, Math.min((h - 18) / (158 * B.h), (w - 2 * side - 8) / (86 * B.w))); pup.x = pup.px = pup.tx = w / 2; pup.y = h - 10;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
       // pedestal: luz quente no chão, para o boneco não flutuar no painel
