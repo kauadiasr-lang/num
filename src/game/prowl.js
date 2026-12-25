@@ -88,7 +88,7 @@
   Game.prowlFoe = function (state, kind, n, biome) {
     const P = D.prowlers[kind], K = KIT[kind], trip = state.world.road, hero = state.hero;
     const seed = (AoB.hashStr(`${state.seed}|${trip ? trip.seed : state.world.day}|prowl|${kind}|${n}`) >>> 0) || 1, r = AoB.makeRng(seed);
-    const level = clamp(hero.level, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+    const level = clamp(hero.level, 1, Game.MAX_LEVEL), tier = Game.tierOf(level), ramp = Math.min(1, level * 0.14);
     const cls = K.weapon || r.pick(['fist', 'dagger', 'axe']), sex = r.chance(0.35) ? 'f' : 'm';
     const look = { sex, skin: r.pick(SKINS[kind]), hair: kind === 'afogado' ? '#1e2a2a' : kind === 'vulto' ? '#1a1420' : '#2a2620', tint: kind === 'afogado' ? '#2e4a44' : kind === 'vulto' ? '#2a2234' : '#4a4034',
       plume: kind === 'vulto' ? '#6a3aa0' : '#3a2a22', hairStyle: Game.pickHair(r.float(), sex, 'humano'), beard: 0, scale: +r.float(1.0, 1.07).toFixed(3) };

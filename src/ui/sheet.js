@@ -8,12 +8,29 @@
 
   // ---------- teto da arena (src/game/arena.js): aparece quando pesa — no último nível da liga ou com experiência guardada ----------
   const capChips = state => {
-    const hero = state.hero, cap = Game.arenaCap(state), bank = hero.xpBank || 0, lg = D.leagues[Game.unlockedLeague(state)];
+    const hero = state.hero, cap = Game.arenaCap(state), bank = hero.xpBank || 0, lg = D.divisions[Game.unlockedDiv(state)];
     if (cap >= Game.MAX_LEVEL || (hero.level < cap && !bank)) return null;
-    const tip = `Na Liga ${lg.name}, a arena (escada e duelos rápidos) não leva além do nível ${cap}. O que passar fica guardado e entra quando você abrir a próxima liga. Treino, bicos, cartaz, torneio e a estrada não têm teto.`;
+    const tip = `Na divisão ${lg.name}, a arena (escada e duelos rápidos) não leva além do nível ${cap}. O que passar fica guardado e entra quando você abrir a próxima divisão. Treino, bicos, cartaz, torneio, a estrada, a floresta e os covis não têm teto: é com eles que se chega ao nível mínimo da liga da cidade seguinte.`;
     return [hero.level >= cap ? UI.chip('lock', `Teto da arena: nível ${cap}`, '', tip) : null, bank ? UI.chip('hourglass', `${AoB.fmt(bank)} XP guardada`, 'chip--gold', tip) : null];
   };
   P.capChips = capChips;
+  // as quatro ligas (e a Coroa) numa trilha: cidade, faixa de níveis e o estado (coroa, aberta, trancada). A de agora brilha; a desta
+  // cidade fica marcada. O título dela diz o motivo da tranca, para o jogador saber o que fazer sem abrir outra tela
+  const leagueTrack = state => {
+    const here = state.world.city, nx = Game.nextLeague(state), fi = D.divisions.length - 1, row = el('div', { class: 'league-track', role: 'list' });
+    const stop = (key, icon, name, sub, st, why, isHere) => row.append(el('div', { class: `league-track__stop is-${st}${isHere ? ' is-here' : ''}`, role: 'listitem', title: why || '', 'data-tip': why || '' },
+      el('span', { class: 'league-track__ico', html: I().svg(st === 'crown' ? 'crown' : st === 'locked' ? 'lock' : icon, 18) }), el('span', { class: 'league-track__t' }, el('b', null, name), el('small', null, sub))));
+    for (const c of D.leagueCityOrder) {
+      const CL = D.cityLeagues[c], crown = Game.cityCrown(state, c), cur = nx && nx.city === c && nx.CL, g8 = Game.divGate(state, CL.divs[0]);
+      // nome curto (o id: Porto, Sylvaneth, Kharzum, Gorkhal): "Santuário de Sylvaneth" virava "Santuário de S…" na parada
+      const nm = c[0].toUpperCase() + c.slice(1), why = crown ? CL.crown : g8.why;
+      stop(c, CL.icon, nm, `${CL.min}–${CL.cap}`, crown ? 'crown' : cur && g8.ok ? 'open' : 'locked', `${D.cities[c].name} · ${CL.name}${why ? '. ' + why : ''}`, c === here);
+    }
+    const fin = Game.divCleared(state, fi), g9 = Game.divGate(state, fi);
+    stop('coroa', 'crown', 'Coroa', `${D.divisions[fi].levels[0]}`, fin ? 'crown' : g9.ok ? 'open' : 'locked', fin ? 'As quatro arenas são suas.' : g9.why, false);
+    return row;
+  };
+  P.leagueTrack = leagueTrack;
   // na Ficha o teto vai no rótulo da barra de experiência: o cabeçalho do celular é uma linha só e não cabe mais nada nela
   const xpLabel = state => {
     const hero = state.hero, cap = Game.arenaCap(state), bank = hero.xpBank || 0, out = [`${hero.xp} / ${Game.xpToNext(hero.level)} XP`];
@@ -54,7 +71,7 @@
       const d = derived(hero), box = el('div', { class: 'grid cols-2 sheet-grid' }), col = el('div', { class: 'stack' }), stats = el('div', { class: 'stack' });
       for (const k of D.attrs) {
         const row = el('div', { class: 'stat-row', 'data-tip': D.attrHints[k] }, el('span', null, D.attrNames[k]), el('span', { class: 'row' }, el('b', null, String(hero.attrs[k])),
-          hero.unspent > 0 ? UI.btn('', { variant: 'ghost', cls: 'btn--sm btn--icon', icon: 'plus', sfx: 'none', tip: `Gastar 1 ponto em ${D.attrNames[k]}`, onClick: () => { if (Game.spendAttr(hero, k)) { AoB.Audio.play('ui_tick', { rate: 1.3 }); AoB.Audio.play('buff', { vol: 0.35 }); Run.save(); redraw(); } } }) : null));
+          hero.unspent > 0 ? UI.btn('', { variant: 'ghost', cls: 'btn--sm btn--icon', icon: 'plus', sfx: 'none', tip: `Gastar 1 ponto em ${D.attrNames[k]}`, disabled: hero.attrs[k] >= Game.attrMax(hero.level), why: `No nível ${hero.level} um atributo vai até ${Game.attrMax(hero.level)}. Cada nível acima do 30 sobe esse teto em 2.`, onClick: () => { if (Game.spendAttr(hero, k)) { AoB.Audio.play('ui_tick', { rate: 1.3 }); AoB.Audio.play('buff', { vol: 0.35 }); Run.save(); redraw(); } } }) : null));
         col.append(row);
       }
       if (hero.unspent === 0) col.append(el('p', { class: 'prose muted', style: { fontSize: '.85rem' } }, 'Cada nível dá 3 pontos de atributo e 1 de estilo.'));
@@ -222,14 +239,18 @@
   AoB.guidePage({ id: 'arena', label: 'Arena e ligas', icon: 'trophy', order: 61, build() {
     const A = Game.ARENA, pct = f => Math.round(f * 100) + '%';
     return [
-      { title: 'A escada da liga', intro: `Quatro rivais por liga; o último é o campeão, e vencê-lo abre a próxima. Cada rival fica uns 2 níveis acima do anterior: no nível recomendado você vence mais do que perde, um ou dois abaixo, quase sempre perde.`, entries: [
+      { title: 'Uma liga por cidade', intro: `Cada cidade tem a sua liga, lutada na arena dela: três divisões de quatro lutas (três rivais e o campeão). O campeão da última divisão é o chefe da cidade, com fases que mudam a luta no meio. Vencê-lo dá a coroa da cidade e abre a liga seguinte, que só aceita gladiador a partir de um nível mínimo, 5 acima do teto da anterior: esses níveis vêm de fora da arena. Com as quatro coroas, a Coroa das Quatro Arenas espera no Porto.`,
+        steps: D.leagueCityOrder.map(c => { const CL = D.cityLeagues[c]; return { icon: CL.icon, name: `${CL.name} · ${D.cities[c].name}`, text: `Níveis ${CL.min}–${CL.cap}. Divisões: ${CL.divs.map(i => D.divisions[i].name).join(', ')}. Prêmio: a ${CL.crown}.` }; })
+          .concat([{ icon: 'crown', name: D.divisions[D.divisions.length - 1].name, text: `Nível ${Game.MAX_LEVEL}, no ${D.cities[D.divisions[D.divisions.length - 1].city].name}, depois das quatro coroas.` }]) },
+      { title: 'A escada da divisão', intro: `O último de cada divisão é o campeão, e vencê-lo abre a próxima. Cada rival fica 1 ou 2 níveis acima do anterior: no nível recomendado você vence mais do que perde, um ou dois abaixo, quase sempre perde.`, entries: [
         { icon: 'trophy', name: `${A.PER_DAY} lutas por dia`, tags: [['hourglass', 'volta amanhã']], text: 'Vale para a escada (rival novo e revanche), com qualquer resultado. O dia vira dormindo na taverna ou no beco.' },
         { icon: 'flag', name: 'O público cansa', tags: A.CROWD.map((m, i) => ['star', `${i + 1}ª ${pct(m)}`]), text: 'A cada luta da liga no mesmo dia, o ouro e a experiência da vitória caem. Uma por dia paga tudo.' },
-        { icon: 'skull', name: 'A diferença de nível pesa', tags: D.leagues.map((l, i) => ['bolt', `${l.name} ${pct(A.EDGE[i])}`]), text: `Só na escada: para cada nível que o rival está acima de você, ele ganha esse tanto de dano e você perde o mesmo (até ${A.EDGE_MAX} níveis). Acima dele, é o contrário.` },
-        { icon: 'skull', name: 'Caveiras', tags: [['skull', '1 parelho ou folgado'], ['skull', '2 difícil'], ['skull', '3 muito perigoso']], text: 'No cartão de cada rival e duelo: a força dele comparada à sua. O campeão conta um nível a mais, porque é a muralha da liga.' }] },
+        { icon: 'skull', name: 'A diferença de nível pesa', tags: D.leagueCityOrder.map(c => ['bolt', `${D.cities[c].name} ${[...new Set(D.cityLeagues[c].divs.map(i => pct(A.EDGE[D.divisions[i].tier])))].join('–')}`]), text: `Só na escada: para cada nível que o rival está acima de você, ele ganha esse tanto de dano e você perde o mesmo (até ${A.EDGE_MAX} níveis). Acima dele, é o contrário.` },
+        { icon: 'skull', name: 'Caveiras', tags: [['skull', '1 parelho ou folgado'], ['skull', '2 difícil'], ['skull', '3 muito perigoso']], text: 'No cartão de cada rival e duelo: a força dele comparada à sua. O campeão conta um nível a mais, porque é a muralha da divisão.' },
+        { icon: 'eye', name: 'Estudo do rival', tags: [['eye', `até ${A.STUDY.max} marcas`], ['sword', `−${pct(A.STUDY.dmg)} de dano por marca`], ['heart', `−${pct(A.STUDY.hp)} de vida por marca`]], text: 'Cada derrota para um rival da escada deixa uma marca: você viu como ele luta. Na revanche ele bate menos e tem menos vida. A marca aparece no cartão dele, e vencer apaga todas. Duelos rápidos não marcam.' }] },
       { title: 'Duelos rápidos', intro: `Sem limite por dia e sem público cansado. Pagam bem em ouro, mas só cerca de um quarto da experiência de um rival do mesmo nível.` },
-      { title: 'Teto da liga', intro: 'A arena (escada e duelos rápidos) não leva além do último nível da liga aberta. O que passar fica guardado e entra quando você abrir a próxima liga, até o teto dela. Treino, bicos, cartaz, torneio, estrada, floresta e vampiros não têm teto.',
-        steps: D.leagues.map(l => ({ icon: 'lock', name: `Liga ${l.name}`, text: l.levels[1] >= Game.MAX_LEVEL ? 'Sem teto: é a última liga.' : `Teto no nível ${l.levels[1]}.` })) },
+      { title: 'Teto da divisão', intro: 'A arena (escada e duelos rápidos) não leva além do último nível da divisão aberta. O que passar fica guardado e entra quando você abrir a próxima divisão, até o teto dela. Entre uma cidade e outra o teto fica parado no fim da liga vencida até você chegar ao nível mínimo da próxima: treino, bicos, cartaz, torneio, estrada, floresta, covis e vampiros não têm teto.',
+        steps: D.leagueCityOrder.map((c, k) => { const CL = D.cityLeagues[c], nx = D.cityLeagues[D.leagueCityOrder[k + 1]]; return { icon: 'lock', name: CL.name, text: `Tetos ${CL.divs.map(i => D.divisions[i].levels[1]).join(', ')}.${nx ? ` Do ${CL.cap} ao ${nx.min}, só fora da arena.` : ` Depois da coroa, sem teto.`}` }; }) },
     ];
   } });
 
@@ -247,31 +268,52 @@
       return n ? UI.chip('potion', `${n} poç${n === 1 ? 'ão' : 'ões'}`, '', `Leva ${n} × ${big.name} (cura ${Math.round(big.use.heal * 100)}% da vida cada). Beber gasta o turno dele; a que sobrar vira espólio seu.`) : null; };
     const draw = () => {
       const tabs = UI.tabs([
-        { id: 'ladder', label: 'Escada de ligas', icon: 'trophy', render: () => {
-          const box = el('div', { class: 'stack' }), L = Game.unlockedLeague(state), lc = Game.leagueCheck(state), A = Game.ARENA;
+        { id: 'ladder', label: 'Liga da cidade', icon: 'trophy', render: () => {
+          const box = el('div', { class: 'stack' }), lc = Game.leagueCheck(state), A = Game.ARENA, here = state.world.city, CL = Game.leagueHere(state), U = Game.unlockedDiv(state);
           if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[0]));
+          box.append(leagueTrack(state));
+          if (!CL) { box.append(el('p', { class: 'prose muted' }, 'Esta arena não tem liga própria.')); return box; }
           // o dia da liga: 3 marcas (cheia = luta que ainda resta hoje) e quanto a próxima paga; o teto aparece quando pesa
           const pips = el('span', { class: 'arena-day__pips', role: 'img', 'aria-label': `Restam ${lc.left} de ${A.PER_DAY} lutas da liga hoje` });
           for (let i = 0; i < A.PER_DAY; i++) pips.append(el('i', { class: i < lc.left ? 'left' : '' }));
           box.append(el('div', { class: `arena-day${lc.ok ? '' : ' is-done'}` }, pips,
             el('span', { class: 'arena-day__t' }, lc.ok ? `Restam ${lc.left} de ${A.PER_DAY} lutas da liga hoje` : 'As lutas da liga de hoje acabaram', el('small', null, lc.ok ? (lc.n ? `O público cansa: a próxima paga ${Math.round(lc.mul * 100)}%` : 'A primeira do dia paga 100%') : 'Volte amanhã. Duelos rápidos e torneio continuam abertos.')),
             capChips(state)));
-          for (let li = 0; li <= Math.min(L, D.leagues.length - 1); li++) {
-            const lg = D.leagues[li]; box.append(el('div', { class: 'h-eyebrow' }, `Liga ${lg.name} · níveis ${lg.levels[0]}–${lg.levels[1]}`), el('p', { class: 'prose muted', style: { margin: 0 } }, lg.intro));
-            for (const id of Game.leagueRivals(li)) {
-              const r = D.rivals[id], rs = Game.rivalState(state, id), taught = rs !== 'locked' ? r.taughtBy : 'Vença os outros da liga para desafiar o campeão.';
-              const go = rs === 'locked' ? UI.btn('Bloqueado', { variant: 'ghost', cls: 'btn--sm', icon: 'lock', disabled: true, why: 'Derrote os outros gladiadores desta liga primeiro.' })
+          // a liga desta cidade: aberta (divisões até a aberta), trancada (o motivo e o chefe que espera no fim) ou coroada
+          const crowned = Game.cityCrown(state, here), gate0 = Game.divGate(state, CL.divs[0]), boss = D.rivals[Game.divRivals(CL.divs[2]).slice(-1)[0]];
+          box.append(el('div', { class: `league-head${crowned ? ' is-crowned' : ''}${gate0.ok || crowned ? '' : ' is-locked'}` },
+            el('span', { class: 'league-head__ico', html: I().svg(crowned ? 'crown' : gate0.ok ? CL.icon : 'lock', 28) }),
+            el('div', { class: 'grow' }, el('div', { class: 'league-head__name' }, CL.name), el('div', { class: 'item__meta' }, `Níveis ${CL.min}–${CL.cap} · ${crowned ? CL.crown + ' conquistada' : 'em jogo: a ' + CL.crown}`),
+              el('p', { class: 'prose muted', style: { margin: '.2rem 0 0' } }, gate0.ok || crowned ? CL.intro : gate0.why)),
+            !gate0.ok && !crowned ? UI.chip('skull', 'Chefe: ' + boss.name, 'chip--bad', boss.taughtBy) : null));
+          const show = CL.divs.slice(); if (here === D.divisions[D.divisions.length - 1].city && crowned) show.push(D.divisions.length - 1);
+          for (const di of show) {
+            const dv = D.divisions[di], g8 = Game.divGate(state, di);
+            if (di > U || !g8.ok) {           // trancada: só o cabeçalho e o motivo; a primeira trancada de uma liga aberta, para saber o que vem
+              if (gate0.ok || crowned) box.append(el('div', { class: 'card row is-dim' }, el('span', { class: 'item__ico', html: I().svg('lock', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${dv.final ? '' : 'Divisão '}${dv.name}`), el('div', { class: 'item__meta' }, `Níveis ${dv.levels[0]}–${dv.levels[1]} · ${g8.why}`))));
+              break;
+            }
+            box.append(el('div', { class: 'h-eyebrow' }, `${dv.final ? '' : 'Divisão '}${dv.name} · níveis ${dv.levels[0]}–${dv.levels[1]}`), el('p', { class: 'prose muted', style: { margin: 0 } }, dv.intro));
+            for (const id of Game.divRivals(di)) {
+              // estudo do rival: as marcas que as derrotas deixaram (src/game/arena.js), com o quanto valem na revanche
+              const studyChip = rv => { const n = Game.studyOf(state, rv.id), S = Game.ARENA.STUDY; return n ? UI.chip('eye', `Estudo ${n}/${S.max}`, 'chip--mana', `Você já perdeu para ${rv.name} e viu como luta: na revanche, −${Math.round(S.dmg * n * 100)}% de dano e −${Math.round(S.hp * n * 100)}% de vida. Vencer apaga as marcas.`) : null; };
+              const r = D.rivals[id], rs = Game.rivalState(state, id), taught = rs !== 'locked' ? r.taughtBy : 'Vença os outros da divisão para desafiar o campeão.';
+              const go = rs === 'locked' ? UI.btn('Bloqueado', { variant: 'ghost', cls: 'btn--sm', icon: 'lock', disabled: true, why: 'Derrote os outros gladiadores desta divisão primeiro.' })
                 : UI.btn(rs === 'beaten' ? 'Revanche' : 'Lutar', { variant: rs === 'beaten' || !lc.ok ? 'ghost' : 'primary', cls: 'btn--sm', icon: 'sword', disabled: !lc.ok, why: lc.why, onClick: () => startFight(r) });
-              box.append(el('div', { class: `card row${rs === 'locked' ? ' is-dim' : ''}` }, el('span', { class: 'item__ico', html: I().svg(r.champion ? 'crown' : 'helm', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, r.name, r.champion ? ' ' : '', r.champion ? UI.chip('crown', 'Campeão') : null, rs === 'beaten' ? UI.chip('check', 'Vencido') : null), el('div', { class: 'item__meta' }, `${r.title} · nível recomendado ${r.level}${rs === 'locked' ? '' : edgeText(hero, r)} `, rs === 'locked' ? null : potChip(r)),
+              const tag = r.final ? UI.chip('crown', 'Final', 'chip--gold') : r.boss ? UI.chip('skull', 'Chefe da cidade', 'chip--bad') : r.champion ? UI.chip('crown', 'Campeão') : null;
+              box.append(el('div', { class: `card row${rs === 'locked' ? ' is-dim' : ''}${r.boss || r.final ? ' card--boss' : ''}` }, el('span', { class: 'item__ico', html: I().svg(r.boss || r.final ? 'skull' : r.champion ? 'crown' : 'helm', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, r.name, tag ? ' ' : '', tag, rs === 'beaten' ? UI.chip('check', 'Vencido') : null, studyChip(r)), el('div', { class: 'item__meta' }, `${r.title} · nível recomendado ${r.level}${rs === 'locked' ? '' : edgeText(hero, r)} `, rs === 'locked' ? null : potChip(r)),
                 el('div', { class: 'item__meta' }, taught)), rs === 'locked' ? null : skullChip(hero, r), go));
             }
           }
-          if (L < D.leagues.length - 1) box.append(el('p', { class: 'prose muted' }, `Derrote todos da liga ${D.leagues[L].name} para abrir a próxima.`));
+          // coroa na mão: aponta a próxima liga (onde fica e o que falta para entrar)
+          const nx = Game.nextLeague(state);
+          if (crowned && nx) box.append(el('div', { class: 'league-next' }, el('span', { html: I().svg('map', 20) }), el('div', { class: 'grow' }, el('b', null, nx.CL ? `Próxima: ${nx.CL.name}, em ${D.cities[nx.city].name}` : `Próxima: ${D.divisions[nx.div].name}, no ${D.cities[nx.city].name}`),
+            el('div', { class: 'item__meta' }, nx.gate.ok ? (nx.city === here ? 'Aberta aqui mesmo.' : 'Aberta: vá até lá pela estrada ou pela caravana.') : nx.gate.why))));
           return box; } },
         { id: 'quick', label: 'Duelos rápidos', icon: 'sword', render: () => {
           const box = el('div', { class: 'stack' }), atCap = hero.level >= Game.arenaCap(state) && Game.arenaCap(state) < Game.MAX_LEVEL;
           box.append(el('p', { class: 'prose muted' }, 'Desafiantes do quadro, no seu nível. Sem limite por dia: pagam bem em ouro, mas só um quarto da experiência de um rival da escada. A lista muda depois de cada luta.'),
-            atCap ? el('p', { class: 'prose muted' }, `Você está no teto da Liga ${D.leagues[Game.unlockedLeague(state)].name}: a experiência daqui fica guardada até abrir a próxima liga. O ouro vem na hora.`) : null);
+            atCap ? el('p', { class: 'prose muted' }, `Você está no teto da arena (nível ${Game.arenaCap(state)}): a experiência daqui fica guardada até abrir a próxima divisão. O ouro vem na hora.`) : null);
           for (const f of Game.quickDuels(state)) {
             const est = Game.rewardFor(hero, f, null), cls = D.weaponClasses[f.weapon.split('_')[1]];
             box.append(el('div', { class: 'card row' }, el('span', { class: 'item__ico', html: I().svg(cls ? cls.icon : 'sword', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `${f.title} · nível ${f.level} · ${cls ? cls.name : ''}`), el('div', { class: 'row wrap', style: { marginTop: '.25rem' } }, UI.chip('coin', '~' + est.gold, 'chip--gold'), UI.chip('star', '~' + est.xp + ' XP'), potChip(f))), skullChip(hero, f),

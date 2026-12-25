@@ -157,7 +157,7 @@
       const id = `${night ? 'fv' : 'fh'}_${key}_${i}`, nm = (night ? shadeNames : names).splice(rn.int(0, (night ? shadeNames : names).length - 1), 1)[0];
       if (done.includes(id)) continue;
       const r = AoB.dailyRng(state.seed, key * 13 + i, night ? 'vulto' : 'cacador');
-      const level = clamp(hero.level + i, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+      const level = clamp(hero.level + i, 1, Game.MAX_LEVEL), tier = Game.tierOf(level), ramp = Math.min(1, level * 0.14);
       const base = { id, quick: true, forest: true, place: 'forest', league: tier, level, offhand: null, head: null, reward: null, x: (night ? D.forest.shadeX : D.forest.hunterX)[i],
         hpMul: +(1 + 0.08 * ramp).toFixed(2), dmgMul: +(1 + 0.05 * ramp).toFixed(2) };
       if (!night) {
@@ -190,7 +190,7 @@
   Game.heartFoe = function (state) {
     // um nível acima com o equipamento da faixa do herói (como os ritos); vida ×1,1 e fase sem Fúria: medido nos bots (spec §4.15),
     // o controle dele (raízes + medo) já pesa muito em quem precisa andar (Dança) ou trocar golpes de perto (Muralha)
-    const hero = state.hero, level = Math.min(Game.MAX_LEVEL, hero.level + 1), tier = Math.min(4, Math.floor((hero.level - 1) / 6));
+    const hero = state.hero, level = Math.min(Game.MAX_LEVEL, hero.level + 1), tier = Game.tierOf(hero.level);
     return { id: 'heart_corrompido', quick: true, champion: true, forest: true, place: 'forest', heart: true, cost: { seiva: 6 }, league: tier, level, reward: null, quickGold: 1.6, quickXp: 1.4,
       name: 'O Corrompido', title: 'Coração da Floresta', creature: 'corrompido', origin: 'orc', offhand: null, head: null,
       weapon: `w_hammer_${tier}`, body: `b_medium_${tier}`, profile: { for: 4, agi: 2, def: 3, pre: 3, int: 2, sor: 1 },

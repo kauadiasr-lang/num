@@ -106,7 +106,7 @@
     // três salas, três pessoas: um nome repetido da sala de antes é sorteado de novo (com a mesma semente, então sempre o mesmo)
     const before = []; for (let j = 0; j < room; j++) before.push(Game.caveFoe(state, id, j).name.split(' ')[0]);
     for (let n = 0; n < 6 && before.includes(K.name); n++) K.name = r.pick(Game.outlawNames(K.origin, K.sex));
-    const level = clamp(base + P.lv, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+    const level = clamp(base + P.lv, 1, Game.MAX_LEVEL), tier = Game.tierOf(level), ramp = Math.min(1, level * 0.14);
     const name = boss ? `${K.name} ${G(r.pick(C.boss.nick))}` : `${K.name} ${G(r.pick(['Faca-Cega', 'Dedo-Torto', 'o Manco|a Manca', 'Olho-de-Vidro', 'Sem-Dente', 'Pé-de-Lama', 'Mão-Leve', 'Cara-Cortada']))}`;
     const ele = G('Ele|Ela'), title = boss ? G(C.boss.title) : G(C.rooms[room]);
     if (boss) { K.look.scale = Math.max(K.look.scale, 1.06); K.look.plume = C.tone.accent; }

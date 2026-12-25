@@ -99,7 +99,7 @@
     const hero = state.hero, L = D.lineages[linId]; if (!L) return null;
     // um nível acima, mas com o equipamento da faixa do HERÓI (nível +2 cruzava a faixa: no 5 era impossível, do 10 em diante fácil);
     // vida e dano sobem com o nível na mesma rampa dos duelos, entre o Normal e o Difícil (medido: tests de bots no spec §4.14)
-    const level = Math.min(Game.MAX_LEVEL, hero.level + 1), tier = Math.min(4, Math.floor((hero.level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+    const level = Math.min(Game.MAX_LEVEL, hero.level + 1), tier = Game.tierOf(hero.level), ramp = Math.min(1, level * 0.14);
     // o rito tem lugar próprio (src/render/arena.js): a cripta das oito velas para o Sangue, o templo da bacia de prata para a Luz
     const base = { id: 'rite_' + linId, quick: true, champion: true, grant: linId, cost: L.cost, league: tier, level, reward: null, quickGold: 1.6, quickXp: 1.4, offhand: null,
       place: linId === 'sangue' ? 'crypt' : 'temple',

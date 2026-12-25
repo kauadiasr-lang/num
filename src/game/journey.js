@@ -132,7 +132,7 @@
     const JD = D.journeys[city], C = JD && JD.ch[ch], P = J.FOE[ch]; if (!C || !P) return null;
     const trip = state.world.road, biome = trip ? Game.biomeAt(Game.roadLayout(trip.from, trip.to), Game.journeyStop(trip.from, trip.to, city, ch) || trip.x) : D.cityBiome[city];
     const r = AoB.makeRng((AoB.hashStr(`${state.seed}|jornada|${city}|${ch}`) >>> 0) || 1), K = Game.outlawKit(r, D.cityBiome[city]), G = t => D.forSex(t, K.sex), ele = G('Ele|Ela');
-    const hero = state.hero, level = clamp(hero.level + P.lv, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+    const hero = state.hero, level = clamp(hero.level + P.lv, 1, Game.MAX_LEVEL), tier = Game.tierOf(level), ramp = Math.min(1, level * 0.14);
     const nick = G(r.pick(['Faca-Cega', 'Dedo-Torto', 'o Manco|a Manca', 'Olho-de-Vidro', 'Sem-Dente', 'Pé-de-Lama', 'Mão-Leve', 'Cara-Cortada']));
     const ambush = ch === 2 && !Game.journeyAmbushSpent(state, city);      // emboscada perdida nesta viagem: agora é de frente
     return { id: `jor_${city}_${ch}`, quick: true, journey: { city, ch }, place: biome === 'bosque' ? 'forest' : 'road', biome, league: tier, level, name: `${K.name} ${nick}`, title: G(C.title), origin: K.origin,

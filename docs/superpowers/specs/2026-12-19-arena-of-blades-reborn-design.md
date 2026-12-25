@@ -78,8 +78,9 @@ raridades fixas de cor e forma. Perder custa uma fração pequena de ouro e nada
 Quadro de Contratos: três contratos por dia, semeados.
 
 ### 4.6 Campanha
-Cinco ligas (Bronze, Ferro, Aço, Mithril, Lendária), cada uma com três rivais e um campeão que
-muda de regra no meio da luta. Final: Imperator Valerius. Depois: Duelo Livre infinito.
+Uma liga por cidade (§4.39): Porto (níveis 1–15), Sylvaneth (20–35), Kharzum (40–55) e Gorkhal (60–75), cada uma com três
+divisões de quatro lutas e um chefe de duas fases no fim. Depois das quatro coroas, a Coroa das Quatro Arenas no Porto contra
+Valerius (nível 75). Depois: Duelo Livre infinito. (Até a v2.0 eram cinco ligas de quatro lutas, todas no Porto, até o nível 30.)
 
 ### 4.7 A cidade
 Quatro cidades como dados (paleta, arena, NPCs, especialidade da loja), mesma praça compacta:
@@ -1058,6 +1059,76 @@ cobertas até você passar por elas, e marcadores do que já foi descoberto.
   - a pausa abre e Voltar fecha;
   - o botão da placa na praça e o Portão.
 
+### 4.39 Ligas por cidade (níveis 1 a 75, chefes de duas fases)
+
+Pedido do jogador: "Faça uma liga por cidade, cada um com um nível mínimo necessário, por exemplo, do nível 1 ao 15 primeira
+cidade, (precisa upar 5 de forma secundária) do 20 ao 35 com novos Bosses e tudo mais. O jogo atual tem 30 minutos de conteúdo,
+quero no mínimo 2 horas".
+
+- **Quatro ligas, uma por cidade** (`D.cityLeagues`, `D.divisions` em `src/data/world.js`). Cada cidade tem três divisões de
+  quatro lutas (três rivais e o campeão). O campeão da terceira divisão é o **chefe da cidade**; vencê-lo dá a coroa dela.
+
+  | cidade | liga | níveis | divisões | chefe |
+  |---|---|---|---|---|
+  | Porto Helênico | Liga do Coliseu | 1–15 | Areia, Bronze, Mármore | Thalassa, a Almirante |
+  | Sylvaneth | Liga da Clareira | 20–35 | Raiz, Copa, Lua | Elarë, a Senhora da Clareira |
+  | Kharzum | Liga da Câmara de Fogo | 40–55 | Bigorna, Forja, Coração da Montanha | Thrain, o Rei sob a Montanha |
+  | Gorkhal | Liga do Fosso | 60–75 | Sangue, Ossos, Fosso | Urzog Coroa-de-Ossos |
+  | Porto (final) | Coroa das Quatro Arenas | 75 | — | Imperator Valerius, Senhor das Quatro Arenas |
+
+  `MAX_LEVEL` passou de 30 para 75. São 49 rivais: os 20 de antes foram redistribuídos (alguns com equipamento novo) e 29 são
+  novos, com rosto, cultura e sexo combinando com o nome.
+- **Portões.** Uma liga pede a coroa da anterior **e** o nível mínimo dela (`Game.divGate`: `kind` 'prev' ou 'level', com o
+  motivo em português). A arena para no teto da liga de onde você veio até você chegar ao nível mínimo da próxima
+  (`Game.arenaCap`). Os 5 níveis do meio (15→20, 35→40, 55→60) vêm só de fora: estrada, floresta, covis, cartaz e torneio. A
+  experiência que a arena der acima do teto fica guardada e entra quando a próxima divisão abre.
+- **Força por cidade.** `Game.tierOf(L)` dá a categoria de equipamento, preço e poções (1–7, 8–19, 20–39, 40–59, 60–75); `def.league`
+  dos rivais continua sendo essa categoria. O ouro dos rivais vem de `Game.goldAt(L)` (final ×6, chefe ×4, campeão ×2,6, rival ×1,3).
+- **Armadura no fim do jogo.** A defesa reduz o dano por `K/(K+def)`. Com K fixo em 100, as lutas do nível 60 em diante iam a 2–3
+  vezes o tamanho das do Porto. Agora `Game.armorK(L)` é 100 até o nível 30 e cresce 6 por nível depois.
+- **Atributo.** O teto de um atributo era 60 fixo (`Game.attrMax`). No nível 75 o arqueiro parava a precisão em 60, os pontos
+  sobravam e os rivais, que não têm teto, seguiam crescendo: o bot Predador perdeu 3.410 vezes seguidas para o Urzog. Agora o teto é
+  60 até o nível 30 e 2 por nível depois (150 no 75).
+- **Chefes com fases** (ideias 4 e 40). Cada chefe muda de regra duas vezes, com verbos novos no motor: trocar de arma ou de mão
+  (`weapon`/`offhand`; o boneco troca na tela, com o gesto de pegar a arma), trocar a IA e as habilidades, curar, e pôr um estado
+  no oponente (`foe`). Exemplos: a Almirante troca o tridente por sabre e escudo na ABORDAGEM (60%) e arma armadilhas no MAR
+  REVOLTO (30%); Elarë vira a lua cheia e depois RAIZ DO MUNDO com cajado; Urzog fecha o fosso com armadilhas e depois bebe
+  SANGUE DO FOSSO. Os campeões de divisão têm uma fase só.
+- **Entrada de chefe.** Na primeira luta contra um chefe ou contra Valerius, a música para e a torcida cai para um murmúrio; vêm o
+  tambor e faixas de cinema; 1,3 s depois o tema de chefe entra com o título "Chefe de {cidade}". A entrada dura 3,9 s (a comum,
+  1,7 s). Da segunda vez em diante, entra direto.
+- **Estudo do rival.** Cada derrota para o mesmo rival da escada deixa uma marca (até 5). Na revanche ele bate 5% menos e tem 3%
+  menos vida por marca (até −25% e −15%); vencer apaga as marcas. Até o nível 74, quem perde sobe de nível e volta; no 75 não há mais
+  nível, e o bot descuidado perdia mais de 3.000 vezes seguidas para a Ghora. A primeira luta não muda.
+- **Tela.** A aba da arena virou "Liga da cidade": uma trilha com as quatro ligas e a Coroa (coroada, aberta ou trancada, com o
+  motivo), a liga daqui (ou o motivo de estar trancada, com o chefe), as divisões e os rivais. Chefes têm cartão vermelho e
+  caveira. A vitória sobre o chefe mostra a coroa no resultado, com a próxima liga e os níveis que faltam. O guia tem as páginas
+  "Uma liga por cidade" e "A escada da divisão". O slot do save mostra a divisão e a cidade.
+- **Save v2.** `migrateLeagues` (v1→v2) guarda os rivais vencidos das duas primeiras ligas antigas e quem tinha terminado o jogo
+  antigo (`oldCrown`). O save guarda as marcas de estudo (só de rival que existe e ainda não caiu).
+- **Calibração** (`tests/tune.js`, 60 lutas por estilo). Metas do bot médio no nível do rival: rival 58–62%, campeão 44–45%, chefe
+  42%, Valerius 38%. Novo: um **piso por estilo** (15% rival, 12% campeão, 10% chefe, 8% a final). A média sozinha escondia muros: o
+  Urzog dava 80% à Dança e 3% ao Predador. Com o piso, um rival que é contra-ataque duro de um estilo fica um pouco mais fácil
+  para os outros (Ione 75%, Ravna 78%).
+- **Tempo de jogo** (modelo: a campanha dos bots de `tests/bots.js` com fontes de fora, 4 rodadas × 4 estilos, somando segundos por
+  ação). Luta = 10,7 s + 3,5 s por rodada. Medidos na cena real: 1,2–2,0 s de animação por rodada, entrada de 1,7 s, chefe 3,8 s.
+  Estimados: 2 s de decisão, 5 s de resultado, 4 s de menus. Bico 20 s, treino 8 s, cartaz 18 s, covil 45 s, dormir 8 s, compra 5 s,
+  nível 10 s, viagem a pé 286 s. "Conteúdo mínimo" = cada rival vencido uma vez + viagens a pé + o tempo obrigatório fora da arena
+  nos portões de nível. "Campanha do bot" = tudo o que o bot fez, com derrotas e treino.
+
+  | bot | conteúdo mínimo antes → depois | campanha do bot antes → depois | terminam antes → depois |
+  |---|---|---|---|
+  | hábil | 26 → 129 min | 177 → 431 min | 100% → 100% |
+  | médio | 23 → 124 min | 247 → 485 min | 100% → 100% |
+  | descuidado | 17 → 219 min | 761 → 2.420 min | 94% → 75% |
+
+  O descuidado que não termina é o Muralha: comprou machado e armadura leve e parou em Mok'thar Quebra-Escudos (campeão dos Ossos).
+  Com espada e armadura pesada, o mesmo herói vence 87%.
+- **Testes.** `verify.js` seção "ligas por cidade" (19: ordem e faixas, categorias, divisões em sequência, coroa, portão de nível,
+  teto 15, reserva, nível 20 abre, final, sem pular cidade, migração v1→v2, ouro crescente, armorK, troca de arma da Almirante sem
+  curar, regeneração do Thalion, teto de atributo, estudo do rival e save do estudo). `walk.mjs` passo "ligas": a trilha do Porto, a
+  entrada do chefe, a troca de arma no motor e no boneco, a coroa no resultado e Sylvaneth trancada pelo nível.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
@@ -1077,7 +1148,7 @@ Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para
 
 | Comando | O que prova | Tempo |
 |---|---|---|
-| `node tests/verify.js` | 915 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
+| `node tests/verify.js` | 1636 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
 | `node tests/bots.js` | campanha inteira jogada por bots (cuidadoso, médio, descuidado) nos 4 estilos | ~11 s |
 | `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área) | ~3,5 min |
 

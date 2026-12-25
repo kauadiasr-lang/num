@@ -3,7 +3,7 @@
  *  - Liga: 3 lutas da escada por dia, e o público cansa (100%, 70%, 40% do ouro e da experiência). Só a escada de ligas:
  *    o pedido foi que a espera valesse para a Liga e NÃO para os duelos rápidos, que continuam sem limite.
  *  - Duelos rápidos: sem limite, pagando cerca de metade da experiência de antes (QUICK_XP).
- *  - Teto: a experiência da arena (escada e duelos rápidos) não leva além do último nível da liga aberta. O que passa fica
+ *  - Teto: a experiência da arena (escada e duelos rápidos) não leva além do último nível da divisão aberta. O que passa fica
  *    guardado (hero.xpBank) e entra quando você abre a liga seguinte, até o teto dela. Experiência de fora da arena (treino,
  *    bicos, cartaz, torneio, estrada, floresta, vampiros) não tem teto: é por ali que se passa do nível da liga.
  *  - Força do rival em caveiras (1 a 3) comparando com o herói, medida com os bots (ver STRENGTH).
@@ -15,6 +15,11 @@
   const A = Game.ARENA = {
     PER_DAY: 3,
     CROWD: [1, 0.7, 0.4],
+    // estudo do rival: cada derrota para o mesmo rival da escada vira 1 marca (até 5); na revanche ele bate 5% menos e tem 3% menos
+    // vida por marca (até −25% e −15%). Até o nível 74 quem perde sobe de nível e volta; no 75 não há mais nível, e o bot
+    // descuidado perdia 3.148 vezes seguidas para a Ghora (ela pune quem só golpeia). A primeira luta não muda: as metas do
+    // tests/tune.js valem para quem chega sem marca
+    STUDY: { max: 5, dmg: 0.05, hp: 0.03 },
     // multiplicador de experiência do duelo rápido (antes 0,55 = metade de um rival do mesmo nível; agora metade disso)
     QUICK_XP: 0.28,
   };
@@ -37,7 +42,14 @@
   };
 
   // ---------- teto por liga e reserva ----------
-  Game.arenaCap = state => D.leagues[Math.min(Game.unlockedLeague(state), D.leagues.length - 1)].levels[1];
+  // Ligas por cidade: o teto é o fim da divisão aberta. Na virada de cidade (a coroa veio, mas o nível mínimo da liga seguinte
+  // ainda não) o teto fica no fim da liga que acabou: os 5 níveis do meio (15→20, 35→40, 55→60) só vêm de fora da arena.
+  Game.arenaCap = function (state) {
+    if (Game.allLeaguesDone && Game.allLeaguesDone(state)) return Game.MAX_LEVEL;
+    const u = Game.unlockedDiv(state), d = D.divisions[u], CL = D.cityLeagues[d.city];
+    if (!d.final && u > 0 && state.hero.level < CL.min) return D.divisions[u - 1].levels[1];
+    return d.levels[1];
+  };
   /** Experiência que ainda cabe até o teto: a barra do nível do teto enche até 1 antes de subir. */
   Game.arenaRoom = function (hero, cap) {
     if (cap >= Game.MAX_LEVEL) return Infinity;
@@ -80,6 +92,21 @@
   // está acima dá a ele EDGE a mais de dano e tira EDGE do seu (até EDGE_MAX níveis); acima dele, o contrário.
   const envE = g.process && g.process.env && g.process.env.AOB_EDGE;
   A.EDGE = envE ? envE.split(',').map(Number) : [0.03, 0.05, 0.07, 0.09, 0.1]; A.EDGE_MAX = 4;
+  Game.studyOf = (state, id) => Math.min(A.STUDY.max, (state && state.ladder && state.ladder.study && state.ladder.study[id]) | 0);
+  /** O lutador do rival com o estudo aplicado (só rival da escada; duelo rápido, estrada e covis não têm marca). */
+  Game.foeFighter = function (state, def) {
+    const f = Game.fighterFromFoe(def), n = Game.isLadder(def) ? Game.studyOf(state, def.id) : 0;
+    if (!n) return f;
+    f.dmgMul = +(f.dmgMul * (1 - A.STUDY.dmg * n)).toFixed(4); f.hpMul = +(f.hpMul * (1 - A.STUDY.hp * n)).toFixed(4); f.study = n;
+    return Game.finalize(f);          // refaz a vida máxima com o hpMul novo (a vida atual acompanha, porque começa cheia)
+  };
+  /** Depois da luta da escada: derrota marca (até o máximo), vitória apaga. Volta o número de marcas de agora. */
+  Game.studyAfter = function (state, def, result) {
+    if (!Game.isLadder(def)) return 0; const S = state.ladder.study = state.ladder.study || {};
+    if (result === 'win') { delete S[def.id]; return 0; }
+    if (result === 'lose') S[def.id] = Math.min(A.STUDY.max, (S[def.id] | 0) + 1);
+    return S[def.id] | 0;
+  };
   Game.levelEdge = (def, heroL, foeL) => (Game.isLadder(def) ? AoB.clamp(foeL - heroL, -A.EDGE_MAX, A.EDGE_MAX) * A.EDGE[Math.min(def.league || 0, A.EDGE.length - 1)] : 0);
 
   Game.sanitizeToday = function (t) {

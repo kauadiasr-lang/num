@@ -258,7 +258,7 @@
   Game.encFoe = function (state, place, i, role) {
     const st = store(state, place), ev = st.ev[i], r = rngOf(st, i, 'foe:' + role), hero = state.hero, P = ROLE[role] || ROLE.bandido;
     const O = D.outlaws[ev.b] || D.outlaws.campos, B = ev.b;
-    const level = clamp(hero.level + P.lv, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+    const level = clamp(hero.level + P.lv, 1, Game.MAX_LEVEL), tier = Game.tierOf(level), ramp = Math.min(1, level * 0.14);
     let origin = r.pick(O.origins), cls = r.pick(O.weapons), title = D.forSex(O.title, 'm'), name, intro, defeat, line = r.pick(O.line), creature = null, look;
     let sex = r.chance(0.3) ? 'f' : 'm';
     if (role === 'duelista') {
@@ -304,7 +304,7 @@
   // ---------- recompensas ----------
   /** Ouro e experiência de um encontro, na escala de uma luta rápida do nível do herói (mult 1 ≈ uma vitória). */
   Game.encReward = function (state, mult) {
-    const h = state.hero, tier = Math.min(4, Math.floor((h.level - 1) / 6));
+    const h = state.hero, tier = Game.tierOf(h.level);
     return Game.rewardFor(h, { level: h.level, league: tier, quickGold: mult, quickXp: mult }, null);
   };
   /** Aplica um pagamento { gold, xp, items: [ids], mats: { id: n }, renown } e devolve o que entrou de fato (para a tela). */

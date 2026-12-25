@@ -66,14 +66,56 @@
   // no Porto, no coliseu maior, e as outras cidades se abrem pela estrada. Saves antigos continuam onde estavam.
   D.startCity = 'porto';
 
-  // ---------- ligas ----------
+  // ---------- categorias de força (o nível do equipamento) ----------
+  // Antes eram as 5 ligas da escada; com as ligas por cidade (abaixo) viraram só a régua de força: o nível das peças (0 a 4), o
+  // ouro de uma luta, o fundo e a plateia das lutas fora da escada (estrada, floresta, covis, duelos rápidos). Cada uma cobre a
+  // faixa de nível em que essas peças são as certas (Game.tierOf): a cidade nova abre o nível de peça seguinte.
   D.leagues = [
-    { id: 'bronze', name: 'Bronze', levels: [1, 6], tier: 0, intro: 'Todo gladiador começa na areia. Aqui você aprende a distância, a guarda e a ler o inimigo.', theme: 'sand', crowd: 0.5 },
-    { id: 'ferro', name: 'Ferro', levels: [7, 12], tier: 1, intro: 'Os adversários agora sabem o que fazem. Armadilhas, esquivas e escudos que respondem.', theme: 'dusk', crowd: 0.65 },
-    { id: 'aco', name: 'Aço', levels: [13, 18], tier: 2, intro: 'A multidão já conhece seu nome. Magia, lanças e punhos que quebram ossos.', theme: 'torch', crowd: 0.8 },
-    { id: 'mithril', name: 'Mithril', levels: [19, 24], tier: 3, intro: 'Aqui a luta é um idioma. Cada passo é uma frase.', theme: 'moon', crowd: 0.92 },
-    { id: 'lendaria', name: 'Lendária', levels: [25, 30], tier: 4, intro: 'O Imperador observa do camarote. Só resta um nome acima do seu.', theme: 'gold', crowd: 1 },
+    { id: 'bronze', name: 'Bronze', levels: [1, 7], tier: 0, theme: 'sand', crowd: 0.5 },
+    { id: 'ferro', name: 'Ferro', levels: [8, 19], tier: 1, theme: 'dusk', crowd: 0.65 },
+    { id: 'aco', name: 'Aço', levels: [20, 39], tier: 2, theme: 'torch', crowd: 0.8 },
+    { id: 'mithril', name: 'Mithril', levels: [40, 59], tier: 3, theme: 'moon', crowd: 0.92 },
+    { id: 'lendaria', name: 'Lendária', levels: [60, 75], tier: 4, theme: 'gold', crowd: 1 },
   ];
+
+  // ---------- ligas por cidade ----------
+  // Pedido do usuário: "uma liga por cidade, cada um com um nível mínimo necessário, do nível 1 ao 15 primeira cidade, (precisa
+  // upar 5 de forma secundária) do 20 ao 35 com novos Bosses". Cada cidade tem a sua liga, na sua arena, com 3 divisões de 4 lutas
+  // (3 rivais + o campeão da divisão); o campeão da última divisão é o chefe da cidade, com fases e entrada própria. Para entrar na
+  // liga seguinte é preciso a coroa da anterior E o nível mínimo; entre uma e outra ficam 5 níveis que a arena não dá (o teto da
+  // arena é o fim da liga): é a hora da estrada, da floresta, dos covis, do cartaz e do torneio. A ordem vai do mais simples ao mais
+  // duro: o Porto ensina, a Clareira cobra precisão e magia, a Câmara de Fogo cobra resistência, o Fosso cobra tudo. A Coroa das
+  // Quatro Arenas, no fim, é a volta ao Porto para enfrentar o Imperador que assistiu à sua primeira luta.
+  D.leagueCityOrder = ['porto', 'sylvaneth', 'kharzum', 'gorkhal'];
+  D.cityLeagues = {
+    porto: { id: 'porto', city: 'porto', name: 'Liga do Coliseu', min: 1, cap: 15, crown: 'Coroa do Coliseu', icon: 'coin',
+      intro: 'O coliseu que ocupa metade do porto. Aqui todo gladiador aprende a distância, a guarda e a ler o aviso.' },
+    sylvaneth: { id: 'sylvaneth', city: 'sylvaneth', name: 'Liga da Clareira', min: 20, cap: 35, crown: 'Coroa da Clareira', icon: 'leaf',
+      intro: 'Um anel de árvores antigas no lugar das arquibancadas. Os elfos lutam com paciência, magia e raízes.' },
+    kharzum: { id: 'kharzum', city: 'kharzum', name: 'Liga da Câmara de Fogo', min: 40, cap: 55, crown: 'Coroa da Bigorna', icon: 'anvil',
+      intro: 'Uma câmara escavada na montanha, aquecida pelas forjas. Aqui ganha quem aguenta mais um golpe.' },
+    gorkhal: { id: 'gorkhal', city: 'gorkhal', name: 'Liga do Fosso', min: 60, cap: 75, crown: 'Coroa de Ossos', icon: 'skull',
+      intro: 'Um buraco na rocha vermelha cercado de troféus. No Fosso não há regras, só quem sobe de volta.' },
+  };
+  // divisões, na ordem em que se abrem (o índice é o `div` de cada rival). levels: a faixa da divisão (o fim é o teto da arena
+  // enquanto ela é a aberta); tier: a categoria de força das lutas dela (prêmio, plateia, fundo, poções do rival)
+  const dv = (id, name, city, levels, o) => Object.assign({ id, name, city, levels, tier: Math.min(4, D.leagues.findIndex(l => levels[1] <= l.levels[1])) }, o || {});
+  D.divisions = [
+    dv('areia', 'Areia', 'porto', [1, 6], { intro: 'Distância, guarda e o aviso do golpe pesado.' }),
+    dv('bronze', 'Bronze', 'porto', [7, 12], { intro: 'Esquivas, escudos que respondem e armadilhas na pista.' }),
+    dv('marmore', 'Mármore', 'porto', [13, 15], { intro: 'O coliseu inteiro assiste. A Almirante espera no fim.', boss: true }),
+    dv('raiz', 'Raiz', 'sylvaneth', [20, 25], { intro: 'Lanças, raízes e fogo: a mata também luta.' }),
+    dv('copa', 'Copa', 'sylvaneth', [26, 30], { intro: 'Paciência, dança e o tempo que volta atrás.' }),
+    dv('lua', 'Lua', 'sylvaneth', [31, 35], { intro: 'Sombras, teleportes e a Senhora da Clareira.', boss: true }),
+    dv('bigorna', 'Bigorna', 'kharzum', [40, 45], { intro: 'Fogo, correntes e engenhocas no chão.' }),
+    dv('forja', 'Forja', 'kharzum', [46, 50], { intro: 'Runas, gelo e luz que apaga as suas proteções.' }),
+    dv('coracao', 'Coração da Montanha', 'kharzum', [51, 55], { intro: 'O Rei sob a Montanha guarda a última porta.', boss: true }),
+    dv('sangue', 'Sangue', 'gorkhal', [60, 65], { intro: 'Gritos de guerra, pactos de sangue e medo.' }),
+    dv('ossos', 'Ossos', 'gorkhal', [66, 70], { intro: 'Caçadores de cabeças e o quebra-escudos.' }),
+    dv('fosso', 'Fosso', 'gorkhal', [71, 75], { intro: 'Quem não cai e quem não para. No fundo, o Senhor do Fosso.', boss: true }),
+    dv('coroa', 'Coroa das Quatro Arenas', 'porto', [75, 75], { intro: 'As quatro coroas abrem o camarote: o Imperador desce para lutar.', final: true }),
+  ];
+  for (const c of D.leagueCityOrder) D.cityLeagues[c].divs = D.divisions.map((d, i) => (d.city === c && !d.final ? i : -1)).filter(i => i >= 0);
 
   // ---------- moradores: papéis fixos na praça + passantes ----------
   const L = (...a) => a;

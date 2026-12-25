@@ -198,7 +198,7 @@
         { icon: 'coin', name: 'Pague', text: `O preço depende do tier da arma: ${tierPrice}. Alguns pedem material também.` },
         { icon: 'eye', name: 'Veja na luta', text: 'A lâmina brilha na cor do elemento e cada efeito tem som e cor próprios.' }] },
       { title: 'Encantamentos', intro: 'Nenhum é só "mais dano": cada um tem um verbo. Os de liga mais alta só aparecem quando você chega lá.',
-        entries: D.enchantOrder.map(id => { const E = D.enchants[id]; return { icon: E.icon, name: E.name, tags: [['bolt', E.verb], ['crown', 'liga ' + D.leagues[E.league].name]].concat(Object.keys(E.mats || {}).map(m => ['drop', `${E.mats[m]} × ${D.mats[m].name}`])), text: E.desc }; }) },
+        entries: D.enchantOrder.map(id => { const E = D.enchants[id]; return { icon: E.icon, name: E.name, tags: [['bolt', E.verb], ['crown', 'a partir de ' + AoB.Game.tierDiv(E.league).name]].concat(Object.keys(E.mats || {}).map(m => ['drop', `${E.mats[m]} × ${D.mats[m].name}`])), text: E.desc }; }) },
       { title: 'Estados novos', entries: ['ember', 'frost', 'poison'].map(id => ({ icon: D.statuses[id].icon, name: D.statuses[id].name, text: D.statuses[id].desc })) },
       { title: 'Fraquezas', intro: 'Criaturas e linhagens sofrem 25% a mais do elemento oposto. Na primeira vez que acontece, aparece "Fraqueza!" sobre o alvo.',
         entries: Object.keys(D.weakness).map(k => ({ icon: { vampiro: 'bat', sombra: 'moon', luz: 'sun', fera: 'paw', corrompido: 'skull' }[k] || 'skull', name: k[0].toUpperCase() + k.slice(1), text: 'Fraco contra: ' + D.weakness[k].map(e => D.enchants[e].name + ` (${e})`).join(', ') + '.' })) },

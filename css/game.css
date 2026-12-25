@@ -625,6 +625,42 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 @media (prefers-reduced-motion: no-preference) { .arena-day__pips i.left:last-of-type { animation: pip-in .35s ease-out both; } }
 @keyframes pip-in { from { transform: scale(.4); opacity: 0; } }
 
+/* ligas por cidade (aba da arena): a trilha das 4 ligas + a Coroa. Coroa ganha = dourada, aberta = cor do painel acesa, trancada =
+   cadeado apagado; a liga desta cidade leva um traço embaixo. Rola de lado no celular em vez de espremer */
+.league-track { display: flex; gap: .35rem; overflow-x: auto; padding: .15rem 0 .35rem; scrollbar-width: thin; }
+.league-track__stop { position: relative; flex: 1 0 6.6rem; display: flex; align-items: center; gap: .4rem; padding: .4rem .55rem; border-radius: 8px;
+  border: 1px solid var(--pn-card-edge, rgba(184,135,58,.3)); background: rgba(0,0,0,.22); line-height: 1.15; }
+.league-track__stop + .league-track__stop::before { content: ''; position: absolute; left: -.4rem; top: 50%; width: .4rem; height: 2px; background: var(--pn-card-edge, rgba(184,135,58,.35)); }
+.league-track__ico { display: grid; place-items: center; color: var(--marble-faint); }
+.league-track__t { display: grid; min-width: 0; } .league-track__t b { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.league-track__t small { color: var(--marble-dim); font: 600 .74rem var(--font-num, inherit); }
+.league-track__stop.is-crown { border-color: rgba(230,191,90,.7); background: linear-gradient(180deg, rgba(230,191,90,.16), rgba(0,0,0,.2)); }
+.league-track__stop.is-crown .league-track__ico { color: var(--gold); }
+.league-track__stop.is-open { border-color: var(--pn-acc, var(--bronze-3)); box-shadow: 0 0 0 1px var(--pn-acc, var(--bronze-3)) inset; }
+.league-track__stop.is-open .league-track__ico { color: var(--pn-acc, var(--bronze-3)); }
+.league-track__stop.is-locked { opacity: .62; }
+.league-track__stop.is-here::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: -.3rem; height: 3px; border-radius: 2px; background: var(--pn-acc, var(--bronze-3)); }
+.league-head { display: flex; align-items: flex-start; gap: .7rem; padding: .7rem .85rem; border-radius: 10px; border: 1px solid var(--pn-card-edge, rgba(184,135,58,.35));
+  background: rgba(0,0,0,.24); flex-wrap: wrap; }
+.league-head__ico { display: grid; place-items: center; color: var(--pn-acc, var(--bronze-3)); padding-top: .1rem; }
+.league-head__name { font: 700 1.12rem var(--font-display, inherit); letter-spacing: .02em; }
+.league-head.is-crowned { border-color: rgba(230,191,90,.75); } .league-head.is-crowned .league-head__ico { color: var(--gold); }
+.league-head.is-locked .league-head__ico { color: var(--marble-faint); }
+.league-next { display: flex; align-items: center; gap: .6rem; padding: .55rem .8rem; border-radius: 8px; border: 1px dashed rgba(230,191,90,.55); color: var(--marble); }
+.league-next > span:first-child { color: var(--gold); display: grid; place-items: center; }
+/* o chefe da cidade e a final: borda vermelha (a ameaça) e o ícone de caveira, para o cartão não se perder entre os outros */
+.card--boss { border-color: rgba(214,72,63,.6) !important; background: linear-gradient(90deg, rgba(155,45,42,.22), rgba(0,0,0,0) 60%); }
+.card--boss .item__ico { color: var(--crimson-3); }
+.res__crown .item__ico { color: var(--gold); }
+#hud > .cb-letterbox { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.cb-letterbox i { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform .38s ease-in; }
+.cb-letterbox i:first-child { top: 0; } .cb-letterbox i:last-child { bottom: 0; }
+@media (prefers-reduced-motion: no-preference) { .cb-letterbox i:first-child { animation: lb-top .5s cubic-bezier(.2,.8,.3,1) both; } .cb-letterbox i:last-child { animation: lb-bot .5s cubic-bezier(.2,.8,.3,1) both; } }
+.cb-letterbox.is-out i:first-child { transform: translateY(-100%); } .cb-letterbox.is-out i:last-child { transform: translateY(100%); }
+@keyframes lb-top { from { transform: translateY(-100%); } } @keyframes lb-bot { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: no-preference) { .res__crown .item__ico svg { animation: crown-in .7s cubic-bezier(.2,1.4,.4,1) both .2s; } }
+@keyframes crown-in { from { transform: scale(.2) rotate(-25deg); opacity: 0; } }
+
 /* ---------- mapa do mundo (src/ui/worldmap.js, desenho em src/render/worldmap.js) ---------- */
 /* a carta mantém 16:10 e cabe na altura da tela; os botões das marcas ficam por cima, transparentes, só com o anel de foco */
 .wmap { display: flex; flex-direction: column; gap: .6rem; }

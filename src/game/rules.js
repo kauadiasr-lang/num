@@ -6,13 +6,29 @@
   const { clamp } = AoB;
 
   const LANE = 10;                 // casas da pista: 0..9
-  const MAX_LEVEL = 30;
+  // ligas por cidade (src/data/world.js D.cityLeagues): Porto 1–15, Clareira 20–35, Câmara de Fogo 40–55, Fosso 60–75
+  const MAX_LEVEL = 75;
   const BARE = { id: 'bare', name: 'Punhos nus', slot: 'weapon', cls: 'fist', dmg: 6, range: [1, 1], acc: 0, crit: 0, stat: 'for', rule: null, tier: 0, icon: 'fist' };
 
   // escala global de dano: calibrada pelos bots para as lutas durarem ~8–16 turnos (antes eram 20–35, cansativas)
   const DMG_SCALE = 1.45; Game.DMG_SCALE = DMG_SCALE;
   Game.LANE = LANE; Game.MAX_LEVEL = MAX_LEVEL; Game.BARE = BARE;
+  // Armadura contra nível (ligas por cidade, níveis até 75): a redução é K/(K+defesa). Com K fixo em 100, a defesa (atributo x3 +
+  // armadura) cresce mais que o dano e uma luta no nível 60 durava 30–50 turnos (medido, scratch/ligas/scale.js). Até o nível 30
+  // K fica em 100 (o equilíbrio medido de antes não muda); acima, cresce com o nível de quem BATE: o golpe de um herói mais
+  // forte atravessa melhor a armadura de quem está abaixo.
+  const envK = g.process && g.process.env && g.process.env.AOB_ARMK;
+  Game.ARMOR_K = envK ? +envK : 6;
+  Game.armorK = L => (L > 30 ? 100 + Game.ARMOR_K * (L - 30) : 100);
   Game.xpToNext = L => Math.round(40 + 22 * L + 3 * L * L);
+  /** Nível das peças (0 a 4) certo para um nível de herói: a categoria de força (D.leagues) cuja faixa cobre o nível. Antes era
+   *  um a cada 6 níveis, com o 4 no 25; com o teto no 75, cada cidade nova abre o nível de peça seguinte (Porto 0–1, Clareira 2,
+   *  Câmara de Fogo 3, Fosso 4). Todo oponente gerado (duelos, estrada, floresta, covis, provas) usa esta conta. */
+  Game.tierOf = L => { const i = D.leagues.findIndex(l => L <= l.levels[1]); return i < 0 ? D.leagues.length - 1 : i; };
+  /** Ouro de uma luta Normal no nível L: a base da categoria, crescendo de 0,8 a 1,4 ao longo da faixa dela. Antes a subida
+   *  parava 6 níveis depois do começo da faixa (as faixas tinham 6 níveis); com faixas de 12 a 20 ela vai até o fim. */
+  Game.goldAt = L => { const t = Game.tierOf(L), lg = D.leagues[t], span = Math.max(1, lg.levels[1] - lg.levels[0]);
+    return [40, 110, 300, 750, 2000][t] * (0.8 + 0.6 * clamp((L - lg.levels[0]) / span, 0, 1)); };
   Game.attrBudget = L => 36 + 3 * (L - 1);
   Game.item = id => (id === 'bare' ? BARE : D.item(id));
 
@@ -127,7 +143,7 @@
     if (def.bag) return Object.assign({}, def.bag);
     const rival = !!(D.rivals && D.rivals[def.id] && !def.quick);
     if (!rival && !def.quick) return {};
-    const tier = clamp(def.league || 0, 0, 4), n = rival ? FOE_POT_N[tier] : ({ duel_easy: 0, duel_normal: 1, duel_hard: 2 })[def.id] || 0;
+    const tier = clamp(def.league || 0, 0, 4), n = rival ? FOE_POT_N[tier] : ({ duel_easy: 0, duel_normal: 1, duel_hard: 2 })[def.id] || 0;   // league: a categoria de força (0..4)
     const bag = {}; if (n) bag[FOE_POT[tier]] = n;
     if (def.ai === 'mago' && (rival || def.id === 'duel_hard')) bag.pot_mp_s = 1;
     return bag;
@@ -136,16 +152,22 @@
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin, def.culture);
     const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [], bag: Game.foeBag(def) });
-    f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice(); return Game.finalize(f);
+    f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice();
+    // linhagem do rival (o druida da Clareira é da Natureza, a xamã do Fosso das Sombras): só o dom da linhagem (a regra ln_*), sem nós
+    f.lineage = def.lineage || null; f.linNodes = (def.linNodes || []).slice();
+    return Game.finalize(f);
   };
 
   // ---------- recompensas ----------
   Game.rewardFor = function (hero, foeDef, B) {
-    const L = foeDef.level, lg = D.leagues[foeDef.league || 0], diff = clamp(1 + 0.08 * (L - hero.level), 0.4, 1.6);
+    const L = foeDef.level, diff = clamp(1 + 0.08 * (L - hero.level), 0.4, 1.6);
     const baseXp = 18 + 9 * L + 0.9 * L * L;
     const ruleMods = Game.derive({ level: hero.level, attrs: hero.attrs, equip: hero.equipment, style: hero.styleId, nodes: hero.styleNodes, origin: hero.origin, culture: hero.culture }).m;
     const xp = Math.round(baseXp * diff * (foeDef.reward ? foeDef.reward.xp : 1) * (1 + ruleMods.xpMul) * (hero.rested > 0 ? 1.1 : 1) * (foeDef.quickXp || 1));
-    const goldBase = foeDef.reward ? foeDef.reward.gold : Math.round([40, 110, 300, 750, 2000][lg.tier] * AoB.clamp(0.8 + 0.1 * (L - lg.levels[0]), 0.7, 1.4) * (foeDef.quickGold || 1));
+    // rival da escada: o ouro vem do nível dele (Game.goldAt) vezes o peso da luta (campeão, chefe da cidade, Imperador). Antes cada
+    // rival tinha o ouro escrito à mão; com os rivais mudando de liga e de nível, o número escrito ficava errado
+    const RW = foeDef.reward, goldBase = RW && RW.gold != null ? RW.gold
+      : Math.round(Game.goldAt(L) * (RW && RW.goldMul ? RW.goldMul : D.rivals && D.rivals[foeDef.id] && !foeDef.quick ? (foeDef.final ? 6 : foeDef.boss ? 4 : foeDef.champion ? 2.6 : 1.3) : 1) * (foeDef.quickGold || 1));
     const gold = Math.round(goldBase * (1 + ruleMods.goldMul) * (1 + ((hero.attrs.sor || 0) * 0.004)));
     return { xp, gold };
   };

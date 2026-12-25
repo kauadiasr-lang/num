@@ -36,7 +36,7 @@
   /** O oponente da prova: o próprio mestre, no nível do herói (+lv), com equipamento da faixa do herói. Não paga ouro e não cobra. */
   Game.trialFoe = function (state, id) {
     const M = D.trialMasters[id], hero = state.hero;
-    const level = Math.min(Game.MAX_LEVEL, hero.level + M.lv), tier = Math.min(4, Math.floor((hero.level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+    const level = Math.min(Game.MAX_LEVEL, hero.level + M.lv), tier = Game.tierOf(hero.level), ramp = Math.min(1, level * 0.14);
     const heavy = M.body === 'heavy' ? 'heavy' : M.body === 'light' ? 'light' : 'medium';
     return { id: 'trial_' + id, trial: id, trialRule: Object.assign({}, M.rule), quick: true, champion: !!M.champion, noPenalty: true,
       name: M.name, title: M.title, origin: 'orc', level, league: tier, weapon: `w_${M.weapon}_${tier}`, offhand: null, body: `b_${heavy}_${tier}`, head: tier > 0 ? `h_${tier - 1}` : null,

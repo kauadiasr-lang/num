@@ -3,6 +3,7 @@
  *   node tests/walk.mjs --sizes 1920x1080,1366x768        outros tamanhos
  *   node tests/walk.mjs --shots /tmp/fotos                guarda uma foto de cada passo para olhar
  *   node tests/walk.mjs --only feiticos                   só os passos cujo nome contém o texto
+ *   node tests/walk.mjs --dsf 2 --shots /tmp/fotos        fotos em escala 2 (o padrão é 1)
  * Sobe o próprio servidor (porta livre), então não depende de nada rodando. Falha (código 1) se houver erro de página, erro no
  * console, arquivo faltando (HTTP 4xx/5xx), cena que não abriu ou texto saindo da borda de um painel.
  * Navegador: o Chromium do Playwright; PW_CHROME=/caminho/chrome escolhe outro. */
@@ -12,7 +13,7 @@ import { createRequire } from 'module'; import { execSync } from 'child_process'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const SIZES = arg('sizes', '1280x720,844x390').split(',').map(s => s.split('x').map(Number));
-const SHOTS = arg('shots', null), ONLY = arg('only', '');
+const SHOTS = arg('shots', null), ONLY = arg('only', ''), DSF = +arg('dsf', 1);       // --dsf 2: fotos nítidas para mostrar a alguém
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 // ---------- Playwright: local, senão o instalado globalmente ----------
@@ -311,6 +312,53 @@ const STEPS = [
     await p.keyboard.press('KeyE'); await t.scene('plaza', 8000); await p.waitForTimeout(1200);
     const end = await p.evaluate(() => { const w = AoB.Run.state.world; return { city: w.city, road: !!w.road, seen: w.visited, trips: AoB.Run.state.stats.trips }; });
     t.check('chegou na cidade escolhida', end.city === to && !end.road && end.seen.includes(to) && end.trips === 1, end);
+  }],
+  ['ligas', async (p, t) => {
+    // ligas por cidade: a trilha das 4 ligas na arena do Porto, o cartão do chefe, a entrada dele (faixas de cinema), a troca de arma
+    // na fase (o boneco segura o sabre), a coroa no resultado e, em Sylvaneth sem o nível, a liga trancada com o motivo
+    const prep = lvl => p.evaluate(lvl => { const G = AoB.Game, st = AoB.Run.state, h = st.hero; h.level = lvl; h.attrs = G.statsFromProfile({ for: 4, agi: 4, int: 1, def: 4, pre: 3, sor: 1 }, lvl, h.origin);
+      for (const i of [0, 1]) for (const id of G.divRivals(i)) st.ladder.defeated.push(id); for (const id of G.divRivals(2).slice(0, 3)) st.ladder.defeated.push(id); st.ladder.today = null; AoB.Save.write(1, st); }, lvl);
+    await newRun(p, { level: 15, time: 14, city: 'porto' }); await prep(15);
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    await p.evaluate(() => AoB.Panels.arena()); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'arena'), null, { timeout: 15000 }); await p.waitForTimeout(500); await closeTips(p);
+    const tr = await p.evaluate(() => ({ n: document.querySelectorAll('.league-track__stop').length, here: !!document.querySelector('.league-track__stop.is-here.is-open'), boss: !!document.querySelector('.card--boss'), head: (document.querySelector('.league-head__name') || {}).textContent }));
+    t.check('arena do Porto: trilha com as 4 ligas e a Coroa, a daqui aberta, o chefe com o cartão vermelho', tr.n === 5 && tr.here && tr.boss && /Coliseu/.test(tr.head), tr);
+    await t.layout('arena/liga do porto'); await t.shot('liga_porto');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    await p.evaluate(() => { const st = AoB.Run.state; AoB.Engine.go('combat', { state: st, foe: AoB.Data.rivals.thalassa, slot: 1, ret: () => AoB.Engine.go('plaza', { state: st, slot: 1, from: 'combat' }) }, { instant: true }); });
+    await t.scene('combat'); await p.waitForTimeout(700);
+    t.check('entrada de chefe: faixas de cinema na primeira vez', await p.evaluate(() => !!document.querySelector('.cb-letterbox')));
+    await t.shot('chefe_entrada');
+    await p.waitForFunction(() => __aob.combat && __aob.combat.phase !== 'intro', null, { timeout: 9000 }); await p.waitForTimeout(500); await closeTips(p);
+    t.check('as faixas saem quando a luta começa', await p.evaluate(() => !document.querySelector('.cb-letterbox:not(.is-out)')));
+    // a fase da ABORDAGEM: põe a Almirante logo acima de 60% e luta até a fase disparar (o motor troca a arma; o boneco tem de trocar)
+    await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = Math.round(B.e.d.hpMax * 0.62); B.p.hp = B.p.d.hpMax; });
+    let sw = null;
+    for (let i = 0; i < 300 && !sw; i++) {
+      const s = await p.evaluate(() => { const c = __aob.combat; return c ? { phase: c.phase, over: c.B.over, ph: c.B.phaseIdx, cls: c.pu.e.equip.cls, w: c.B.e.equip.weapon } : { gone: true }; });
+      if (s.gone || s.over) break; if (s.ph >= 1 && s.cls === 'sword' && s.phase === 'input') { sw = s; break; }
+      if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
+      await p.evaluate(() => { const B = __aob.combat.B; B.p.hp = B.p.d.hpMax; });
+      const opts = await p.evaluate(() => { const B = __aob.combat.B; return AoB.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
+      await p.keyboard.press(opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyS'); await p.waitForTimeout(90);
+    }
+    t.check('fase do chefe: a Almirante troca o tridente pelo sabre, no motor e no boneco', !!sw && sw.w === 'w_sword_1', sw);
+    await t.shot('chefe_fase');
+    await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
+    t.check('luta com o chefe termina', await fightToEnd(p));
+    // a queda do chefe tem câmera lenta e o resultado vem depois (no duelo comum 0,9 s basta; aqui não)
+    await p.waitForSelector('.res__title', { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(2600);
+    t.check('vitória sobre o chefe: a Coroa do Coliseu no resultado e a próxima liga apontada', await p.evaluate(() => { const c = document.querySelector('.res__crown'); return !!c && /Coroa do Coliseu/.test(c.textContent) && /Clareira/.test(c.textContent); }));
+    await t.layout('resultado/coroa'); await t.shot('coroa');
+    await p.locator('.panel .btn--primary:visible').last().click(); await t.scene('plaza', 15000); await p.waitForTimeout(900);
+    // Sylvaneth no nível 15 com a coroa do Porto: a liga da Clareira tranca pelo nível e diz de onde vêm os 5 níveis
+    await p.evaluate(() => { const st = AoB.Run.state; st.world.city = 'sylvaneth'; if (!st.world.visited.includes('sylvaneth')) st.world.visited.push('sylvaneth'); AoB.Save.write(1, st); });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    await p.evaluate(() => AoB.Panels.arena()); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'arena'), null, { timeout: 15000 }); await p.waitForTimeout(500); await closeTips(p);
+    const lk = await p.evaluate(() => ({ locked: !!document.querySelector('.league-head.is-locked'), why: (document.querySelector('.league-head') || {}).textContent || '', crown: !!document.querySelector('.league-track__stop.is-crown') }));
+    t.check('arena de Sylvaneth sem o nível: a liga tranca, diz o nível 20 e a coroa do Porto aparece na trilha', lk.locked && /nível 20/.test(lk.why) && lk.crown, lk);
+    await t.layout('arena/liga trancada'); await t.shot('liga_trancada');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   }],
   ['montaria', async (p, t) => {
     // ideia 16: o estábulo da praça (o último lugar da lista, o segundo da rua), comprar o animal da cidade, sair montado,
@@ -658,7 +706,7 @@ const browser = await chromium.launch({ headless: true, executablePath: process.
 let failures = 0; const t0 = Date.now();
 for (const [W, H] of SIZES) {
   const phone = W < 1000;
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DSF, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
   const p = await ctx.newPage(), errs = [];
   p.on('pageerror', e => errs.push('erro: ' + e.message + ' @ ' + (e.stack || '').split('\n')[1]));
   p.on('console', m => { if (m.type() === 'error') errs.push('console: ' + m.text()); });

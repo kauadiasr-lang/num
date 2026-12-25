@@ -39,7 +39,7 @@
     for (let i = 0; i < 2; i++) {
       const r = AoB.dailyRng(state.seed, key * 31 + ci * 7 + i, 'vamp'), id = `vamp_${key}_${ci}_${i}`;
       if (done.includes(id)) continue;
-      const level = clamp(hero.level + i, 1, Game.MAX_LEVEL), tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14);
+      const level = clamp(hero.level + i, 1, Game.MAX_LEVEL), tier = Game.tierOf(level), ramp = Math.min(1, level * 0.14);
       const cls = r.pick(['dagger', 'dagger', 'sword', 'fist']), fem = D.vampFem.includes(names[i].split(' ')[0]);   // o corpo combina com o nome
       // place 'street': a luta é na rua da cidade, onde o vampiro foi encontrado (src/render/arena.js pinta o casario), não no coliseu
       out.push({ id, quick: true, night: true, place: 'street', creature: 'vampiro', name: names[i], title: 'Vampiro',

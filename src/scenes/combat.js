@@ -5,6 +5,8 @@
   'use strict';
   const AoB = g.AoB, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, el = AoB.el, doc = g.document, { clamp, lerp, damp } = AoB;
   const C = () => Game.Combat;
+  // chefes cuja entrada (faixas, silêncio, cartão) já passou nesta sessão: a revanche e o "tentar de novo" entram direto
+  const SEEN_BOSS = new Set();
 
   const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', throw: 'swing_light' };
   const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', throw: 'fire_hit' };
@@ -34,6 +36,7 @@
     const S = { id: 'combat' };
     let P, B, hero, foe, pu, arena, fx, w = 960, h = 540, L = { x0: 0, cell: 0, gy: 0, sc: 1 };
     let hudY = 0, hudYT = -9, lastCast = { side: null, t: -9 };          // base dos painéis de vida na tela (para os textos não sumirem atrás deles)
+    let bossIntro = false, bossT = 0, letterbox = null;
     let queue = [], wait = 0, waitFor = null, phase = 'intro', introT = 0, impacted = false, time = 0, cam = { z: 1.07, x: 480 }, hud = {}, disp, busyUntilIdle = false, endT = 0, preview = null, tele = null, hitCount = 0, lastHitAt = -9;
     const cleanups = [];
 
@@ -46,7 +49,7 @@
     const puppetOf = side => (side === 'p' ? pu.p : pu.e);
 
     S.enter = function (params) {
-      P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.fighterFromFoe(P.foe);
+      P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.foeFighter(state, P.foe);
       if (Game.encPrepare) Game.encPrepare(state, hf, P.foe);           // encontros da viagem: aliado ao lado, presságio do altar, emboscada
       if (Game.cavePrepare) Game.cavePrepare(hf, P.foe);                // covil (src/game/cave.js): a regra do lugar vale para os dois
       hero = hf; foe = ff;
@@ -66,12 +69,17 @@
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
       // trilha pelo lugar: o Coração corrompido, campeões, a rua do vampiro, a cripta, o templo, a mata; na arena, rodízio de três temas
-      const pl = P.foe.place; AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' || pl === 'cave' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
+      // entrada de chefe (chefe da cidade e a final): a primeira vez na sessão é uma cena: faixas de cinema, a arquibancada some num
+      // murmúrio, um tambor, e só no cartão de título a música dele entra do primeiro compasso. Na revanche ou no "tentar de novo",
+      // entra direto (o jogador já viu)
+      bossIntro = !!(P.foe.boss || P.foe.final) && !SEEN_BOSS.has(P.foe.id); if (bossIntro) SEEN_BOSS.add(P.foe.id);
+      const pl = P.foe.place; if (bossIntro) AoB.Music.stop(0.6); else AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' || pl === 'cave' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
       AoB.Music.prefetch('victory'); AoB.Music.prefetch('defeat');   // a vinheta do fim sai na hora
       // cripta: só o crepitar baixo das velas e uma corrente de ar; ao ar livre (mata, rua, templo): pássaros, grilos, vento e chuva da hora
       if (P.foe.place === 'crypt') AoB.Audio.ambience({ amb_fire: 0.2, amb_wind: 0.06 });
       else if (P.foe.place === 'cave') AoB.Audio.ambience(Object.assign({ amb_fire: 0.14, amb_wind: 0.06 }, D.caves[P.foe.biome] && D.caves[P.foe.biome].tone.water ? { amb_sea: 0.12 } : {}));   // as duas tochas, a corrente de ar e (na gruta) o mar lá fora
       else if (wild) AoB.Audio.ambience({ amb_birds: night || wd.weather === 'rain' ? 0 : 0.3, amb_crickets: night && wd.weather !== 'rain' ? 0.3 : 0, amb_wind: wd.weather === 'wind' ? 0.4 : 0.16, amb_rain: wd.weather === 'rain' ? 0.45 : 0 });
+      else if (bossIntro) AoB.Audio.ambience({ amb_crowd: 0.14, amb_wind: 0.12 });
       else AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
       buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
       pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;
@@ -79,16 +87,23 @@
       phase = 'intro'; introT = 0; arena.roar(0.6);
       // investida (foeDef.charged): a legenda diz por que ele bate primeiro, mesmo quando quem cria a luta não escreveu intro
       const intro = AoB.Engine.sceneParams && (P.foe.intro || (P.foe.charged ? `${P.foe.name} chega correndo e golpeia antes de você firmar o pé.` : '')); if (intro) UI.caption(intro);
+      if (ff.study) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(`Estudo do rival ${ff.study}/${Game.ARENA.STUDY.max}: você já viu ${ff.name} lutar`); }, intro ? 2600 : 400);
       if (P.foe.charged && AoB.Tips) AoB.Tips.first('road_charge', null, { any: true });
       // escada (src/game/arena.js): a diferença de nível pesa no dano dos dois, e o título do rival já diz quanto
       const edgeSub = B.edge ? ` · ${B.edge > 0 ? 'ele' : 'você'} +${Math.round(Math.abs(B.edge) * 100)}% de dano (nível)` : '';
-      UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });
-      if (!wild) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
+      if (bossIntro) {
+        const lb = el('div', { class: 'cb-letterbox', 'aria-hidden': 'true' }, el('i'), el('i')); doc.getElementById('hud').append(lb); letterbox = lb;
+        AoB.Audio.play('drum_deep', { vol: 0.9 }); arena.roar(0.2);
+        bossT = g.setTimeout(() => { if (!hud.root) return;
+          AoB.Music.play('boss'); AoB.Audio.play('title_hit', { vol: 1 }); AoB.Audio.play('cheer', { vol: 0.7 }); AoB.Audio.ambience({ amb_crowd: 0.55 }); arena.roar(1); AoB.Engine.shake(0.35); AoB.Engine.punchZoom(0.8);
+          UI.banner(P.foe.name, `${P.foe.final ? 'A final' : 'Chefe de ' + city.name} · ${P.foe.title || ''}${edgeSub}`, { kind: 'crimson', ms: 2300 }); }, 1300);
+      } else UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });
+      if (!wild && !bossIntro) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
       if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, act: doAction };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
       cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
     };
-    S.exit = function () { for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
+    S.exit = function () { g.clearTimeout(bossT); if (letterbox) { letterbox.remove(); letterbox = null; } for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
 
     function setTrialPill(round) { if (!hud.trial) return; hud.trial.innerHTML = AoB.Icons.svg('flag', 14); hud.trial.append(el('span', null, Game.trialShort(P.foe.trialRule, round).join(' · '))); }
     function snapshot(f) { return { hp: f.hp, hpMax: f.d.hpMax, mp: f.mp, mpMax: f.d.mpMax, res: f.res, resMax: (f.style && D.styles[f.style] && D.styles[f.style].res.max) || 0, status: {}, charging: null }; }
@@ -377,6 +392,11 @@
         case 'trap_trigger': { AoB.Audio.play('trap_trigger', { vol: 1 }); fx.spark(cellX(ev.cell), L.gy, { n: 14, color: '#d6c8a8', dir: -1.57, speed: 300 }); AoB.Engine.shake(0.3); fx.text(cellX(ev.cell), L.gy - 90, 'Armadilha!', { color: '#ffb36a', size: 26 }); wait = 0.3; break; }
         case 'counter': { if (ev.src === 'anjo' || ev.src === 'chifre') break; fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }     // o golpe do Anjo já tem o próprio efeito
         case 'thorns': { disp[ev.dst].hp = ev.hp; syncSide(ev.dst); fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: '#ffb36a', size: 22 }); break; }
+        // troca de arma no meio da luta (fase de chefe: a Almirante larga o tridente e saca sabre e broquel): o boneco faz o gesto de usar,
+        // a arma nova aparece na mão com um brilho de metal e o som de equipar; o resto do equipamento fica como estava
+        case 'swap': { const f = ev.side === 'p' ? hero : foe, ench = p.equip.ench; p.equip = Object.assign(R.equipLook(f.equip, null, f.runes), { ench });
+          p.attack('use', {}); const c0 = chestOf(side); fx.spark(c0.x + p.facing * 26, c0.y, { n: 16, color: '#e8eef6', speed: 160, gravity: 220, life: 0.5, spread: 3.2, dir: -1.57 }); fx.glow(c0.x + p.facing * 26, c0.y, { r: 60, life: 0.4, color: '230,236,246' });
+          AoB.Audio.play('equip', { vol: 1 }); AoB.Audio.play('swing_light', { vol: 0.5, rate: 0.85 }); wait = 0.55; break; }
         case 'phase': { setTelegraph(false); UI.banner(ev.banner, ev.sub, { kind: 'crimson', ms: 2400, sound: 'drum_deep' }); fx.flash('#ff3a2a', 0.2, 260); AoB.Engine.shake(0.6); AoB.Engine.punchZoom(1); arena.roar(1); AoB.Audio.play('gasp', { vol: 0.8 }); wait = 1.1; break; }
         case 'lowhp': { AoB.Audio.play('heartbeat', { vol: 0.9 }); UI.caption('Vida baixa'); break; }
         case 'end': finish(ev); break;
@@ -641,7 +661,7 @@
       time += dt; arena.update(dt); fx.update(dt); pu.p.update(dt); pu.e.update(dt);
       // câmera: acompanha o ponto médio com atraso e aproxima quando os dois estão perto (nunca prende no alvo)
       const mid = (pu.p.x + pu.e.x) / 2, dst = Math.abs(pu.p.x - pu.e.x) / L.cell; cam.x = damp(cam.x, mid, 5, dt); cam.z = damp(cam.z, clamp(1.17 - dst * 0.012, 1.07, 1.17), 3, dt);
-      if (phase === 'intro') { introT += dt; if (introT > 1.7) { phase = 'anim'; enqueue(C().begin(B)); enqueue(C().advance(B)); } return; }
+      if (phase === 'intro') { introT += dt; if (introT > (bossIntro ? 3.9 : 1.7)) { phase = 'anim'; if (letterbox) { const lb = letterbox; letterbox = null; lb.classList.add('is-out'); g.setTimeout(() => lb.remove(), 400); } enqueue(C().begin(B)); enqueue(C().advance(B)); } return; }
       if (phase === 'ending') { endT += dt; if (endT > 2.2 && S.result !== undefined) { toResult(); } return; }
       if (phase === 'over') return;
       // fila de eventos

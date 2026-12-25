@@ -127,7 +127,7 @@ function legalOr(B, a) {
   return { type: 'hold', id: 'hold' };
 }
 function fight(state, foeDef, botName, assist) {
-  const hero = Game.fighterFromHero(state.hero), foe = Game.fighterFromFoe(foeDef), choose = BOTS[botName];
+  const hero = Game.fighterFromHero(state.hero), foe = Game.foeFighter(state, foeDef), choose = BOTS[botName];
   if (foeDef.cave) Game.cavePrepare(hero, foeDef);          // covil: a regra do lugar, como a cena de luta faz
   const B = C.create({ hero, foe, seed: Game.nextFightSeed(state), assist, foeDef });
   C.begin(B); C.advance(B); let n = 0;
@@ -153,7 +153,8 @@ function rest(state, botName, rival) {
 function manage(state, style, botName) {
   const hero = state.hero, B = BUILD[style];
   if (hero.bank && hero.bank.gold) Game.bankWithdraw(state, hero.bank.gold);      // o que ficou guardado para dormir na rua volta para as compras
-  while (hero.unspent > 0) { let k = D.attrs.slice().sort((a, b) => B.weights[b] / (hero.attrs[b] + 3) - B.weights[a] / (hero.attrs[a] + 3))[0]; if (!Game.spendAttr(hero, k)) break; }
+  // o atributo de maior peso que ainda cabe no teto (Game.attrMax); antes o laço parava no primeiro teto e os pontos sobravam
+  while (hero.unspent > 0) { const ks = D.attrs.filter(a => (B.weights[a] || 0) > 0 && hero.attrs[a] < Game.attrMax(hero.level)).sort((a, b) => B.weights[b] / (hero.attrs[b] + 3) - B.weights[a] / (hero.attrs[a] + 3)); if (!ks.length || !Game.spendAttr(hero, ks[0])) break; }
   if (botName !== 'careless') for (const n of D.styles[style].tree) Game.learnNode(hero, n.id);
   else for (const n of D.styles[style].tree.slice(0, 2)) Game.learnNode(hero, n.id);
   // compras: melhor peça acessível por espaço, mantendo reserva para poções
@@ -168,7 +169,7 @@ function manage(state, style, botName) {
   if (B.shield) buyBest('armorer', 'offhand', it => it.kind === 'shield');
   if (style === 'colosso' && hero.equipment.weapon && D.items[hero.equipment.weapon].cls !== 'fist') { /* mantém arma inicial até comprar punhos */ }
   const PC = PIECES[style], SHOP = { hands: 'armorer', legs: 'armorer', feet: 'armorer', ranged: 'smith' };
-  if (botName !== 'careless') { for (const id of ['pot_hp_s', 'pot_hp_m', 'pot_hp_l']) { const lg = Game.unlockedLeague(state); const want = id === 'pot_hp_s' ? (lg < 2 ? 4 : 1) : id === 'pot_hp_m' ? (lg >= 1 && lg < 3 ? 4 : 1) : (lg >= 2 ? 4 : 0); while ((hero.inventory[id] || 0) < want && hero.gold - D.consumables[id].price >= 30) Game.buy(state, id, D.consumables[id].price); } }
+  if (botName !== 'careless') { for (const id of ['pot_hp_s', 'pot_hp_m', 'pot_hp_l']) { const lg = Game.openTier(state); const want = id === 'pot_hp_s' ? (lg < 2 ? 4 : 1) : id === 'pot_hp_m' ? (lg >= 1 && lg < 3 ? 4 : 1) : (lg >= 2 ? 4 : 0); while ((hero.inventory[id] || 0) < want && hero.gold - D.consumables[id].price >= 30) Game.buy(state, id, D.consumables[id].price); } }
   // peças por último, e nunca de nível acima da arma/armadura/elmo: o ouro vai primeiro no equipamento principal (medido: comprando
   // tudo o que aparecia, o Colosso médio terminava 11 de 18 campanhas em vez de 14 — a arma do nível seguinte chegava tarde)
   const mainT = Math.min(...['weapon', 'body', 'head'].map(k => (D.item(hero.equipment[k]) || { tier: style === 'colosso' && k === 'weapon' ? 0 : -1 }).tier));
@@ -236,9 +237,20 @@ function campaign(style, botName, seed, opt = {}) {
   if (style === 'colosso') { state.hero.equipment.weapon = null; }
   const log = { fights: 0, wins: 0, losses: 0, rivalLosses: {}, rounds: [], levelAtLeague: [], quick: 0, deathsByRival: {}, firstTry: 0, rivalsTried: 0 };
   let guard = 0; manage(state, style, botName);
-  while (!state.flags.finished && guard++ < 900) {
+  while (!state.flags.finished && guard++ < 4000) {
     manage(state, style, botName);
-    const next = D.rivalOrder.find(id => Game.rivalState(state, id) === 'open'); if (!next) break;
+    // ligas por cidade: o próximo rival pode estar em outra cidade (viaja: 6 h de estrada) ou trancado pelo NÍVEL mínimo da liga
+    // seguinte; aí só sobe fora da arena (o bot faz o que há no dia; sem nada, dorme e tenta amanhã). Antes era uma escada só, no Porto
+    const nl = Game.nextLeague && Game.nextLeague(state);
+    if (nl && nl.city !== state.world.city) { state.world.city = nl.city; if (!state.world.visited.includes(nl.city)) state.world.visited.push(nl.city); Game.advanceTime(state, 6); log.travels = (log.travels || 0) + 1; }
+    const next = D.rivalOrder.find(id => Game.rivalState(state, id) === 'open');
+    if (!next) {
+      if (!nl || nl.gate.kind !== 'level') break;
+      sideLog(log); const x0 = totalXp(state.hero), f0 = log.fights; sideWork(state, botName, log, opt); log.gatedDays = (log.gatedDays || 0) + 1;
+      if (totalXp(state.hero) === x0 && log.fights === f0) { sleepNight(state, botName); log.nights = (log.nights || 0) + 1; }
+      else if (state.world.time >= 20) { sleepNight(state, botName); log.nights = (log.nights || 0) + 1; }
+      continue;
+    }
     const rival = D.rivals[next], lvlGap = rival.level - state.hero.level;
     // política dos bots: o card do rival mostra o nível e as caveiras; quem não é descuidado treina até ficar "Parelho" (nível dele, 1 caveira),
     // o descuidado até 2 níveis abaixo; e treina mais a cada par de derrotas (pessoa real faria o mesmo). Antes da parte C o bot parava a
@@ -249,7 +261,7 @@ function campaign(style, botName, seed, opt = {}) {
     // quebrar; com 3 goles por luta, perdendo 600 vezes sem duelar, ficava com 0 de ouro e a bolsa vazia, e nunca mais vencia)
     const h = state.hero, pots = ['pot_hp_s', 'pot_hp_m', 'pot_hp_l'].reduce((n, id) => n + (h.inventory[id] || 0), 0);
     // (o mesmo no teto da liga, parte C: ali a arena não sobe nível, mas o duelo ainda paga o ouro das poções)
-    const atCap = h.level >= Math.min(Game.MAX_LEVEL, Game.arenaCap(state)), potId = ['pot_hp_s', 'pot_hp_m', 'pot_hp_l'][Math.min(2, Game.unlockedLeague(state) >> 1)];
+    const atCap = h.level >= Math.min(Game.MAX_LEVEL, Game.arenaCap(state)), potId = ['pot_hp_s', 'pot_hp_m', 'pot_hp_l'][Math.min(2, Game.openTier(state) >> 1)];
     const broke = botName !== 'careless' && atCap && pots < Game.HEAL_CAP && h.gold < Game.HEAL_CAP * D.consumables[potId].price;
     // teto da liga (parte C): no último nível da liga a arena não sobe mais; duelar ali só junta ouro (a experiência fica guardada).
     // Com --side, o bot faz o que há fora da arena no dia e luta; sem, luta direto (a pessoa sem outra fonte faria o mesmo)
@@ -285,7 +297,7 @@ function summarize(results) {
 const HERO_RUNES = (() => { const i = process.argv.indexOf('--hero-runes'); return i > 0 ? (process.argv[i + 1] || 'cerco,canto').split(',') : null; })();
 function heroAt(style, level, seed = 1, tier, pieces = false) {
   const state = Game.newHero({ name: 'Bot', origin: ORIGIN_OF[style], alloc: BUILD[style].alloc, styleId: style, seed }), hero = state.hero, B = BUILD[style];
-  tier = tier === undefined ? Math.min(4, Math.floor((level - 1) / 6)) : tier;
+  tier = tier === undefined ? Game.tierOf(level) : tier;
   hero.level = level; hero.attrs = Game.statsFromProfile(B.weights, level, ORIGIN_OF[style]); hero.stylePoints = level; hero.unspent = 0;
   for (const n of D.styles[style].tree) Game.learnNode(hero, n.id);
   const W = style === 'colosso' ? `w_fist_${tier}` : `w_${B.weapons[0]}_${tier}`; hero.equipment.weapon = style === 'colosso' && tier === 0 ? null : W;

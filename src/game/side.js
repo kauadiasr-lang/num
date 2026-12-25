@@ -11,7 +11,7 @@
   // o ouro de um duelo Normal no nível L (a mesma conta de Game.rewardFor, sem os bônus do herói). Os preços e prêmios daqui são
   // múltiplos dele: em linha reta com o nível (40 + 14 por nível), o treino saía de graça no nível 25 (o duelo lá paga ~1.800) e o
   // bico não pagava nada que valesse a hora
-  const duelGold = L => { const t = clamp(Math.floor((L - 1) / 6), 0, 4), lg = D.leagues[t]; return [40, 110, 300, 750, 2000][t] * clamp(0.8 + 0.1 * (L - lg.levels[0]), 0.7, 1.4) * 1.15; };
+  const duelGold = L => Game.goldAt(L) * 1.15;      // ligas por cidade: a base do ouro por nível mora em rules.js (Game.goldAt)
   const by5 = n => Math.max(5, Math.round(n / 5) * 5);
   Game.duelGoldAt = duelGold;
   const S = Game.SIDE = {
@@ -97,7 +97,7 @@
   // ---------- quem luta (cartaz e torneio): o mesmo molde dos duelos rápidos, com a sua própria semente ----------
   const HEAVY = { sword: 'h_cleave', axe: 'h_cleave', hammer: 'h_crush', dagger: 'h_knives', spear: 'h_pierce', bow: 'h_volley', staff: 'h_inferno', fist: 'h_cleave' };
   function challenger(r, level, o) {
-    const tier = Math.min(4, Math.floor((level - 1) / 6)), ramp = Math.min(1, level * 0.14), origin = r.pick(D.originOrder);
+    const tier = Game.tierOf(level), ramp = Math.min(1, level * 0.14), origin = r.pick(D.originOrder);
     const cls = r.pick(['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'staff', 'fist']), kind = r.pick(['light', 'medium', 'heavy']);
     const ai = cls === 'bow' ? 'cacador' : cls === 'staff' ? 'mago' : r.pick(['bruto', 'cauteloso', 'duelista', 'tatico']);
     const prof = { for: r.int(1, 4), agi: r.int(1, 4), def: r.int(1, 4), pre: r.int(1, 3), int: cls === 'staff' ? 5 : 0, sor: r.int(0, 2) };

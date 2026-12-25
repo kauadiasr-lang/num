@@ -192,7 +192,7 @@
   function triggerTrap(B, f, trap) {
     const owner = trap.owner === 'p' ? B.p : B.e, sk = D.skills[trap.skill];
     emit(B, { t: 'trap_trigger', side: f.side, cell: trap.cell });
-    let dmg = owner.d.atk * sk.mult * 0.9 * 100 / (100 + Math.max(0, f.d.def * f.defMul * 0.6)); dmg = Math.max(1, Math.round(dmg * B.rng.float(0.92, 1.08)));
+    const K = Game.armorK(owner.level); let dmg = owner.d.atk * sk.mult * 0.9 * K / (K + Math.max(0, f.d.def * f.defMul * 0.6)); dmg = Math.max(1, Math.round(dmg * B.rng.float(0.92, 1.08)));
     dealDamage(B, owner, f, dmg, { skill: sk, trap: true });
     if (!B.over) for (const s of sk.status) addStatus(B, f, s.id, s.turns, { power: s.power, src: owner });
   }
@@ -318,7 +318,7 @@
     if (sure) { a.flags.sureCrit = false; emit(B, { t: 'ench', id: 'emboscada', side: a.side, dst: d.side }); }
     if (crit) { dmg *= 1.6 + A.m.critDmg + (fcrit ? mc.critExtra : 0); dmg *= 1 + d.d.m.critTakenMul; }
     const pierce = clamp(A.m.pierce + (sk.pierce || 0) + mc.pierce, 0, 0.9), defv = Math.max(0, d.d.def * d.defMul * (has(d, 'weaken') ? 0.75 : 1) * (1 - pierce));
-    dmg *= 100 / (100 + defv);
+    const armK = Game.armorK(a.level); dmg *= armK / (armK + defv);
     // o teto vale para o golpe inteiro ANTES da guarda: guardar contra o golpe gigante ainda corta pela metade (com o teto depois
     // da guarda, guardar contra o pesado do Valerius salvava 39 de vida em 588 e deixava de valer a pena)
     if (dmg * a.dmgMul > d.d.hpMax * HIT_CAP) dmg = d.d.hpMax * HIT_CAP / a.dmgMul;
@@ -362,11 +362,11 @@
       if (a.flags.veilStrike && !B.over && d.hp > 0) { a.flags.veilStrike = false; addStatus(B, d, 'fear', 1, { src: a }); }
       if (!B.over && sk.seed && d.hp > 0) {            // Semente Voraz: o dano é calculado agora e brota no 3º turno do alvo
         // a força da semente é o melhor dos dois (golpe ou magia): a linhagem serve a qualquer estilo, não só a quem tem INT
-        const amt = Math.max(1, Math.round(Math.max(A.atk, A.spellBase * (1 + A.m.magicMul)) * sk.seed * 100 / (100 + d.d.def * d.defMul * 0.5) * a.dmgMul));
+        const amt = Math.max(1, Math.round(Math.max(A.atk, A.spellBase * (1 + A.m.magicMul)) * sk.seed * Game.armorK(a.level) / (Game.armorK(a.level) + d.d.def * d.defMul * 0.5) * a.dmgMul));
         addStatus(B, d, 'seed', 3, { amount: amt, src: a });
       }
       if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a });
-      if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a });
+      if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a, power: a.onHitStatus.power });
       resEvent(B, a, 'hit', { crit, skill: sk }); resEvent(B, d, 'hurt');
       if (guarded) { resEvent(B, d, 'blocked'); if (d.side === 'p') B.stats.blocks++; } else { resEvent(B, d, 'unblockedHit'); if (o.heavy && d.side === 'p') B.stats.heavyTaken++; }
       const hctx = { B, f: d, a, dmg, heavy: !!o.heavy, rt: 0 };
@@ -389,10 +389,21 @@
     while (B.phaseIdx < f.phases.length && f.hp / f.d.hpMax <= f.phases[B.phaseIdx].at) {
       const ph = f.phases[B.phaseIdx++], ap = ph.apply || {};
       emit(B, { t: 'phase', banner: ph.banner, sub: ph.sub, index: B.phaseIdx });
-      if (ap.self) for (const s of ap.self) addStatus(B, f, s.id, s.turns, { src: f });
+      if (ap.self) for (const s of ap.self) addStatus(B, f, s.id, s.turns, { src: f, power: s.power, stacks: s.stacks });
       if (ap.defMul) f.defMul *= ap.defMul; if (ap.aggr) f.aggr += ap.aggr; if (ap.onHitStatus) f.onHitStatus = ap.onHitStatus;
       if (ap.barrier) addBarrier(B, f, ap.barrier); if (ap.doubleTelegraph) f.flags.doubleTelegraph = true;
       if (ap.skillCd !== undefined) for (const k in f.cd) f.cd[k] = ap.skillCd;
+      // verbos novos dos chefes das ligas por cidade: a fase muda a REGRA da luta, não só o número
+      // troca de arma (a Almirante larga o tridente e saca o sabre): o alcance e o jeito de lutar mudam; a vida que falta continua faltando
+      if (ap.weapon !== undefined || ap.offhand !== undefined) {
+        if (ap.weapon !== undefined) f.equip.weapon = ap.weapon; if (ap.offhand !== undefined) f.equip.offhand = ap.offhand;
+        const lost = f.d.hpMax - f.hp; f.d = Game.derive(f); f.d.hpMax = Math.round(f.d.hpMax * f.hpMul); f.hp = Math.max(1, f.d.hpMax - lost);
+        emit(B, { t: 'swap', side: f.side, weapon: f.equip.weapon, offhand: f.equip.offhand });
+      }
+      if (ap.ai) f.ai = ap.ai;                                                                // muda o jeito de ocupar a pista
+      if (ap.skills) for (const id of ap.skills) if (D.skills[id] && !f.skills.includes(id)) f.skills.push(id);   // golpes que só aparecem agora
+      if (ap.heal) { const n = Math.round(f.d.hpMax * ap.heal); f.hp = Math.min(f.d.hpMax, f.hp + n); emit(B, { t: 'heal', side: f.side, amount: n, hp: f.hp }); }
+      if (ap.foe) { const o = f.side === 'e' ? B.p : B.e; for (const s of ap.foe) addStatus(B, o, s.id, s.turns, { src: f, power: s.power }); }   // o herói sente a virada
       if (ap.traps) { for (let i = 0; i < ap.traps; i++) { const lo = Math.min(B.p.pos, B.e.pos) + 1, hi = Math.max(B.p.pos, B.e.pos) - 1; if (hi >= lo) { const cell = B.rng.int(lo, hi); if (!B.traps.some(t => t.cell === cell)) { B.traps.push({ cell, owner: 'e', skill: 'set_trap' }); emit(B, { t: 'trap_set', side: 'e', cell }); } } } }
     }
   }
@@ -691,5 +702,5 @@
   /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */
   function step(B, action) { const ev = act(B, action); if (!B.over) ev.push(...advance(B)); return ev; }
 
-  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, shoveLegal, MAX_ROUNDS };
+  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, shoveLegal, checkPhases, MAX_ROUNDS };   // checkPhases: os testes conferem os verbos de fase sem jogar a luta inteira
 })(typeof window !== 'undefined' ? window : globalThis);

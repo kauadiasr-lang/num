@@ -49,9 +49,9 @@
                 if (s.damaged && !(await UI.confirm({ title: 'Começar outro herói aqui?', text: 'O save deste slot não abre. Ele fica guardado no navegador para uma recuperação futura, mas o slot passa a ser do herói novo.', yes: 'Começar', danger: true }))) return;
                 UI.closeAll(); AoB.Engine.go('creation', { slot: i }, { cx: 0.2, cy: 0.5 }); } }) : null));
           } else {
-            const lg = AoB.Data.leagues && AoB.Data.leagues[s.league];
+            const dv = AoB.Data.divisions && AoB.Data.divisions[s.league], dc = dv && AoB.Data.cities[dv.city];   // divisão aberta e a cidade dela
             card.append(el('div', { class: 'row wrap' },
-              el('div', { class: 'grow' }, el('div', { class: 'item__name' }, s.name), el('div', { class: 'item__meta' }, `${AoB.Data.origins[s.origin] ? AoB.Data.origins[s.origin].name : s.origin} · Liga ${lg ? lg.name : s.league + 1} · Dia ${s.day} · ${fmtTime(s.playSeconds)}`),
+              el('div', { class: 'grow' }, el('div', { class: 'item__name' }, s.name), el('div', { class: 'item__meta' }, `${AoB.Data.origins[s.origin] ? AoB.Data.origins[s.origin].name : s.origin} · ${dv ? `${dv.final ? '' : 'Divisão '}${dv.name}${dc ? ' (' + dc.name + ')' : ''}` : 'Divisão ' + (s.league + 1)} · Dia ${s.day} · ${fmtTime(s.playSeconds)}`),
                 el('div', { class: 'faint', style: { fontSize: '.8rem' } }, `Salvo em ${new Date(s.savedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}${s.usedBackup ? ' · da cópia de segurança' : ''}`)),
               UI.chip('star', 'Nv ' + s.level), UI.chip('coin', AoB.fmt(s.gold), 'chip--gold'),
               mode === 'new' ? UI.btn('Sobrescrever', { variant: 'danger', cls: 'btn--sm', onClick: async () => { if (await UI.confirm({ title: 'Sobrescrever herói?', text: `${s.name} (nível ${s.level}) será apagado para começar um novo herói.`, yes: 'Sobrescrever', danger: true })) { AoB.Save.delete(i); UI.closeAll(); AoB.Engine.go('creation', { slot: i }, { cx: 0.2, cy: 0.5 }); } } })

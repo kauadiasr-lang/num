@@ -70,7 +70,7 @@
     const hero = state.hero, it = Game.item(itemId), E = D.enchants[enchId];
     if (!it || it.slot !== 'weapon' || itemId === 'bare') return { ok: false, why: 'Só armas podem ser encantadas.' };
     if (!E) return { ok: false, why: 'Encantamento desconhecido.' };
-    if (Game.unlockedLeague(state) < E.league) return { ok: false, why: `O arcanista só faz este a partir da liga ${D.leagues[E.league].name}.` };
+    if (Game.openTier(state) < E.league) { const dv = Game.tierDiv(E.league); return { ok: false, why: `O arcanista só faz este depois que você chegar à divisão ${dv.name} (${D.cityLeagues[dv.city].name}).` }; }
     if (Game.enchantOf(hero, itemId) === enchId) return { ok: false, why: 'Esta arma já tem este encantamento.' };
     const price = Game.enchantPrice(it); if (hero.gold < price) return { ok: false, why: `Faltam ${price - hero.gold} de ouro.` };
     for (const m in E.mats || {}) if ((hero.mats[m] || 0) < E.mats[m]) return { ok: false, why: `Precisa de ${E.mats[m]} × ${D.mats[m].name} (tem ${hero.mats[m] || 0}).` };

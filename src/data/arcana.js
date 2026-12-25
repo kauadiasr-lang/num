@@ -16,7 +16,7 @@
   D.weakness = { vampiro: ['sagrado', 'fogo'], sombra: ['sagrado'], luz: ['profano'], fera: ['fogo'], corrompido: ['sagrado', 'fogo'] };
   D.creatureNames = { vampiro: 'vampiro', sombra: 'sombra', luz: 'luz', fera: 'fera', corrompido: 'corrompido' };
 
-  // league: liga mínima (Game.unlockedLeague) para o arcanista aceitar o serviço; mats: materiais além do ouro
+  // league: categoria de força mínima da divisão aberta (Game.openTier) para o arcanista aceitar o serviço; mats: materiais além do ouro
   D.enchants = {
     fogo: { id: 'fogo', name: 'Brasa Viva', icon: 'flame', color: '#ff8a3a', glow: 'rgba(255,140,60,', league: 0, verb: 'Acumula e explode',
       desc: 'Cada golpe que acerta deixa uma Brasa no alvo. Na terceira, a brasa explode: dano de fogo que ignora armadura e queima por 2 turnos.' },

@@ -140,6 +140,11 @@
       if (win && rw.renown) add('Renome', 'flag', rw.renown.total, { fmt: n => '+' + Math.round(n) });
       add('Rodadas', 'hourglass', B.round, {}); add('Dano causado', 'sword', B.stats.damageDealt, {});
       body.append(grid);
+      // estudo do rival (src/game/arena.js): a derrota na escada deixa uma marca para a revanche; a tela diz quanto ela vale
+      if (rw.study) { const S = AoB.Game.ARENA.STUDY, n = rw.study;
+        body.append(el('div', { class: 'res__tip res__study' }, el('span', { html: AoB.Icons.svg('eye', 20) }), el('div', null, el('b', null, `Estudo do rival ${n}/${S.max}`),
+          ` · Você viu como ${foe.name} luta. Na revanche, ${foe.look && foe.look.sex === 'f' ? 'ela' : 'ele'} bate ${Math.round(S.dmg * n * 100)}% menos e tem ${Math.round(S.hp * n * 100)}% menos vida. Vencer apaga as marcas.`)));
+        Tips.first('study', { n: S.max }, { any: true }); }
       // vida que sobrou (fica para a próxima luta) e fadiga ganha: a barra parte de como você entrou e drena até como saiu
       if (rw.vitals) {
         const v = rw.vitals, G = AoB.Game, mx = G.heroHpMax(hero), bar = UI.bar('hp', { cls: 'bar--sm' }), down = !win && v.fatGained > 0;
@@ -163,11 +168,18 @@
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${K.name}: ${K.verb}`), el('div', { class: 'item__meta' }, K.desc), el('div', { class: 'item__meta' }, `+${rw.trial.pts} pontos de atributo (Ficha). Troque as marcas em uso no Mestre de Gorkhal ou na Ficha, aba Fama.`)))); }
       // arena (src/game/arena.js): o público cansado, a experiência que bateu no teto e a que voltou com a liga nova
       if (win && rw.crowd != null && rw.crowd < 1) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('trophy', 20) }), el('div', null, `O público já viu ${rw.crowd > 0.5 ? 'uma luta' : 'duas lutas'} da liga hoje: esta pagou ${Math.round(rw.crowd * 100)}% do ouro e da experiência.`)));
-      if (rw.banked) { const lg = D.leagues[AoB.Game.unlockedLeague(state)];
-        body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('lock', 20) }), el('div', null, `${AoB.fmt(rw.banked.xp)} de experiência ficou guardada: na Liga ${lg.name} a arena não leva além do nível ${rw.banked.cap}. Ela entra quando você abrir a próxima liga (guardado: ${AoB.fmt(rw.banked.bank)}).`)));
+      // coroa da cidade (o chefe caiu): o cartão lendário da coroa e a próxima liga, com o que falta para entrar nela
+      if (rw.crown && D.cityLeagues[rw.crown]) { const CL = D.cityLeagues[rw.crown], nx = AoB.Game.nextLeague(state);
+        body.append(el('div', { class: 'res__drop rar--legend res__crown' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('crown', 30) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, `${CL.crown}!`), el('div', { class: 'item__meta' }, `A ${CL.name} é sua. ${D.cities[CL.city].name} vai lembrar desse dia.`),
+          nx ? el('div', { class: 'item__meta' }, el('b', null, 'Próxima: '), nx.CL ? `${nx.CL.name}, em ${D.cities[nx.city].name} (níveis ${nx.CL.min}–${nx.CL.cap}). ` : `${D.divisions[nx.div].name}, no ${D.cities[nx.city].name}. `,
+            nx.gate.ok ? 'Já pode entrar.' : nx.gate.kind === 'level' ? `Faltam ${nx.CL.min - state.hero.level} níveis, e a arena para no ${AoB.Game.arenaCap(state)}: suba pela estrada, floresta, covis, cartaz e torneio.` : nx.gate.why) : null)));
+        if (nx && nx.CL && !nx.gate.ok && nx.gate.kind === 'level') Tips.first('crown_next', { city: D.cities[nx.city].name, n: nx.CL.min }, { any: true }); }
+      if (rw.banked) { const lg = D.divisions[AoB.Game.unlockedDiv(state)];
+        body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('lock', 20) }), el('div', null, `${AoB.fmt(rw.banked.xp)} de experiência ficou guardada: na divisão ${lg.name} a arena não leva além do nível ${rw.banked.cap}. Ela entra quando você abrir a próxima divisão (guardado: ${AoB.fmt(rw.banked.bank)}).`)));
         Tips.first('arena_cap', { n: rw.banked.cap }, { any: true }); }
       if (rw.bankOut) body.append(el('div', { class: 'res__drop rar--rare' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('hourglass', 26) }), el('div', { class: 'grow' },
-        el('div', { class: 'item__name' }, `Experiência guardada: +${AoB.fmt(rw.bankOut.xp)}`), el('div', { class: 'item__meta' }, `A liga nova abriu o teto. ${state.hero.xpBank ? `Ainda guardado: ${AoB.fmt(state.hero.xpBank)}.` : 'Nada mais guardado.'}`))));
+        el('div', { class: 'item__name' }, `Experiência guardada: +${AoB.fmt(rw.bankOut.xp)}`), el('div', { class: 'item__meta' }, `A divisão nova abriu o teto. ${state.hero.xpBank ? `Ainda guardado: ${AoB.fmt(state.hero.xpBank)}.` : 'Nada mais guardado.'}`))));
       for (const lv of rw.levels) body.append(el('div', { class: 'res__lvl' }, el('span', { html: AoB.Icons.svg('sparkle', 24) }), el('div', null, el('b', null, `Nível ${lv}!`), el('div', { class: 'item__meta' }, '+3 pontos de atributo e +1 ponto de estilo para gastar na Ficha.'))));
       if (rw.drop) {
         const it = D.item(rw.drop) || { name: rw.drop, rarity: 'common', icon: 'bag' };
@@ -221,9 +233,13 @@
       AoB.Audio.play(win ? (foe.champion ? 'fanfare_boss' : 'fanfare_win') : 'defeat', { vol: 0.9 });
       // contagem em sequência: um número por vez, para o olho acompanhar
       let t = 350; counters.forEach(c => { g.setTimeout(() => UI.countUp(c.s.b, 0, c.val, 700, { fmt: c.o.fmt || (n => String(Math.round(n))) }), t); t += 420; });
-      if (rw.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 1 }); UI.banner(`Nível ${rw.levels[rw.levels.length - 1]}`, 'Você ficou mais forte', { kind: 'gold', ms: 1800 }); }, t + 100);
-      if (tierUp) g.setTimeout(() => { AoB.Audio.play('fanfare_boss', { vol: 0.7 }); UI.banner(`Agora você é ${tierUp.name}`, 'O nome corre pelas cidades', { kind: 'gold', ms: 2000 }); }, t + (rw.levels.length ? 2000 : 100));
-      if (rw.trial || (rw.journey && rw.journey.done)) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
+      // manchetes uma de cada vez: a coroa primeiro (a maior), depois o nível, depois o renome
+      const crownMs = rw.crown && D.cityLeagues[rw.crown] ? 2300 : 0;
+      if (crownMs) g.setTimeout(() => { AoB.Audio.play('reveal_legend', { vol: 0.9 }); UI.banner(D.cityLeagues[rw.crown].crown, `${D.cities[rw.crown].name} é sua`, { kind: 'gold', ms: 2100 }); }, t + 100);
+      if (rw.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 1 }); UI.banner(`Nível ${rw.levels[rw.levels.length - 1]}`, 'Você ficou mais forte', { kind: 'gold', ms: 1800 }); }, t + 100 + crownMs);
+      if (tierUp) g.setTimeout(() => { AoB.Audio.play('fanfare_boss', { vol: 0.7 }); UI.banner(`Agora você é ${tierUp.name}`, 'O nome corre pelas cidades', { kind: 'gold', ms: 2000 }); }, t + crownMs + (rw.levels.length ? 2000 : 100));
+      if (crownMs) { /* a coroa já tocou o som lendário */ }
+      else if (rw.trial || (rw.journey && rw.journey.done)) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
       else if (rw.lineage) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
       else if (rw.drop) g.setTimeout(() => AoB.Audio.play(({ uncommon: 'reveal_uncommon', rare: 'reveal_rare', epic: 'reveal_rare', legend: 'reveal_legend' })[(D.item(rw.drop) || {}).rarity] || 'pickup'), t + 300);
       else if (rw.runesGrown && rw.runesGrown.length) g.setTimeout(() => AoB.Audio.play('reveal_rare'), t + 300);

@@ -198,24 +198,32 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     const fenc = Game.sanitizeForestEnc && Game.sanitizeForestEnc(w.fenc); if (fenc) out.world.fenc = fenc;
     out.world.encSeen = Array.isArray(w.encSeen) ? w.encSeen.filter(x => typeof x === 'string' && x.length < 40).slice(-(Game.ENC_SEEN_MAX || 24)) : [];
     if (w.vamps && typeof w.vamps === 'object') out.world.vamps = { night: Math.round(num(w.vamps.night, 0, -1, 1e6)), beaten: Array.isArray(w.vamps.beaten) ? w.vamps.beaten.filter(x => typeof x === 'string' && /^vamp_/.test(x)).slice(0, 12) : [] };
-    const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.leagues.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
+    if ((+s.v || 1) < 2) Game.migrateLeagues(s);          // sanitize chamado direto (testes, importação) com save da versão 1
+    const l = s.ladder || {}; out.ladder = { league: Math.round(num(l.league, 0, 0, D.divisions.length - 1)), defeated: Array.isArray(l.defeated) ? l.defeated.filter((id, i, a) => valid.rival(id) && a.indexOf(id) === i) : [] };
     // lutas da escada de hoje e experiência guardada pelo teto (src/game/arena.js); saves de antes chegam sem
     const today = Game.sanitizeToday && Game.sanitizeToday(l.today); if (today) out.ladder.today = today;
+    // estudo do rival: só rivais que existem e ainda não caíram, 1 a 5 marcas
+    if (l.study && typeof l.study === 'object') { const sd = {}; for (const id in l.study) { const n = Math.round(num(l.study[id], 0, 0, 5)); if (n > 0 && valid.rival(id) && !out.ladder.defeated.includes(id)) sd[id] = n; } if (Object.keys(sd).length) out.ladder.study = sd; }
     const bank = Math.round(num(h.xpBank, 0, 0, 1e9)); if (bank > 0) out.hero.xpBank = bank;
     const st = s.stats || {}; out.stats = {}; for (const k of ['wins', 'losses', 'yields', 'quickWins', 'goldEarned', 'signature', 'counters', 'fights', 'bestTurns', 'trips']) out.stats[k] = Math.round(num(st[k], 0, 0, 1e9));
     // fontes de experiência fora da escada (src/game/side.js): treino, bicos, descobertas, cartaz, torneio. Saves de antes chegam sem
     const side = Game.sanitizeSide && Game.sanitizeSide(s.side); if (side) out.side = side;
     const fl = s.flags || {}; out.flags = { finished: !!fl.finished, assistUsed: !!fl.assistUsed, imported: !!fl.imported };
+    if (fl.oldCrown) out.flags.oldCrown = true;           // venceu o Imperador antigo (nível 30): fica registrado
     const cx = s.codex || {}; out.codex = { rivals: Array.isArray(cx.rivals) ? cx.rivals.filter(valid.rival) : [], items: Array.isArray(cx.items) ? cx.items.filter(valid.item) : [], styles: Array.isArray(cx.styles) ? cx.styles.filter(valid.style) : [] };
     const rc = s.records || {}; const rec = r => ({ fewestTurns: Math.round(num(r && r.fewestTurns, 0, 0, 999)), flawless: Math.round(num(r && r.flawless, 0, 0, 9999)) }); out.records = { normal: rec(rc.normal), assist: rec(rc.assist) };
-    // coerência: ligas acima do que os rivais derrotados permitem voltam ao máximo real
-    out.ladder.league = Math.min(out.ladder.league, Game.unlockedLeague(out));
+    // coerência: a divisão guardada (o rótulo do espaço do save) é sempre a que os rivais derrotados abrem: nem acima (save editado)
+    // nem abaixo (save da versão 1, que a migração zera antes de saber quais rivais continuam vencidos)
+    out.ladder.league = Game.unlockedDiv(out);
     if (out.hero.level > 1 || out.hero.xp) { /* o nível já foi validado */ }
     return out;
   };
 
   // ---------- nível, pontos, estilos ----------
-  Game.spendAttr = function (hero, k) { if (hero.unspent <= 0 || !D.attrs.includes(k) || hero.attrs[k] >= 60) return false; hero.attrs[k]++; hero.unspent--; return true; };
+  // teto de um atributo: 60 até o nível 30 (o jogo antigo parava no 30) e 2 por nível depois (150 no 75). O 60 fixo travava o
+  // arqueiro do nível 31 em diante: precisão parada em 60, pontos sobrando, e os rivais (que não têm teto) seguiam crescendo
+  Game.attrMax = level => Math.max(60, 2 * (level | 0));
+  Game.spendAttr = function (hero, k) { if (hero.unspent <= 0 || !D.attrs.includes(k) || hero.attrs[k] >= Game.attrMax(hero.level)) return false; hero.attrs[k]++; hero.unspent--; return true; };
   Game.nodeState = function (hero, id) {
     const n = D.styleNodes[id]; if (!n) return 'locked'; if (hero.styleNodes.includes(id)) return 'learned';
     const prev = D.styles[n.style].tree.find(x => x.tier === n.tier - 1); if (prev && !hero.styleNodes.includes(prev.id)) return 'locked';
@@ -306,7 +314,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     if (w.sold.day !== w.day) w.sold = { day: w.day, ids: [] };
   };
   Game.rollContracts = function (state) {
-    const r = AoB.dailyRng(state.seed, state.world.day, 'contracts'), tier = D.leagues[Game.unlockedLeague(state)].tier, goldBase = [60, 150, 400, 900, 2200][tier], list = [];
+    const r = AoB.dailyRng(state.seed, state.world.day, 'contracts'), tier = D.divisions[Game.unlockedDiv(state)].tier, goldBase = [60, 150, 400, 900, 2200][tier], list = [];
     const pool = D.contractTemplates.filter(t => t.id !== 'ranged' || true), used = new Set();
     while (list.length < 3) {
       const t = r.pick(pool); if (used.has(t.id)) continue; used.add(t.id);
@@ -317,7 +325,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
   Game.contractText = c => { const t = D.contractTemplates.find(x => x.id === c.tpl); return t ? t.text.replace('{n}', c.n) : '?'; };
   Game.shopPrice = (state, it) => { const city = D.cities[state.world.city], spec = city && it.cls && city.specialty.includes(it.cls) || (it.kind && city.specialty.includes(it.kind)); return Math.round(it.price * (spec ? 0.9 : 1) * (1 - (Game.renownDiscount ? Game.renownDiscount(state) : 0))); };   // fama: até −8%
   Game.shopStock = function (state, shop) {
-    const w = state.world, city = D.cities[w.city], r = AoB.dailyRng(state.seed, w.day, 'shop:' + shop + ':' + w.city), lg = Game.unlockedLeague(state), maxT = Math.min(4, lg + 1), all = D.items;
+    const w = state.world, city = D.cities[w.city], r = AoB.dailyRng(state.seed, w.day, 'shop:' + shop + ':' + w.city), lg = D.divisions[Game.unlockedDiv(state)].tier, maxT = Math.min(4, lg + 1), all = D.items;   // a categoria da divisão aberta + 1
     const sold = new Set(w.sold.ids), picks = [];
     const poolOf = filter => Object.keys(all).filter(id => filter(all[id]) && !sold.has(id));
     const take = (pool, n, tierFn) => { const left = pool.slice(); for (let i = 0; i < n && left.length; i++) { const id = r.weighted(left, x => tierFn(all[x])); left.splice(left.indexOf(id), 1); picks.push(id); } };
@@ -347,14 +355,59 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
   Game.supplyStock = (state) => ['pot_hp_s', 'pot_hp_m', 'pot_hp_l', 'pot_mp_s', 'antidote', 'smoke', 'scroll_barrier', 'bomb'].map(id => ({ id, price: D.consumables[id].price }));
 
   // ---------- escada de ligas e duelos ----------
-  Game.leagueRivals = i => D.rivalOrder.filter(id => D.rivals[id].league === i);
-  Game.unlockedLeague = function (state) { let i = 0; while (i < D.leagues.length - 1 && Game.leagueRivals(i).every(id => state.ladder.defeated.includes(id))) i++; return i; };
+  // Ligas por cidade (src/data/world.js D.divisions): as divisões se abrem em ordem, uma depois da outra, atravessando as cidades.
+  // `div` é o índice da divisão do rival; `league` dele continua sendo a categoria de força (0..4), como em todo oponente.
+  Game.divRivals = i => D.rivalOrder.filter(id => D.rivals[id].div === i);
+  Game.leagueRivals = Game.divRivals;
+  Game.divCleared = (state, i) => Game.divRivals(i).every(id => state.ladder.defeated.includes(id));
+  /** A divisão aberta agora: a primeira que ainda tem rival de pé (a última, se todas caíram). */
+  Game.unlockedDiv = function (state) { let i = 0; while (i < D.divisions.length - 1 && Game.divCleared(state, i)) i++; return i; };
+  Game.unlockedLeague = Game.unlockedDiv;
+  // categoria de força (0..4) da divisão aberta: é ela que manda nas lojas, contratos, encantamentos e poções do rival; e a primeira
+  // divisão que chega a uma categoria (para dizer "a partir de onde" um serviço abre)
+  Game.openTier = state => D.divisions[Game.unlockedDiv(state)].tier;
+  Game.tierDiv = t => D.divisions.find(d => d.tier >= t) || D.divisions[D.divisions.length - 1];
+  /** Todas as divisões vencidas (o Imperador caiu). */
+  Game.allLeaguesDone = state => D.divisions.every((d, i) => Game.divCleared(state, i));
+  /** Coroa de uma cidade: as 3 divisões da liga dela vencidas. */
+  Game.cityCrown = (state, city) => !!D.cityLeagues[city] && D.cityLeagues[city].divs.every(i => Game.divCleared(state, i));
+  /** Pode lutar na divisão i? → { ok, kind, why }. kind: 'prev' (falta a divisão/coroa anterior) ou 'level' (falta o nível mínimo
+   *  da liga da cidade). Onde a luta acontece (a arena da cidade) a tela cuida: a escada de uma cidade só aparece na arena dela. */
+  Game.divGate = function (state, i) {
+    const d = D.divisions[i], u = Game.unlockedDiv(state), CL = D.cityLeagues[d.city];
+    if (i > u) {
+      const p = D.divisions[i - 1], pc = D.cityLeagues[p.city];
+      return { ok: false, kind: 'prev', why: p.city !== d.city || d.final ? `Antes, a ${pc.crown} (${pc.name}, em ${D.cities[p.city].name}).` : `Antes, vença a divisão ${p.name}.` };
+    }
+    if (!d.final && state.hero.level < CL.min) return { ok: false, kind: 'level', why: `A ${CL.name} só aceita gladiador do nível ${CL.min} em diante. Você é ${state.hero.level}: suba fora da arena (estrada, floresta, covis, cartaz, torneio).` };
+    return { ok: true, kind: '', why: '' };
+  };
   Game.rivalState = function (state, id) {
-    const r = D.rivals[id], L = Game.unlockedLeague(state), done = state.ladder.defeated.includes(id);
-    if (r.league > L) return 'locked'; if (done) return 'beaten';
-    if (r.champion) { const mates = Game.leagueRivals(r.league).filter(x => !D.rivals[x].champion); if (!mates.every(x => state.ladder.defeated.includes(x))) return 'locked'; }
+    const r = D.rivals[id], done = state.ladder.defeated.includes(id);
+    if (done) return 'beaten';
+    if (!Game.divGate(state, r.div).ok) return 'locked';
+    if (r.champion) { const mates = Game.divRivals(r.div).filter(x => !D.rivals[x].champion); if (!mates.every(x => state.ladder.defeated.includes(x))) return 'locked'; }
     return 'open';
   };
+  // a liga de cada cidade só luta na arena dela: os rivais da Clareira esperam em Sylvaneth. A próxima liga é a da primeira cidade
+  // (na ordem do mundo) sem coroa; com as quatro coroas, a Coroa das Quatro Arenas no Porto; depois dela, null
+  Game.leagueHere = state => D.cityLeagues[state.world.city] || null;
+  Game.nextLeague = function (state) {
+    for (const c of D.leagueCityOrder) if (!Game.cityCrown(state, c)) { const CL = D.cityLeagues[c]; return { city: c, CL, div: CL.divs[0], gate: Game.divGate(state, CL.divs[0]) }; }
+    const fi = D.divisions.length - 1; if (Game.divCleared(state, fi)) return null;
+    return { city: D.divisions[fi].city, CL: null, div: fi, gate: Game.divGate(state, fi) };
+  };
+  /** Saves de antes das ligas por cidade (versão 1): os rivais da Bronze e da Ferro de antes são as duas primeiras divisões do
+   *  Porto (mesmos rivais, mesma ordem) e continuam vencidos. Os outros mudaram de cidade e de nível: voltam a ser lutas novas (o
+   *  códex lembra deles). O fim de jogo de antes (o Imperador no nível 30) não é mais o fim: a Coroa agora vem depois do Fosso. */
+  Game.migrateLeagues = function (s) {
+    if (!s || typeof s !== 'object') return s;
+    const l = s.ladder; if (l && Array.isArray(l.defeated)) l.defeated = l.defeated.filter(id => D.rivals[id] && D.rivals[id].div <= 1);
+    if (l) l.league = 0;
+    if (s.flags) { if (s.flags.finished) s.flags.oldCrown = true; s.flags.finished = false; }
+    s.v = 2; return s;
+  };
+  if (AoB.Save && AoB.Save.MIGRATIONS) AoB.Save.MIGRATIONS[1] = Game.migrateLeagues;
   /** Três duelos rápidos do dia (semente = dia + sequência), na faixa de nível do herói. */
   Game.quickDuels = function (state) {
     const w = state.world, r = AoB.dailyRng(state.seed, w.day * 100 + w.duelSeq, 'duels'), hero = state.hero, out = [];
@@ -362,7 +415,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     const diffs = [{ id: 'easy', name: 'Fácil', dl: -2, mul: 0.8, hp: 1.0, dm: 0.9 }, { id: 'normal', name: 'Normal', dl: 0, mul: 1, hp: 1.2, dm: 1.15 }, { id: 'hard', name: 'Difícil', dl: 2, mul: 1.3, hp: 1.4, dm: 1.3 }];
     const styleW = ['bruto', 'cauteloso', 'cacador', 'duelista', 'mago', 'tatico'];
     for (const df of diffs) {
-      const level = clamp(hero.level + df.dl, 1, Game.MAX_LEVEL), ramp = Math.min(1, level * 0.14), tier = Math.min(4, Math.floor((level - 1) / 6)), originId = r.pick(D.originOrder);
+      const level = clamp(hero.level + df.dl, 1, Game.MAX_LEVEL), ramp = Math.min(1, level * 0.14), tier = Game.tierOf(level), originId = r.pick(D.originOrder);
       const cls = r.pick(['sword', 'axe', 'hammer', 'dagger', 'spear', 'bow', 'staff', 'fist']), kind = r.pick(['light', 'medium', 'heavy']), ai0 = cls === 'bow' ? 'cacador' : cls === 'staff' ? 'mago' : r.pick(styleW);
       // o jeito de lutar combina com a arma: martelo "caçador" fugia em vez de chegar perto e lança "maga" esperava magias que não tinha.
       // Troca sem novo sorteio (o resto do duelo do dia fica igual): caçador sem arco vira tático, mago sem cajado vira cauteloso.
@@ -389,7 +442,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // contratos: andam com qualquer resultado (menos "vitória"), só vencendo
     const bump = (metric, n) => { for (const c of state.world.contracts.list) { const t = D.contractTemplates.find(x => x.id === c.tpl); if (c.state === 'accepted' && t && t.metric === metric && c.progress < c.n) { c.progress = Math.min(c.n, c.progress + n); if (c.progress >= c.n) { c.state = 'done'; rewards.contractsDone.push(c.tpl); } } } };
     // escada de ligas (src/game/arena.js): conta a luta do dia com qualquer resultado; a vitória paga o que o público ainda dá
-    const ladder = !!(Game.isLadder && Game.isLadder(foeDef)), crowd = ladder ? Game.leagueCount(state) : 1, league0 = Game.unlockedLeague(state);
+    const ladder = !!(Game.isLadder && Game.isLadder(foeDef)), crowd = ladder ? Game.leagueCount(state) : 1, league0 = Game.unlockedDiv(state);
     if (ladder) rewards.crowd = crowd;
     st.signature += B.stats.signature; st.counters += B.stats.counters; bump('counters', B.stats.counters); bump('signature', B.stats.signature); bump('ranged', B.stats.ranged);
     if (result === 'win') {
@@ -397,7 +450,9 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       const rw = Game.rewardFor(hero, foeDef, B), rematch = !foeDef.quick && state.ladder.defeated.includes(foeDef.id);
       rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1) * crowd); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1) * crowd); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
       // arena (escada e duelo rápido): até o teto da liga; o que passa fica guardado para a liga seguinte
-      if (Game.isArenaXp && Game.isArenaXp(foeDef)) { const ax = Game.gainArenaXp(state, rewards.xp); rewards.levels = ax.levels; if (ax.banked) rewards.banked = { xp: ax.banked, cap: Game.arenaCap(state), bank: hero.xpBank }; }
+      // o teto pode ter subido desde a última luta (o herói passou do nível mínimo da liga seguinte fora da arena): a reserva entra antes
+      if (Game.isArenaXp && Game.isArenaXp(foeDef) && Game.releaseBank) { const b0 = Game.releaseBank(state); if (b0) rewards.bankOut = b0; }
+      if (Game.isArenaXp && Game.isArenaXp(foeDef)) { const ax = Game.gainArenaXp(state, rewards.xp); if (rewards.bankOut) ax.levels = rewards.bankOut.levels.concat(ax.levels); rewards.levels = ax.levels; if (ax.banked) rewards.banked = { xp: ax.banked, cap: Game.arenaCap(state), bank: hero.xpBank }; }
       else rewards.levels = Game.gainXp(hero, rewards.xp);
       if (hero.rested > 0) hero.rested--;
       // espólio: uma poção de vida que o oponente não chegou a beber vai para a sua bolsa (a maior; até 9 por tipo). Vencer rápido rende mais
@@ -407,9 +462,11 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
         state.ladder.defeated.push(foeDef.id); if (!state.codex.rivals.includes(foeDef.id)) state.codex.rivals.push(foeDef.id);
         const dr = foeDef.drop; if (dr && B.rng.chance(dr.chance)) { rewards.drop = dr.item; const it = D.item(dr.item); if (it.slot === 'book') { if (!Game.learnBook(hero, it.skill)) { hero.gold += it.sell; rewards.drop = null; } } else { hero.bag.push(dr.item); if (!state.codex.items.includes(dr.item)) state.codex.items.push(dr.item); } }
         if (foeDef.final) state.flags.finished = true;
-        state.ladder.league = Math.min(Game.unlockedLeague(state), D.leagues.length - 1);
-        // liga nova: a experiência guardada pelo teto entra agora, até o teto novo
-        if (Game.unlockedLeague(state) > league0 && Game.releaseBank) { const bo = Game.releaseBank(state); if (bo) { rewards.bankOut = bo; rewards.levels = rewards.levels.concat(bo.levels); } }
+        state.ladder.league = Math.min(Game.unlockedDiv(state), D.divisions.length - 1);
+        // divisão nova: a experiência guardada pelo teto entra agora, até o teto novo
+        if (Game.unlockedDiv(state) > league0 && Game.releaseBank) { const bo = Game.releaseBank(state); if (bo) { rewards.bankOut = rewards.bankOut ? { xp: rewards.bankOut.xp + bo.xp, levels: rewards.bankOut.levels.concat(bo.levels) } : bo; rewards.levels = rewards.levels.concat(bo.levels); } }
+        // coroa da cidade: a última divisão dela caiu agora (a tela de resultado mostra a coroa e aponta a próxima liga)
+        const dv = D.divisions[foeDef.div]; if (dv && !dv.final && Game.divCleared(state, foeDef.div) && Game.cityCrown(state, dv.city)) rewards.crown = dv.city;
       }
       bump('wins', 1);
       if (B.stats.minHp >= 0.6) { bump('flawless', 1); rec.flawless++; }
@@ -443,6 +500,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' && !foeDef.noPenalty ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = foeDef.noPenalty ? 0 : Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }   // prova: tentar de novo não custa nada
     if (result !== 'win' && foeDef.enc && Game.encLose) Game.encLose(state, foeDef);       // o bando leva o que quis; o viajante é roubado
+    // estudo do rival (src/game/arena.js): a derrota na escada deixa uma marca para a revanche; a vitória apaga
+    if (ladder && Game.studyAfter) { const n0 = Game.studyOf(state, foeDef.id), n = Game.studyAfter(state, foeDef, result); if (n > n0) rewards.study = n; }
     if (result !== 'win' && foeDef.journey && Game.journeyLose) Game.journeyLose(state, foeDef);   // a emboscada perdida não se repete na mesma viagem
     // torneio da semana: vitória passa à próxima luta (a 3ª paga o prêmio); qualquer outro resultado tira você do torneio
     if (foeDef.tour && Game.tourAfter) { const tv = Game.tourAfter(state, foeDef, result); if (tv) { rewards.tour = tv; if (tv.levels) rewards.levels = rewards.levels.concat(tv.levels); } }

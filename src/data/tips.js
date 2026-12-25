@@ -24,8 +24,12 @@
     stable: { icon: 'paw', text: 'O estábulo vende o animal desta cidade (cada povo cria o seu, cada um com um jeito) e aluga por uma viagem: o alugado volta sozinho quando você chega.', page: 'montaria' },
     bank: { icon: 'coin', text: 'O ouro guardado no banco não vai para ladrão nem para a multa de derrota, e rende juros por dia.', page: 'vida' },
     // arena (src/game/arena.js): o dia da liga e o teto
-    league: { icon: 'trophy', text: 'Na escada da liga são {n} lutas por dia, e o público cansa: a 1ª paga 100%, a 2ª 70%, a 3ª 40%. Os duelos rápidos não têm limite.', page: 'arena' },
-    arena_cap: { icon: 'lock', text: 'Teto da liga: aqui a arena não leva além do nível {n}. A experiência que passar fica guardada e entra quando você abrir a próxima liga. Treino, bicos, cartaz e estrada não têm teto.', page: 'arena' },
+    league: { icon: 'trophy', text: 'Cada cidade tem a sua liga: três divisões e um chefe no fim. São {n} lutas por dia, e o público cansa: a 1ª paga 100%, a 2ª 70%, a 3ª 40%. Os duelos rápidos não têm limite.', page: 'arena' },
+    arena_cap: { icon: 'lock', text: 'Teto da divisão: aqui a arena não leva além do nível {n}. A experiência que passar fica guardada e entra quando você abrir a próxima divisão. Treino, bicos, cartaz, covis e estrada não têm teto.', page: 'arena' },
+    // a primeira coroa: a liga seguinte fica em outra cidade e só aceita 5 níveis acima (o resultado da luta mostra a coroa)
+    // primeira marca de estudo (src/game/arena.js): a derrota na escada vale alguma coisa na revanche
+    study: { icon: 'eye', text: 'Perder também ensina: cada derrota para um rival da escada deixa uma marca de estudo (até {n}). Na revanche ele bate menos e tem menos vida. Vencer apaga as marcas.', page: 'arena' },
+    crown_next: { icon: 'crown', text: 'A próxima liga fica em {city} e só aceita a partir do nível {n}. A arena daqui para no seu teto: os níveis que faltam vêm da estrada, da floresta, dos covis, do cartaz e do torneio.', page: 'arena' },
     // fontes de experiência fora da escada (src/game/side.js)
     discovery: { icon: 'flag', text: 'Lugar novo dá experiência na primeira vez: cada cidade, cada terra da estrada e a Floresta Ancestral.', page: 'fora' },
     mapkey: { icon: 'map', text: '{map} abre o mapa do mundo: a Terra do Meio no centro e toda estrada passando por ela.', touch: 'O botão Mapa, no alto, abre o mapa do mundo: a Terra do Meio no centro e toda estrada passando por ela.', page: 'mapa' },

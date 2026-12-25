@@ -1195,7 +1195,8 @@ section('fora da arena', () => {
   // treino: paga, passa 6 horas, TRAIN_XP de um nível (22% desde a parte C), uma vez por dia; nível máximo não treina
   { const s = fresh(8), g0 = s.hero.gold, t0 = s.world.time, r = G.train(s);
     ok('treino: cobra 1,5 duelo de ouro, passa 6 h e dá TRAIN_XP de um nível', r && r.cost === X.trainCost(8) && Math.abs(r.cost - 1.5 * G.duelGoldAt(8)) <= 3 && s.hero.gold === g0 - r.cost && s.world.time === t0 + 6 && r.xp === lvl(s, X.TRAIN_XP) && s.hero.xp === r.xp, r);
-    ok('preços acompanham o ouro do duelo (o treino do nível 25 custa >10× o do 5)', X.trainCost(25) > 10 * X.trainCost(5) && X.jobGold(25) > 10 * X.jobGold(5) && X.tourGold(25) > X.tourGold(12), [X.trainCost(5), X.trainCost(25), X.jobGold(5), X.jobGold(25)]);
+    // ligas por cidade: o ouro anda com a categoria de força (Game.goldAt), que agora troca a cada cidade e não a cada 6 níveis
+    ok('preços acompanham o ouro do duelo (o treino do nível 45 custa >10× o do 5)', X.trainCost(45) > 10 * X.trainCost(5) && X.jobGold(45) > 10 * X.jobGold(5) && X.tourGold(25) > X.tourGold(12) && X.trainCost(70) > X.trainCost(45), [X.trainCost(5), X.trainCost(45), X.jobGold(5), X.jobGold(45)]);
     ok('treino: só uma vez por dia', G.train(s) === null && /hoje/.test(G.trainCheck(s).why));
     G.sleepUntilMorning(s, 'room'); ok('treino: no dia seguinte, de novo', G.trainCheck(s).ok);
     const p = fresh(8, 10); ok('treino: sem ouro, diz quanto falta', !G.trainCheck(p).ok && /Faltam \d+ de ouro/.test(G.trainCheck(p).why));
@@ -1295,7 +1296,7 @@ section('arena mais lenta', () => {
     ok('teto: vencer o campeão abre a liga e solta a reserva até o teto novo', G.arenaCap(st) === 12 && r3.bankOut && r3.bankOut.xp === bank0 + r2.xp + r3.xp && !st.hero.xpBank && (st.hero.level > lv0 || st.hero.xp > xp0), { out: r3.bankOut, bank: st.hero.xpBank, lvl: st.hero.level });
     const big = fresh(10); big.hero.xpBank = 999999; for (const id of ['marcus', 'dagna', 'kael', 'brutus', 'lyra', 'thorin', 'vex']) big.ladder.defeated.push(id);
     const r4 = play(big, D.rivals.selene, 'win');
-    ok('teto: a reserva enorme só enche até o teto da liga nova; o resto continua guardado', big.hero.level === 18 && big.hero.xp === G.xpToNext(18) - 1 && big.hero.xpBank > 0 && r4.bankOut, { lvl: big.hero.level, bank: big.hero.xpBank });
+    ok('teto: a reserva enorme só enche até o teto da divisão nova (Mármore, 15); o resto continua guardado', big.hero.level === 15 && big.hero.xp === G.xpToNext(15) - 1 && big.hero.xpBank > 0 && r4.bankOut, { lvl: big.hero.level, bank: big.hero.xpBank });
     const vamp = fresh(6); vamp.hero.xp = G.xpToNext(6) - 5; const before = vamp.hero.level, x = G.gainXp(vamp.hero, 50);
     ok('teto: experiência comum (gainXp) não tem teto', vamp.hero.level === before + 1 && x.length === 1); }
   // a diferença de nível pesa só na escada, por liga, nos dois sentidos, até EDGE_MAX níveis
@@ -1309,20 +1310,94 @@ section('arena mais lenta', () => {
   { const h = { level: 10 }, f = (lv, champ) => G.foeStrength(h, { level: lv, champion: champ }).skulls;
     ok('caveiras: 1 folgado/parelho, 2 um acima, 3 dois ou mais acima', f(7) === 1 && f(10) === 1 && f(11) === 2 && f(12) === 3 && f(15) === 3);
     ok('caveiras: campeão conta um nível a mais; duelo rápido (sem o peso do nível) um a menos', f(10, true) === 2 && G.foeStrength(h, { level: 12, quick: true }).skulls === 2 && G.foeStrength(h, { level: 10, champion: true, quick: true }).skulls === 1); }
-  // rivais: ~2 níveis entre um e outro, cada um dentro da faixa da sua liga
-  { const lv = D.rivalOrder.map(id => D.rivals[id].level), gaps = lv.slice(1).map((l, i) => l - lv[i]);
-    ok('rivais: cada um 1 a 2 níveis acima do anterior, na faixa da liga', gaps.every(d => d >= 1 && d <= 2) && D.rivalOrder.every(id => { const r = D.rivals[id], L = D.leagues[r.league]; return r.level >= L.levels[0] && r.level <= L.levels[1]; }), lv);
-    ok('rivais: o primeiro de cada liga fica 2 acima do campeão anterior', D.leagues.slice(1).every((l, i) => D.rivals[G.leagueRivals(i + 1)[0]].level - D.rivals[G.leagueRivals(i).slice(-1)[0]].level === 2)); }
+  // rivais (ligas por cidade): dentro da divisão, 1 a 2 níveis entre um e outro (o chefe pode empatar com o último, no teto); todos
+  // dentro da faixa da divisão; a divisão seguinte da mesma cidade começa 1 a 2 acima do campeão anterior; a primeira de cada
+  // cidade começa no nível mínimo da liga, 5 acima do teto da anterior (os 5 níveis que vêm de fora da arena)
+  { const lv = D.rivalOrder.map(id => D.rivals[id].level), byDiv = D.divisions.map((d, i) => G.divRivals(i).map(id => D.rivals[id]));
+    ok('rivais: cada divisão tem 3 rivais e o campeão por último (a Coroa só o Imperador)', byDiv.every((rs, i) => D.divisions[i].final ? rs.length === 1 && rs[0].final : rs.length === 4 && rs[3].champion && rs.slice(0, 3).every(r => !r.champion)), byDiv.map(r => r.length));
+    ok('rivais: 1 a 2 níveis entre um e outro dentro da divisão, todos na faixa dela', byDiv.every((rs, i) => rs.every((r, k) => r.level >= D.divisions[i].levels[0] && r.level <= D.divisions[i].levels[1] && (k === 0 || (r.level - rs[k - 1].level >= (r.boss ? 0 : 1) && r.level - rs[k - 1].level <= 2)))), lv);
+    ok('rivais: o campeão de cada divisão fica no teto dela', byDiv.every((rs, i) => rs[rs.length - 1].level === D.divisions[i].levels[1]));
+    ok('rivais: a divisão seguinte da cidade começa 1 a 2 acima do campeão anterior', D.divisions.every((d, i) => i === 0 || d.city !== D.divisions[i - 1].city || d.final || [1, 2].includes(byDiv[i][0].level - byDiv[i - 1][3].level)));
+    ok('rivais: cada cidade começa no nível mínimo da liga, 5 acima do teto da anterior', D.leagueCityOrder.every((c, k) => { const CL = D.cityLeagues[c], first = byDiv[CL.divs[0]][0]; return first.level === CL.min && (k === 0 || CL.min - D.cityLeagues[D.leagueCityOrder[k - 1]].cap === 5); }));
+    ok('rivais: cada cidade tem um chefe (boss) no fim, com 2 fases que mudam a regra', D.leagueCityOrder.every(c => { const last = byDiv[D.cityLeagues[c].divs[2]][3]; return last.boss && last.champion && last.phases.length === 2 && last.phases.some(ph => ph.apply.weapon || ph.apply.traps || ph.apply.foe); })); }
   // salto medido com o bot médio (4 estilos): no nível do rival ~60% (campeão ~45%); no nível do rival anterior, bem menos
   { const runs = 6, rate = (rv, L) => { let w = 0, n = 0; for (const s of Object.keys(bots.BUILD)) for (let i = 0; i < runs; i++) { const h = bots.heroAt(s, L, 900 + i, undefined, true), B = bots.fight(h, rv, 'average', false); if (B.result === 'win') w++; n++; } return w / n; };
-    let at = 0, prev = 0, n = 0; for (let i = 1; i < D.rivalOrder.length; i++) { const rv = D.rivals[D.rivalOrder[i]], pl = D.rivals[D.rivalOrder[i - 1]].level; at += rate(rv, rv.level); prev += rate(rv, pl); n++; }
-    // bandas largas (6 lutas por estilo): o número fino está em tests/tune.js (média 21% no nível do anterior, com 60 lutas por estilo)
-    ok('salto entre rivais: no nível dele ~55%, no nível do anterior ≤ 32%', at / n > 0.45 && at / n < 0.68 && prev / n <= 0.32, { noNivel: +(at / n).toFixed(2), noAnterior: +(prev / n).toFixed(2) }); }
+    // só os pares de 1 a 2 níveis (o chefe empata com o rival antes dele no teto; a primeira luta de cada cidade fica 5 acima),
+    // separados pelo tamanho do salto: 1 nível acima pesa menos que 2 (medido com 20 lutas por estilo: 54%→35% e 61%→22%)
+    const G2 = { 1: [0, 0, 0], 2: [0, 0, 0] };
+    for (let i = 1; i < D.rivalOrder.length; i++) { const rv = D.rivals[D.rivalOrder[i]], pl = D.rivals[D.rivalOrder[i - 1]].level, d = rv.level - pl; if (!G2[d]) continue; G2[d][0] += rate(rv, rv.level); G2[d][1] += rate(rv, pl); G2[d][2]++; }
+    const m = d => ({ noNivel: +(G2[d][0] / G2[d][2]).toFixed(2), noAnterior: +(G2[d][1] / G2[d][2]).toFixed(2) });
+    // bandas largas (6 lutas por estilo): o número fino está em tests/tune.js
+    ok('salto entre rivais: no nível dele ~55%; no nível do anterior ≤ 45% (1 nível abaixo) e ≤ 32% (2 abaixo)', [1, 2].every(d => m(d).noNivel > 0.45 && m(d).noNivel < 0.68) && m(1).noAnterior <= 0.45 && m(2).noAnterior <= 0.32, { um: m(1), dois: m(2) }); }
   // save: o contador do dia e a reserva voltam; lixo cai
   { const st = fresh(6); st.ladder.today = { day: st.world.day, n: 2 }; st.hero.xpBank = 321; const back = G.sanitize(JSON.parse(JSON.stringify(st)));
     ok('save: lutas do dia e experiência guardada voltam', back.ladder.today && back.ladder.today.n === 2 && back.hero.xpBank === 321);
     const junk = G.sanitize(Object.assign(JSON.parse(JSON.stringify(st)), { ladder: { league: 0, defeated: [], today: { day: 'x', n: 99 } } }));
     ok('save: contador estragado cai; reserva negativa vira zero', !junk.ladder.today && G.sanitize(Object.assign(JSON.parse(JSON.stringify(st)), { hero: Object.assign({}, st.hero, { xpBank: -5 }) })).hero.xpBank === undefined); }
+});
+
+// ---------- ligas por cidade (src/data/world.js, src/game/progression.js, src/game/arena.js) ----------
+// Uma liga por cidade (Porto 1–15 → Sylvaneth 20–35 → Kharzum 40–55 → Gorkhal 60–75) e a Coroa no Porto. Aqui: a ordem e as
+// faixas, o nível mínimo, o teto parado entre uma cidade e outra (os 5 níveis vêm de fora da arena), a coroa, a migração do save
+// de antes, o ouro e a armadura que acompanham o nível 75, e os verbos novos das fases de chefe
+section('ligas por cidade', () => {
+  const fresh = (level = 1) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca', seed: 77 }); st.hero.level = level; st.hero.gold = 5000; return st; };
+  const decided = (st, def) => { const B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(def), seed: 5, foeDef: def }); B.out = []; C.begin(B); B.over = true; return B; };
+  const play = (st, def) => { st.ladder.today = null; return G.applyFightResult(st, decided(st, def), def, 'win', false); };
+  const beatDivs = (st, upTo) => { for (let i = 0; i <= upTo; i++) for (const id of G.divRivals(i)) if (!st.ladder.defeated.includes(id)) st.ladder.defeated.push(id); };
+  {   // o teto de atributo acompanha o nível: 60 até o 30, 150 no 75 (o 60 fixo deixava pontos sobrando no fim do jogo)
+    const st = fresh(75), h = st.hero; h.attrs.pre = 60; h.unspent = 2; const a = G.spendAttr(h, 'pre');
+    h.level = 30; const b = G.spendAttr(h, 'pre');
+    ok('atributo: teto 60 até o nível 30 e 2 por nível depois (150 no 75)', G.attrMax(1) === 60 && G.attrMax(30) === 60 && G.attrMax(45) === 90 && G.attrMax(75) === 150 && a && !b && h.attrs.pre === 61, { a, b, pre: h.attrs.pre });
+  }
+  {   // estudo do rival: derrota na escada marca (até 5), vitória apaga; a revanche pega o rival com menos dano e menos vida
+    const st = fresh(74), gh = D.rivals.ghora, base = G.fighterFromFoe(gh);
+    beatDivs(st, 10); st.hero.level = 74;
+    const lose = () => { st.ladder.today = null; return G.applyFightResult(st, decided(st, gh), gh, 'lose', false); };
+    const r1 = lose(); for (let i = 0; i < 6; i++) lose();
+    const f5 = G.foeFighter(st, gh), n5 = G.studyOf(st, 'ghora');
+    const sv = G.sanitize(JSON.parse(JSON.stringify(Object.assign({}, st, { ladder: Object.assign({}, st.ladder, { study: { ghora: 9, marcus: 2, nobody: 3 } }) }))));
+    const quick = Object.assign({}, gh, { quick: true }), fq = G.foeFighter(st, quick);
+    play(st, gh); const after = G.studyOf(st, 'ghora');
+    ok('estudo do rival: cada derrota marca 1 (até 5); a revanche tira 25% do dano e 15% da vida; vencer apaga',
+      r1.study === 1 && n5 === 5 && Math.abs(f5.dmgMul - gh.dmgMul * 0.75) < 0.01 && Math.abs(f5.d.hpMax / base.d.hpMax - 0.85) < 0.02 && f5.hp === f5.d.hpMax && after === 0,
+      { r1: r1.study, n5, dmg: f5.dmgMul, hp: f5.d.hpMax / base.d.hpMax, after });
+    ok('estudo do rival: o save guarda 1 a 5 marcas só de rival que existe e ainda não caiu; duelo rápido não usa marca',
+      sv.ladder.study && sv.ladder.study.ghora === 5 && !('marcus' in sv.ladder.study) && !('nobody' in sv.ladder.study) && fq.dmgMul === gh.dmgMul, { study: sv.ladder.study, q: fq.dmgMul });
+  }
+  ok('ligas: 4 cidades na ordem Porto → Sylvaneth → Kharzum → Gorkhal, 3 divisões cada, e a Coroa no Porto', D.leagueCityOrder.join() === 'porto,sylvaneth,kharzum,gorkhal' && D.leagueCityOrder.every(c => D.cityLeagues[c].divs.length === 3) && D.divisions.length === 13 && D.divisions[12].final && D.divisions[12].city === 'porto');
+  ok('ligas: faixas 1–15, 20–35, 40–55, 60–75; cada cidade começa 5 acima do teto da anterior', D.leagueCityOrder.map(c => D.cityLeagues[c].min + '-' + D.cityLeagues[c].cap).join() === '1-15,20-35,40-55,60-75' && G.MAX_LEVEL === 75);
+  ok('ligas: a categoria de força (equipamento, preço, poções) troca a cada cidade', [1, 7, 8, 15, 19, 20, 35, 39, 40, 55, 60, 75].map(G.tierOf).join() === '0,0,1,1,1,2,2,2,3,3,4,4' && D.divisions.map(d => d.tier).join() === '0,1,1,2,2,2,3,3,3,4,4,4,4');
+  { const st = fresh(15); beatDivs(st, 1);
+    ok('ligas: dentro do Porto as divisões abrem em sequência; o teto é o fim da divisão aberta', G.unlockedDiv(st) === 2 && G.arenaCap(st) === 15 && G.divGate(st, 3).kind === 'prev' && /Coroa do Coliseu/.test(G.divGate(st, 3).why), G.divGate(st, 3));
+    for (const id of G.divRivals(2).slice(0, 3)) st.ladder.defeated.push(id);
+    const r = play(st, D.rivals.thalassa);
+    ok('ligas: vencer o chefe do Porto dá a coroa (uma vez) e aponta a Liga da Clareira', r.crown === 'porto' && G.cityCrown(st, 'porto') && G.nextLeague(st).city === 'sylvaneth', { crown: r.crown, next: G.nextLeague(st) && G.nextLeague(st).city });
+    ok('ligas: com a coroa e abaixo do nível mínimo, a liga seguinte tranca pelo NÍVEL e o teto fica no 15', G.divGate(st, 3).kind === 'level' && /nível 20/.test(G.divGate(st, 3).why) && G.arenaCap(st) === 15 && G.rivalState(st, 'isolde') === 'locked', { gate: G.divGate(st, 3), cap: G.arenaCap(st) });
+    st.hero.xp = G.xpToNext(15) - 30; st.hero.xpBank = 0; const q = play(st, G.quickDuels(st)[1]);
+    ok('ligas: no 15 com a coroa, duelo rápido não sobe: a experiência vai para a reserva', st.hero.level === 15 && st.hero.xpBank > 0 && !q.levels.length, { lvl: st.hero.level, bank: st.hero.xpBank });
+    G.gainXp(st.hero, 99999); while (st.hero.level < 20) G.gainXp(st.hero, G.xpToNext(st.hero.level));
+    ok('ligas: no nível 20 (subido fora da arena) a Clareira abre e o teto vai ao 25', G.divGate(st, 3).ok && G.rivalState(st, 'isolde') === 'open' && G.arenaCap(st) === 25, { lvl: st.hero.level, cap: G.arenaCap(st) }); }
+  { const st = fresh(75); beatDivs(st, 11);
+    ok('ligas: com as quatro coroas, a Coroa das Quatro Arenas abre no Porto; vencida, não há próxima e o teto some', G.nextLeague(st).div === 12 && G.divGate(st, 12).ok && G.rivalState(st, 'valerius') === 'open' && (play(st, D.rivals.valerius), st.flags.finished && G.nextLeague(st) === null && G.arenaCap(st) === G.MAX_LEVEL)); }
+  { const st = fresh(30); beatDivs(st, 1); st.hero.level = 30;
+    ok('ligas: pular cidade não vale (sem a coroa do Porto, a Clareira tranca mesmo no nível 30)', G.divGate(st, 3).kind === 'prev' && G.rivalState(st, 'isolde') === 'locked'); }
+  // save de antes (versão 1): os 8 rivais da Bronze e da Ferro de antes são as duas primeiras divisões do Porto; o resto volta a ser luta nova
+  { const old = JSON.parse(JSON.stringify(fresh(31))); old.v = 1; old.ladder = { league: 4, defeated: ['marcus', 'dagna', 'kael', 'brutus', 'lyra', 'thorin', 'vex', 'selene', 'orgrim', 'isolde', 'nyx', 'ragnar', 'eldrin', 'baldur', 'zara', 'mithras', 'cassius', 'morgana', 'titan', 'valerius'] }; old.flags.finished = true;
+    const s2 = G.sanitize(old);
+    ok('save v1 → v2: ficam os 8 do Porto, a divisão aberta é o Mármore, o fim de antes vira lembrança', s2.v === 2 && s2.ladder.defeated.length === 8 && G.unlockedDiv(s2) === 2 && !s2.flags.finished && s2.flags.oldCrown === true && s2.ladder.league === 2, { v: s2.v, n: s2.ladder.defeated.length, div: G.unlockedDiv(s2) });
+    ok('save v2 volta igual (a migração não roda de novo)', JSON.stringify(G.sanitize(JSON.parse(JSON.stringify(s2))).ladder) === JSON.stringify(s2.ladder)); }
+  // ouro e armadura até o nível 75: o ouro não cai de um nível para o outro; a armadura (K) cresce com o nível do atacante depois do 30
+  ok('ouro do nível: nunca cai de um nível para o seguinte e o 75 paga >40× o 1', Array.from({ length: 74 }, (_, i) => G.goldAt(i + 2) >= G.goldAt(i + 1)).every(Boolean) && G.goldAt(75) > 40 * G.goldAt(1));
+  ok('armadura: K = 100 até o nível 30 e cresce depois (a luta de nível 70 não dura o triplo)', G.armorK(1) === 100 && G.armorK(30) === 100 && G.armorK(70) > G.armorK(50) && G.armorK(50) > 100);
+  // verbos novos de fase: troca de arma (a vida perdida continua perdida), cura, estado no oponente, potência no estado próprio
+  { const st = fresh(15), rv = D.rivals.thalassa, B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(rv), seed: 3, foeDef: rv }); B.out = []; C.begin(B);
+    const lost = Math.round(B.e.d.hpMax * 0.45); B.e.hp = B.e.d.hpMax - lost; B.out = []; C.checkPhases(B);
+    const ev = B.out || [];
+    ok('fase de chefe: a Almirante troca o tridente por sabre e broquel, sem curar o que perdeu', B.e.equip.weapon === 'w_sword_1' && B.e.equip.offhand === 's_1' && B.e.d.hpMax - B.e.hp === lost && ev.some(e => e.t === 'swap'), { w: B.e.equip.weapon, lostNow: B.e.d.hpMax - B.e.hp, lost });
+  }
+  { const rv = D.rivals.thalion, ph = rv.phases[0].apply.self[0];
+    ok('fase de chefe: o estado próprio leva potência (a casca do Thalion cura de verdade)', ph.id === 'regen' && ph.power > 0); }
 });
 
 section('covis', () => {
