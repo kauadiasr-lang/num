@@ -166,7 +166,9 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     if (h.mats && typeof h.mats === 'object') for (const id in h.mats) if (D.mats[id]) { const n = Math.round(num(h.mats[id], 0, 0, 999)); if (n > 0) out.hero.mats[id] = n; }
     // linhagem (src/game/lineage.js): saves antigos chegam sem ela; nós de outra linhagem ou repetidos caem
     out.hero.lineage = D.lineages && D.lineages[h.lineage] ? h.lineage : null; out.hero.linPoints = Math.round(num(h.linPoints, 0, 0, 999));
-    out.hero.linNodes = out.hero.lineage && Array.isArray(h.linNodes) ? h.linNodes.filter((n, i, a) => D.linNodes[n] && D.linNodes[n].lineage === out.hero.lineage && a.indexOf(n) === i) : [];
+    // vertente (src/game/sublineages.js) antes dos nós: os dela ficam só se ela ainda brota da linhagem salva
+    if (Game.sanitizeSub) Game.sanitizeSub(out.hero, h); else out.hero.sub = null;
+    out.hero.linNodes = out.hero.lineage && Array.isArray(h.linNodes) ? h.linNodes.filter((n, i, a) => D.linNodes[n] && (D.linNodes[n].sub ? D.linNodes[n].sub === out.hero.sub : D.linNodes[n].lineage === out.hero.lineage) && a.indexOf(n) === i) : [];
     if (Game.lineageLook) Game.lineageLook(out.hero);
     // Floresta (src/game/forest.js): bênção restante e o coração vencido à espera da escolha
     out.hero.blessed = Math.round(num(h.blessed, 0, 0, 3)); out.hero.heartWon = !!h.heartWon && !out.hero.lineage;
@@ -193,6 +195,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     const jrn = Game.sanitizeJourneys && Game.sanitizeJourneys(w.journeys); if (jrn) out.world.journeys = jrn;
     // covis trancados (src/game/unlocks.js): a etapa de cada missão; saves de antes chegam pela migração v3
     const unl = Game.sanitizeUnlocks && Game.sanitizeUnlocks(w.unlock); if (unl) out.world.unlock = unl;
+    // subregiões (src/game/regions.js): moradores vencidos no dia, covas cavadas, máscara vestida, progresso dos ritos
+    const rgs = Game.sanitizeRegions && Game.sanitizeRegions(w.regions); if (rgs) out.world.regions = rgs;
     const map = Game.sanitizeMap && Game.sanitizeMap(w.map); if (map) out.world.map = map;     // o que já saiu das nuvens no mapa do mundo (src/game/worldmap.js)
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
@@ -330,7 +334,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
   Game.shopStock = function (state, shop) {
     const w = state.world, city = D.cities[w.city], r = AoB.dailyRng(state.seed, w.day, 'shop:' + shop + ':' + w.city), lg = D.divisions[Game.unlockedDiv(state)].tier, maxT = Math.min(4, lg + 1), all = D.items;   // a categoria da divisão aberta + 1
     const sold = new Set(w.sold.ids), picks = [];
-    const poolOf = filter => Object.keys(all).filter(id => filter(all[id]) && !sold.has(id));
+    // excl: peças de subregião (src/game/regions.js) só se compram lá — nunca aparecem nas lojas da cidade
+    const poolOf = filter => Object.keys(all).filter(id => filter(all[id]) && !all[id].excl && !sold.has(id));
     const take = (pool, n, tierFn) => { const left = pool.slice(); for (let i = 0; i < n && left.length; i++) { const id = r.weighted(left, x => tierFn(all[x])); left.splice(left.indexOf(id), 1); picks.push(id); } };
     const tierW = it => (it.tier === lg ? 4 : it.tier === lg - 1 ? 3 : it.tier === lg + 1 ? 1.2 : it.tier < lg - 1 ? 0.5 : 0.1);
     if (shop === 'smith') take(poolOf(it => it.slot === 'weapon' && it.tier <= maxT && it.id !== 'w_fist_0'), 6, it => tierW(it) * (city.specialty.includes(it.cls) ? 2 : 1));
@@ -452,6 +457,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       st.wins++; if (foeDef.quick) st.quickWins++;
       const rw = Game.rewardFor(hero, foeDef, B), rematch = !foeDef.quick && state.ladder.defeated.includes(foeDef.id);
       rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1) * crowd); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1) * crowd); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
+      // o voto do Juramentado (src/game/sublineages.js): lutar preso a ele ensina mais (+20% de experiência)
+      if (Game.subXpMul) { const m = Game.subXpMul(hero); if (m !== 1) { const ex = Math.round(rewards.xp * (m - 1)); rewards.xp += ex; rewards.vowXp = ex; } }
       // arena (escada e duelo rápido): até o teto da liga; o que passa fica guardado para a liga seguinte
       // o teto pode ter subido desde a última luta (o herói passou do nível mínimo da liga seguinte fora da arena): a reserva entra antes
       if (Game.isArenaXp && Game.isArenaXp(foeDef) && Game.releaseBank) { const b0 = Game.releaseBank(state); if (b0) rewards.bankOut = b0; }
@@ -496,6 +503,10 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       if (foeDef.journey && Game.journeyWin) { const jv = Game.journeyWin(state, foeDef); if (jv) { rewards.journey = jv; rewards.levels = rewards.levels.concat(jv.levels); } }
       // covis trancados (src/game/unlocks.js): vigia da enseada, chefe dos desertores, emboscada da prova, sentinela
       if (foeDef.unlock && Game.unlockWin) { const uv = Game.unlockWin(state, foeDef); if (uv) { rewards.unlock = uv; if (uv.levels) rewards.levels = rewards.levels.concat(uv.levels); } }
+      // subregiões (src/game/regions.js): o morador vencido some até amanhã; a aposta paga; o caçador de recompensa tira uma estrela
+      if ((foeDef.region || foeDef.bounty) && Game.regionWin) { const rg = Game.regionWin(state, foeDef); if (rg) { rewards.region = rg; if (rg.mats) { rewards.mats = rewards.mats || {}; for (const m in rg.mats) rewards.mats[m] = (rewards.mats[m] || 0) + rg.mats[m]; } } }
+      // o guardião do rito de uma vertente (src/game/sublineages.js): vencer desperta a sublinhagem (paga o custo, +2 pontos)
+      if (foeDef.grantSub && Game.grantSub && Game.grantSub(state, foeDef.grantSub)) rewards.sub = foeDef.grantSub;
       // cartaz de procurado (src/game/side.js): a recompensa do cartaz vem por cima do ouro da luta, uma vez
       if (foeDef.wanted && Game.wantedWin) { const wv = Game.wantedWin(state, foeDef); if (wv) { rewards.wanted = wv; rewards.levels = rewards.levels.concat(wv.levels); } }
       if (hero.omen && hero.omen.id === 'campos' && rewards.gold > 0) { const b = Math.round(rewards.gold * 0.25); hero.gold += b; st.goldEarned += b; rewards.gold += b; rewards.omenGold = b; }
@@ -505,6 +516,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     } else if (result === 'lose' || result === 'draw') { st.losses++; rewards.penalty = result === 'lose' && !foeDef.noPenalty ? Game.lossPenalty(hero) : 0; hero.gold -= rewards.penalty; }
     else if (result === 'yield') { st.yields++; rewards.penalty = foeDef.noPenalty ? 0 : Math.round(Game.lossPenalty(hero) * 0.5); hero.gold -= rewards.penalty; }   // prova: tentar de novo não custa nada
     if (result !== 'win' && foeDef.enc && Game.encLose) Game.encLose(state, foeDef);       // o bando leva o que quis; o viajante é roubado
+    if (result !== 'win' && (foeDef.region || foeDef.bounty) && Game.regionLose) { const rl = Game.regionLose(state, foeDef); if (rl) rewards.regionLost = rl; }   // aposta perdida, multa do caçador
     // estudo do rival (src/game/arena.js): a derrota na escada deixa uma marca para a revanche; a vitória apaga
     if (ladder && Game.studyAfter) { const n0 = Game.studyOf(state, foeDef.id), n = Game.studyAfter(state, foeDef, result); if (n > n0) rewards.study = n; }
     if (result !== 'win' && foeDef.journey && Game.journeyLose) Game.journeyLose(state, foeDef);   // a emboscada perdida não se repete na mesma viagem
@@ -514,6 +526,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     if (foeDef.tour && Game.tourAfter) { const tv = Game.tourAfter(state, foeDef, result); if (tv) { rewards.tour = tv; if (tv.levels) rewards.levels = rewards.levels.concat(tv.levels); } }
     if (hero.blessed > 0) hero.blessed--;                   // a Bênção da Floresta vale por luta, vencida ou não
     if (Game.encAfterFight) Game.encAfterFight(state);      // o aliado e o presságio também valem por luta
+    if (Game.fxAfterFight) Game.fxAfterFight(state);        // cogumelo, sino, frio, insolação: valem por luta (src/game/regionverbs.js)
     // a vida que sobrou fica para a próxima luta; derrota sai carregado e cansado (src/game/vitals.js)
     if (Game.vitalsAfterFight) rewards.vitals = Game.vitalsAfterFight(state, B, foeDef, result);
     Game.advanceTime(state, 2, { fight: true }); state.world.duelSeq++; Game.refreshWorld(state);

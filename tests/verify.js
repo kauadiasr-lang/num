@@ -220,7 +220,8 @@ section('encantamentos', () => {
 
 section('equipamento', () => {
   // dados: 4 luvas, 3 pernas, 3 botas e 4 arremessos (5 níveis cada) e 5 anéis; toda peça de verbo tem regra com texto e ícone que existe
-  const all = Object.values(D.items), by = sl => all.filter(i => i.slot === sl);
+  // as peças de subregião (excl, src/game/regions.js) ficam fora da conta: são um catálogo à parte, com seção própria
+  const all = Object.values(D.items).filter(i => !i.excl), by = sl => all.filter(i => i.slot === sl);
   ok('luvas 4×5', by('hands').length === 20, by('hands').length); ok('pernas 3×5', by('legs').length === 15); ok('botas 3×5', by('feet').length === 15);
   ok('arremesso 4×5', by('ranged').length === 20); ok('anéis 5', by('ring').length === 5);
   for (const i of all.filter(i => ['hands', 'legs', 'feet', 'ring'].includes(i.slot))) {
@@ -1057,7 +1058,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -1071,7 +1072,7 @@ section('avisos primeira vez', () => {
     if (!t.touch && holes(t.text).some(h => actions.has(h))) noTouch.push(id);       // tem tecla e nenhum texto para o toque
     if (!iconNames.has(t.icon)) badIcon.push(`${id}:${t.icon}`);
     if (t.page && !pages.has(t.page)) badPage.push(`${id}:${t.page}`);
-    const used = id.startsWith('city_') ? /first\('city_' \+ city\.id/.test(allSrc) && D.cities[id.slice(5)] : new RegExp(`first\\('${id}'|first\\(near\\.p\\.id\\)`).test(allSrc) && (allSrc.includes(`'${id}'`) || ['gate', 'beco', 'bank'].includes(id));
+    const used = id.startsWith('city_') ? /first\('city_' \+ city\.id/.test(allSrc) && D.cities[id.slice(5)] : id.startsWith('region_') ? /first\('region_' \+ id/.test(allSrc) && D.regions[id.slice(7)] : new RegExp(`first\\('${id}'|first\\(near\\.p\\.id\\)`).test(allSrc) && (allSrc.includes(`'${id}'`) || ['gate', 'beco', 'bank'].includes(id));
     if (!used) unused.push(id);
     if ((t.touch || t.text).length > 240 || t.text.length > 240) long.push(id);
   }
@@ -2114,6 +2115,62 @@ section('montaria', () => {
   ok('o estábulo abre pela praça e tem tema e guia', /stable: \(\) => P\.stable\(\)/.test(rd('src/scenes/plaza.js')) && /stable: 'stable'/.test(rd('src/core/ui.js')) && /guidePage\(\{ id: 'montaria'/.test(rd('src/ui/stable.js')));
   const man = (() => { const sb = {}; new Function('window', rd('src/data/audio-manifest.js'))(sb); return sb.AoB.AudioManifest; })();
   ok('sons dos animais existem (relincho, bufo, rosnado, balido, cascos)', ['neigh', 'snort', 'growl', 'bleat', 'hoof_trot', 'hoof_gallop'].every(k => man[k]));
+});
+
+section('subregiões e vertentes', () => {
+  // 10 lugares pequenos na beira da estrada (src/game/regions.js) e 5 vertentes que brotam das linhagens (src/game/sublineages.js)
+  const R = G.ROAD, RO = D.regionOrder, SO = D.subOrder;
+  ok('10 subregiões, cada uma com regra, placa, saída e ícone que existe', RO.length === 10 && RO.every(id => { const X = D.regions[id]; return X.name && X.rule && X.sign && iconNames.has(X.icon) && X.places.some(p => p.kind === 'exit') && D.regionKits[X.kit]; }));
+  ok('5 vertentes, cada uma de uma subregião diferente e de linhagens que existem', SO.length === 5 && new Set(SO.map(k => D.subs[k].region)).size === 5 && SO.every(k => D.regions[D.subs[k].region] && D.subs[k].from.length && D.subs[k].from.every(l => D.lineages[l]) && iconNames.has(D.subs[k].icon)));
+  ok('cada vertente: 3 nós (2, 2 e 3 pontos), os dois primeiros com técnica que existe, o terceiro pede um deles', SO.every(k => { const N = D.subs[k].nodes; return N.length === 3 && N.map(n => n.cost).join() === '2,2,3' && N.slice(0, 2).every(n => D.skills[n.skill]) && N[2].req.length && N[2].req.every(r => N.slice(0, 2).some(n => n.id === r)) && N.every(n => D.linNodes[n.id] && D.linNodes[n.id].sub === k); }));
+  // na estrada: nenhuma subregião em cima da placa do meio nem colada em outra, em toda viagem possível
+  const trips = []; for (const a of Object.keys(D.cityBiome)) { trips.push([a, null]); for (const b of Object.keys(D.cityBiome)) if (b !== a) trips.push([a, b]); }
+  const badTrip = trips.find(([a, b]) => { const sp = G.regionSpots(a, b); return sp.some((s, i) => s.x < 2000 || s.x > R.LEN - 2000 || Math.abs(s.x - R.CROSS) < R.CROSS_R + 400 || (i && s.x - sp[i - 1].x < 3000)); });
+  ok(`viagens (${trips.length}): subregiões longe dos portões, da placa do meio e umas das outras`, !badTrip, badTrip && badTrip.join('→'));
+  ok('a Feira fica em toda viagem; a Necrópole só depois de escolher destino', trips.every(([a, b]) => G.regionSpots(a, b).some(s => s.id === 'feira') && G.regionSpots(a, b).some(s => s.id === 'necropole') === !!b));
+  const mk = (lin, lv = 20) => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.world.city = 'porto'; st.hero.level = lv; st.hero.gold = 9000; st.world.time = 22; st.world.day = 4; st.hero.lineage = lin || null; return st; };
+  // a Necrópole (o pedido do usuário): vivo, todos atacam e o mercado não vende; Morto-Vivo, ninguém ataca e o mercado abre
+  let st = mk('sangue'); const cast = G.regionCast(st, 'necropole');
+  ok('Necrópole: vivo, todo morador é hostil', cast.every(c => G.regionHostile(st, 'necropole', c)));
+  const shut = G.regionShop(st, 'mortos');
+  ok('Necrópole: vivo, o Mercado dos Mortos não vende nada (e diz por quê)', shut.gated && shut.rows.every(r => !r.can && r.why) && !G.regionBuy(st, 'mortos', 0).ok);
+  G.grantSub(st, 'zumbi');
+  ok('Morto-Vivo: ninguém ataca, o mercado abre e a compra cobra', cast.every(c => !G.regionHostile(st, 'necropole', c)) && !G.regionShop(st, 'mortos').gated && (g0 => G.regionBuy(st, 'mortos', 3).ok && st.hero.gold < g0)(st.hero.gold));
+  ok('as peças "excl" só se compram nas lojas das subregiões', Object.keys(D.items).filter(k => D.items[k].excl).every(k => Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
+  // os dons prometidos no texto
+  st = mk('natureza'); st.world.day = (() => { for (let d = 1; d < 40; d++) { st.world.day = d; if (G.wolfNight(st)) return d; } return 1; })();
+  const wolves = G.regionCast(st, 'uivos'); const hostileBefore = wolves.some(c => G.regionHostile(st, 'uivos', c));
+  G.grantSub(st, 'fera');
+  ok('Fera da Lua: em noite de lobo a aldeia ataca, mas não quem é da matilha', hostileBefore && wolves.every(c => !G.regionHostile(st, 'uivos', c)));
+  st = mk('sombras'); const p0 = G.regionShop(st, 'mascareiro').rows.find(r => r.price).price; G.grantSub(st, 'mascara');
+  ok('Máscara: o mascareiro cobra 10% menos', G.regionShop(st, 'mascareiro').rows.find(r => r.price).price === Math.round(p0 * 0.9) || Math.abs(G.regionShop(st, 'mascareiro').rows.find(r => r.price).price - p0 * 0.9) <= 1);
+  st = mk('sangue'); const h0 = G.heatRate(st); G.grantSub(st, 'brasa');
+  ok('Brasa: o vampiro que bebeu o sol não esquenta mais no Altar (o Sangue esquentava em dobro)', h0 === 2 && G.heatRate(st) === 0);
+  st = mk('luz'); G.grantSub(st, 'juramentado');
+  ok('Juramentado: começa com o voto "sem recuar", que trava o recuo e paga +20% de XP', st.hero.vow === 'recuo' && G.vowRule(st.hero).noRetreat && G.subXpMul(st.hero) === 1.2 && G.setVow(st.hero, 'pocao') && G.vowRule(st.hero).noItems);
+  // o rito: nível, linhagem e uma vertente por herói; renunciar devolve os pontos
+  ok('rito: pede nível 16, a linhagem certa, e uma vertente só', !G.canStartSubRite(mk('sangue', 15), 'zumbi').ok && /Brota de/.test(G.canStartSubRite(mk('luz'), 'zumbi').why) && /já carrega/.test(G.canStartSubRite(st, 'brasa').why));
+  st = mk('sangue'); st.hero.linPoints = 0; G.grantSub(st, 'zumbi'); G.learnLinNode(st.hero, 'zb_1'); const lp = st.hero.linPoints; G.dropSub(st.hero);
+  ok('despertar dá 2 pontos; largar devolve o que foi gasto e tira a técnica da barra', lp === 0 && st.hero.linPoints === 2 && !st.hero.sub && !st.hero.loadout.includes(D.linNodes.zb_1.skill));
+  // roubo e procurado: o dono pega, vira hostil, sobe uma estrela; pagar o mural zera
+  st = mk(null); const W = G.stealWindow(st, 0); const miss = G.stealTry(st, 0, W.a > 0.5 ? 0.02 : 0.98);
+  ok('roubo errado: estrela de procurado e o dono da banca vira hostil', miss.caught && st.hero.bounty === 1 && G.regionHostile(st, 'desterrados', G.regionCast(st, 'desterrados')[0]) && !G.stealTry(st, 0, (W.a + W.b) / 2).ok);
+  ok('caçador de recompensa não tira o cansaço da derrota (noPenalty) e pagar o mural zera', G.hunterFoe(st, 1).noPenalty && G.payBounty(st).ok && st.hero.bounty === 0);
+  // save
+  const sv = s => G.sanitize(JSON.parse(JSON.stringify(s)));
+  st = mk('sangue'); G.grantSub(st, 'zumbi'); G.regionEnter(st, 'necropole'); st.hero.bounty = 2;
+  const a = sv(st);
+  ok('vertente, procurado e "já esteve aqui" voltam do save', a.hero.sub === 'zumbi' && a.hero.bounty === 2 && a.world.regions.necropole.seen === 1);
+  const odd = JSON.parse(JSON.stringify(st)); odd.hero.lineage = 'luz'; odd.hero.bounty = 99; odd.world.regions.atlantida = { day: 1 }; odd.world.regions.necropole.gone = [1, 1, -3, 'x'];
+  const o2 = G.sanitize(odd);
+  ok('save estranho: vertente de outra linhagem cai, procurado no máximo 3, lugar que não existe some', o2.hero.sub === null && o2.hero.bounty === 3 && !o2.world.regions.atlantida && o2.world.regions.necropole.gone.join() === '1');
+  const old = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); delete old.world.regions; delete old.hero.sub;
+  ok('save de antes das subregiões: sem vertente, sem lugares', (o => o.hero.sub === null && !o.world.regions)(sv(old)));
+  // ligado no jogo
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), boot = rd('src/boot.js');
+  ok('cena, desenho e janelas carregam na ordem', ['src/render/region.js', 'src/ui/regions.js', 'src/scenes/region.js'].every(f => boot.includes(f)) && boot.indexOf('src/render/region.js') < boot.indexOf('src/scenes/region.js'));
+  ok('guia "Subregiões" e caixa da vertente na aba Linhagens', /guidePage\(\{ id: 'subregioes'/.test(rd('src/ui/regions.js')) && /function subBox/.test(rd('src/ui/lineage.js')));
+  ok('temas novos das janelas existem no CSS', ['necro', 'mask', 'sea', 'snow', 'sun', 'monk'].every(t => new RegExp(`\\[data-theme=['"]?${t}['"]?\\]`).test(rd('css/themes.css'))));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

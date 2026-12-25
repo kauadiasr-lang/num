@@ -28,7 +28,12 @@
   };
   const FANG_LEN = 10, FANG_W = 3.2;
   const EYE_COL = { vamp: ['rgba(255,40,60,.30)', '#ff2a3a', '#8a0a18'], leaf: ['rgba(120,255,140,.3)', '#6dff7a', '#1e6a2a'], shade: ['rgba(170,110,255,.32)', '#b77aff', '#4a2a7a'],
-    ghoul: ['rgba(230,210,80,.30)', '#e8d24a', '#6a5a10'], drown: ['rgba(110,230,210,.30)', '#7af0dc', '#1a5a50'] };       // criaturas da noite (src/game/prowl.js): carniçal, afogado
+    ghoul: ['rgba(230,210,80,.30)', '#e8d24a', '#6a5a10'], drown: ['rgba(110,230,210,.30)', '#7af0dc', '#1a5a50'],
+    // vertentes (src/game/sublineages.js): âmbar de lobo (Fera) e brasa laranja (Brasa); o Morto-Vivo usa o amarelo do carniçal
+    wolf: ['rgba(255,190,60,.32)', '#ffb43a', '#7a4a08'], ember: ['rgba(255,110,40,.34)', '#ff6a2a', '#7a1e08'] };       // criaturas da noite (src/game/prowl.js): carniçal, afogado
+  // máscaras da Vila (src/game/regions.js): cor de base e o detalhe que diz qual é (Raposa, Corvo, Touro, Lua, Osso)
+  const MASK_ART = { raposa: { c: '#e07a3a', ears: true, stripe: '#f6ead6' }, corvo: { c: '#3a3a52', beak: '#2a2a36' }, touro: { c: '#b03a2a', horns: '#efe3c8' },
+    lua: { c: '#efe6cf', dot: '#3a5a8a' }, osso: { c: '#ece2c8', cracks: true } };
   const EYE_CACHE = new WeakMap();          // atlas → Map(chave → { cv, dots }) — some sozinho quando o atlas sai do cache de corpos
   /** O rosto (célula do atlas, no nível lvl) com a cor das pupilas trocada, pintado uma vez e guardado.
    *  Cada olho = um grupo de branco (pedaços do mesmo olho cortados pela pupila se juntam) na faixa dos olhos (acima da boca,
@@ -584,7 +589,7 @@
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
         if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons) R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo');
         if (n === 'torso') this._torsoGear(c, ctx);
-        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (this.look.leaf) this._leafCrown(c, ctx); if (this.look.shade) this._wisps(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
+        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); if (this.look.mask) this._mask(c, ctx); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (this.look.leaf) this._leafCrown(c, ctx); if (this.look.shade) this._wisps(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
         else if (n === 'armB_up') this._armGear(c, ctx);
       }
       c.restore();
@@ -607,7 +612,8 @@
       const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
       const fk = this._faceKey(), key = cells[fk] ? fk : 'bravo', p = cells[key]; if (!p) return; const f = 1 / (1 << lvl);
       // olhos de linhagem: a pupila do desenho vira uma brasa (vermelha no vampiro, verde na Natureza, violeta nas Sombras)
-      const lk = this.look, eid = lk.vamp ? 'vamp' : lk.leaf ? 'leaf' : lk.shade ? 'shade' : EYE_COL[lk.eyes] ? lk.eyes : null;
+      // a vertente vem por cima da linhagem (o Morto-Vivo que veio do Sangue tem olho de carniçal, não de vampiro)
+      const lk = this.look, eid = EYE_COL[lk.subEyes] ? lk.subEyes : lk.vamp ? 'vamp' : lk.leaf ? 'leaf' : lk.shade ? 'shade' : EYE_COL[lk.eyes] ? lk.eyes : null;
       // faixa dos olhos: até 34 unidades abaixo do centro do crânio (a boca e os dentes começam em ~36; ver tools/rostos.py EYE_Z)
       const eyeY = (S.meta.race ? S.meta.eyeBand : S.meta.parts.head.oy + SKULL[ctx.sx][1] + 34) - p.oy;      // (mesmo espaço do _headFrame; na origem, medida no desenho)
       const pf = eid ? pupilFace(atlas, p, lvl, EYE_COL[eid], `${kind}|${key}|${eid}`, eyeY) : null;
@@ -652,6 +658,35 @@
           c.globalAlpha = a0 * (1 - ph) * 0.62; c.fillStyle = i % 2 ? '#6a4a9e' : '#4a2e74'; c.beginPath(); c.arc(x, y, r, 0, 6.283); c.fill();
         }
         c.globalAlpha = a0;
+      });
+    },
+    /** Meia-máscara (Vila das Máscaras e o Sem-Rosto): cobre a faixa dos olhos com dois furos onde as pupilas do desenho estão
+     *  (achadas no próprio rosto, como as pupilas de linhagem), então o olhar e a expressão continuam aparecendo pelos furos. */
+    _mask(c, ctx) {
+      const { S, T, atlas, lvl } = ctx, cells = S.meta.faces; if (!cells) return;
+      const fk = this._faceKey(), key = cells[fk] ? fk : 'bravo', p = cells[key]; if (!p) return;
+      const eyeY = (S.meta.race ? S.meta.eyeBand : S.meta.parts.head.oy + SKULL[ctx.sx][1] + 34) - p.oy;
+      const pf = pupilFace(atlas, p, lvl, EYE_COL.vamp, `faces|${key}|vamp`, eyeY); if (!pf || !pf.dots.length) return;
+      const M = MASK_ART[this.look.mask] || MASK_ART.lua, ds = pf.dots;
+      let x0 = 1e9, x1 = -1e9, ys = 0; for (const [dx, dy] of ds) { x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); ys += dy; }
+      const cx = p.ox + (x0 + x1) / 2, cy = p.oy + ys / ds.length, hw = Math.max(26, (x1 - x0) / 2 + 22), hh = 17;
+      frame(c, S, T, 'head', () => {
+        // orelhas da raposa e chifres do touro saem por trás da borda de cima
+        c.lineJoin = 'round'; c.strokeStyle = INK; c.lineWidth = 3;
+        if (M.horns) for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(cx + sd * hw * 0.7, cy - hh * 0.6); c.quadraticCurveTo(cx + sd * (hw + 18), cy - hh * 1.2, cx + sd * (hw + 10), cy - hh * 2.6); c.quadraticCurveTo(cx + sd * (hw + 2), cy - hh * 1.4, cx + sd * hw * 0.45, cy - hh * 0.8); c.closePath(); c.fillStyle = M.horns; c.fill(); c.stroke(); }
+        if (M.ears) for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(cx + sd * hw * 0.82, cy - hh * 0.5); c.lineTo(cx + sd * hw * 0.95, cy - hh * 2.1); c.lineTo(cx + sd * hw * 0.35, cy - hh * 0.9); c.closePath(); c.fillStyle = M.c; c.fill(); c.stroke(); }
+        c.beginPath();
+        c.moveTo(cx - hw, cy - hh * 0.5); c.quadraticCurveTo(cx, cy - hh * 1.5, cx + hw, cy - hh * 0.5);
+        c.quadraticCurveTo(cx + hw * 1.04, cy + hh * 0.7, cx + hw * 0.45, cy + hh * 0.9);
+        c.quadraticCurveTo(cx + 6, cy + hh * 0.8, cx, cy + hh * 0.3); c.quadraticCurveTo(cx - 6, cy + hh * 0.8, cx - hw * 0.45, cy + hh * 0.9);
+        c.quadraticCurveTo(cx - hw * 1.04, cy + hh * 0.7, cx - hw, cy - hh * 0.5); c.closePath();
+        for (const [dx, dy, r] of ds) { const ex = p.ox + dx, ey = p.oy + dy, rx = Math.max(9, r * 1.9), ry = Math.max(7, r * 1.45); c.moveTo(ex + rx, ey); c.ellipse(ex, ey, rx, ry, 0, 0, 6.283); }
+        c.fillStyle = M.c; c.fill('evenodd'); c.stroke();
+        // o desenho de cada máscara: faixa da raposa, bico do corvo, rachaduras do osso, lua pintada
+        if (M.stripe) { c.save(); c.clip('evenodd'); c.fillStyle = M.stripe; c.fillRect(cx - hw, cy + hh * 0.15, hw * 2, hh); c.restore(); c.stroke(); }
+        if (M.beak) { c.beginPath(); c.moveTo(cx - 9, cy + hh * 0.2); c.quadraticCurveTo(cx + 2, cy + hh * 2.2, cx + 4, cy + hh * 2.6); c.quadraticCurveTo(cx + 8, cy + hh * 1.4, cx + 9, cy + hh * 0.2); c.closePath(); c.fillStyle = M.beak; c.fill(); c.stroke(); }
+        if (M.cracks) { c.lineWidth = 1.8; c.beginPath(); c.moveTo(cx - hw * 0.2, cy - hh * 1.0); c.lineTo(cx - hw * 0.05, cy - hh * 0.4); c.lineTo(cx - hw * 0.2, cy - hh * 0.1); c.moveTo(cx + hw * 0.7, cy - hh * 0.3); c.lineTo(cx + hw * 0.55, cy + hh * 0.3); c.stroke(); }
+        if (M.dot) { c.fillStyle = M.dot; c.beginPath(); c.arc(cx, cy - hh * 0.75, 4, 0, 6.283); c.fill(); }
       });
     },
     /** Auréola da Vigília: anel dourado acima da cabeça (gira com ela). Dois traços, sem sombra borrada (barato no celular). */

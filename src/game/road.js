@@ -129,6 +129,8 @@
       day: Math.round(n(r.day, 1, 1, 1e6)), walked: Math.round(n(r.walked, 0, 0, 1e8)), acc: 0 };
     if (r.ram) out.ram = 1;                                   // a marrada do carneiro já gasta nesta viagem (src/game/mount.js)
     if (r.ua) out.ua = 1;                                     // a emboscada da prova (src/game/unlocks.js) já aconteceu nesta viagem
+    // caçadores de recompensa já vindos nesta viagem (src/scenes/road.js): no máximo um por estrela do mural
+    if (typeof r.hunt === 'number' && r.hunt > 0) out.hunt = Math.min(3, Math.round(r.hunt));
     // emboscadas de jornada já perdidas nesta viagem (src/game/journey.js): recarregar não faz o capanga se esconder de novo
     if (r.jl && typeof r.jl === 'object') { const jl = {}; for (const c in r.jl) if (D.cities[c] && r.jl[c]) jl[c] = 1; if (Object.keys(jl).length) out.jl = jl; }
     // encontros e pedidos da viagem (uma viagem salva antes deles chega sem: a cena planeja do ponto onde o herói está)

@@ -66,7 +66,8 @@
     /** Som de abrir de cada tema (todos reaproveitados): a porta da taverna, o papel do quadro, a bigorna... Sem entrada, o 'ui_open'. */
     THEME_SFX: { tavern: ['door_open', 0.45], board: ['shuffle', 0.55], smith: ['forge', 0.3], armorer: ['equip', 0.5], arcane: ['star', 0.4],
       school: ['swing_light', 0.35], arena: ['drum_deep', 0.45], bank: ['coin', 0.4], gate: ['latch', 0.5], beco: ['step_stone', 0.45], stable: ['snort', 0.35],
-      sheet: ['equip', 0.35], guide: ['shuffle', 0.45], grove: ['step_grass', 0.45], camp: ['step_dirt', 0.4], map: ['shuffle', 0.5] },
+      sheet: ['equip', 0.35], guide: ['shuffle', 0.45], grove: ['step_grass', 0.45], camp: ['step_dirt', 0.4], map: ['shuffle', 0.5],
+      necro: ['rubble', 0.3], mask: ['shuffle', 0.4], sea: ['door_open', 0.35], snow: ['step_stone', 0.4], sun: ['fire', 0.35], monk: ['latch', 0.3] },
     open(d) {
       if (d.id) { const ex = this.stack.find(s => s.id === d.id); if (ex) return ex; }
       const theme = d.theme || this.THEME_OF[d.id] || '';
@@ -113,7 +114,7 @@
         const no = this.btn(o.no || 'Cancelar', { variant: 'ghost', sfx: 'back', onClick: () => { fin(false); h.close(); } });
         // a pergunta usa o tema do painel de baixo ("Vender item raro?" na Ferraria continua na Ferraria), com o som comum
         const under = this.top();
-        const h = this.open({ title: o.title, icon: o.icon || 'info', width: '26rem', body: el('p', { class: 'prose' }, o.text), footer: o.danger ? [no, yes] : [yes, no], onClose: () => fin(false), cls: 'panel--small', theme: under && under.theme, inherit: true });
+        const h = this.open({ title: o.title, icon: o.icon || 'info', width: '26rem', body: el('p', { class: 'prose' }, o.text), footer: o.danger ? [no, yes] : [yes, no], onClose: () => fin(false), cls: 'panel--small', theme: o.theme || (under && under.theme), inherit: true });
       });
     },
     // Navegação espacial: setas/direcional movem o foco; no controle, "confirmar" aciona; "voltar" fecha o painel.

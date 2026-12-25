@@ -652,6 +652,8 @@
       this.cross = { x: CROSS, arms: D.cityOrder.filter(id => id !== this.L.from).map(id => ({ id, name: Road.short(id), col: D.cities[id].palette.accent })).concat({ id: 'forest', name: 'Floresta', col: '#4f8a3a' }) };
       // as bocas dos covis da viagem (src/game/cave.js): uma por terra; o desenho mora em src/render/cave.js
       this.caves = Game.caveSpots ? Game.caveSpots(this.L.from, this.L.to) : [];
+      // as entradas das subregiões (src/game/regions.js): um portão pequeno com placa na beira de trás; o desenho mora em src/render/region.js
+      this.regions = Game.regionSpots ? Game.regionSpots(this.L.from, this.L.to) : [];
       this.flocks = []; this.flockT = 3; this.lights = []; this.batSky = new BatSky();
       this._sprites();
       this.wx = new R.Weather({ weather: this.weather, time: this.time, seed: this.seed % 9973, pal: SKYPAL('campos'),
@@ -672,6 +674,7 @@
       if (R.CaveArt) for (const cv of this.caves) this._mk(this.fixed, 'cave_' + cv.id, 640, 380, 320, 340, (x, r) => R.CaveArt.paintMouth(x, r, cv.id));
       // o que tranca cada boca (src/render/seals.js): carimbado por cima enquanto a missão do covil não foi feita (this.sealed, da cena)
       if (R.Seals) for (const cv of this.caves) this._mk(this.fixed, 'seal_' + cv.id, 640, 380, 320, 340, (x, r) => R.Seals.paint(x, r, cv.id));
+      if (R.RegionMouth) for (const rg of this.regions) this._mk(this.fixed, 'rg_' + rg.id, 360, 250, 130, 232, x => R.RegionMouth(x, rg.id, 0, 0, 0));
     }
     _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _mk(store, key, wu, hu, ax, ay, fn) { const { cv, x } = this._canvas(wu, hu); x.translate(ax, ay); fn(x, rnd(AoB.hashStr(key) ^ this.seed)); store[key] = { cv, wu, hu, ax, ay }; }
@@ -695,7 +698,7 @@
     _chunk(i) {
       let ch = this.chunks.get(i); if (ch) return ch;
       const r = rnd((this.seed ^ Math.imul(i + 1, 2654435761)) >>> 0), out = [], x0 = i * CH, x1 = x0 + CH;
-      const busy = [[0, GATE + 520], [LEN - GATE - 520, LEN], [this.cross.x - 340, this.cross.x + 320]].concat(this.marks.map(m => [m.x - 130, m.x + 130]), this.signs.map(s => [s.x - 220, s.x + 220]), this.caves.map(cv => [cv.x - 380, cv.x + 380]));
+      const busy = [[0, GATE + 520], [LEN - GATE - 520, LEN], [this.cross.x - 340, this.cross.x + 320]].concat(this.marks.map(m => [m.x - 130, m.x + 130]), this.signs.map(s => [s.x - 220, s.x + 220]), this.caves.map(cv => [cv.x - 380, cv.x + 380]), this.regions.map(rg => [rg.x - 240, rg.x + 300]));
       for (let x = x0 + r() * 120; x < x1;) {
         const mix = Game.biomeMix(this.L, x), id = mix.length > 1 && r() < mix[1].w ? mix[1].id : mix[0].id, P = PROPS[id];
         if (!busy.some(([a, b]) => x > a && x < b)) {
@@ -829,6 +832,7 @@
       for (const G of this.gates) if (G.x + 1300 > vl && G.x - 1300 < vr) this._stamp(c, this.fixed['gate_' + G.id], G.x, BASE + 30, 1, G.flip);
       // bocas dos covis: o morro de pedra na beira de trás; as tochas da entrada acesas do entardecer em diante
       const lit = Math.max(this.light.night, this.light.dusk, this.weather === 'rain' ? 0.35 : 0);
+      for (const rg of this.regions) if (rg.x + 240 > vl && rg.x - 160 < vr && this.fixed['rg_' + rg.id]) this._stamp(c, this.fixed['rg_' + rg.id], rg.x, BASE + 2);
       for (const cv of this.caves) if (cv.x + 330 > vl && cv.x - 330 < vr) { this._stamp(c, this.fixed['cave_' + cv.id], cv.x, BASE + 2);
         // trancado: o selo por cima; aberto agora há pouco, o selo some em 0,9 s (a grade sobe, as raízes soltam)
         const fo = this.unsealAt && this.unsealAt[cv.id] != null ? 1 - (this.t - this.unsealAt[cv.id]) / 0.9 : 0;
@@ -876,6 +880,7 @@
       for (const G of this.gates) if (Math.abs(wx - G.x) < 90 && wy > BASE - 340 && wy < BASE + 60) return G;
       if (Math.abs(wx - (this.cross.x + CROSS_POST + 20)) < 110 && wy > BASE - 250 && wy < BASE + 30) return { id: 'cross', x: this.cross.x };
       for (const cv of this.caves) if (Math.abs(wx - cv.x) < 110 && wy > BASE - 200 && wy < BASE + 40) return { id: 'cave', cave: cv, x: cv.x };
+      for (const rg of this.regions) if (wx > rg.x - 80 && wx < rg.x + 190 && wy > BASE - 190 && wy < BASE + 40) return { id: 'region', rg, x: rg.x };
       return null;
     }
   }

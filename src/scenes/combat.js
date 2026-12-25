@@ -52,8 +52,9 @@
       P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.foeFighter(state, P.foe);
       if (Game.encPrepare) Game.encPrepare(state, hf, P.foe);           // encontros da viagem: aliado ao lado, presságio do altar, emboscada
       if (Game.cavePrepare) Game.cavePrepare(hf, P.foe);                // covil (src/game/cave.js): a regra do lugar vale para os dois
+      if (Game.regionPrepare) Game.regionPrepare(hf, P.foe);            // subregião (src/game/regions.js): o frio do Posto do Gelo vale para os dois
       hero = hf; foe = ff;
-      B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe, night: !!(Game.nightKey && Game.nightKey(state) !== null) });
+      B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe, night: !!(Game.nightKey && Game.nightKey(state) !== null), moon: Game.moonNow ? Game.moonNow(state).id : null });
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
       // hora e tempo do mundo: lutar às 22h numa noite de chuva é lutar no escuro, com tochas, areia molhada e trovão
       const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;

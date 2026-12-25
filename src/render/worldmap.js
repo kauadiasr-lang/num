@@ -16,7 +16,10 @@
   const FOREST = [500, 74];                         // Floresta Ancestral: no alto, fora das estradas (a trilha sai de todo portão)
   const MID_R = 116;                                // raio da Terra do Meio
   const SEA_LABEL = [150, 612], SHIP = [66, 548];       // no fundo do mar, longe da praia
-  const MID_CAVE = [CX + 70, CY + 8];                // covil da Terra do Meio: à direita da praça (embaixo fica a placa, nas diagonais as estradas)
+  const MID_CAVE = [CX + 70, CY + 8];
+  // subregiões da Terra do Meio (src/game/regions.js): a Feira à esquerda da praça (fica antes da placa, para quem sai), a Necrópole
+  // em cima (depois da placa, para quem chega)
+  const MID_REGION = { feira: [CX - 72, CY + 6], necropole: [CX + 30, CY - 58] };                // covil da Terra do Meio: à direita da praça (embaixo fica a placa, nas diagonais as estradas)
   const INK = '#1f170f';
   // a cor de cada terra vem da paleta da estrada (D.biomes), um pouco mais viva: vista de cima, a terra é o chão e o mato juntos
   const LAND = { costa: '#c4b46e', campos: '#a2bb5c', ermo: '#c47b4b', bosque: '#5f9452', serra: '#94918a', forest: '#3f6c46' };
@@ -384,6 +387,7 @@
       for (const ct of v.cities) out.push({ kind: 'city', id: ct.id, x: POS[ct.id][0], y: POS[ct.id][1] - 6 });
       for (const cv of v.caves) if (cv.seen) { const p = this.cavePt(cv); out.push({ kind: 'cave', id: cv.id, x: p[0], y: p[1] - 6 }); }
       for (const j of v.journeys) { const p = this.journeyPt(j); out.push({ kind: 'journey', id: j.city, x: p[0], y: p[1] }); }
+      for (const rg of v.regions || []) if (rg.seen) { const p = this.regionPt(rg); out.push({ kind: 'region', id: rg.id, x: p[0], y: p[1] - 10 }); }
       out.push({ kind: 'forest', id: 'forest', x: FOREST[0], y: FOREST[1] });
       const h = v.hero; let hp;
       if (h.road) hp = roadPt(h.city, h.s); else if (h.forest) hp = [FOREST[0] + 34, FOREST[1] + 6]; else hp = [POS[h.city][0] + (POS[h.city][0] < CX ? -46 : 46), POS[h.city][1] - 12];   // do lado de fora: a estrada e a jornada saem para o centro
@@ -391,6 +395,8 @@
       return out;
     }
     cavePt(cv) { if (!cv.city) return MID_CAVE; const p = roadPt(cv.city, cv.s), q = roadPt(cv.city, cv.s + 600), dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1; return [p[0] - dy / L * 22, p[1] + dx / L * 22]; }
+    // do outro lado da estrada em relação ao covil (o covil fica à esquerda de quem anda; a subregião, à direita)
+    regionPt(rg) { if (!rg.city) return MID_REGION[rg.id] || [CX, CY]; const p = roadPt(rg.city, rg.s), q = roadPt(rg.city, rg.s + 600), dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1; return [p[0] + dy / L * 20, p[1] - dx / L * 20]; }
     journeyPt(j) { if (j.cave) { const p = this.cavePt({ city: j.city, s: j.s }); return [p[0] + 14, p[1] - 30]; } const p = roadPt(j.city, j.s); return [p[0], p[1] - 16]; }
     update(dt) {
       this.t += dt;
@@ -406,6 +412,7 @@
       c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.cloud, 0, 0, this.cv.width, this.cv.height); c.setTransform(s, 0, 0, s, 0, 0);
       this.drawLabels(c);
       for (const cv of v.caves) if (cv.seen) this.drawCave(c, cv);
+      for (const rg of v.regions || []) if (rg.seen) { const [x, y] = this.regionPt(rg); regionIcon(c, x, y, Math.min(1.4, this.ts), AoB.Data.regions[rg.id].color); }
       for (const ct of v.cities) this.drawCity(c, ct);
       for (const j of v.journeys) this.drawJourney(c, j, t);
       this.drawHero(c, t);
@@ -528,6 +535,14 @@
     }
     c.restore();
   }
+  /** Subregião: uma bandeirola num mastro, na cor do lugar (forma própria: nem boca de covil, nem losango, nem escudo). */
+  function regionIcon(c, x, y, k, col) {
+    c.save(); c.translate(x, y); c.scale(k, k);
+    c.fillStyle = 'rgba(20,14,8,.22)'; c.beginPath(); c.ellipse(1, 1, 7, 2.4, 0, 0, 6.283); c.fill();
+    c.strokeStyle = INK; c.lineWidth = 1.8 * LW; c.lineCap = 'round'; c.beginPath(); c.moveTo(-5, 0); c.lineTo(-5, -24); c.stroke();
+    poly(c, [-5, -24, 11, -20, 4, -16, 11, -12, -5, -12]); ink(c, col || '#c0392b', 1.5);
+    c.fillStyle = '#fbf3e4'; c.beginPath(); c.arc(1, -18, 1.9, 0, 6.283); c.fill(); c.restore();
+  }
   function journeyIcon(c, x, y, k) {
     c.save(); c.translate(x, y); c.scale(k, k);
     poly(c, [0, -10, 9, 0, 0, 10, -9, 0]); ink(c, '#f2c14e', 1.7);
@@ -556,6 +571,7 @@
     if (kind === 'hero') heroIcon(c, mx, 33, 1, 0, false);
     else if (kind === 'cave' || kind === 'cleared' || kind === 'locked') caveIcon(c, mx - (kind !== 'cave' ? 3 : 0), 30, 1.2, kind === 'cleared', kind === 'locked');
     else if (kind === 'journey') journeyIcon(c, mx, 18, 1.3);
+    else if (kind === 'region') regionIcon(c, mx, 31, 1.15, '#8fae7a');
     else {
       const ps = [[mx - 11, 21, 10], [mx + 1, 15, 12], [mx + 12, 22, 9]];
       c.beginPath(); for (const [x, y, r] of ps) { c.moveTo(x + r + 2, y); c.arc(x, y, r + 2, 0, 6.283); } c.fillStyle = INK; c.fill();

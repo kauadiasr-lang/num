@@ -133,7 +133,10 @@
     if (place === 'forest') return t === 'herbalista' ? FOREST.spots.slice() : [];
     const R = Game.ROAD, hi = hi2 != null ? hi2 : R.LEN - R.GATE - 1400, lo = lo2 != null ? lo2 : R.START + 900;
     // dir: para que lado fugir de um lugar ocupado (a roda que rolou para trás continua atrás: foge para trás)
-    const free = (p, dir = 1) => { p = clamp(Math.round(p), lo, hi); for (let n = 0; n < 6 && evXs.some(e => Math.abs(e - p) < 1000); n++) p = clamp(p + dir * 1100, lo, hi); return p; };
+    // procura o lugar livre mais perto, primeiro para o lado pedido e depois para o outro (com as entradas das subregiões a estrada
+    // ficou mais cheia: andar só para um lado em saltos de 1 100 às vezes acabava as tentativas em cima de uma parada)
+    const free = (p, dir = 1) => { p = clamp(Math.round(p), lo, hi); const ok = q => !evXs.some(e => Math.abs(e - q) < 1000); if (ok(p)) return p;
+      for (let n = 1; n <= 14; n++) for (const d of [dir, -dir]) { const q = clamp(p + d * n * 550, lo, hi); if (ok(q)) return q; } return p; };
     if (t === 'carroca' && v === 1) return [free(Math.max(lo, x - rng.int(2600, 4200)), -1)];       // a roda rolou lá para trás: é preciso voltar
     if (t === 'herbalista') { const a = x + 1700; return [0, 1, 2].map(j => free(a + j * rng.int(2100, 3000))); }
     if (t === 'mensageiro') return [free(x + rng.int(6000, 9000))];                              // o ladrão que quer a carta
@@ -152,7 +155,9 @@
     const { lo, hi, first, cap, slo, shi, end } = o;
     const R = Game.ROAD, L = Game.roadLayout(trip.from, trip.to), seen = state.world.encSeen || [], used = ev.map(e => e.t), xs = [];
     const caveXs = (Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []).concat(Game.journeyReserved ? Game.journeyReserved(state, trip.from, trip.to) : [], Game.unlockReserved ? Game.unlockReserved(state, trip.from, trip.to) : [], [R.CROSS]);
-    const nearCave = p => caveXs.some(cx => Math.abs(cx - p) < R.CROSS_R - 100);
+    // as entradas das subregiões (src/game/regions.js) são estreitas: basta não tapar a placa (folga menor que a dos covis)
+    const rgXs = Game.regionSpots ? Game.regionSpots(trip.from, trip.to).map(s => s.x + 60) : [];
+    const nearCave = p => caveXs.some(cx => Math.abs(cx - p) < R.CROSS_R - 100) || rgXs.some(rx => Math.abs(rx - p) < 700);
     let x = lo + rng.int(first[0], first[1]);
     while (x < hi && xs.length < cap && ev.length + xs.length < 6) { while (nearCave(x)) x += 1500; if (x >= hi) break; xs.push(x); x += rng.int(6400, 10400); }
     const kind = e => D.encounters[e.t].kind, last = ev.slice().sort((a, b) => a.x - b.x).pop();
@@ -172,7 +177,7 @@
       used.push(id); prev = E.kind; if (E.kind === 'fight') fights++; if (E.kind === 'quest') quests++;
       add.push({ t: id, v, x: px, b: biome, s: NEW, n: 0, m: 0, k: [] });
     }
-    const busy = ev.concat(add).map(e => e.x).concat(caveXs);
+    const busy = ev.concat(add).map(e => e.x).concat(caveXs, rgXs);
     for (const e of add) e.k = spots(e.t, e.v, e.x, rng, 'road', busy, slo, shi);
     ev.push(...add); remember(state, add.map(e => e.t).concat(add.map(e => e.t + ':' + e.b)));
     return add;
@@ -244,6 +249,8 @@
   const AI_OF = { sword: 'duelista', axe: 'bruto', hammer: 'bruto', dagger: 'tatico', spear: 'cauteloso', bow: 'cacador', staff: 'mago', fist: 'bruto' };
   const PROFILE = { sword: { for: 3, agi: 3, def: 2, pre: 3, int: 1, sor: 1 }, axe: { for: 4, agi: 2, def: 3, pre: 2, int: 0, sor: 1 }, hammer: { for: 4, agi: 1, def: 3, pre: 2, int: 0, sor: 1 },
     dagger: { for: 2, agi: 4, def: 1, pre: 4, int: 1, sor: 2 }, spear: { for: 3, agi: 2, def: 3, pre: 3, int: 0, sor: 1 }, bow: { for: 2, agi: 4, def: 1, pre: 4, int: 1, sor: 1 }, staff: { for: 1, agi: 2, def: 2, pre: 2, int: 4, sor: 1 }, fist: { for: 3, agi: 3, def: 2, pre: 3, int: 0, sor: 1 } };
+  // o mesmo kit por arma serve para os moradores das subregiões (src/game/regions.js): técnicas, IA, perfil e nomes por povo
+  Game.FIGHT_KIT = { SKILLS, AI_OF, PROFILE, NAMES };
   // gladiadores que também estão na estrada (nome, sexo, povo e a arma de sempre: cada um luta de um jeito)
   const DUELISTS = [{ n: 'Kassandra Mão-Firme', s: 'f', o: 'humano', w: 'spear' }, { n: 'Orestes Sem-Pressa', s: 'm', o: 'humano', w: 'sword' }, { n: 'Brakka Dente-de-Pedra', s: 'f', o: 'orc', w: 'axe' },
     { n: 'Velion da Folha Fria', s: 'm', o: 'elfo', w: 'bow' }, { n: 'Hulda Bigorna', s: 'f', o: 'anao', w: 'hammer' }, { n: 'Taurin Meio-Sorriso', s: 'm', o: 'humano', w: 'staff' }];
@@ -324,7 +331,7 @@
   };
   // uma peça de equipamento da faixa do herói (o que um gladiador aposentado, um baú de ruína ou um mercador raro guardam)
   function gearDrop(state, r) {
-    const tier = Game.tierOf(state.hero.level), pool = Object.keys(D.items).filter(id => { const it = D.items[id]; return it.tier === tier && it.slot !== 'book' && it.slot !== 'charm' && it.price > 0 && id !== 'w_fist_0'; });
+    const tier = Game.tierOf(state.hero.level), pool = Object.keys(D.items).filter(id => { const it = D.items[id]; return !it.excl && it.tier === tier && it.slot !== 'book' && it.slot !== 'charm' && it.price > 0 && id !== 'w_fist_0'; });
     return pool.length ? r.pick(pool) : null;
   }
   const potFor = state => (state.hero.level >= 13 ? 'pot_hp_l' : state.hero.level >= 6 ? 'pot_hp_m' : 'pot_hp_s');

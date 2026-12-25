@@ -124,9 +124,9 @@
   };
 
   // para onde o botão principal leva: quem lutou na estrada, na floresta ou num covil volta para lá (o botão dizia "praça" sempre)
-  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) || foe.unlock ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
+  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : foe.region ? 'Continuar' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) || foe.unlock ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
   AoB.ResultUI = {
-    /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action) recebe 'plaza' | 'rematch' | 'next' (torneio) */
+    /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action, venceu) recebe 'plaza' | 'rematch' | 'next' (torneio) */
     show(r) {
       const { state, foe, B, rewards: rw, result } = r, win = result === 'win', [title, sub] = RESULT_TEXT[result] || RESULT_TEXT.lose;
       const hero = state.hero, body = el('div', { class: `res res--${win ? 'win' : 'lose'}` });
@@ -219,6 +219,18 @@
       if (rw.lineage && D.lineages[rw.lineage]) { const L = D.lineages[rw.lineage];
         body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': L.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(L.icon, 30), style: { color: L.color } }),
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Linhagem despertada: ${L.name}`), el('div', { class: 'item__meta' }, `${L.gift.name}: ${L.gift.text}`), el('div', { class: 'item__meta' }, '2 pontos de linhagem: gaste na Ficha, aba Linhagem.')))); }
+      // vertente despertada (rito de uma subregião): o mesmo cartão grande, na cor da vertente
+      if (rw.sub && D.subs && D.subs[rw.sub]) { const S = D.subs[rw.sub];
+        body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': S.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(S.icon, 30), style: { color: S.color } }),
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Vertente despertada: ${S.name}`), el('div', { class: 'item__meta' }, S.gift.text), el('div', { class: 'item__meta' }, '+2 pontos de linhagem para os nós da vertente (Ficha, aba Linhagem).')))); }
+      // subregiões: a aposta dos capitães, o palco dos Touros e o caçador de recompensa (src/game/regionverbs.js)
+      { const rg = rw.region || {}, rl = rw.regionLost || {}, tip = (icon, text) => body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(icon, 20) }), el('div', null, text)));
+        if (rg.wager) tip('coin', `A aposta de ${rg.wager.stake} pagou ${rg.wager.odds}× por cima: +${rg.wager.pay} de ouro vieram da mesa.`);
+        if (rl.wager && rl.wager.stake) tip('coin', `A aposta de ${rl.wager.stake} ficou na mesa dos capitães.`);
+        if (rg.stage) tip('mask', `Duelo ${rg.stage} de ${AoB.Game.STAGE.PER_DAY} no palco hoje.`);
+        if (rg.bounty != null && rw.region && foe.bounty) tip('scroll', rg.bounty ? `O cartaz perdeu uma estrela: ${'★'.repeat(rg.bounty)} ainda no mural.` : 'Seu nome saiu do mural dos procurados.');
+        if (rl.fine != null) tip('scroll', `O caçador levou você ao mural: multa de ${rl.fine} de ouro, e o nome saiu de lá.`);
+        if (rw.vowXp) tip('book', `O voto rendeu +${rw.vowXp} de experiência.`); }
       // materiais de criatura (Essência Vampírica...): um cartão por material, na cor dele
       for (const m in rw.mats || {}) { const M = D.mats[m]; if (!M || !rw.mats[m]) continue;
         body.append(el('div', { class: 'res__drop rar--rare', style: { '--rc': M.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(M.icon, 26), style: { color: M.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${rw.mats[m]} × ${M.name}`), el('div', { class: 'item__meta' }, M.desc)))); }
@@ -231,7 +243,7 @@
       if (!win) { const tip = defeatTip(B, state, foe, rw); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
       if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
 
-      const done = (what) => { h.close(); if (r.ret) r.ret(what); else AoB.Engine.go('plaza', { state, slot: r.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); };
+      const done = (what) => { h.close(); if (r.ret) r.ret(what, win); else AoB.Engine.go('plaza', { state, slot: r.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); };
       // torneio no meio: a próxima luta é o botão principal; voltar à praça tira você do torneio
       const foot = rw.tour && rw.tour.next ? [UI.btn('Próxima luta', { variant: 'primary', icon: 'sword', onClick: () => done('next') }), UI.btn('Sair do torneio', { variant: 'ghost', onClick: () => done('plaza') })]
         : [UI.btn(backLabel(r, foe), { variant: 'primary', onClick: () => done('plaza') })];
@@ -249,7 +261,7 @@
       if (tierUp) g.setTimeout(() => { AoB.Audio.play('fanfare_boss', { vol: 0.7 }); UI.banner(`Agora você é ${tierUp.name}`, 'O nome corre pelas cidades', { kind: 'gold', ms: 2000 }); }, t + crownMs + (rw.levels.length ? 2000 : 100));
       if (crownMs) { /* a coroa já tocou o som lendário */ }
       else if (rw.trial || (rw.journey && rw.journey.done)) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
-      else if (rw.lineage) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
+      else if (rw.lineage || rw.sub) g.setTimeout(() => AoB.Audio.play('reveal_legend'), t + 300);
       else if (rw.drop) g.setTimeout(() => AoB.Audio.play(({ uncommon: 'reveal_uncommon', rare: 'reveal_rare', epic: 'reveal_rare', legend: 'reveal_legend' })[(D.item(rw.drop) || {}).rarity] || 'pickup'), t + 300);
       else if (rw.runesGrown && rw.runesGrown.length) g.setTimeout(() => AoB.Audio.play('reveal_rare'), t + 300);
       else if (rw.mats && Object.keys(rw.mats).length) g.setTimeout(() => AoB.Audio.play('reveal_uncommon'), t + 300);

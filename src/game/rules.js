@@ -79,6 +79,10 @@
     // criatura (vampiro...) e, mais tarde, linhagem: a regra própria entra como as de item
     if (f.creature && Game.ITEM_RULES['cr_' + f.creature]) rules.push({ id: 'cr_' + f.creature, rt: 0 });
     if (f.lineage && Game.ITEM_RULES['ln_' + f.lineage]) rules.push({ id: 'ln_' + f.lineage, rt: 0 });         // src/game/lineage.js
+    // vertente (sublinhagem, src/game/sublineages.js): a regra dela vem por cima da linhagem de onde ela brotou
+    if (f.sub && Game.ITEM_RULES['sl_' + f.sub]) rules.push({ id: 'sl_' + f.sub, rt: 0 });
+    // efeitos que duram algumas lutas (cogumelo do Vale, sino do Mosteiro, frio do Posto...: src/game/regionverbs.js)
+    for (const x of f.fx || []) if (Game.ITEM_RULES['fx_' + x]) rules.push({ id: 'fx_' + x, rt: 0 });
     if (f.blessed && Game.ITEM_RULES.bencao) rules.push({ id: 'bencao', rt: 0 });                                // Bênção da Floresta (src/game/forest.js)
     // cultura humana (src/game/cultures.js): o Portuário não tem regra de combate (a dele é a experiência, logo abaixo)
     const culture = D.cultureOf ? D.cultureOf(f.origin, f.culture) : null;
@@ -122,7 +126,8 @@
       moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet + (W.cls === 'bow' || W.cls === 'spear' ? 1 : 0),   // armas de distância recuam 3: sem isso é impossível "atirar e sair" (todos andam 2)
       pass, isShield: !!(off && off.kind === 'shield'), isBow: W.cls === 'bow',
       // fraquezas: criaturas da noite e linhagens sofrem +25% do elemento oposto (D.weakness)
-      weak: (D.weakness && D.weakness[f.creature || (f.lineage && D.lineages && D.lineages[f.lineage] && D.lineages[f.lineage].creature)]) || [],
+      // a vertente pode mudar a fraqueza herdada (a Brasa deixa de temer o fogo; o Morto-Vivo passa a temer): src/game/sublineages.js
+      weak: (Game.subWeak ? Game.subWeak(f, (D.weakness && D.weakness[f.creature || (f.lineage && D.lineages && D.lineages[f.lineage] && D.lineages[f.lineage].creature)]) || []) : (D.weakness && D.weakness[f.creature || (f.lineage && D.lineages && D.lineages[f.lineage] && D.lineages[f.lineage].creature)]) || []),
     };
     return d;
   };
@@ -138,6 +143,8 @@
     f.enchant = Game.enchantOf ? Game.enchantOf(hero, hero.equipment.weapon) : null;
     f.runes = Game.heroRunes ? Game.heroRunes(hero) : [];
     f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice(); f.blessed = (hero.blessed || 0) > 0;
+    f.sub = hero.sub || null; f.fx = (hero.fx || []).map(x => x.id);
+    f.vowRule = Game.vowRule ? Game.vowRule(hero) : null;          // voto do Juramentado: trava uma ação, como as Provas (src/game/combat.js)
     f.marks = (hero.trials && hero.trials.marks || []).slice();
     Game.finalize(f);
     return Game.applyVitals ? Game.applyVitals(f, hero) : f;      // a vida que sobrou da última luta e o cansaço (src/game/vitals.js)
@@ -164,6 +171,7 @@
     f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice();
     // linhagem do rival (o druida da Clareira é da Natureza, a xamã do Fosso das Sombras): só o dom da linhagem (a regra ln_*), sem nós
     f.lineage = def.lineage || null; f.linNodes = (def.linNodes || []).slice();
+    f.sub = def.sub || null;          // guardião de rito de vertente (src/game/sublineages.js): a regra sl_* vem com ele
     return Game.finalize(f);
   };
 

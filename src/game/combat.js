@@ -15,7 +15,9 @@
   const emit = (B, ev) => { if (B.out) B.out.push(ev); return ev; };
   const dirTo = (B, f) => (other(B, f).pos > f.pos ? 1 : -1);
   // Provas de Gorkhal (src/game/trials.js): a regra da prova vem no oponente e vale só para o jogador
-  const trialOf = (B, f) => (f && f.side === 'p' && B.foeDef && B.foeDef.trialRule) || null;
+  // a prova de Gorkhal (src/game/trials.js) e o voto do Juramentado (src/game/sublineages.js) usam a mesma trava de ações;
+  // label diz na interface de onde a trava vem ("Prova: sem itens", "Voto: sem recuar")
+  const trialOf = (B, f) => (f && f.side === 'p' && B.foeDef && B.foeDef.trialRule) || (f && f.vowRule) || null;
   const magicSkill = sk => isSpell(sk) || sk.kind === 'heal' || !!sk.barrier;      // "sem magia": feitiço, cura e escudo arcano; o grito de guerra vale
 
   // ---------- consultas de alcance e legalidade ----------
@@ -40,7 +42,7 @@
     const sk = D.skills[id]; if (!sk) return { ok: false, why: 'Habilidade desconhecida' };
     if (sk.kind === 'passive') return { ok: false, why: 'Passiva' };
     const tr = trialOf(B, f);
-    if (tr && tr.noSkills) return { ok: false, why: 'Prova: só golpes comuns' };
+    if (tr && tr.noSkills) return { ok: false, why: `${tr.label || 'Prova'}: só golpes comuns` };
     if (tr && tr.noSpells && magicSkill(sk)) return { ok: false, why: 'Prova: sem magia' };
     if (has(f, 'silence')) return { ok: false, why: 'Silenciado' };
     if ((f.cd[id] || 0) > 0) return { ok: false, why: `Recarga: ${f.cd[id]} turno(s)` };
@@ -109,13 +111,13 @@
     if (f.d.thr) { const l = throwLegal(B, f); out.push({ type: 'throw', id: 'throw', ok: l.ok, why: l.why, left: f.throws || 0 }); }
     for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
     const tr = trialOf(B, f);
-    out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? 'Prova: sem guardar' : undefined });
+    out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? `${tr.label || 'Prova'}: sem guardar` : undefined });
     const rooted = pinOf(f);
     out.push({ type: 'advance', id: 'advance', ok: canAdvance(B) && !rooted, why: rooted ? rooted.name : 'Já está colado' });
     const sh = shoveLegal(B, f), wall = !canRetreat(B, f);      // na borda e colado, o mesmo botão empurra (shove: a interface troca nome e ícone)
-    out.push({ type: 'retreat', id: 'retreat', shove: wall && dist(B) <= 1, ok: (wall ? sh.ok : true) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? 'Prova: sem recuar' : rooted ? rooted.name : sh.why });
+    out.push({ type: 'retreat', id: 'retreat', shove: wall && dist(B) <= 1, ok: (wall ? sh.ok : true) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? `${tr.label || 'Prova'}: sem recuar` : rooted ? rooted.name : sh.why });
     out.push({ type: 'hold', id: 'hold', ok: true });
-    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = 'Prova: sem itens'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
+    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = `${tr.label || 'Prova'}: sem itens`; } else if (it.use.heal && f.status.feral) { ok = false; why = 'A fera não bebe poção'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
     return out;
   }
 
@@ -185,7 +187,7 @@
       const ti = B.traps.findIndex(t => t.cell === nx && t.owner !== f.side);
       if (ti >= 0) { triggered = B.traps.splice(ti, 1)[0]; break; }
     }
-    if (f.pos !== from) { emit(B, { t: 'move', side: f.side, from, to: f.pos, kind }); f.flags.moves = (f.flags.moves || 0) + 1; }
+    if (f.pos !== from) { emit(B, { t: 'move', side: f.side, from, to: f.pos, kind }); f.flags.moves = (f.flags.moves || 0) + 1; if (steps < 0) f.flags.backs = (f.flags.backs || 0) + 1; }   // backs: o voto "Sem recuar" (src/game/sublineages.js)
     if (triggered) triggerTrap(B, f, triggered);
     return Math.abs(f.pos - from);
   }
@@ -424,6 +426,10 @@
       f.mp = Math.max(0, f.mp - 4); emit(B, { t: 'mana', side: f.side, mp: f.mp });
       const n = Math.max(1, Math.round(f.d.hpMax * (poison.power || 0.035) * dotMul(B, poison))); dealDamage(B, f === B.p ? B.e : B.p, f, n, { dot: true, kind: 'poison' }); if (B.over) return 'dead';
     }
+    const plague = f.status.plague;
+    if (plague) {             // Praga (mortos da Necrópole, vertente Morto-Vivo): 2% da vida por camada, até 3 — fraca sozinha, cruel acumulada
+      const n = Math.max(1, Math.round(f.d.hpMax * 0.02 * plague.stacks * dotMul(B, plague))); dealDamage(B, other(B, f), f, n, { dot: true, kind: 'plague' }); if (B.over) return 'dead';
+    }
     const bur = f.status.burden;
     if (bur && bur.amount > 0) {                       // Runa do Fardo: a parte adiada do golpe pesado chega em parcelas iguais
       let n = Math.ceil(bur.amount / Math.max(1, bur.turns)); bur.amount -= n;
@@ -519,6 +525,13 @@
   }
   function castSkill(B, f, sk, o = {}) {
     const t = other(B, f), d0 = dist(B);
+    // Imitar (vertente Máscara, src/game/sublineages.js): vira a última habilidade que o oponente usou nesta luta
+    if (sk.special === 'mimic') {
+      const m = t.flags.lastSkill && D.skills[t.flags.lastSkill];
+      if (!m) { emit(B, { t: 'text', side: f.side, text: 'Nada a imitar', icon: 'mask' }); return; }
+      emit(B, { t: 'ench', id: 'sl_mimic', side: f.side, skill: m.id }); sk = m; f.flags.mimicRound = B.round;
+    } else if (sk.id !== 'strike' && sk.kind !== 'heal') { f.flags.lastSkill = sk.id; f.flags.lastSkillRound = B.round; if (Game.subOnFoeSkill) Game.subOnFoeSkill(B, t); }
+    if (sk.id !== 'strike') f.flags.casts = (f.flags.casts || 0) + 1;      // o voto "Sem técnica" quebra com qualquer habilidade
     if (sk.kind === 'heal') { const n = Math.round(f.d.hpMax * sk.heal * (1 + f.d.m.magicMul) + f.d.at.int * 0.8); emit(B, { t: 'cast', side: f.side, skill: sk.id }); heal(B, f, n, sk.id); return; }
     if (sk.kind === 'buff' && sk.cleanse) for (const id of Object.keys(f.status)) if (D.statuses[id] && D.statuses[id].kind === 'bad') removeStatus(B, f, id);
     if (sk.kind === 'buff' && sk.mpGain) { f.mp = Math.min(f.d.mpMax, f.mp + sk.mpGain); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
@@ -629,7 +642,10 @@
   function useItem(B, f, id) {
     const it = D.consumables[id]; if (!it || !(f.bag[id] > 0)) throw new Error('item indisponível: ' + id);
     if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) throw new Error('item ilegal: limite de poções');
+    if (it.use.heal && f.status.feral) throw new Error('item ilegal: forma de fera');      // Uivo (vertente Fera): garra não segura frasco
     const u = it.use; f.bag[id]--; if (u.heal) f.flags.heals = (f.flags.heals || 0) + 1; if (f.bag[id] <= 0) delete f.bag[id]; B.stats.items++;
+    f.flags.items = (f.flags.items || 0) + 1;            // o voto do Juramentado (src/game/sublineages.js) quebra com qualquer item
+    for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onItem) def.onItem({ B, f, id, rt: r.rt }); }
     emit(B, { t: 'item', side: f.side, id });
     if (u.heal) heal(B, f, Math.round(f.d.hpMax * u.heal), id);
     if (u.mana) { f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * u.mana); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
@@ -646,7 +662,7 @@
   function create(o) {
     const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
       extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, heavyTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
-      foeDef: o.foeDef || null, arena: o.arena || null, night: !!o.night };
+      foeDef: o.foeDef || null, arena: o.arena || null, night: !!o.night, moon: o.moon || null };
     // escada de ligas (src/game/arena.js): cada nível de diferença pesa no dano dos dois lados. Só na escada; o resto do jogo não muda
     const edge = Game.levelEdge ? Game.levelEdge(B.foeDef, B.p.level, B.e.level) : 0;
     if (edge) { B.edge = edge; B.e.dmgMul = +(B.e.dmgMul * (1 + edge)).toFixed(4); B.p.dmgMul = +(B.p.dmgMul * (1 - edge)).toFixed(4); }

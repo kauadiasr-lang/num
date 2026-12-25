@@ -28,6 +28,8 @@
     // boca de covil a menos de 1 500 passos: vista (guardada à parte porque a do meio fica a 54% de quem sai, e no mapa ela
     // é desenhada no centro — deduzir pelo trecho marcava como vista uns 5 000 passos antes de passar por ela)
     if (Game.caveSpots) { const m = store(state); for (const cv of Game.caveSpots(r.from, r.to)) if (Math.abs(cv.x - r.x) < 1500 && !(m.c = m.c || []).includes(cv.id)) m.c.push(cv.id); }
+    // … e a entrada de uma subregião, pelo mesmo motivo (fica guardada em m.r)
+    if (Game.regionSpots) { const m = store(state); for (const rg of Game.regionSpots(r.from, r.to)) if (Math.abs(rg.x - r.x) < 1500 && !(m.r = m.r || []).includes(rg.id)) m.r.push(rg.id); }
     return Game.mapReveal(state, p.city, p.s);
   };
   const count = n => { let k = 0; for (n >>>= 0; n; n &= n - 1) k++; return k; };
@@ -60,6 +62,12 @@
       // locked: trancado até a missão de quem sabe abrir (src/game/unlocks.js); o mapa põe um cadeado no lugar do visto de limpo
       caves.push({ id, city, s, seen, cleared: !!(fresh && cs.room >= (Game.CAVE ? Game.CAVE.ROOMS : 3)), open: !!(fresh && cs.chest), locked: !!Game.caveUnlocked && !Game.caveUnlocked(state, id) });
     }
+    // subregiões (src/game/regions.js): as de terra de cidade ficam no raio dela (à mesma distância nos dois sentidos); a Feira e a
+    // Necrópole são da Terra do Meio e o desenho as põe em volta da praça do centro (city null)
+    const regions = [];
+    for (const id of D.regionOrder || []) { const Rg = D.regions[id], city = Rg.side === 'city' ? D.cityOrder.find(c => D.cityBiome[c] === Rg.land) || null : null;
+      if (Rg.side === 'city' && !city) continue;
+      regions.push({ id, city, s: city ? Rg.at : HALF, seen: (m.r || []).includes(id) || !!((w.regions || {})[id] && w.regions[id].seen) }); }
     const lands = {}; for (const b in D.biomes || {}) lands[b] = disc.includes('biome:' + b);
     const journeys = [];
     if (Game.journeyOf && D.journeys) for (const c of D.cityOrder) {
@@ -70,7 +78,7 @@
     // na floresta a viagem sem destino continua guardada (a trilha sai da placa do meio): o marcador fica na floresta
     const hero = r && scene !== 'forest' ? Object.assign(Game.mapSpot(r.from, r.to, r.x), { road: true }) : { city: w.city, s: null, road: false, forest: scene === 'forest' };
     const seg = {}; for (const c of D.cityOrder) seg[c] = bits(m.s, c);
-    return { seg, cities, caves, lands, forest: disc.includes('forest'), journeys, hero, route: r ? { from: r.from, to: r.to } : null, coverage: Game.mapCoverage(state) };
+    return { seg, cities, caves, regions, lands, forest: disc.includes('forest'), journeys, hero, route: r ? { from: r.from, to: r.to } : null, coverage: Game.mapCoverage(state) };
   };
 
   /** Save: só cidades que existem e máscaras de 30 trechos. */
@@ -78,6 +86,9 @@
     if (!src || typeof src !== 'object') return undefined;
     const clean = o => { const out = {}; if (o && typeof o === 'object') for (const c of D.cityOrder) { const v = o[c]; if (typeof v === 'number' && isFinite(v)) { const b = (v >>> 0) & ((1 << N) - 1); if (b) out[c] = b; } } return out; };
     const c = Array.isArray(src.c) ? src.c.filter((id, i, a) => D.caves && D.caves[id] && a.indexOf(id) === i) : [];
-    return Object.assign({ s: clean(src.s), v: clean(src.v) }, c.length ? { c } : {});
+    const r = Array.isArray(src.r) ? src.r.filter((id, i, a) => D.regions && D.regions[id] && a.indexOf(id) === i) : [];
+    // c (covis) e r (subregiões) na ordem em que vieram: o save volta byte a byte igual
+    const out = { s: clean(src.s), v: clean(src.v) }; for (const k of Object.keys(src)) { if (k === 'c' && c.length) out.c = c; if (k === 'r' && r.length) out.r = r; }
+    return out;
   };
 })(typeof window !== 'undefined' ? window : globalThis);

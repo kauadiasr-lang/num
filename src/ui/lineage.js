@@ -86,6 +86,40 @@
     box.append(el('div', { class: 'card row lin-detail' }, el('span', { class: 'lin-ico', html: I().svg(n.icon, 24) }),
       el('div', { class: 'grow' }, el('div', { class: 'item__name' }, n.name, ' ', el('span', { class: 'chip chip--sm' }, sk ? 'Técnica' : 'Passiva')), el('div', { class: 'item__meta' }, sk ? sk.desc : n.desc),
         el('div', { class: 'item__meta' }, meta + ' · ' + reqTxt)), act));
+    if (D.subs) box.append(subBox(redraw));
+    return box;
+  }
+
+  // ---------- a vertente (src/game/sublineages.js): desperta, os três nós dela; antes, onde fica o rito de cada uma ----------
+  function subBox(redraw) {
+    const hero = Run.state.hero, subs = (D.subOrder || []).map(id => D.subs[id]).filter(S => S.from.includes(hero.lineage));
+    if (!subs.length) return null;
+    const S = hero.sub && D.subs[hero.sub];
+    if (!S) {
+      const box = el('div', { class: 'card stack lin-sub' }, el('div', { class: 'item__name' }, 'Vertentes'),
+        el('p', { class: 'prose muted' }, `A partir do nível ${Game.SUB_LEVEL}, uma vertente desta linhagem pode despertar num rito fora da cidade (só uma por herói).`));
+      for (const V of subs) box.append(el('div', { class: 'lin-line', style: { '--lin': V.color } }, el('span', { html: I().svg(V.icon, 16), style: { color: V.color } }),
+        el('span', null, el('b', null, V.name + ': '), `${V.gift.text} Rito: ${D.regions[V.region].name}. ${V.rite.when}`)));
+      return box;
+    }
+    const box = el('div', { class: 'card stack lin-sub', style: { '--lin': S.color } },
+      el('div', { class: 'row', style: { gap: '.5rem', alignItems: 'center' } }, el('span', { class: 'lin-ico', html: I().svg(S.icon, 24), style: { color: S.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Vertente: ${S.name}`), el('div', { class: 'item__meta' }, S.oath))),
+      el('div', { class: 'lin-line' }, el('span', { html: I().svg(S.gift.icon, 16) }), el('span', null, el('b', null, S.gift.name + ': '), S.gift.text)),
+      el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, S.flaw)));
+    for (const n of S.nodes) {
+      const st = Game.linNodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
+      const act = st === 'learned' ? UI.chip('check', 'Aprendido', 'chip--gold') : UI.btn(st === 'available' ? `Aprender (${n.cost})` : st === 'poor' ? `${n.cost} pontos` : 'Bloqueado', { variant: st === 'available' ? 'primary' : 'ghost', cls: 'btn--sm', icon: st === 'locked' ? 'lock' : 'plus', sfx: 'none',
+        disabled: st !== 'available', why: st === 'locked' ? 'Pede um dos dois primeiros nós da vertente.' : `Custa ${n.cost} ponto(s); você tem ${hero.linPoints}.`,
+        onClick: () => { if (!Game.learnLinNode(hero, n.id)) return; AoB.Audio.play('unlock'); AoB.Audio.play('reveal_rare', { delay: 0.1, vol: 0.6 }); UI.banner(n.name, S.name, { kind: 'gold', ms: 1300 }); Run.save(); redraw(); } });
+      box.append(el('div', { class: `item lin-subnode is-${st}` }, el('span', { class: 'item__ico', html: I().svg(n.icon, 22), style: { color: S.color } }),
+        el('div', { class: 'grow' }, el('div', { class: 'item__name' }, n.name, ' ', el('span', { class: 'chip chip--sm' }, sk ? 'Técnica' : 'Passiva')), el('div', { class: 'item__meta' }, sk ? sk.desc : n.desc)), act));
+    }
+    // o voto do Juramentado: qual ação some das lutas (troca a qualquer hora fora da luta)
+    if (hero.sub === 'juramentado' && D.vows) {
+      const row = el('div', { class: 'row wrap', style: { gap: '.35rem' } }, el('b', null, 'Voto:'));
+      for (const v of Object.values(D.vows)) row.append(UI.btn(v.name, { variant: hero.vow === v.id ? 'primary' : 'ghost', cls: 'btn--sm', icon: v.icon, tip: v.text, onClick: () => { Game.setVow(hero, v.id); AoB.Audio.play('equip', { vol: 0.5 }); Run.save(); redraw(); } }));
+      box.append(row);
+    }
     return box;
   }
 

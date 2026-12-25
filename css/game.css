@@ -710,3 +710,44 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .stable__stat b { font-variant-numeric: tabular-nums; }
 .stable__mine.is-on { box-shadow: inset 0 0 0 2px var(--pn-acc, var(--gold)); }
 @media (max-width: 760px) { .stable__card { flex-direction: column; align-items: stretch; } .stable__pic { align-self: center; } }
+
+/* ---------- Subregiões (src/scenes/region.js, src/ui/regions.js) ---------- */
+/* medidor do corpo: frio (azul que esvazia) no Posto do Gelo, calor (vermelho que enche) no Altar do Sol; perigo pisca com borda */
+.bar--cold .bar__fill { background: linear-gradient(180deg, #8cc4ea, #2f6596); }
+.bar--heat .bar__fill { background: linear-gradient(180deg, #ffc46b, #d2452c); }
+.rg-meter { margin-top: .3rem; min-width: 11rem; width: 100%; }
+.rg-meter.is-danger { border-color: #ff8a6a; animation: rgDanger .9s ease-in-out infinite; }
+@keyframes rgDanger { 50% { box-shadow: inset 0 2px 4px rgba(0,0,0,.7), 0 0 10px rgba(255,110,80,.75); } }
+.reduce-motion .rg-meter.is-danger { animation: none; box-shadow: 0 0 0 2px #ff8a6a; }
+/* a mão no bolso (Vila das Máscaras): o aviso fica acima da cabeça de quem tenta, em vermelho, e aceita toque */
+.pz-prompt.rg-alert { pointer-events: auto; cursor: pointer; background: rgba(60,10,12,.94); border-color: #ff8a6a; }
+.pz-prompt.rg-alert b { color: #ffd0b8; }
+.pz-prompt.rg-alert.is-on { animation: rgAlert .28s var(--ease-out); }
+@keyframes rgAlert { from { transform-origin: 50% 100%; filter: brightness(1.8); } }
+/* pino da subregião na linha da estrada: a cor do lugar */
+.pz-map .rd-pin--region { color: #f8f2e2; background: radial-gradient(circle at 35% 30%, var(--pin, #8fae7a), #1b1612 120%); border-color: var(--pin, #8fae7a); }
+/* janelas dos lugares */
+.wager { width: 100%; cursor: pointer; } .wager.is-on, .vow.is-on, .card.is-on { border-color: var(--pn-acc, var(--bronze-4)); box-shadow: 0 0 0 1px var(--pn-acc, var(--bronze-4)) inset; }
+.wager__odds { font: 700 1.25rem var(--font-num); color: var(--pn-acc2, var(--bronze-4)); }
+.vow { width: 100%; cursor: pointer; }
+.moon-row { flex-wrap: wrap; }
+.moon-pip { display: grid; justify-items: center; gap: .15rem; font-size: .72rem; color: var(--marble-dim); }
+.moon-pip i { width: 1.4rem; height: 1.4rem; border-radius: 50%; background: #1c1a24; border: 1px solid rgba(240,230,200,.4); box-shadow: inset 0 0 0 0 #efe6c8; }
+.moon-pip.is-today i { outline: 2px solid var(--pn-acc, #f2c14e); outline-offset: 2px; }
+.moon-pip--1 i { box-shadow: inset -0.45rem 0 0 0 #efe6c8; } .moon-pip--2 i { box-shadow: inset -0.7rem 0 0 0 #efe6c8; } .moon-pip--3 i { box-shadow: inset -1rem 0 0 0 #efe6c8; }
+.moon-pip--4 i { background: #efe6c8; } .moon-pip--5 i { box-shadow: inset 1rem 0 0 0 #efe6c8; } .moon-pip--6 i { box-shadow: inset 0.7rem 0 0 0 #efe6c8; } .moon-pip--7 i { box-shadow: inset 0.45rem 0 0 0 #efe6c8; }
+.bounty-stars { display: flex; gap: .5rem; justify-content: center; color: #4a3f34; }
+.bounty-stars .is-on { color: #f2c14e; filter: drop-shadow(0 0 4px rgba(242,193,78,.6)); }
+.haggle__range { width: 100%; accent-color: var(--pn-acc, #dfca8f); }
+.haggle__offer { font: 700 1rem var(--font-num); text-align: center; }
+.haggle__mood { min-height: 1.4em; font-style: italic; color: var(--pn-acc, #dfca8f); text-align: center; }
+.haggle__pips { display: flex; gap: .3rem; } .haggle__pips span { width: .8rem; height: .8rem; border-radius: 50%; border: 1px solid var(--pn-acc, #dfca8f); }
+.haggle__pips span.is-on { background: var(--pn-acc, #dfca8f); }
+/* roubo: ponteiro sobre a faixa em que o dono olha para o outro lado */
+.steal { position: relative; height: 2.2rem; border-radius: 6px; background: linear-gradient(90deg, #3a1816, #2a1210); border: 1px solid rgba(255,200,160,.35); overflow: hidden; }
+.steal__win { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(45deg, rgba(240,230,200,.55) 0 6px, rgba(240,230,200,.35) 6px 12px); border-left: 2px solid #f4efe0; border-right: 2px solid #f4efe0; }
+.steal__needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: #ffd27a; box-shadow: 0 0 6px #ffb24a; }
+.steal.is-ok { border-color: #9fe0b6; } .steal.is-ok .steal__needle { background: #9fe0b6; }
+.steal.is-bad { border-color: #ff6a5a; animation: rgShake .3s linear; } .steal.is-bad .steal__needle { background: #ff6a5a; }
+@keyframes rgShake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.reduce-motion .steal.is-bad { animation: none; }

@@ -33,6 +33,7 @@
       const R = Game.ROAD, bid = Game.biomeAt(Game.roadLayout(r.from, r.to), r.x), biome = D.biomes[bid], end = r.to ? R.LEN : R.CROSS, left = Math.max(1, Math.ceil((end - r.x) / 10000));
       const way = r.to ? `de ${D.cities[r.from].name} para ${D.cities[r.to].name}` : `que sai de ${D.cities[r.from].name}`;
       if (scene === 'cave') { const cv = (Game.caveSpots(r.from, r.to) || []).find(s => Math.abs(s.x - r.x) < 2500); if (cv) return `Dentro do ${D.caves[cv.id].name}, na estrada ${way}.`; }
+      if (scene === 'region') { const rg = (Game.regionSpots(r.from, r.to) || []).find(s => Math.abs(s.x - r.x) < 2500); if (rg) return `${D.regions[rg.id].name}, na beira da estrada ${way}.`; }
       const goal = r.to ? '' : ' até a placa do meio, onde você escolhe o caminho';
       return `Na estrada ${way}${biome ? `, ${IN[bid] || 'em'} ${biome.name}` : ''}. Falta${left > 1 ? 'm' : ''} ${left} légua${left > 1 ? 's' : ''}${goal}.`;
     }
@@ -55,6 +56,10 @@
       if (Q) return { icon: 'lock', name: `${C.name} (trancado)`, text: `Na estrada, ${near}. ${Q.sealed} Quem abre: missão "${Q.name}", na taverna de ${D.cities[Q.city].name} (nível ${Q.minLevel}).` };
       const st = cv.cleared ? (cv.open ? 'Limpo nesta semana, baú aberto.' : 'Chefe vencido nesta semana; o baú ainda está lá.') : 'Três salas e um chefe. Muda toda semana.';
       return { icon: C.icon || 'skull', name: C.name, text: `Na estrada, ${near}. ${st}` };
+    }
+    if (sp.kind === 'region') {
+      const Rg = D.regions[sp.id], near = Rg.side === 'city' ? `a ${Math.max(1, Math.round(Rg.at / 10000))} légua${Math.round(Rg.at / 10000) > 1 ? 's' : ''} de ${D.cities[D.cityOrder.find(c => D.cityBiome[c] === Rg.land)].name}` : Rg.at < Game.ROAD.CROSS ? 'antes da placa do meio, em toda viagem' : 'depois da placa do meio, em toda viagem com destino';
+      return { icon: Rg.icon, name: Rg.name, text: `Na estrada, ${near}. ${Rg.rule.name}: ${Rg.rule.text}` };
     }
     if (sp.kind === 'journey') {
       const j = v.journeys.find(x => x.city === sp.id);
@@ -79,7 +84,7 @@
     const key = (kind, label) => { const d = Math.min(3, g.devicePixelRatio || 1), cv2 = el('canvas', { width: Math.round(32 * d), height: Math.round(24 * d), 'aria-hidden': 'true' });
       AoB.Render.worldMapKey(cv2, kind); return el('span', { class: 'wmap__key' }, cv2, label); };
     const legend = el('div', { class: 'wmap__legend' },
-      key('hero', 'Você'), key('cave', 'Covil'), key('cleared', 'Covil limpo na semana'), v.caves.some(c => c.locked) ? key('locked', 'Covil trancado') : null, v.journeys.length ? key('journey', 'Jornada') : null,
+      key('hero', 'Você'), key('cave', 'Covil'), key('cleared', 'Covil limpo na semana'), v.caves.some(c => c.locked) ? key('locked', 'Covil trancado') : null, v.journeys.length ? key('journey', 'Jornada') : null, (v.regions || []).some(r => r.seen) ? key('region', 'Subregião') : null,
       key('cloud', 'Nuvens: não andou'),
       el('span', { class: 'grow' }),
       el('span', { class: 'wmap__pct', 'data-tip': 'Trechos de estrada já andados a pé (a caravana não mostra o caminho)' }, el('b', null, pct + '%'), ' das estradas andadas'));

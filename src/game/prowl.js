@@ -62,7 +62,8 @@
   /** Onde ela fica: `ahead` unidades à frente do herói (fora da tela), empurrada para longe de encontros e bocas de covil; null se não couber. */
   Game.prowlSpot = function (state, x, dir, ahead) {
     const trip = state.world.road; if (!trip) return null;
-    const R = Game.ROAD, busy = (Game.encList ? Game.encList(state, 'road').map(e => e.x) : []).concat(Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []);
+    const R = Game.ROAD, busy = (Game.encList ? Game.encList(state, 'road').map(e => e.x) : []).concat(Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : [],
+      Game.regionSpots ? Game.regionSpots(trip.from, trip.to).map(s => s.x + 60) : []);       // nem na boca de uma subregião
     let p = x + dir * ahead;
     for (let n = 0; n < 4 && busy.some(b => Math.abs(b - p) < CLEAR); n++) p += dir * CLEAR;
     const top = trip.to ? R.LEN - R.GATE - END * 0.6 : R.CROSS - CLEAR;      // sem destino, nada depois da placa do meio (o herói não chega lá)

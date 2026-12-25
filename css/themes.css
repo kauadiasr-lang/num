@@ -232,6 +232,60 @@
   background: linear-gradient(135deg, #f3d38c, #a7782f 55%, #5a3c14); box-shadow: 0 1px 1px rgba(0,0,0,.6); }
 [data-theme='map'] .panel::before { top: 6px; left: 6px; } [data-theme='map'] .panel::after { bottom: 6px; right: 6px; }
 
+/* ---------- Subregiões (src/ui/regions.js): cada uma no material dela ---------- */
+/* Necrópole: osso e musgo sobre pedra de cripta, cantos de ferro batido */
+[data-theme='necro'] {
+  --pn-bg: radial-gradient(70% 45% at 50% 0%, rgba(150,190,130,.09), transparent 70%), var(--noise), linear-gradient(180deg, #232821, #191d17 60%, #121510);
+  --pn-edge: #4a5443; --pn-ring: rgba(170,200,150,.28); --pn-radius: 4px 4px 14px 14px;
+  --pn-acc: #b7d09f; --pn-acc2: #e0d6b8; --pn-title: #ecf0e0; --pn-rule: rgba(183,208,159,.22);
+  --pn-card: rgba(10,14,9,.6); --pn-card-edge: rgba(183,208,159,.22); --pn-card-hi: rgba(32,40,28,.88); --pn-chip-edge: rgba(183,208,159,.38);
+  --pn-backdrop: rgba(8,14,8,.66);
+}
+[data-theme='necro'] .panel::before, [data-theme='necro'] .panel::after { width: 12px; height: 12px; border: 0; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #e0d6b8, #6f6a58 60%, #2a2820); }
+/* Vila das Máscaras: laca vermelha e ouro */
+[data-theme='mask'] {
+  --pn-bg: radial-gradient(80% 50% at 50% 0%, rgba(255,190,120,.1), transparent 70%), var(--noise), linear-gradient(180deg, #3a1618, #2a0f11 60%, #1f0a0c);
+  --pn-edge: #7a2a2a; --pn-ring: rgba(240,190,110,.32); --pn-radius: 2px 18px 2px 18px;
+  --pn-acc: #f0c070; --pn-acc2: #f19a8a; --pn-title: #fbe6c4; --pn-rule: rgba(240,192,112,.24);
+  --pn-card: rgba(20,6,8,.6); --pn-card-edge: rgba(240,192,112,.24); --pn-card-hi: rgba(60,20,22,.88); --pn-chip-edge: rgba(240,192,112,.4);
+  --pn-backdrop: rgba(24,6,8,.6);
+}
+[data-theme='mask'] .panel::before, [data-theme='mask'] .panel::after { width: 14px; height: 14px; border: 0; transform: rotate(45deg); background: linear-gradient(135deg, #f7d58a, #b0782c); }
+/* Recife dos Piratas: tábua de convés molhada, latão */
+[data-theme='sea'] {
+  --pn-bg: repeating-linear-gradient(0deg, rgba(0,0,0,.08) 0 1px, transparent 1px 22px), var(--noise), linear-gradient(180deg, #16303a, #10242c 60%, #0b1a20);
+  --pn-edge: #2f5866; --pn-ring: rgba(140,210,220,.3); --pn-radius: 10px;
+  --pn-acc: #8fd6e0; --pn-acc2: #e8c27a; --pn-title: #def4f6; --pn-rule: rgba(143,214,224,.22);
+  --pn-card: rgba(6,16,20,.6); --pn-card-edge: rgba(143,214,224,.22); --pn-card-hi: rgba(20,46,56,.88); --pn-chip-edge: rgba(143,214,224,.4);
+  --pn-backdrop: rgba(4,14,20,.62);
+}
+[data-theme='sea'] .panel::before, [data-theme='sea'] .panel::after { width: 12px; height: 12px; border: 2px solid #e8c27a; border-radius: 50%; }
+/* Posto do Gelo: gelo azul com geada nos cantos */
+[data-theme='snow'] {
+  --pn-bg: radial-gradient(80% 50% at 50% 0%, rgba(220,240,255,.12), transparent 70%), var(--noise), linear-gradient(180deg, #23323f, #1a2631 60%, #131c25);
+  --pn-edge: #4c6a80; --pn-ring: rgba(200,230,250,.34); --pn-radius: 3px;
+  --pn-acc: #bfe2f7; --pn-acc2: #f2c48a; --pn-title: #f0f8ff; --pn-rule: rgba(191,226,247,.24);
+  --pn-card: rgba(10,16,24,.6); --pn-card-edge: rgba(191,226,247,.24); --pn-card-hi: rgba(32,46,60,.88); --pn-chip-edge: rgba(191,226,247,.4);
+  --pn-backdrop: rgba(10,18,28,.62);
+}
+[data-theme='snow'] .panel::before, [data-theme='snow'] .panel::after { border-color: #dff1fc; border-style: dotted; }
+/* Altar do Sol Vermelho: arenito quente, brasa */
+[data-theme='sun'] {
+  --pn-bg: radial-gradient(70% 50% at 50% 0%, rgba(255,150,80,.14), transparent 70%), var(--noise), linear-gradient(180deg, #3d2416, #2c190f 60%, #21120a);
+  --pn-edge: #7e4426; --pn-ring: rgba(250,170,100,.32); --pn-radius: 0 0 16px 16px;
+  --pn-acc: #f6b26b; --pn-acc2: #f7d77a; --pn-title: #fde8cc; --pn-rule: rgba(246,178,107,.24);
+  --pn-card: rgba(22,12,6,.6); --pn-card-edge: rgba(246,178,107,.24); --pn-card-hi: rgba(62,36,20,.88); --pn-chip-edge: rgba(246,178,107,.4);
+  --pn-backdrop: rgba(28,12,4,.6);
+}
+[data-theme='sun'] .panel::before, [data-theme='sun'] .panel::after { width: 14px; height: 14px; border: 0; border-radius: 50%; background: radial-gradient(circle, #ffd27a, #e0503a 60%, transparent 70%); }
+/* Mosteiro do Silêncio: pedra cinza clara e sino de bronze (o único painel claro-sobre-escuro mais frio e calmo) */
+[data-theme='monk'] {
+  --pn-bg: var(--noise), linear-gradient(180deg, #2b2a28, #22211f 60%, #1b1a18);
+  --pn-edge: #59554c; --pn-ring: rgba(220,210,180,.26); --pn-radius: 14px;
+  --pn-acc: #e0c48a; --pn-acc2: #c9d1d8; --pn-title: #f3efe4; --pn-rule: rgba(224,196,138,.2);
+  --pn-card: rgba(14,13,12,.58); --pn-card-edge: rgba(224,196,138,.2); --pn-card-hi: rgba(44,42,38,.88); --pn-chip-edge: rgba(224,196,138,.36);
+}
+
 /* celular deitado: o título condensado volta ao tamanho dos outros (o de base cai para 1rem nessa altura) */
 @media (max-height: 460px) {
   [data-theme='smith'] .panel__title, [data-theme='armorer'] .panel__title, [data-theme='forge'] .panel__title, [data-theme='beco'] .panel__title { font-size: 1.15rem; letter-spacing: .16em; }

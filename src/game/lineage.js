@@ -141,6 +141,7 @@
   /** Renunciar: a linhagem some, os pontos gastos voltam (para uma linhagem futura) e as habilidades saem da barra. */
   Game.renounceLineage = function (hero) {
     if (!hero.lineage) return false;
+    if (hero.sub && Game.dropSub) Game.dropSub(hero);            // a vertente brota da linhagem: sem ela, cai junto
     for (const id of hero.linNodes) { const n = D.linNodes[id]; if (n) hero.linPoints += n.cost; }
     const gone = new Set(hero.linNodes.map(id => D.linNodes[id] && D.linNodes[id].skill).filter(Boolean));
     hero.loadout = hero.loadout.filter(s => !gone.has(s)); hero.lineage = null; hero.linNodes = []; Game.lineageLook(hero); return true;
@@ -150,7 +151,8 @@
   Game.lineageLook = function (hero) { for (const id in LOOK_OF) { const k = LOOK_OF[id]; if (hero.lineage === id) hero.look[k] = true; else delete hero.look[k]; } };
 
   Game.linNodeState = function (hero, id) {
-    const n = D.linNodes[id]; if (!n || n.lineage !== hero.lineage) return 'locked';
+    // nó de vertente (src/game/sublineages.js): pede a vertente desperta, não a linhagem
+    const n = D.linNodes[id]; if (!n || (n.sub ? n.sub !== hero.sub || !hero.sub : n.lineage !== hero.lineage)) return 'locked';
     if (hero.linNodes.includes(id)) return 'learned';
     if (n.req.length && !n.req.some(r => hero.linNodes.includes(r))) return 'locked';
     return (hero.linPoints || 0) >= n.cost ? 'available' : 'poor';
@@ -162,5 +164,5 @@
     return true;
   };
   /** Habilidades que a linhagem dá (entram em Game.knownSkills). */
-  Game.lineageSkills = hero => (hero.lineage ? hero.linNodes.map(id => D.linNodes[id]).filter(n => n && n.lineage === hero.lineage && n.skill).map(n => n.skill) : []);
+  Game.lineageSkills = hero => (hero.lineage ? hero.linNodes.map(id => D.linNodes[id]).filter(n => n && (n.sub ? n.sub === hero.sub : n.lineage === hero.lineage) && n.skill).map(n => n.skill) : []);
 })(typeof window !== 'undefined' ? window : globalThis);

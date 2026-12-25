@@ -1,0 +1,358 @@
+/* Subregiões — as janelas de cada lugar (as regras moram em src/game/regions.js, regionverbs.js e sublineages.js; a cena em
+ * src/scenes/region.js). Aqui só se mostra: o que custa, o que acontece e por que não dá, ANTES de apertar. Cada lugar abre no
+ * material dele (css/themes.css): osso e musgo na Necrópole, laca e ouro na Vila das Máscaras, lona na Feira, gelo no Posto...
+ * Os minijogos (pechincha, roubo) são curtos e explicam a regra na própria tela. */
+(function (g) {
+  'use strict';
+  const AoB = g.AoB, Game = AoB.Game, D = AoB.Data, UI = AoB.UI, el = AoB.el, I = () => AoB.Icons, Run = () => AoB.Run;
+  const THEME = { mascaras: 'mask', recife: 'sea', feira: 'camp', necropole: 'necro', uivos: 'grove', cogumelos: 'grove', gelo: 'snow', mosteiro: 'monk', desterrados: 'beco', sol: 'sun' };
+  const coin = n => UI.chip('coin', AoB.fmt(n), 'chip--gold');
+  const save = () => { Run().save(); AoB.bus.emit('gold-changed'); };
+  const prose = t => el('p', { class: 'prose' }, t);
+  const tip = (icon, text) => el('div', { class: 'res__tip' }, el('span', { html: I().svg(icon, 20) }), el('div', null, text));
+  function open(ctx, o) { if (UI.bannerOff) UI.bannerOff(); return ctx.after(UI.open(Object.assign({ theme: THEME[ctx.id], width: '30rem' }, o))); }
+  function matRow(m, n) { const M = D.mats[m]; return el('div', { class: 'item rar rar--rare', style: { '--rc': M.color } }, el('span', { class: 'item__ico', html: I().svg(M.icon, 24), style: { color: M.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, n ? `${n} × ${M.name}` : M.name), el('div', { class: 'item__meta' }, M.desc))); }
+  function rewardChips(p) {
+    const bits = [];
+    if (p.gold) bits.push(UI.chip('coin', '+' + AoB.fmt(p.gold), 'chip--gold')); if (p.xp) bits.push(UI.chip('star', `+${p.xp} XP`));
+    for (const it of p.items || []) bits.push(UI.chip(D.consumables[it] ? 'potion' : 'bag', D.item(it).name));
+    if (p.mat) bits.push(UI.chip(D.mats[p.mat].icon, `+${p.n || 1} ${D.mats[p.mat].name}`));
+    return el('div', { class: 'row enc-paid', style: { gap: '.35rem', flexWrap: 'wrap' } }, ...bits);
+  }
+  function levelNote(levels) { if (levels && levels.length) { AoB.Audio.play('levelup', { vol: 0.7, delay: 0.2 }); return prose(`Nível ${Run().state.hero.level}! Pontos para distribuir na Ficha.`); } return null; }
+
+  // ---------- página do guia (lida das tabelas: muda junto com o conteúdo) ----------
+  AoB.guidePage({ id: 'subregioes', label: 'Subregiões', icon: 'flag', order: 61.6, build() {
+    const sides = id => { const Rg = D.regions[id]; if (Rg.side !== 'city') return Rg.at < Game.ROAD.CROSS ? 'Terra do Meio, antes da placa' : 'Terra do Meio, depois da placa (só com destino)';
+      const c = D.cityOrder.find(k => D.cityBiome[k] === Rg.land); return c ? `Perto de ${D.cities[c].name}` : D.biomes[Rg.land].name; };
+    return [
+      { title: 'Lugares com regra própria', intro: 'Na beira da estrada, um portão pequeno com placa leva a uma subregião: um lugar que se anda como a praça, com gente própria, uma regra que muda o jeito de jogar e uma loja que não existe em outro canto (as peças com a marca do lugar não aparecem em nenhuma outra loja). Entrar não gasta hora; andar lá dentro gasta, como na estrada. Perder uma luta lá dentro joga você de volta na estrada.',
+        entries: D.regionOrder.map(id => { const Rg = D.regions[id]; return { icon: Rg.icon, name: Rg.name, tags: [['pin', sides(id)], ['star', `Nível ${Rg.lv}`]], text: `${Rg.rule.name}: ${Rg.rule.text}` }; }) },
+      { title: 'Vertentes (sublinhagens)', intro: `Quem já carrega uma linhagem pode despertar UMA vertente dela, a partir do nível ${Game.SUB_LEVEL}. O rito é numa subregião, numa hora certa, e pede material; o guardião luta com virada na metade da vida. A vertente traz um dom, um preço e três nós próprios na rede da linhagem (2 pontos de presente). Renunciar à linhagem leva a vertente junto.`,
+        entries: D.subOrder.map(id => { const S = D.subs[id]; return { icon: S.icon, name: S.name, tags: [['crown', S.from.map(l => D.lineages[l].name).join(' ou ')], ['pin', D.regions[S.region].name]], text: `${S.gift.name}: ${S.gift.text} Preço: ${S.flaw} Rito: ${S.rite.when}` }; }) },
+      { title: 'Procurado', intro: 'Roubar das bancas da Vila dos Desterrados e ser pego põe uma estrela no mural (até 3). Cada estrela manda um caçador de recompensa atrás de você em cada viagem: ele salta da beira da estrada e golpeia primeiro. Vencer tira uma estrela; perder custa 20% do ouro e limpa o nome. O escrivão do mural limpa tudo por ouro. Na Vila das Máscaras, o cartaz não vale (ninguém mostra o rosto).' },
+    ];
+  } });
+
+  const U = AoB.RegionUI = {};
+  U.themeOf = id => THEME[id];
+  /** Usar um lugar da subregião (a cena já parou o herói de frente para ele). */
+  U.use = function (ctx, p) {
+    const fn = KIND[p.kind]; if (fn) fn(ctx, p);
+  };
+
+  const KIND = {
+    // ---------- Vila das Máscaras ----------
+    masks(ctx) {
+      const { state } = ctx, body = el('div', { class: 'stack' });
+      const redraw = () => {
+        body.innerHTML = ''; const cur = Game.maskOf(state), worn = Game.masksWorn(state);
+        body.append(prose('Na vila ninguém mostra o rosto. Cada máscara abre uma porta diferente — e a vila trata você pela que está no seu rosto.'));
+        for (const m of Object.values(D.masks)) {
+          const on = cur === m.id;
+          body.append(el('div', { class: `card row${on ? ' is-on' : ''}`, style: { gap: '.7rem', alignItems: 'center' } },
+            el('span', { class: 'item__ico', html: I().svg(m.icon, 26), style: { color: m.color } }),
+            el('div', { class: 'grow' }, el('div', { class: 'item__name' }, m.name, worn.includes(m.id) ? el('small', { class: 'faint' }, ' · já vestida') : null), el('div', { class: 'item__meta' }, m.text)),
+            UI.btn(on ? 'Tirar' : 'Vestir', { variant: on ? 'ghost' : 'primary', cls: 'btn--sm', onClick: () => { Game.maskSet(state, on ? null : m.id); AoB.Audio.play('equip', { vol: 0.6 }); ctx.setLook(); save(); ctx.refresh(); redraw(); } })));
+        }
+        if (state.hero.lineage === 'sombras' && !state.hero.sub) body.append(tip('mask', `Quem carrega as Sombras e veste as três, em dias diferentes, pode pedir o rito do Sem-Rosto no palco (${worn.length}/3).`));
+      };
+      redraw(); open(ctx, { id: 'rg-masks', title: 'Varal de Máscaras', icon: 'mask', body, footer: [UI.btn('Pronto', { variant: 'primary', icon: 'check', onClick: function () { UI.top().close(); } })] });
+    },
+    oracle(ctx) {
+      const { state } = ctx;
+      if (Game.maskOf(state) !== 'corvo') { AoB.Audio.play('ui_deny'); ctx.say('"Só falo com Corvos." A cortina fecha antes de eu chegar perto.'); return; }
+      const body = el('div', { class: 'stack' }, prose('O Adivinho segura uma bola de vidro com as duas mãos. O que ele vê, ele conta para quem tem cara de pássaro.'));
+      for (const l of Game.oracle(state)) body.append(tip(l.icon, l.text));
+      AoB.Audio.play('star', { vol: 0.4 });
+      open(ctx, { id: 'rg-oracle', title: 'Tenda do Adivinho', icon: 'eye', body, footer: [UI.btn('Obrigado', { variant: 'primary', onClick: () => UI.top().close() })] });
+    },
+    async stage(ctx) {
+      const { state } = ctx, S = D.subs.mascara;
+      // o rito do Sem-Rosto também acontece no palco (é o lugar dele)
+      if (state.hero.lineage === 'sombras' && !state.hero.sub && Game.masksWorn(state).length >= 3) { riteCard(ctx, 'mascara'); return; }
+      if (Game.maskOf(state) !== 'touro') { AoB.Audio.play('ui_deny'); ctx.say('Os Touros só desafiam quem usa a mesma máscara.'); return; }
+      const f = Game.stageFoe(state);
+      if (!f) { ctx.say(`Três duelos hoje já. O palco descansa até amanhã.`); return; }
+      const n = (Game.regionState(state, 'mascaras').did.stage || 0) + 1;
+      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Palco dos Mascarados', icon: 'mask', yes: 'Subir', no: 'Ainda não', text: `Duelo ${n} de ${Game.STAGE.PER_DAY} hoje: ${f.name}, nível ${f.level}. Cair aqui não custa ouro — só orgulho.${S ? '' : ''}` });
+      if (ok && AoB.Engine.sceneId === 'region') ctx.fight(f, { stay: true });
+    },
+    // ---------- Recife dos Piratas ----------
+    tidecave(ctx) {
+      const { state } = ctx, td = Game.tide(state);
+      if (!td.low) { AoB.Audio.play('ui_deny'); ctx.say(`A boca da gruta está debaixo d'água. Maré baixa ${td.tomorrow ? 'amanhã ' : ''}às ${td.next}h.`); return; }
+      const p = Game.tideChest(state);
+      if (!p) { ctx.say('A gruta já foi revirada hoje. O mar traz coisa nova amanhã.'); return; }
+      save(); ctx.refresh(); AoB.Audio.play('chest_open', { vol: 0.7 }); AoB.Audio.play('coin_big', { vol: 0.5, delay: 0.4 });
+      open(ctx, { id: 'rg-tide', title: 'Gruta da Maré', icon: 'bag', body: el('div', { class: 'stack' }, prose('Entre as pedras molhadas, um baú que o mar deixou. A água volta daqui a pouco.'), rewardChips(p), levelNote(p.levels)),
+        footer: [UI.btn('Guardar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] });
+    },
+    wager(ctx) {
+      const { state } = ctx, rs = Game.regionState(state, 'recife'), body = el('div', { class: 'stack' });
+      let pickN = 0, pickK = 0;
+      const redraw = () => {
+        body.innerHTML = ''; const left = Game.WAGER.PER_DAY - (rs.did.wagers || 0);
+        body.append(prose('Os capitães apostam em quem luta. Você aposta em você: a aposta fica na mesa, e vencer paga a aposta de volta e mais as odds. Perder não custa ouro além da aposta.'));
+        if (left <= 0) { body.append(tip('coin', 'Os capitães já apostaram demais hoje. Volte amanhã.')); return; }
+        const caps = [0, 1, 2].map(n => { const f = Game.wagerFoe(state, n), odds = Game.wagerOdds(state, n);
+          return el('button', { type: 'button', class: `card row wager${pickN === n ? ' is-on' : ''}`, style: { gap: '.6rem', alignItems: 'center', textAlign: 'left' }, onclick: () => { pickN = n; AoB.Audio.play('ui_tick'); redraw(); } },
+            el('span', { class: 'item__ico', html: I().svg('skull', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `Nível ${f.level} · ${D.weaponClasses && D.weaponClasses[f.weapon.split('_')[1]] ? D.weaponClasses[f.weapon.split('_')[1]].name : ''}`)),
+            el('b', { class: 'wager__odds' }, `${odds}×`)); });
+        body.append(el('div', { class: 'stack', style: { gap: '.4rem' } }, ...caps));
+        const stakes = Game.WAGER.STAKES.map((f, k) => { const amt = Math.min(Game.WAGER.CAP(state.hero.level), Math.floor(state.hero.gold * f));
+          return UI.btn(`${Math.round(f * 100)}% · ${AoB.fmt(amt)}`, { variant: pickK === k ? 'primary' : 'ghost', cls: 'btn--sm', onClick: () => { pickK = k; redraw(); } }); });
+        body.append(el('div', { class: 'row', style: { gap: '.4rem', flexWrap: 'wrap' } }, el('span', { class: 'faint' }, 'Aposta:'), ...stakes));
+        const amt = Math.min(Game.WAGER.CAP(state.hero.level), Math.floor(state.hero.gold * Game.WAGER.STAKES[pickK])), odds = Game.wagerOdds(state, pickN);
+        body.append(tip('coin', `Vencendo: +${AoB.fmt(Math.round(amt * (1 + odds)))} de volta (${left} aposta${left > 1 ? 's' : ''} hoje).`));
+      };
+      redraw();
+      const go = UI.btn('Apostar e lutar', { variant: 'primary', icon: 'sword', onClick: () => {
+        const r = Game.wagerStake(state, pickN, pickK); if (!r.ok) { AoB.Audio.play('ui_deny'); UI.toast(r.why, { icon: 'info', kind: 'warn' }); return; }
+        AoB.Audio.play('coin', { vol: 0.6 }); save(); UI.top().close(); ctx.fight(Game.wagerFoe(state, pickN), { stay: true });
+      } });
+      open(ctx, { id: 'rg-wager', title: 'Mesa dos Capitães', icon: 'coin', body, footer: [go, UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
+    },
+    // ---------- lojas (todas as subregiões) ----------
+    shop(ctx, p) { shop(ctx, p.shop, p); },
+    // ---------- Feira da Encruzilhada ----------
+    stall(ctx, p) { stall(ctx, p.slot); },
+    // ---------- Necrópole ----------
+    grave(ctx, p) {
+      const r = Game.digGrave(ctx.state, p.slot);
+      if (!r.ok) { AoB.Audio.play('ui_deny'); ctx.say(r.why); return; }
+      AoB.Audio.play('step_dirt', { vol: 0.6 }); AoB.Audio.play('rubble', { vol: 0.4, delay: 0.3, rate: 1.2 });
+      save(); ctx.refresh(); AoB.bus.emit('world-changed');
+      ctx.say(`Uma hora de pá. No fundo, um punhado de Terra de Cova (${r.n} na bolsa).`);
+    },
+    rite(ctx, p) { riteCard(ctx, p.sub); },
+    // ---------- Aldeia dos Uivos ----------
+    elder(ctx) {
+      const { state } = ctx, d = state.world.day, now = Game.moonNow(state), body = el('div', { class: 'stack' });
+      body.append(prose(`"${now.name} esta noite. Conte comigo, forasteiro." A anciã desenha o ciclo na terra com um graveto.`));
+      const row = el('div', { class: 'row moon-row', style: { gap: '.35rem', justifyContent: 'center' } });
+      for (let k = 0; k < Game.MOON_LEN; k++) { const ph = Game.moonPhase(d + k); row.append(el('div', { class: `moon-pip moon-pip--${ph.n}${k === 0 ? ' is-today' : ''}`, 'data-tip': `${k === 0 ? 'Hoje' : `Em ${k} dia${k > 1 ? 's' : ''}`}: ${ph.name}` }, el('i'), el('small', null, k === 0 ? 'hoje' : '+' + k))); }
+      body.append(row);
+      const full = Game.daysToMoon(d, 'cheia'), nova = Game.daysToMoon(d, 'nova');
+      body.append(tip('moon', full ? `Lua cheia em ${full} dia${full > 1 ? 's' : ''}. Nessa noite, os aldeões viram lobos e atacam qualquer um que não seja da matilha.` : 'Lua cheia HOJE. Depois das 20h, ninguém aqui é gente.'));
+      body.append(tip('ring', nova ? `Lua nova em ${nova} dia${nova > 1 ? 's' : ''}: o prateiro abre a carroça.` : 'Lua nova hoje: o prateiro está na aldeia.'));
+      if (state.hero.lineage === 'natureza' && !state.hero.sub) body.append(tip('paw', `Quem carrega a Natureza pode uivar no Círculo da Lua na noite de lua cheia — com ${Game.matLabel('presa', 2)} na mão.`));
+      open(ctx, { id: 'rg-elder', title: 'Cabana da Anciã', icon: 'moon', body, footer: [UI.btn('Obrigado', { variant: 'primary', onClick: () => UI.top().close() })] });
+    },
+    // ---------- Vale dos Cogumelos ----------
+    async shroom(ctx, p) {
+      const { state } = ctx, rs = Game.regionState(state, 'cogumelos');
+      if ((rs.did.ate || []).includes(p.slot)) { ctx.say('Essa mancha já foi colhida hoje.'); return; }
+      const s = Game.shrooms(state)[p.slot], known = Game.shroomKnown(state, s.color), fx = D.fx[s.fx];
+      const ok = await UI.confirm({ theme: THEME[ctx.id], title: `Cogumelos ${s.name}`, icon: 'shroom', yes: 'Comer', no: 'Deixar', text: known ? `Hoje o ${s.name.toLowerCase()} faz isto: ${fx.text}` : `Ninguém sabe o que o ${s.name.toLowerCase()} faz hoje — cada dia as cores mudam de efeito. Vale na próxima luta. (A fada conta, por uma Seiva.)` });
+      if (!ok || AoB.Engine.sceneId !== 'region') return;
+      const r = Game.eatShroom(state, p.slot); if (!r.ok) { ctx.say(r.why); return; }
+      AoB.Audio.play('pickup', { vol: 0.5 }); AoB.Audio.play(r.fx.good ? 'buff' : 'debuff', { vol: 0.5, delay: 0.3 });
+      save(); ctx.refresh(); ctx.say(`${r.fx.good ? 'Hm! ' : 'Argh... '}${r.fx.name}: ${r.fx.text}`);
+    },
+    fairy(ctx) {
+      const { state } = ctx, r = Game.fairyTrade(state);
+      if (!r.ok) { AoB.Audio.play('ui_deny'); ctx.say(r.why); return; }
+      AoB.Audio.play('star', { vol: 0.5 }); AoB.Audio.play('reveal_uncommon', { vol: 0.4, delay: 0.2 }); save(); ctx.refresh();
+      const body = el('div', { class: 'stack' }, prose('Uma luzinha bebe a Seiva de uma vez e devolve dois Pós de Fada. Antes de sumir, ela canta o que cada cor faz hoje:'), matRow('po_fada', 2));
+      const seen = new Set(); for (const s of Game.shrooms(state)) { if (seen.has(s.color)) continue; seen.add(s.color); body.append(tip('shroom', `${s.name}: ${D.fx[s.fx].text}`)); }
+      open(ctx, { id: 'rg-fairy', title: 'Anel das Fadas', icon: 'sparkle', body, footer: [UI.btn('Obrigado', { variant: 'primary', onClick: () => UI.top().close() })] });
+    },
+    // ---------- Posto do Gelo ----------
+    brazier(ctx) { const m = ctx.meter(); if (m) m.v = Game.COLD.MAX; AoB.Audio.play('fire', { vol: 0.5 }); ctx.say('Mãos no fogo. O calor volta inteiro.', ); },
+    icechest(ctx) {
+      const { state } = ctx, m = ctx.meter(), r = Game.iceChest(state, m ? m.v : 0);
+      if (!r.ok) { AoB.Audio.play('ui_deny'); ctx.say(r.why); return; }
+      if (m) m.v = Math.max(0, m.v - r.cost);
+      AoB.Audio.play('ice', { vol: 0.6 }); AoB.Audio.play('chest_open', { vol: 0.6, delay: 0.3 }); save(); ctx.refresh();
+      open(ctx, { id: 'rg-ice', title: 'Baú no Gelo', icon: 'bag', body: el('div', { class: 'stack' }, prose(`O gelo racha com o calor das mãos (−${r.cost}% de calor). Lá dentro, o que algum viajante não voltou para buscar.`), rewardChips({ gold: r.gold, mat: r.mat, n: r.n })),
+        footer: [UI.btn('Guardar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] });
+    },
+    // ---------- Mosteiro ----------
+    bell(ctx) {
+      const r = Game.ringBell(ctx.state);
+      if (!r.ok) { AoB.Audio.play('ui_deny'); ctx.say(r.why); return; }
+      AoB.Audio.play('drum_deep', { vol: 0.7, rate: 0.6 }); AoB.Audio.play('star', { vol: 0.5, rate: 0.5, delay: 0.1 }); save(); ctx.refresh();
+      UI.banner('Bênção do Sino', 'As próximas 2 lutas começam com Santuário', { kind: 'gold', ms: 2200 });
+    },
+    async meditate(ctx) {
+      const { state } = ctx, rs = Game.regionState(state, 'mosteiro');
+      if (rs.did.med) { ctx.say('A mente já está quieta por hoje. Volte amanhã.'); return; }
+      const k = Game.regionKeep(state, 'mosteiro').med || 0;
+      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Salão do Silêncio', icon: 'sleep', yes: 'Meditar', no: 'Agora não', text: `Quatro horas sentado no chão de pedra. Tira um nível de cansaço e ensina um pouco (uma vez por dia).${state.hero.lineage === 'luz' && !state.hero.sub ? ` Quem carrega a Vigília e medita em 3 dias diferentes pode fazer o juramento (${k}/3).` : ''}` });
+      if (!ok || AoB.Engine.sceneId !== 'region') return;
+      let r; await AoB.Engine.fade(0.9, () => { r = Game.meditate(state); });
+      if (!r || !r.ok) { ctx.say(r ? r.why : '—'); return; }
+      save(); ctx.refresh(); AoB.bus.emit('world-changed'); AoB.Audio.play('heal', { vol: 0.5 });
+      UI.banner('Mente quieta', `+${r.xp} XP${r.fatigue ? ' · −1 cansaço' : ''}`, { kind: 'gold', ms: 2000 });
+      if (r.levels && r.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 0.7 }); UI.banner(`Nível ${state.hero.level}`, 'Pontos para distribuir na Ficha', { kind: 'gold', ms: 1800 }); }, 2100);
+    },
+    // ---------- Vila dos Desterrados ----------
+    steal(ctx, p) { steal(ctx, p.slot); },
+    bounty(ctx) {
+      const { state } = ctx, body = el('div', { class: 'stack' });
+      const redraw = () => {
+        body.innerHTML = ''; const b = state.hero.bounty || 0, price = Game.bountyPrice(state);
+        body.append(prose('Cartazes pregados uns por cima dos outros. Rostos mal desenhados, valores riscados e reescritos.'));
+        body.append(el('div', { class: 'bounty-stars', 'aria-label': `${b} de 3 estrelas` }, ...[0, 1, 2].map(i => el('span', { class: i < b ? 'is-on' : '', html: I().svg('star', 26) }))));
+        if (!b) body.append(tip('check', 'Seu rosto não está no mural. Roubar das bancas e ser pego coloca: cada estrela manda um caçador de recompensa atrás de você em cada viagem.'));
+        else { body.append(tip('sword', `Cada estrela é um caçador por viagem: ele salta da beira da estrada e golpeia primeiro. Vencer tira uma estrela; perder custa 20% do ouro e limpa o nome.`)); body.append(tip('coin', `Ou pague o escrivão: ${AoB.fmt(price)} de ouro limpam tudo.`)); }
+      };
+      redraw();
+      const pay = UI.btn('Limpar o nome', { variant: 'primary', icon: 'coin', disabled: !(state.hero.bounty || 0), onClick: () => { const r = Game.payBounty(state); if (!r.ok) { AoB.Audio.play('ui_deny'); UI.toast(r.why, { icon: 'info', kind: 'warn' }); return; } AoB.Audio.play('coin_big', { vol: 0.6 }); save(); ctx.refresh(); redraw(); pay.setAttribute('aria-disabled', 'true'); } });
+      open(ctx, { id: 'rg-bounty', title: 'Mural dos Procurados', icon: 'scroll', body, footer: [pay, UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
+    },
+    // ---------- Altar do Sol Vermelho ----------
+    well(ctx) {
+      const r = Game.drinkWell(ctx.state);
+      if (!r.ok) { AoB.Audio.play('ui_deny'); ctx.say(r.why); return; }
+      const m = ctx.meter(); if (m) m.v = 0; AoB.Audio.play('potion', { vol: 0.5 }); save(); ctx.refresh();
+      ctx.say(`Água fria por ${r.price} de ouro. O calor some de uma vez.`);
+    },
+  };
+
+  // ---------- loja de subregião (com quem pode comprar e quando abre) ----------
+  function shop(ctx, shopId, p) {
+    const { state } = ctx, body = el('div', { class: 'stack' });
+    let h;
+    const redraw = () => {
+      body.innerHTML = ''; const v = Game.regionShop(state, shopId), S = v.S;
+      body.append(el('div', { class: 'row', style: { gap: '.6rem', alignItems: 'center' } }, el('span', { class: 'item__ico', html: I().svg(S.icon, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, S.keeper), el('div', { class: 'item__meta' }, v.open ? `"${S.hello}"` : `"${v.why}"`)), coin(state.hero.gold)));
+      if (v.gated) body.append(tip('skull', 'Só quem carrega a vertente Morto-Vivo compra aqui. O rito é no Trono da Rainha da Cova, no fundo da Necrópole (de noite, com 3 Terras de Cova).'));
+      for (const row of v.rows) {
+        const it = row.id ? D.item(row.id) : null;
+        const line = it ? AoB.Panels.itemRow(row.id, { compare: it.slot !== 'consumable' }) : matRow(row.mat);
+        const label = row.cost ? Object.keys(row.cost).map(m => Game.matLabel(m, row.cost[m])).join(' + ') : AoB.fmt(row.price);
+        line.append(UI.btn(label, { variant: 'primary', cls: 'btn--sm', icon: row.cost ? 'swap' : 'coin', disabled: !row.can, why: row.why, sfx: 'none', onClick: () => {
+          const r = Game.regionBuy(state, shopId, row.key); if (!r.ok) { AoB.Audio.play('ui_deny'); UI.toast(r.why, { icon: 'info', kind: 'warn' }); return; }
+          AoB.Audio.play('buy'); AoB.Audio.play('coin', { delay: 0.05 }); if (it && (it.rarity === 'rare' || it.rarity === 'epic' || it.rarity === 'legend')) AoB.Audio.play('reveal_rare', { delay: 0.1 });
+          UI.toast(`${row.name} — ${it && it.slot !== 'consumable' ? 'está na sua bolsa' : 'comprado'}.`, { icon: 'check' }); save(); ctx.refresh(); redraw();
+        } }));
+        body.append(line);
+      }
+      if (v.rows.some(r => r.id && D.item(r.id).excl)) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem' } }, 'Peças com a marca deste lugar não aparecem em nenhuma outra loja do mundo.'));
+    };
+    redraw();
+    h = open(ctx, { id: 'rg-shop', title: (p && p.name) || D.regionShops[shopId].name, icon: D.regionShops[shopId].icon, body, width: '34rem', footer: [UI.btn('Sair', { variant: 'ghost', onClick: () => h.close() })] });
+    if (Game.regionShop(state, shopId).gated) AoB.Audio.play('ui_deny', { vol: 0.6, delay: 0.2 });
+  }
+
+  // ---------- banca da feira e a pechincha ----------
+  function stall(ctx, slot) {
+    const { state } = ctx, st = Game.feiraStalls(state)[slot]; if (!st) return;
+    const body = el('div', { class: 'stack' });
+    const redraw = () => {
+      body.innerHTML = '';
+      body.append(el('div', { class: 'row', style: { gap: '.6rem', alignItems: 'center' } }, el('span', { class: 'item__ico', html: I().svg(st.icon, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, st.keeper), el('div', { class: 'item__meta' }, `De ${D.biomes[st.land] ? D.biomes[st.land].name : 'longe'}. Amanhã a banca é outra.`)), coin(state.hero.gold)));
+      for (const id of st.goods) {
+        const H = Game.haggleStart(state, slot, id), it = D.item(id);
+        const line = AoB.Panels.itemRow(id, { compare: it.slot !== 'consumable' });
+        line.append(H.closed ? el('span', { class: 'faint', style: { fontSize: '.85rem' } }, 'Fechado hoje') : UI.btn(`Placa ${AoB.fmt(H.list)}`, { variant: 'primary', cls: 'btn--sm', icon: 'coin', sfx: 'none', onClick: () => haggle(ctx, H, redraw) }));
+        body.append(line);
+      }
+      const saved = Game.regionState(state, 'feira').did.saved || 0; if (saved) body.append(tip('coin', `Pechinchado hoje: ${AoB.fmt(saved)} de ouro a menos.`));
+    };
+    redraw();
+    open(ctx, { id: 'rg-stall', title: st.name, icon: st.icon, body, width: '34rem', footer: [UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
+  }
+  function haggle(ctx, H, done) {
+    const { state } = ctx, it = D.item(H.id), body = el('div', { class: 'stack' });
+    let offer = Math.round(H.ask * 0.75), h;
+    const mood = el('div', { class: 'haggle__mood' }), pips = el('div', { class: 'haggle__pips', 'aria-label': 'Paciência' }), out = el('div', { class: 'haggle__offer' });
+    const slider = el('input', { type: 'range', min: String(Math.round(H.list * 0.4)), max: String(H.ask), value: String(offer), class: 'haggle__range', 'aria-label': 'Sua oferta' });
+    const paint = (txt) => {
+      pips.innerHTML = ''; for (let i = 0; i < 4; i++) pips.append(el('span', { class: i < H.patience ? 'is-on' : '' }));
+      slider.max = String(H.ask); if (offer > H.ask) offer = H.ask; slider.value = String(offer);
+      out.textContent = `Sua oferta: ${AoB.fmt(offer)} (${Math.round(offer / H.list * 100)}% da placa)`;
+      if (txt) mood.textContent = txt;
+      askBtn.querySelector('.btn__label').textContent = `Pagar ${AoB.fmt(H.ask)}`;
+    };
+    slider.addEventListener('input', () => { offer = +slider.value; paint(); AoB.Audio.play('ui_tick', { vol: 0.25 }); });
+    const close = () => { if (h) h.close(); done(); };
+    const buy = price => { const r = Game.haggleBuy(state, H, price); if (!r.ok) { AoB.Audio.play('ui_deny'); UI.toast(r.why, { icon: 'info', kind: 'warn' }); return; } AoB.Audio.play('buy'); AoB.Audio.play('coin', { delay: 0.05 }); save(); ctx.refresh(); UI.toast(`${it.name} por ${AoB.fmt(price)}${r.saved > 0 ? ` (−${AoB.fmt(r.saved)})` : ''}.`, { icon: 'check' }); close(); };
+    const offerBtn = UI.btn('Oferecer', { variant: 'primary', icon: 'coin', onClick: () => {
+      const r = Game.haggleOffer(state, H, offer);
+      if (r.walked) { AoB.Audio.play('ui_deny'); UI.toast('O feirante cruzou os braços: hoje ele não vende isso para você.', { icon: 'info', kind: 'warn' }); close(); return; }
+      if (r.deal) { AoB.Audio.play('coin', { vol: 0.5 }); buy(r.price); return; }
+      AoB.Audio.play(r.mood === 'ofendido' ? 'boo' : 'ui_tick', { vol: 0.4 });
+      paint({ ofendido: `"Isso é insulto!" Ele baixa só para ${AoB.fmt(r.counter)}.`, impaciente: `"Última vez: ${AoB.fmt(r.counter)}." Ele já olha para o próximo freguês.`, pensativo: `"Hmm... ${AoB.fmt(r.counter)}, e é porque gostei de você."` }[r.mood]);
+    } });
+    const askBtn = UI.btn(`Pagar ${AoB.fmt(H.ask)}`, { variant: 'ghost', icon: 'check', onClick: () => buy(H.ask) });
+    body.append(AoB.Panels.itemRow(H.id), prose('O preço da placa é só o começo. Ofereça menos: acima do mínimo escondido dele, fecha; abaixo, ele contra-oferece e perde paciência (o dobro se a oferta for um insulto).'),
+      el('div', { class: 'row', style: { gap: '.5rem', alignItems: 'center' } }, el('span', { class: 'faint' }, 'Paciência'), pips), slider, out, mood);
+    paint('"Pode falar, freguês."');
+    if (UI.bannerOff) UI.bannerOff(); h = ctx.after(UI.open({ id: 'rg-haggle', title: 'Pechincha', icon: 'coin', theme: 'camp', width: '28rem', body, footer: [offerBtn, askBtn] }));
+  }
+
+  // ---------- roubo nas bancas (Desterrados) ----------
+  function steal(ctx, slot) {
+    const { state } = ctx, rs = Game.regionState(state, 'desterrados');
+    if ((rs.did.tried || []).includes(slot)) { ctx.say('O dono dessa banca já está de olho em você hoje.'); return; }
+    const Wn = Game.stealWindow(state, slot), body = el('div', { class: 'stack' }), place = D.regions.desterrados.places.find(p => p.slot === slot);
+    const bar = el('div', { class: 'steal', role: 'img', 'aria-label': 'Janela em que o dono olha para o outro lado' }, el('div', { class: 'steal__win', style: { left: (Wn.a * 100) + '%', width: ((Wn.b - Wn.a) * 100) + '%' } }), el('div', { class: 'steal__needle' }));
+    const needle = bar.querySelector('.steal__needle');
+    body.append(prose(`O dono da banca vira a cabeça de vez em quando. Pare o ponteiro na faixa clara — quando ele está olhando para o outro lado — e a mercadoria é sua. Fora dela, ele vê, você vira procurado e ele parte para cima (golpeia primeiro). Uma tentativa por banca por dia.`), bar,
+      tip('scroll', `Procurado agora: ${'★'.repeat(state.hero.bounty || 0) || 'ninguém'} (até 3). Cada estrela é um caçador por viagem.`));
+    let pos = 0, dir = 1, raf = 0, last = performance.now(), done = false, h;
+    const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; pos += dir * Wn.speed * dt * 0.9; if (pos >= 1) { pos = 1; dir = -1; } if (pos <= 0) { pos = 0; dir = 1; } needle.style.left = (pos * 100) + '%'; if (!done) raf = g.requestAnimationFrame(loop); };
+    const go = () => {
+      if (done) return; done = true; g.cancelAnimationFrame(raf);
+      const r = Game.stealTry(state, slot, pos); save(); ctx.refresh();
+      if (!r.ok) { h.close(); ctx.say(r.why); return; }
+      if (!r.caught) { AoB.Audio.play('whiff', { vol: 0.4 }); AoB.Audio.play('coin', { vol: 0.5, delay: 0.15 }); bar.classList.add('is-ok'); g.setTimeout(() => { h.close(); open(ctx, { id: 'rg-loot', title: 'Ninguém viu', icon: 'hand', body: el('div', { class: 'stack' }, prose('A mão volta cheia e o dono nem pisca.'), rewardChips({ gold: r.gold, items: r.loot })), footer: [UI.btn('Guardar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] }); }, 380); return; }
+      AoB.Audio.play('telegraph', { vol: 0.6 }); bar.classList.add('is-bad');
+      g.setTimeout(() => { h.close(); UI.banner('Pego!', `${'★'.repeat(r.bounty)} no mural`, { kind: 'crimson', ms: 1400 }); ctx.fight(Object.assign({}, Game.stealGuard(state, slot), { charged: true })); }, 520);
+    };
+    const btn = UI.btn('Agora!', { variant: 'primary', icon: 'hand', key: 'interact', onClick: go });
+    const onKey = e => { if (e.code === 'Space' || e.code === 'Enter' || AoB.Input.label && e.key && e.key.toLowerCase() === String(AoB.Input.label('interact')).toLowerCase()) { e.preventDefault(); go(); } };
+    g.addEventListener('keydown', onKey);
+    if (UI.bannerOff) UI.bannerOff(); h = ctx.after(UI.open({ id: 'rg-steal', title: place ? place.name : 'Banca', icon: 'hand', theme: 'beco', width: '30rem', body, footer: [btn, UI.btn('Desistir', { variant: 'ghost', onClick: () => { done = true; h.close(); } })],
+      onClose: () => { done = true; g.cancelAnimationFrame(raf); g.removeEventListener('keydown', onKey); } }));
+    raf = g.requestAnimationFrame(loop);
+  }
+
+  // ---------- o rito de uma vertente ----------
+  function riteCard(ctx, subId) {
+    const { state } = ctx, S = D.subs[subId], hero = state.hero; if (!S) return;
+    const body = el('div', { class: 'stack' }), can = Game.canStartSubRite(state, subId), foe = Game.subRiteFoe(state, subId);
+    body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': S.color } }, el('span', { class: 'item__ico', html: I().svg(S.icon, 30), style: { color: S.color } }),
+      el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Vertente: ${S.name}`), el('div', { class: 'item__meta' }, `"${S.oath}"`), el('div', { class: 'item__meta' }, `${S.gift.name}: ${S.gift.text}`), el('div', { class: 'item__meta', style: { color: 'var(--pn-acc2, #e6a65a)' } }, `O preço: ${S.flaw}`))));
+    // o motivo de não dar ainda vem logo embaixo do cartão (no fim da lista ele ficava escondido pela rolagem)
+    if (!can.ok && hero.sub !== subId) body.append(tip('lock', can.why));
+    body.append(prose(S.rite.text));
+    body.append(tip('crown', `Brota de ${S.from.map(l => D.lineages[l].name).join(' ou ')}, a partir do nível ${Game.SUB_LEVEL}. ${S.rite.when} O guardião: ${foe.name}, ${foe.title.toLowerCase()} (nível ${foe.level}, com virada na metade da vida).`));
+    body.append(tip('eye', S.rite.tip));
+    const cost = Object.keys(S.cost).map(m => Game.matLabel(m, S.cost[m])); if (cost.length) body.append(tip('bag', `Custa ${cost.join(' + ')} (só se vencer).`));
+    const nodes = Object.values(D.linNodes).filter(n => n.sub === subId);
+    if (nodes.length) body.append(el('div', { class: 'stack', style: { gap: '.3rem' } }, el('b', null, 'Os três nós (2 pontos de linhagem de presente):'), ...nodes.map(n => el('div', { class: 'item__meta' }, `• ${n.name} (${n.cost} pts): ${n.desc || (n.skill && D.skills[n.skill] ? D.skills[n.skill].desc : '')}`))));
+    if (hero.sub === subId && subId === 'juramentado') body.append(vowPicker(ctx));
+    const go = UI.btn(hero.sub === subId ? 'Já desperta' : 'Pedir o rito', { variant: 'primary', icon: 'sword', disabled: !can.ok, why: can.ok ? '' : can.why, onClick: () => { UI.top().close(); AoB.Audio.play('drum_deep', { vol: 0.6 }); ctx.fight(foe, { stay: true }); } });
+    open(ctx, { id: 'rg-rite', title: S.rite.title, icon: S.icon, body, width: '32rem', footer: [go, UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
+  }
+  /** O voto do Juramentado: qual ação some das lutas. Dá para trocar no Mosteiro (e na Ficha, aba Linhagem). */
+  function vowPicker(ctx) {
+    const hero = ctx.state.hero, box = el('div', { class: 'stack', style: { gap: '.35rem' } }, el('b', null, 'Seu voto:'));
+    const paint = () => { box.querySelectorAll('.vow').forEach(n => n.remove()); for (const v of Object.values(D.vows)) box.append(el('button', { type: 'button', class: `card row vow${hero.vow === v.id ? ' is-on' : ''}`, style: { gap: '.5rem', alignItems: 'center', textAlign: 'left' }, onclick: () => { Game.setVow(hero, v.id); AoB.Audio.play('equip', { vol: 0.5 }); save(); paint(); } }, el('span', { html: I().svg(v.icon, 20) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, v.name), el('div', { class: 'item__meta' }, v.text)))); };
+    paint(); return box;
+  }
+  U.vowPicker = vowPicker;
+  U.riteCard = riteCard;
+
+  /** Necrópole: vestir a Máscara de Osso na entrada (os mortos tratam você como um deles nesta visita; ela racha ao sair). */
+  U.boneMask = async function (ctx) {
+    const { state } = ctx; if (AoB.Engine.sceneId !== 'region' || UI.stack.length) return;
+    const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Máscara de Osso', icon: 'mask', yes: 'Vestir', no: 'Entrar assim', text: 'Com ela, os mortos sentem cheiro de cova em vez de cheiro de vivo: ninguém ataca e o Mercado dos Mortos… continua só para quem é de verdade. Ela racha quando você sair.' });
+    if (!ok || AoB.Engine.sceneId !== 'region') return;
+    const rs = Game.regionState(state, 'necropole'); state.hero.mats.mascara_osso--; if (!state.hero.mats.mascara_osso) delete state.hero.mats.mascara_osso;
+    rs.v.bone = 1; AoB.Audio.play('equip', { vol: 0.6 }); save(); ctx.setLook(); ctx.remake(); ctx.refresh();
+    ctx.say('A máscara encaixa fria no rosto. Os mortos param de farejar.');
+  };
+  /** Voltou de uma luta: vertente nova (e o voto, se for o Juramentado). */
+  U.afterFight = function (ctx, params) {
+    if (params.granted && D.subs[params.granted]) {
+      const S = D.subs[params.granted];
+      UI.banner(`Vertente: ${S.name}`, S.gift.name, { kind: 'gold', ms: 2600, sound: 'fanfare_boss' });
+      if (params.granted === 'juramentado') g.setTimeout(() => { if (AoB.Engine.sceneId !== 'region') return; open(ctx, { id: 'rg-vow', title: 'O juramento', icon: 'bell', body: el('div', { class: 'stack' }, prose('O abade espera. Que ação você deixa para trás em toda luta? (Dá para trocar depois, aqui ou na Ficha.)'), vowPicker(ctx)), footer: [UI.btn('Jurar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] }); }, 2700);
+    }
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
