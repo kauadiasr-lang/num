@@ -9,7 +9,7 @@
   const CAPTIONS = {
     telegraph: '[Aviso: um golpe pesado está sendo preparado]', thunder: '[Trovão]', cheer: '[A multidão vibra]',
     boo: '[A multidão vaia]', gasp: '[A multidão perde o fôlego]', heartbeat: '[Batimentos: sua vida está baixa]',
-    trap_trigger: '[Uma armadilha dispara]', stun: '[Atordoamento]', arrow_whizz: '[Uma flecha corta o ar]',
+    trap_trigger: '[Uma armadilha dispara]', wolf_howl: '[Um lobo uiva ao longe]', bell_toll: '[O sino do mosteiro badala]', rooster: '[Um galo canta: é de manhã]', stun: '[Atordoamento]', arrow_whizz: '[Uma flecha corta o ar]',
     levelup: '[Você subiu de nível]', fanfare_win: '[Fanfarra de vitória]', defeat: '[Derrota]', crit_accent: '[Golpe crítico]',
   };
 

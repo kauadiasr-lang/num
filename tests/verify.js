@@ -2302,5 +2302,29 @@ section('pedidos das cidades e subregiões', () => {
   ok('braseiro e Anciã (verbos só de tela) avisam o pedido', /cqVerb\(ctx\.state, 'brazier'/.test(rd('src/ui/regions.js')) && /cqVerb\(state, 'elder'\)/.test(rd('src/ui/regions.js')));
 });
 
+section('sons e silhuetas das subregiões', () => {
+  // cada subregião soa como o que se vê nela (src/render/regionscape.js CALLS) e aparece ao longe na estrada (SKYLINE)
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const sc = rd('src/render/regionscape.js'), rg = rd('src/render/region.js'), md = rd('AUDIO.md');
+  const man = (() => { const sb = {}; new Function('window', rd('src/data/audio-manifest.js'))(sb); return sb.AoB.AudioManifest; })();
+  const block = name => sc.slice(sc.indexOf(`const ${name} = {`), sc.indexOf('\n  };', sc.indexOf(`const ${name} = {`)));
+  const calls = [...block('CALLS').matchAll(/\['([a-z_]+)', '(dia|noite|manha|sempre)', (\d+), (\d+)/g)];
+  const evs = new Set(calls.map(m => m[1]).concat(['wings', 'bell_toll', 'gull', 'crow']));
+  ok(`sons do lugar: ${evs.size} eventos, todos no manifesto e com arquivo`, calls.length >= 10 && [...evs].every(e => man[e] && man[e].group === 'world' && man[e].files.every(f => fs.existsSync(path.join(__dirname, '..', 'assets/audio', f + '.mp3')))));
+  ok('cada arquivo novo tem linha no AUDIO.md (biblioteca, página, licença)', [...evs].every(e => man[e].files.every(f => new RegExp('\\| `' + f + '\\.mp3` \\| (Mixkit|Freesound) \\| .*\\[página\\]').test(md))));
+  ok('espaçados: nenhum som do lugar volta antes de 9 s, e o máximo é maior que o mínimo', calls.every(m => +m[3] >= 9 && +m[4] > +m[3]));
+  ok('9 das 10 subregiões têm som próprio (o Gelo tem a rajada de vento)', D.regionOrder.filter(id => new RegExp('\\n    ' + id + ': \\[\\[').test(block('CALLS'))).length === 9 && /ev: 'gust'/.test(sc) && /gustT/.test(rd('src/scenes/region.js')));
+  ok('o sino da aurora toca o sino gravado (antes, um tambor); legendas para uivo, sino e galo', /play\('bell_toll'/.test(rd('src/ui/regions.js')) && ['wolf_howl', 'bell_toll', 'rooster'].every(e => new RegExp(e + ": '\\[").test(rd('src/core/audio.js'))));
+  ok('sons correm com "reduzir movimento"; o desenho não toca áudio (a cena toca)', /this\.life\.tick\(/.test(rg) && !/AoB\.Audio/.test(sc) && /view\.sounds\(\)/.test(rd('src/scenes/region.js')));
+  ok('a vida sabe a hora desde o começo (parada, sem andar)', /this\.life\.time = o\.time/.test(rg));
+  // silhuetas ao longe na estrada
+  const sky = block('SKYLINE'), arts = [...sky.matchAll(/\['([a-z_]+)', -?\d+, [\d.]+/g)].map(m => m[1]);
+  ok('as 10 subregiões aparecem ao longe na estrada', D.regionOrder.every(id => new RegExp('\\n    ' + id + ': \\{').test(sky)));
+  ok(`as ${arts.length} peças das silhuetas existem no desenho dos lugares`, arts.length >= 20 && arts.every(a => new RegExp('\\n    ' + a + '\\(c').test(rg) || new RegExp('ART\\.' + a + ' = ').test(sc)));
+  ok('cada silhueta tem luzes para a noite', D.regionOrder.every(id => new RegExp(id + ': \\{[^\\n]*lights: \\[\\[|' + id + ': \\{ draw[\\s\\S]*?lights: \\[\\[').test(sky)));
+  const road = rd('src/render/road.js');
+  ok('estrada: silhueta em resolução baixa, no parallax do meio, luzes sem alocar por quadro', /'rgsky_' \+ rg\.id[^\n]*1\.25\)/.test(road) && /\(rg\.x \+ SKY_DX - camX\) \* 0\.42 \* k/.test(road) && /_skyLights\(camX\)/.test(road) && /pool\[out\.length\]/.test(road));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

@@ -637,6 +637,7 @@
 
   // largura da mistura de cada camada numa divisa, em unidades do mundo (ver Road._layer). FAR_SEE: até onde, antes da divisa, o longe
   // já mostra a terra seguinte (meia tela + meia rampa, na tela mais larga que se espera): a terra precisa estar pintada antes disso.
+  const SKY_DX = 40;                                       // a silhueta da subregião ao longe fica um pouco à direita da boca (atrás da placa)
   const FW = { far: 7000, mid: 4000, ground: 4000, front: 3000 }, FAR_SEE = Math.ceil((1.2 * H0 + FW.far * 0.12 / 2) / 0.12);
   class Road {
     /** o: { layout (Game.roadLayout), seed, time, weather } */
@@ -675,9 +676,19 @@
       // o que tranca cada boca (src/render/seals.js): carimbado por cima enquanto a missão do covil não foi feita (this.sealed, da cena)
       if (R.Seals) for (const cv of this.caves) this._mk(this.fixed, 'seal_' + cv.id, 640, 380, 320, 340, (x, r) => R.Seals.paint(x, r, cv.id));
       if (R.RegionMouth) for (const rg of this.regions) this._mk(this.fixed, 'rg_' + rg.id, 360, 250, 130, 232, x => R.RegionMouth(x, rg.id, 0, 0, 0));
+      // a subregião ao longe (src/render/regionscape.js): resolução menor (1,25×), é coisa enevoada e distante (~0,9 MB cada, no máximo 6)
+      if (R.RegionScape && R.RegionScape.skyline) for (const rg of this.regions) this._mk(this.fixed, 'rgsky_' + rg.id, 640, 340, 320, 330, x => R.RegionScape.skyline(x, rg.id), 1.25);
     }
-    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
-    _mk(store, key, wu, hu, ax, ay, fn) { const { cv, x } = this._canvas(wu, hu); x.translate(ax, ay); fn(x, rnd(AoB.hashStr(key) ^ this.seed)); store[key] = { cv, wu, hu, ax, ay }; }
+    // luzes das subregiões ao longe que estão na tela, em coordenadas do mundo (lista e pontos reaproveitados: nada alocado por quadro)
+    _skyLights(camX) {
+      const out = this._skyL || (this._skyL = []), pool = this._skyP || (this._skyP = []), half = this.w / this.k / 2 + 60, SL = R.RegionScape && R.RegionScape.SKYLINE; out.length = 0; if (!SL) return out;
+      for (const rg of this.regions) { const S = SL[rg.id]; if (!S || !S.lights || Math.abs(rg.x + SKY_DX - camX) * 0.42 > half + 320) continue;
+        for (const [lx, ly] of S.lights) { const x = camX + (rg.x + SKY_DX + lx - camX) * 0.42; if (Math.abs(x - camX) > half) continue;
+          const p = pool[out.length] || (pool[out.length] = {}); p.x = x; p.y = BASE + 4 + ly; p.wisp = !!S.wisp; out.push(p); } }
+      return out;
+    }
+    _canvas(wu, hu, cap = 2) { const s = Math.min(cap, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _mk(store, key, wu, hu, ax, ay, fn, cap) { const { cv, x } = this._canvas(wu, hu, cap); x.translate(ax, ay); fn(x, rnd(AoB.hashStr(key) ^ this.seed)); store[key] = { cv, wu, hu, ax, ay }; }
     // as peças de uma terra, na ordem em que são pintadas aos poucos
     _pieces(id) {
       const B = D.biomes[id], list = [
@@ -814,6 +825,10 @@
       this._layer(c, 'far', 0.12, 0, BASE + 4, camX, FW.far);
       for (const f of this.flocks) drawFlock(c, f, k);
       this._layer(c, 'mid', 0.42, 0, BASE + 4, camX, FW.mid);
+      // a subregião ao longe: no parallax do meio (0,42), presa à boca dela; surge na beira da tela uns 2 mil passos antes e
+      // escorrega devagar até ficar atrás do portãozinho quando o herói chega
+      for (const rg of this.regions) { const S = this.fixed['rgsky_' + rg.id]; if (!S) continue; const sx = w / 2 + (rg.x + SKY_DX - camX) * 0.42 * k;
+        if (sx + (S.wu - S.ax) * k < 0 || sx - S.ax * k > w) continue; c.drawImage(S.cv, sx - S.ax * k, (BASE + 4 - S.ay) * k, S.wu * k, S.hu * k); }
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
       this._layer(c, 'ground', 1, BASE, H0 - BASE + 1 / k, camX, FW.ground);
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
@@ -849,12 +864,13 @@
       this._layer(c, 'front', 1.25, H0 - 80, 80, camX, FW.front);
       // a estrada é aberta (como a praça): de noite escurece bem, mas as tochas dos portões e as lanternas recortam o escuro
       const dark = (L.night * 0.62 + (rain ? 0.1 : 0)) * (1 - this.wx.flash * 0.8);
-      const dl = camX - w / k * 0.85 - 170, dr = camX + w / k * 0.85 + 170;
+      const dl = camX - w / k * 0.85 - 170, dr = camX + w / k * 0.85 + 170, litR = Math.max(L.night, L.dusk * 0.8);
       if (this.dark.begin(w, h, (this.wx.pal || SKYPAL('campos')).night, dark, 0.3, camX * k)) {     // cor da noite misturada como o céu (antes pulava na divisa)
         for (const G of this.gates) if (G.x > dl - 200 && G.x < dr + 200) for (const [tx, ty] of GATE_TORCH) this.dark.hole(sx(G.x + (G.flip ? -tx : tx)), (BASE + 30 + ty) * k, 170 * k, 0.9, 0.55);
         for (const l of lights || []) if (l.x > dl && l.x < dr) this.dark.hole(sx(l.x), l.y * k, l.r * k, l.a, 0.4);
         if (this.cross.x > dl - 200 && this.cross.x < dr + 200) this.dark.hole(sx(this.cross.x + CROSS_LAMP[0]), (BASE + 4 + CROSS_LAMP[1]) * k, 160 * k, 0.85, 0.5);   // a lanterna da placa
         const lit = Math.max(L.night, L.dusk); if (lit > 0.2 && R.CaveArt) for (const cv of this.caves) if (cv.x > dl - 200 && cv.x < dr + 200) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) this.dark.hole(sx(cv.x + tx), (BASE + ty - 8) * k, 150 * k, 0.85 * lit, 0.55);
+        if (litR > 0.2) for (const p of this._skyLights(camX)) this.dark.hole(sx(p.x), p.y * k, 46 * k, 0.5 * litR, 0);   // sem tom de fogo no furo: o brilho por cima já dá a cor (verde no fogo-fátuo)
         if (focus) this.dark.hole(sx(focus.x), (focus.y - 60) * k, 150 * k, 0.35);
         this.dark.draw(c);
       }
@@ -866,6 +882,7 @@
       for (const G of this.gates) for (const [tx, ty] of GATE_TORCH) glow(this.glow, G.x + (G.flip ? -tx : tx), BASE + 30 + ty - 6, 40 + Math.sin(t * 11 + tx) * 4, 0.35 + Math.max(L.night, L.dusk) * 0.5);
       for (const l of lights || []) glow(this.glow, l.x, l.y, l.r * 0.3, 0.25 + L.night * 0.5);
       glow(this.glow, this.cross.x + CROSS_LAMP[0], BASE + 4 + CROSS_LAMP[1] + 4, 30 + Math.sin(t * 9) * 3, Math.max(L.night, L.dusk) * 0.6);
+      if (litR > 0.2) for (const p of this._skyLights(camX)) glow(p.wisp ? this.glowF : this.glow, p.x, p.y, 9 + Math.sin(t * (p.wisp ? 2 : 7) + p.x) * (p.wisp ? 2.5 : 1), (0.45 + Math.sin(t * 1.3 + p.x * 0.1) * 0.08) * litR);
       if (R.CaveArt && Math.max(L.night, L.dusk) > 0.2) for (const cv of this.caves) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) glow(this.glow, cv.x + tx, BASE + ty - 8, 34 + Math.sin(t * 11 + tx) * 3, 0.3 + Math.max(L.night, L.dusk) * 0.45);
       const here = Game.biomeAt(this.L, camX);
       // vagalumes no bosque à noite; poeira dourada no ermo de dia; flocos finos na serra

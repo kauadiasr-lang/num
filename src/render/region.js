@@ -13,6 +13,7 @@
 
   const INK = '#1f170f', H0 = 540, BASE = 410, WALK = 476, NPC_Y = 452;
   const TOPS = {};                                    // onde começa a tinta de cada camada do fundo, por lugar (ver Region._top)
+  const NONE = Object.freeze([]);                     // lista vazia fixa: quadro sem som pedido não cria lista nova
 
   // ---------- cor e primitivas (as mesmas da floresta) ----------
   const rgb = h => { if (h[0] !== '#') { const m = h.match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]]; } const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -113,7 +114,8 @@
     hall(c, r) { for (let i = 0; i < 3; i++) box(c, -190 + i * 10, -i * 12 - 12, 380 - i * 20, 12, '#a89a88', 2); box(c, -160, -220, 320, 184, '#c8b898'); for (let i = 0; i < 5; i++) box(c, -150 + i * 70, -220, 20, 184, '#b8a888', 2.2); roof(c, 0, -220, 320, 80, '#8a3a2a'); box(c, -30, -110, 60, 74, '#5a3a22', 2.4); },
     abbot_seat(c, r) { box(c, -50, -40, 100, 40, '#7a6a5a'); box(c, -42, -140, 84, 100, '#8a6a4a'); poly(c, [-50, -140, 0, -176, 50, -140]); ink(c, '#a87a4a', 2.6); const CA = R.CaveArt && R.CaveArt.P; if (CA) { CA.candles(c, r, -100, 0); CA.candles(c, r, 100, 0); } },
     // Vila dos Desterrados
-    stall_loot(c, r) { stall(c, r, 200, '#6a4a3a', '#a89070', 4); },
+    // banca do saque: de noite o dono pendura um lampião no poste da direita (a única luz da vila, fora a fogueira do receptador)
+    stall_loot(c, r) { stall(c, r, 200, '#6a4a3a', '#a89070', 4); strokes(c, [94, -150, 94, -138], 1.6, 0.9); box(c, 87, -138, 14, 18, '#f2cf72', 1.8); strokes(c, [87, -129, 101, -129], 1.2, 0.5); },
     shack_fence(c, r) { house(c, r, 200, 130, '#7a6a52', '#5a5a5a', { lit: true, roofH: 40 }); for (let i = 0; i < 6; i++) strokes(c, [-100, -120 + i * 20, 100, -118 + i * 20], 2, 0.3); box(c, -150, -70, 40, 70, '#6a4a2e', 2); },
     board_wanted(c, r) { box(c, -70, -200, 10, 200, '#5a3a22'); box(c, 60, -200, 10, 200, '#5a3a22'); box(c, -86, -210, 172, 120, '#8a6238'); for (let i = 0; i < 3; i++) { box(c, -72 + i * 52, -196 + (i % 2) * 8, 40, 52, '#efe3c8', 2); c.beginPath(); c.arc(-52 + i * 52, -176 + (i % 2) * 8, 8, 0, 6.283); ink(c, '#5a4a3a', 1.4); } },
     // Altar do Sol Vermelho
@@ -176,6 +178,7 @@
       this.skyPal = pal; this._sprites();
       // enfeites entre os lugares e a vida do lugar (src/render/regionscape.js)
       const S = R.RegionScape; this.deco = S ? S.decoSpots(this.id, this.R) : []; this.life = S ? new S.Life(this.id, this.R, this.deco) : null;
+      if (this.life) this.life.time = o.time;           // a hora desde o começo (setTime só chega quando o relógio anda: parado, os sons e o sono dos pássaros não sabiam a hora)
       this.heroX = this.R.places[0].x; this.camX = this.heroX; this.viewW = 1000;
       this.wx = new R.Weather({ weather: this.land === 'serra' && this.id === 'gelo' ? 'snow' : this.weather, time: this.time, seed: AoB.hashStr(o.id) % 9000, pal,
         onThunder: (d, pw) => g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') AoB.Audio.play('thunder', { vol: 0.3 + pw * 0.4 }); }, d * 1000) });
@@ -241,7 +244,14 @@
         if (!isDay) { const ph = this.moon != null ? this.moon : 4, k2 = Math.cos(ph / 8 * 6.283); if (ph !== 4) { x.fillStyle = sc[0]; x.beginPath(); x.arc(bx + br * 0.9 * (ph < 4 ? -1 : 1) * (1 + k2) * 0.5 + (ph === 0 ? 0 : 0), by, br * (ph === 0 ? 1.02 : 0.95), 0, 6.283); x.fill(); } }
       }
     }
-    update(dt) { this.t += dt; this.wx.update(dt); if (this.life && !(AoB.Settings && AoB.Settings.get('reduceMotion'))) this.life.update(dt, this.heroX, this.camX, this.viewW); }
+    update(dt) {
+      this.t += dt; this.wx.update(dt); if (!this.life) return;
+      // os sons do lugar correm sempre; o movimento (pássaros, folhas, rajada) para com "reduzir movimento"
+      this.life.tick(dt, this.camX, this.viewW, !!this.lit);
+      if (!(AoB.Settings && AoB.Settings.get('reduceMotion'))) this.life.update(dt, this.heroX, this.camX, this.viewW);
+    }
+    /** Sons que a vida do lugar pediu neste quadro: [{ ev, o }] para AoB.Audio.play (a cena toca). */
+    sounds() { return this.life && this.life.out.length ? this.life.sounds() : NONE; }
     _stamp(c, key, x, y) { const C = this.caches[key]; if (C) c.drawImage(C.cv, x - C.ax, y - C.ay, C.wu, C.hu); }
 
     drawBack(c, camX) {
@@ -310,7 +320,10 @@
         for (const p of this.R.places) { if (p.x < dl || p.x > dr) continue;
           if (p.art === 'brazier') D.hole(sx(p.x), (BASE - 80) * k, 220 * k, 0.95, 0.6);
           else if (p.kind === 'shop' || p.kind === 'stall' || p.kind === 'oracle' || p.kind === 'elder' || p.kind === 'meditate') D.hole(sx(p.x), (BASE - 110) * k, 170 * k, 0.7, 0.5);
-          else if (p.kind === 'rite' || p.kind === 'fairy' || p.kind === 'shroom') D.hole(sx(p.x), (BASE - 90) * k, 150 * k, 0.55, 0.1); }
+          else if (p.kind === 'rite' || p.kind === 'fairy' || p.kind === 'shroom') D.hole(sx(p.x), (BASE - 90) * k, 150 * k, 0.55, 0.1);
+          // o lampião da banca só abre luz de noite e sem tom de fogo no furo (o brilho por cima já é quente): cada furo é pintado de novo
+          // a cada quadro em que o herói anda, e 3 furos quentes de dia custavam ~0,8 ms por quadro no celular (medido, CPU 4×)
+          if (p.art === 'stall_loot' && L.night > 0.2) D.hole(sx(p.x + 94), (BASE - 128) * k, 120 * k, 0.75 * L.night, 0); }
         if ((this.id === 'mascaras' || this.id === 'feira') && L.night > 0.3) for (let x = Math.floor(dl / 140) * 140 + 20; x < dr; x += 140) D.hole(sx(x), (BASE - 236) * k, 90 * k, 0.55, 0.5);
         if (S) for (const d of this.deco) { const A = S.DECO_ART[d.kind]; if (A && A.light && d.x > dl && d.x < dr) D.hole(sx(d.x + A.light[0]), (d.y + A.light[1]) * k, 110 * k, 0.7, 0.5); }
         if (focus) D.hole(sx(focus.x), (focus.y - 60) * k, 140 * k, 0.4);
@@ -334,6 +347,7 @@
         if (p.art === 'obelisk') glow(this.glow, p.x, BASE - 400, 26, 0.4);
         if (p.art === 'altar_sun') glow(this.glow, p.x, BASE - 180, 70, 0.2 + (this.time >= 12 && this.time < 14 ? 0.4 : 0));
         if (p.art === 'stone_circle') glow(this.glowW, p.x, BASE - 60, 130, this.lit ? 0.35 : 0.06);
+        if (p.art === 'stall_loot') glow(this.glow, p.x + 94, BASE - 128, 34 + Math.sin(t * 7 + p.x) * 2, L.night * 0.55);   // aceso só de noite
         if ((p.kind === 'shop' || p.kind === 'stall' || p.kind === 'elder' || p.kind === 'meditate') && !this.shut[p.id]) glow(this.glow, p.x, BASE - 120, 60, L.night * 0.4);
       }
       if (S) for (const d of this.deco) { const A = S.DECO_ART[d.kind]; if (A && A.light) glow(this.glow, d.x + A.light[0], d.y + A.light[1], 40, 0.1 + L.night * 0.5); }
@@ -342,7 +356,24 @@
       const fl = L.night * (rain ? 0.2 : 1);
       if (fl > 0.05 && (this.id === 'cogumelos' || this.id === 'uivos' || this.id === 'necropole')) for (let i = 0; i < 26; i++) { const fx = (i * 137) % this.W, x = fx + Math.sin(t * 0.5 + i) * 40, y = BASE - 60 - ((i * 53) % 200) + Math.sin(t * 0.8 + i * 1.3) * 24; glow(this.id === 'necropole' ? this.glowG : this.glowA, x, y, 6, fl * (0.5 + Math.sin(t * 3 + i * 3) * 0.5)); }
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.restore();
+      if (this.id === 'recife' && this.mid) this._beacon(c, camX, Math.max(L.night, L.dusk * 0.7), t, calm);
       this.wx.drawFront(c, w, h, BASE * k, k);
+    }
+    // o farol do rochedo (MID_BACK do Recife em regionscape.js: camada do meio, parallax 0,5, x = 520 da peça de 1200): de noite acende
+    // e o facho gira devagar — quando aponta para quem olha, a lâmpada brilha mais; quando aponta de lado, o facho se estica sobre o
+    // mar. Em tela, por cima da escuridão.
+    _beacon(c, camX, lit, t, calm) {
+      if (lit < 0.15) return;
+      const k = this.k, tw = this.mid.tw * k, x0 = ((-camX * 0.5 * k) % tw + tw) % tw - tw, y = (BASE - 272) * k, ph = calm ? 0 : Math.cos(t * 0.9);
+      c.save(); c.globalCompositeOperation = 'lighter';
+      for (let x = x0 + 520 * k; x < this.w + 40 * k; x += tw) {
+        if (x < -440 * k) continue;
+        const len = ph * 420 * k, a = lit * 0.24 * Math.abs(ph);
+        if (a > 0.01) { const gr = c.createLinearGradient(x, y, x + len, y); gr.addColorStop(0, `rgba(255,240,190,${a.toFixed(3)})`); gr.addColorStop(1, 'rgba(255,240,190,0)');
+          c.fillStyle = gr; c.beginPath(); c.moveTo(x, y - 4 * k); c.lineTo(x + len, y - 26 * k); c.lineTo(x + len, y + 26 * k); c.lineTo(x, y + 4 * k); c.closePath(); c.fill(); }
+        const r = (18 + (1 - Math.abs(ph)) * 16) * k; c.globalAlpha = Math.min(1, lit * (0.45 + (1 - Math.abs(ph)) * 0.45)); c.drawImage(this.glowW, x - r, y - r, r * 2, r * 2); c.globalAlpha = 1;
+      }
+      c.restore();
     }
     /** O lugar sob um ponto do mundo (clique/toque). */
     placeAt(wx, wy) {

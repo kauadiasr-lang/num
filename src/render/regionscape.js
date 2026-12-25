@@ -350,6 +350,29 @@
   // de onde sai a fumaça: lugar de usar (id) ou enfeite (@tipo); dy: altura da chaminé
   const SMOKE_AT = { elder: [40, -250], shop: [-90, -250], barter: [81, -250], fence: [50, -150], '@incense': [0, -50] };
 
+  // ---------- sons do lugar (gravações em tools/audio-sources.mjs) ----------
+  // Cada subregião soa como o que se vê nela: [evento, quando, intervalo mínimo e máximo (s), volume, eco, de onde].
+  // quando: dia (6h–19h), noite (20h–6h, a mesma noite do jogo), manha (5h–9h) ou sempre.
+  // de onde: 'ceu' (um dos pássaros desenhados: o som sai do lado da tela em que ele está), 'longe' (fora da tela, de um lado)
+  // ou ids de lugar (o navio): o volume cai com a distância e o lado acompanha a posição. Espaçados (mais de 9 s entre um e
+  // outro do mesmo tipo) para virar ambiente, não barulho; o eco (reverb) afasta o que é de longe.
+  const CALLS = {
+    mascaras: [['gull', 'dia', 14, 30, 0.22, 0, 'ceu']],
+    recife: [['gull', 'dia', 9, 20, 0.28, 0, 'ceu'], ['creak', 'sempre', 12, 26, 0.34, 0.1, ['ship', 'wager']]],
+    feira: [['rooster', 'manha', 16, 34, 0.26, 0.15, 'longe']],
+    necropole: [['crow', 'sempre', 10, 22, 0.3, 0.15, 'ceu'], ['owl', 'noite', 16, 34, 0.26, 0.3, 'longe']],
+    uivos: [['wolf_howl', 'noite', 24, 48, 0.28, 0.45, 'longe'], ['owl', 'noite', 15, 30, 0.22, 0.3, 'longe']],
+    cogumelos: [['owl', 'noite', 14, 28, 0.26, 0.35, 'longe']],
+    mosteiro: [['chimes', 'sempre', 14, 30, 0.2, 0.25, 'longe']],
+    desterrados: [['hawk', 'dia', 16, 34, 0.22, 0.3, 'ceu']],
+    sol: [['hawk', 'dia', 18, 36, 0.2, 0.35, 'ceu']],
+  };
+  // grito de quem levanta voo do chão perto do herói (as asas tocam sempre; o grito, às vezes)
+  const CRY = { gaivota: 'gull', corvo: 'crow' };
+  // o sino das horas do Mosteiro: 3 badaladas quando o relógio passa das 6h, do meio-dia e das 18h
+  const BELL_HOURS = [6, 12, 18];
+  const whenOk = (w, h) => w === 'sempre' || (w === 'dia' ? h >= 6 && h < 19 : w === 'noite' ? h >= 20 || h < 6 : h >= 5 && h < 9);
+
   class Life {
     constructor(id, Rg, deco) {
       this.id = id; this.Rg = Rg; this.W = Rg.W; this.cfg = LIFE[id] || {}; const cf = this.cfg;
@@ -371,13 +394,51 @@
       }
       this.tw = null; this.twWait = 3 + r() * 6;
       this.gust = 0; this.gustWait = 4 + r() * 5;
+      // sons: a primeira espera é meio intervalo (ninguém grita no instante em que o herói chega)
+      this.out = []; this.calls = (CALLS[id] || []).map(([ev, when, a, b, vol, wet, from]) => ({ ev, when, a, b, vol, wet, from, wait: a * 0.5 + r() * (b - a) * 0.5 }));
+      this.lastH = null;
     }
+    // som que sai de x (coordenada do mundo): lado e volume pela posição em relação à câmera
+    _emit(ev, x, vol, o) {
+      const half = Math.max(200, (this.viewW || 1280) / 2), dx = x - (this.camX || 0), far = Math.abs(dx) - half;
+      const v = vol * (far > 0 ? clamp(1 - far / 1400, 0.15, 1) : 1);
+      this.out.push({ ev, o: Object.assign({ vol: v, pan: clamp(dx / half, -1, 1) * 0.8, caption: false, minGap: 0.3 }, o) });
+    }
+    // relógio dos sons do lugar: roda até com "reduzir movimento" (som não é movimento); fica parado sem a hora
+    tick(dt, camX, viewW, lit) {                                                       // lit: lua cheia na Aldeia (a matilha uiva mais)
+      this.camX = camX; this.viewW = viewW; const h = this.time, r = this.r; if (h === undefined) return;
+      for (const k of this.calls) {
+        if (!whenOk(k.when, h)) continue;
+        if ((k.wait -= dt * (lit && k.ev === 'wolf_howl' ? 2.2 : 1)) > 0) continue;
+        k.wait = k.a + r() * (k.b - k.a);
+        let x;
+        if (Array.isArray(k.from)) { const p = this.Rg.places.find(q => q.id === k.from[Math.floor(r() * k.from.length)]); x = p ? p.x : camX; }
+        else if (k.from === 'ceu' && this.birds.length) {
+          // o pássaro mais perto do meio da tela (sorteado, um voava do outro lado do mapa e o grito sumia na distância)
+          let best = Infinity;
+          for (const b of this.birds) { const bx = (this.cfg.sky === 'urubu' ? b.cx + Math.cos(b.ph) * b.cr : b.x) + camX * 0.7; if (Math.abs(bx - camX) < Math.abs(best - camX)) best = bx; }
+          x = Math.abs(best - camX) < viewW * 0.6 ? best : camX + Math.sign(best - camX || 1) * viewW * 0.6;
+        } else x = camX + (r() < 0.5 ? -1 : 1) * (viewW * (0.55 + r() * 0.35));
+        this._emit(k.ev, x, k.vol * (lit && k.ev === 'wolf_howl' ? 1.35 : 1), { wet: k.wet || undefined, caption: k.ev === 'wolf_howl' || k.ev === 'rooster' });
+      }
+      if (this.id === 'mosteiro') {
+        const hh = Math.floor(h);
+        if (this.lastH !== null && hh !== this.lastH && BELL_HOURS.includes(hh)) { const bell = this.Rg.places.find(q => q.id === 'bell'); for (let i = 0; i < 3; i++) this._emit('bell_toll', bell ? bell.x : camX, 0.34, { wet: 0.4, delay: i * 2.6, minGap: 0, caption: i === 0 }); }
+        this.lastH = hh;
+      }
+    }
+    // pombos e gaivotas dormem de noite (somem do chão e não levantam voo); o corvo da Necrópole fica
+    sleeping() { return this.cfg.ground !== 'corvo' && this.time !== undefined && whenOk('noite', this.time); }
+    // a vez da cena: devolve e esvazia a fila (a cena toca, o desenho não fala com o áudio)
+    sounds() { const o = this.out; this.out = []; return o; }
     update(dt, heroX, camX, viewW) {
-      const r = this.r;
+      const r = this.r; this.camX = camX; this.viewW = viewW;
       for (const b of this.birds) { if (b.x !== b.x) continue; if (this.cfg.sky === 'urubu') { b.ph += dt * 0.35; } else { b.x += b.v * dt; if (b.x < -200) b.x = this.W + 150; if (b.x > this.W + 200) b.x = -150; } }
+      const asleep = this.sleeping();
       for (const p of this.gnd) {
-        p.t += dt;
-        if (p.s === 0) { if (Math.abs(heroX - p.x) < 120) { p.s = 1; p.vx = (p.x >= heroX ? 1 : -1) * (120 + r() * 80); p.vy = -(110 + r() * 60); p.face = Math.sign(p.vx); p.away = 0; } }
+        p.t += dt; if (asleep) continue;
+        if (p.s === 0) { if (Math.abs(heroX - p.x) < 120) { p.s = 1; p.vx = (p.x >= heroX ? 1 : -1) * (120 + r() * 80); p.vy = -(110 + r() * 60); p.face = Math.sign(p.vx); p.away = 0;
+          this._emit('wings', p.x, 0.42, { minGap: 0.25 }); const cry = CRY[this.cfg.ground]; if (cry && r() < 0.6) this._emit(cry, p.x, 0.3, { delay: 0.15 + r() * 0.2, minGap: 0.5 }); } }
         else if (p.s === 1) { p.x += p.vx * dt; p.off += p.vy * dt; p.vy -= 12 * dt; p.away += dt; if (p.away > 5) { p.s = 2; p.away = 0; } }
         else if (p.s === 2) { p.away += dt; if (p.away > 9 && Math.abs(heroX - p.hx) > 360) { p.s = 0; p.x = p.hx; p.off = 0; } }
       }
@@ -385,7 +446,8 @@
         if (!this.tw) { this.twWait -= dt; if (this.twWait <= 0) { const dir = r() < 0.5 ? 1 : -1; this.tw = { x: camX - dir * (viewW / 2 + 80), dir, v: 90 + r() * 60, rot: 0, hop: 0, life: 0 }; } }
         else { const t = this.tw; t.x += t.dir * t.v * dt; t.rot += t.dir * t.v * dt / 22; t.hop += dt * 5; t.life += dt; if (t.life > 30 || Math.abs(t.x - camX) > viewW / 2 + 200) { this.tw = null; this.twWait = 8 + r() * 10; } }
       }
-      if (this.cfg.gust) { if (this.gust > 0) this.gust -= dt; else { this.gustWait -= dt; if (this.gustWait <= 0) { this.gust = 2.4; this.gustWait = 6 + r() * 6; } } }
+      // rajada do Gelo: o risco branco e o vento juntos (a cena sobe o laço do vento enquanto a rajada passa)
+      if (this.cfg.gust) { if (this.gust > 0) this.gust -= dt; else { this.gustWait -= dt; if (this.gustWait <= 0) { this.gust = 2.4; this.gustWait = 6 + r() * 6; this.out.push({ ev: 'gust', o: { s: 2.4 } }); } } }
       for (const f of this.fog) { f.x += f.v * dt; if (f.x - f.w > this.W + 100) f.x = -f.w; }
     }
     // pássaros no céu (parallax 0,3 de quem está longe): desenhados antes do chão e dos lugares, que passam na frente deles
@@ -409,7 +471,7 @@
     back(c, camX, vl, vr, L, t) {
       const cf = this.cfg;
       // pássaros no chão: ciscam; voam quando o herói chega perto e voltam depois que ele vai embora
-      for (const p of this.gnd) { if (p.s === 2 || p.x < vl - 30 || p.x > vr + 30) continue; groundBird(c, p, t, BIRD[cf.ground]); }
+      if (!this.sleeping()) for (const p of this.gnd) { if (p.s === 2 || p.x < vl - 30 || p.x > vr + 30) continue; groundBird(c, p, t, BIRD[cf.ground]); }
       // fumaça: bolinhas que sobem, crescem e somem
       if (this.smoke.length) { c.save(); for (const s of this.smoke) { if (s.x < vl - 80 || s.x > vr + 80) continue; for (let i = 0; i < 6; i++) { const ph = (t * (s.thin ? 0.32 : 0.22) + i / 6) % 1, x = s.x + Math.sin(ph * 5 + i) * 8 + ph * 30, y = s.y - ph * (s.thin ? 90 : 140), rad = (s.thin ? 3 : 8) + ph * (s.thin ? 8 : 22); c.globalAlpha = (1 - ph) * (s.thin ? 0.35 : 0.42); c.fillStyle = s.thin ? '#d8d0c8' : '#b8b0a8'; c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill(); } } c.restore(); }
     }
@@ -500,9 +562,56 @@
     box(c, -150, -120, 12, 16, '#f2cf72', 1.6); strokes(c, [-144, -120, -144, -134], 1.4, 0.8);
   };
 
+  // ---------- a subregião vista da estrada, ao longe ----------
+  // Antes, quem passava pela estrada só via o portãozinho e a placa quando já estava em cima deles. Agora o lugar aparece no meio do
+  // caminho (o mesmo parallax dos morros da estrada) uns 2 mil passos antes: os prédios do próprio lugar, pequenos, quase da cor do
+  // morro (a distância come o desenho e sobra um quarto dele), em cima de uma elevação da cor do meio da estrada, com uma bandeirola
+  // na cor da placa. De noite, umas poucas luzes (janelas, lanternas, fogo-fátuo) marcam onde ele fica.
+  // [arte, deslocamento x, escala, deslocamento y]: a primeira é a principal (leva a bandeirola) e é desenhada por último (na frente)
+  const SKYLINE = {
+    mascaras: { art: [['stage', 10, 0.4], ['tent_oracle', -175, 0.34], ['mask_rack', 175, 0.34]], lights: [[-60, -96], [70, -96], [-175, -50]] },
+    recife: { art: [['pirate_ship', 40, 0.38, 6], ['tavern_ship', -170, 0.3, 6]], lights: [[-215, -80], [70, -110]] },
+    feira: { art: [['tent_exchange', 0, 0.4], ['stall', -165, 0.34], ['stall', 160, 0.34]], lights: [[-165, -60], [160, -60], [0, -70]] },
+    necropole: { art: [['mausoleum', 0, 0.4], ['crypt_queen', 175, 0.32], ['grave', -150, 0.42], ['grave', -105, 0.36]], lights: [[0, -60], [-130, -40], [175, -70]], wisp: true },
+    uivos: { art: [['hut_lodge', -40, 0.4], ['stone_circle', 165, 0.3], ['palisade_gate', -200, 0.3]], lights: [[-60, -60], [-10, -60]] },
+    // os cogumelos do lugar são miúdos (de colher): de longe, o que se vê são os gigantes do vale, desenhados aqui; névoa mais leve
+    // porque o bosque é escuro e comia o desenho inteiro
+    cogumelos: { draw: c => { for (const [x, h, w, col] of [[-120, 120, 112, '#b070d0'], [50, 160, 142, '#5aa8b8'], [185, 92, 84, '#d070a0']]) {
+      c.beginPath(); c.moveTo(x - w * 0.1, 0); c.quadraticCurveTo(x - w * 0.04, -h * 0.5, x - w * 0.08, -h); c.lineTo(x + w * 0.08, -h); c.quadraticCurveTo(x + w * 0.04, -h * 0.5, x + w * 0.1, 0); c.closePath(); ink(c, '#e8e0d0', 3);
+      c.beginPath(); c.ellipse(x, -h, w / 2, w * 0.34, 0, Math.PI, 0); c.closePath(); ink(c, col, 3);
+      c.fillStyle = 'rgba(255,255,255,.55)'; for (const [sx, sy, sr] of [[-0.2, -0.16, 0.07], [0.12, -0.22, 0.05], [0.26, -0.08, 0.04]]) { c.beginPath(); c.arc(x + sx * w, -h + sy * w, sr * w, 0, TAU); c.fill(); } } },
+      fog: 0.6, flag: false, lights: [[-120, -150], [50, -190], [185, -122]], wisp: true },
+    gelo: { art: [['cabin_trapper', 10, 0.4], ['ice_gate', -175, 0.32], ['brazier', 165, 0.46]], lights: [[-20, -60], [165, -42]] },
+    mosteiro: { art: [['bell_tower', -70, 0.4], ['hall', 95, 0.38]], lights: [[-70, -150], [60, -70], [130, -70]] },
+    desterrados: { art: [['shack_fence', 40, 0.4], ['gallows_gate', -165, 0.36], ['board_wanted', 195, 0.34]], lights: [[20, -55], [-150, -40]] },
+    sol: { art: [['obelisk', -30, 0.44], ['altar_sun', 125, 0.36], ['tent_cult', -185, 0.32]], lights: [[125, -72], [-185, -45]] },
+  };
+  const SKY_TOP = 40;                                      // altura da elevação onde o lugar fica (em unidades, acima da beira do meio)
+  function skyline(c, id) {
+    const Rg = AoB.Data.regions[id], S = SKYLINE[id], B = Rg && AoB.Data.biomes[Rg.land]; if (!S || !B) return;
+    const rr = AoB.makeRng(AoB.hashStr(id + '|longe')), r = () => rr.next(), sil = mixc(sh(B.mid, -0.22), B.far, 0.3);
+    c.save();
+    if (S.draw) { c.save(); c.translate(0, -SKY_TOP + 2); S.draw(c, Rg); c.restore(); }
+    else for (let i = S.art.length - 1; i >= 0; i--) { const [art, dx, sc, dy = 0] = S.art[i], fn = ART[art]; if (!fn) continue; c.save(); c.translate(dx, -SKY_TOP + 2 + dy); c.scale(sc, sc); fn(c, r, Rg.pal); c.restore(); }
+    // a distância: tudo vira quase a cor do morro (fica um quarto do desenho, o bastante para reconhecer o lugar sem brigar com a estrada)
+    c.globalCompositeOperation = 'source-atop'; c.globalAlpha = S.fog || 0.74; c.fillStyle = sil; c.fillRect(-320, -330, 640, 340);
+    c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    // a bandeirola na cor da placa do lugar, no alto do prédio principal
+    if (S.flag !== false && S.art) {
+      const [a0, dx0, sc0, dy0 = 0] = S.art[0], top = -SKY_TOP + 2 + dy0 - ((Region.SIZE[a0] || [240, 260])[1]) * sc0 * 0.92;
+      c.strokeStyle = mixc(INK, sil, 0.5); c.lineWidth = 2; c.beginPath(); c.moveTo(dx0, top + 6); c.lineTo(dx0, top - 22); c.stroke();
+      c.fillStyle = mixc(Rg.color, sil, 0.25); c.beginPath(); c.moveTo(dx0 + 1, top - 22); c.quadraticCurveTo(dx0 + 12, top - 20, dx0 + 22, top - 15); c.quadraticCurveTo(dx0 + 12, top - 12, dx0 + 1, top - 10); c.fill();
+    }
+    // a elevação, por trás de tudo, da cor exata do meio da estrada (emenda sem contorno com os morros de lá)
+    c.globalCompositeOperation = 'destination-over'; c.fillStyle = B.mid;
+    c.beginPath(); c.moveTo(-300, 6); c.bezierCurveTo(-240, 6, -215, -SKY_TOP, -150, -SKY_TOP); c.lineTo(150, -SKY_TOP); c.bezierCurveTo(215, -SKY_TOP, 240, 6, 300, 6); c.closePath(); c.fill();
+    c.restore();
+  }
+
   // ---------- o que region.js chama ----------
   R.RegionScape = {
     HAZE, MID, MID_BACK, MID_FRONT, GROUND, DECO, DECO_ART, DECO_SIZE, FRONT_H, decoSpots, paintFront, Life,
+    skyline, SKYLINE, SKY_TOP,
     has: id => !!(HAZE[id] || MID[id]),
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -393,7 +393,54 @@ avulsa varia até ±3 ms neste navegador sem tela (algumas deram 15–16 ms e, r
 de uma rodada por caso, ou da mediana de 3 onde houve rodada fora da curva.
 
 **Substituto declarado:** todos os cenários, enfeites, bichos e marcos do mapa são desenhados por código no traço do jogo (não há pintura
-feita à mão). Não há sons novos nesta parte: cada lugar continua com o ambiente que já tinha (mar, vento, gente, pássaros, grilos de noite).
+feita à mão). Não há sons novos nesta parte: cada lugar continua com o ambiente que já tinha (mar, vento, gente, pássaros, grilos de noite). Os sons próprios de cada lugar vieram na segunda volta (1g e AUDIO.md).
+
+## 1g. Segunda volta: a subregião vista da estrada, sons próprios e noite (`src/render/regionscape.js`, `src/render/road.js`, `src/render/region.js`)
+
+Pedido: "Continua melhorando". Faltavam três coisas depois da 1f: a subregião só aparecia quando o portal da beira já estava na tela,
+cada lugar soava igual aos outros (só o ambiente de mar, vento ou gente) e algumas cenas de noite liam mal.
+
+**Silhueta na estrada.** A subregião surge ao longe uns 1.500 passos antes da entrada e vai crescendo na tela até o portal.
+- Fica na camada do meio da estrada (parallax 0,42), 40 unidades depois da entrada (`SKY_DX`), em cima de um morrinho.
+- Cada lugar monta a sua com 2 a 4 peças dos próprios prédios em escala 0,3–0,46. Máscaras: palco, tenda e poste de máscaras. Recife:
+  navio adernado e taverna-navio. Feira: tenda de câmbio e duas bancas. Necrópole: mausoléu, cripta e lápides. Uivos: cabana, círculo
+  de pedras e portão da paliçada. Gelo: cabana, portão de gelo e braseiro. Mosteiro: campanário e salão. Desterrados: barraco, forca e
+  cartaz. Altar: obelisco, altar e tenda. O Vale dos Cogumelos tem um desenho próprio (três cogumelos gigantes): os cogumelos do lugar
+  são pequenos demais e sumiam de longe.
+- Tudo é coberto por uma cor só, a do fundo do meio da estrada escurecida e puxada para o longe, a 74% (60% no Vale, porque o bosque é
+  escuro e apagava o desenho). Uma bandeirola na cor da subregião fica no alto da peça principal (o Vale não tem). Assim ela fica
+  desbotada como o resto do fundo e não disputa com o herói (a regra "menos detalhes" do usuário).
+- Pintada uma vez por subregião da viagem na troca de tamanho de tela (`_mk`, 640×340 unidades), com a resolução limitada a 1,25:
+  800×425 px ≈ 1,4 MB por silhueta a 1280×720, e 690×370 px ≈ 1,0 MB no celular a 844×390. Uma viagem tem no máximo 6 subregiões
+  (≤ 8,2 MB). Por quadro custa um carimbo por silhueta visível (no máximo 2).
+- De noite e no fim da tarde, 2 ou 3 janelas acendem em cada silhueta: luz amarela, ou fogo-fátuo verde na Necrópole e no Vale. Cada
+  luz abre um furo pequeno na escuridão da estrada e brilha por cima. As posições são calculadas numa lista reaproveitada (nada é
+  criado por quadro).
+
+**Noite dentro das subregiões.**
+- Recife: o farol do rochedo acende e o facho gira devagar sobre o mar. Quando aponta para quem olha, a lâmpada brilha mais; quando
+  aponta de lado, o facho se estica. Com "menos movimento", o facho fica parado.
+- Vila dos Desterrados: era a cena mais escura (só a fogueira do receptador). Cada banca de saque ganhou um lampião no poste da direita,
+  aceso só de noite.
+- A vida do lugar agora sabe a hora desde a entrada. Antes, com o relógio parado, ela só recebia a hora quando o relógio andava. Por
+  isso pombos e gaivotas bicavam o chão à meia-noite e os sons por hora não tocavam. Agora pombos e gaivotas dormem de noite (o corvo da
+  Necrópole fica acordado).
+
+**Desempenho (celular simulado 844×390, DSF 3, CPU 4×, mediana de trabalho por quadro).**
+- Subregiões. A versão publicada e a nova foram medidas lado a lado, na mesma máquina, em duas rodadas alternadas (Máscaras, Feira,
+  Vale, Recife e Desterrados, de dia e de noite). As medianas oscilam ±3 ms entre rodadas da mesma versão. Por isso o custo foi medido
+  função por função:
+  - o relógio dos sons: 0,02–0,1 ms por quadro;
+  - o farol: 0,17 ms por quadro, só de noite no Recife;
+  - o desenho do fundo e da frente: igual nas duas versões.
+- A medição achou um custo real. Os furos de luz dos lampiões dos Desterrados eram abertos também de dia, com tom de fogo, e somavam
+  ~0,8 ms por quadro. Agora só abrem de noite e sem o tom de fogo, e o custo voltou ao da versão publicada: dia 1,6–1,9 ms contra
+  1,7–2,1 ms, noite 1,7–2,1 ms contra 1,7 ms.
+- Estrada. Medida perto das silhuetas, com e sem elas (Recife, Mosteiro, Necrópole, 11 h e 22 h, duas rodadas). Nas rodadas em que o
+  herói andou o trecho inteiro, a mediana ficou em 6,4–10,9 ms com as silhuetas e 5,4–9,9 ms sem elas, a mesma faixa. As rodadas com
+  20+ ms foram de herói parado por um encontro na estrada, com e sem silhueta.
+
+**Substituto declarado:** as silhuetas, o farol e os lampiões são desenhados por código no traço do jogo, como o resto dos cenários.
 
 ## 2. O que ainda é substituto (código, não arte)
 

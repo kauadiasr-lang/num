@@ -245,7 +245,8 @@
       const ob = Rd.places.find(p => p.kind === 'obelisk');
       view.shadow = ob && Game.sunOn(state) ? Game.obeliskShadow(state.world.time).map(x => ob.x + x) : null;
     }
-    function ambience() { AoB.Audio.ambience(Object.assign({}, Rd.amb, night() ? { amb_crickets: Rd.land === 'serra' ? 0 : 0.12 } : {})); }
+    let gustT = 0, wasNight = null;
+    function ambience() { AoB.Audio.ambience(Object.assign({}, Rd.amb, night() ? { amb_crickets: Rd.land === 'serra' ? 0 : 0.12 } : {}, gustT > 0 ? { amb_wind: (Rd.amb.amb_wind || 0) + 0.2 } : {})); }
 
     // ---------- ciclo de vida ----------
     S.enter = function (params) {
@@ -323,6 +324,11 @@
     S.update = function (dt) {
       if (!hero) return;
       time += dt; view.update(dt);
+      // sons do lugar (gaivota, corvo, lobo, sino, navio, asas): a vida do cenário pede, a cena toca. A rajada do Gelo não é um
+      // arquivo: sobe o laço do vento enquanto passa (o mesmo vento que já toca, mais forte, sem emenda)
+      const nn = night(); if (nn !== wasNight) { wasNight = nn; ambience(); }            // grilos entram quando anoitece (antes, só ao chegar)
+      for (const sd of view.sounds()) { if (sd.ev === 'gust') { gustT = sd.o.s + 0.6; ambience(); } else AoB.Audio.play(sd.ev, sd.o); }
+      if (gustT > 0 && (gustT -= dt) <= 0) ambience();
       const In = AoB.Input, ax = In.axis().x, runKey = In.down('run') && !Rd.calm;
       if (In.down('run') && Rd.calm && !warned.calm && !UI.stack.length) { warned.calm = 1; showSay(hero, 'Monge', 'Devagar. Aqui ninguém corre.'); }
       let vx = 0;

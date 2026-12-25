@@ -5,6 +5,8 @@
 //   3) escreve assets/audio/*.mp3, src/data/audio-manifest.js e AUDIO.md
 //
 // uso: node tools/build-audio.mjs --raw <pasta com kenney-* e _results> [--skill <pasta da skill>] [--skip-download]
+//      [--only evento1,evento2]   monta só esses eventos; os outros ficam como estão (mp3 e linha do AUDIO.md), sem precisar
+//                                 baixar de novo os pacotes Kenney e o resto do Mixkit
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -20,13 +22,15 @@ const SKILL = opt('skill', '/root/.claude/plugins/synced/8121cc18-f1b4-44d6-8953
 const OUT = join(root, 'assets', 'audio');
 const PACKS = { rpg: 'kenney-rpg-audio', impact: 'kenney-impact-sounds', ui: 'kenney-interface-sounds' };
 const skipDownload = args.includes('--skip-download');
+const ONLY = (opt('only', '') || '').split(',').filter(Boolean);
+const inOnly = key => !ONLY.length || ONLY.includes(key.replace(/_\d+$/, ''));
 if (!RAW || !existsSync(RAW)) { console.error('use --raw <pasta>'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 
 // 1a) Kenney: cópia local
 const kenneyMeta = {};
 for (const [key, s] of Object.entries(sources)) {
-  if (!s.src.startsWith('k:')) continue;
+  if (!s.src.startsWith('k:') || !inOnly(key)) continue;
   const [pack, file] = s.src.slice(2).split('/');
   const from = join(RAW, PACKS[pack], 'Audio', `${file}.ogg`);
   if (!existsSync(from)) { console.error('faltando', from); process.exit(1); }
@@ -37,7 +41,7 @@ for (const [key, s] of Object.entries(sources)) {
 // 1b) Mixkit e Freesound (CC0): um download por id, copiado para as demais chaves que usam o mesmo som
 const byId = new Map();
 for (const [key, s] of Object.entries(sources)) {
-  if (!/^(mk|fs):/.test(s.src)) continue;
+  if (!/^(mk|fs):/.test(s.src) || !inOnly(key)) continue;
   if (!byId.has(s.src)) byId.set(s.src, []);
   byId.get(s.src).push(key);
 }
@@ -66,6 +70,7 @@ for (const [id, keys] of byId) {
 // 2) processamento
 const spec = {};
 for (const [key, s] of Object.entries(sources)) {
+  if (!inOnly(key)) continue;
   const p = { max: s.max, fade: s.fade, peak: s.peak };
   for (const f of ['start', 'lowpass', 'highpass', 'loop', 'bitrate']) if (s[f] !== undefined) p[f] = s[f];
   spec[key] = p;
@@ -93,6 +98,7 @@ let md = '# AUDIO.md — registro dos sons\n\nTodos os efeitos são **gravaçõe
 let rawTotal = 0, outTotal = 0;
 for (const [key, s] of Object.entries(sources)) {
   const o = join(OUT, key + '.mp3'); if (!existsSync(o)) continue;
+  if (!inOnly(key)) continue;
   const raw = findRaw(key); const rb = raw ? statSync(raw).size : 0; const ob = statSync(o).size;
   rawTotal += rb; outTotal += ob;
   let site, title, lic;
@@ -101,10 +107,23 @@ for (const [key, s] of Object.entries(sources)) {
     const jf = join(RAW, `${key}-source.json`); let j = {};
     if (existsSync(jf)) j = JSON.parse(readFileSync(jf, 'utf8'));
     const fsd = s.src.startsWith('fs:');
-    site = fsd ? 'Freesound' : 'Mixkit'; title = `${j.title || s.src}${j.author && fsd ? ` (${j.author})` : ''}${j.url ? ` — [página](${j.url})` : ` (${s.src})`}`; lic = fsd ? 'CC0' : 'Mixkit SFX Free';
+    const url = j.url || j.page, cut = [s.src, s.start ? `a partir de ${String(s.start).replace('.', ',')} s` : '', s.loop ? 'laço' : `até ${String(s.max).replace('.', ',')} s`, s.highpass ? `passa-alta ${s.highpass} Hz` : '', s.lowpass ? `passa-baixa ${String(s.lowpass / 1000).replace('.', ',')} kHz` : ''].filter(Boolean).join('; ');
+    site = fsd ? 'Freesound' : 'Mixkit'; title = `${j.title || s.src}${j.author && fsd ? ` (${j.author})` : ''}${url ? ` — [página](${url})` : ''} (${cut})`; lic = fsd ? 'CC0' : 'Mixkit SFX Free';
   }
   md += `| \`${key}.mp3\` | ${site} | ${title} | ${lic} | ${rb.toLocaleString('en-US')} | ${ob.toLocaleString('en-US')} |\n`;
 }
 md += `\n**Total:** ${rawTotal.toLocaleString('en-US')} → ${outTotal.toLocaleString('en-US')} bytes (${(100 * (1 - outTotal / rawTotal)).toFixed(1)}% menor).\n`;
-writeFileSync(join(root, 'AUDIO.md'), md);
+if (!ONLY.length) writeFileSync(join(root, 'AUDIO.md'), md);
+else {
+  // com --only: o AUDIO.md atual tem notas e seções escritas à mão; só entram (ou são trocadas) as linhas dos eventos montados,
+  // antes da linha do total, e o total é refeito somando a tabela
+  const rows = md.split('\n').filter(l => /^\| `[a-z0-9_]+\.mp3` \|/.test(l));
+  const cur = readFileSync(join(root, 'AUDIO.md'), 'utf8').split('\n').filter(l => { const m = l.match(/^\| `([a-z0-9_]+)\.mp3` \|/); return !(m && inOnly(m[1])); });
+  const ti = cur.findIndex(l => l.startsWith('**Total:**'));
+  cur.splice(ti > 0 ? (cur[ti - 1] === '' ? ti - 1 : ti) : cur.length, 0, ...rows);
+  let rt = 0, ot = 0; const fi = cur.indexOf('## Fontes'), te = cur.findIndex(l => l.startsWith('**Total:**'));
+  for (const l of cur.slice(fi, te)) { const m = l.match(/^\| `[a-z0-9_]+\.mp3` \|/); if (!m) continue; const c = l.split('|').map(x => x.trim()); rt += +c[c.length - 3].replace(/,/g, '') || 0; ot += +c[c.length - 2].replace(/,/g, '') || 0; }
+  if (te > 0) cur[te] = `**Total:** ${rt.toLocaleString('en-US')} → ${ot.toLocaleString('en-US')} bytes (${(100 * (1 - ot / rt)).toFixed(1)}% menor).`;
+  writeFileSync(join(root, 'AUDIO.md'), cur.join('\n'));
+}
 console.log(`ok: ${Object.keys(events).length} eventos, ${Object.keys(sources).length} arquivos, ${(outTotal / 1024).toFixed(0)} KB`);

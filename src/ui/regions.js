@@ -174,7 +174,8 @@
     bell(ctx) {
       const r = Game.ringBell(ctx.state);
       if (!r.ok) { AoB.Audio.play('ui_deny'); ctx.say(r.why); return; }
-      AoB.Audio.play('drum_deep', { vol: 0.7, rate: 0.6 }); AoB.Audio.play('star', { vol: 0.5, rate: 0.5, delay: 0.1 }); save(); ctx.refresh();
+      // o sino de verdade (antes era um tambor grave no lugar): a badalada perto, com eco, e o brilho da bênção por cima
+      AoB.Audio.play('bell_toll', { vol: 0.75, wet: 0.35, jitter: 0.01 }); AoB.Audio.play('star', { vol: 0.45, rate: 0.5, delay: 0.25 }); save(); ctx.refresh();
       UI.banner('Bênção do Sino', 'As próximas 2 lutas começam com Santuário', { kind: 'gold', ms: 2200 });
     },
     async meditate(ctx) {

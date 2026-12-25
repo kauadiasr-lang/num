@@ -119,6 +119,21 @@ v('bleat', ['mk:1741', 'mk:319'], { ...W, max: 1.2, fade: 0.3, peak: -7 });
 v('hoof_trot', [{ src: 'mk:78', start: 0.4, max: 12 }], { ...W, loop: true, fade: 0, bitrate: '48k', peak: -8 });
 v('hoof_gallop', [{ src: 'mk:77', start: 0.4, max: 12 }], { ...W, loop: true, fade: 0, bitrate: '48k', peak: -7 });
 
+// subregiões (src/render/regionscape.js, vida do lugar): o grito de cada bicho que se vê na tela, e os sons das coisas do lugar.
+// Um de cada vez, espaçados (de 6 a 20 s), com volume e lado (pan) pela posição na tela: gaivota no Recife e na Máscaras, corvo na
+// Necrópole, falcão no ermo, galo na Feira de manhã, coruja à noite no bosque, lobo uivando de noite na Aldeia, sino e sinos de
+// vento no Mosteiro, o casco do navio rangendo no Recife e as asas de quem levanta voo quando o herói chega perto
+v('gull', ['fs:263786', { src: 'fs:798340', start: 7.8, max: 1.4 }, { src: 'fs:798340', start: 3.3, max: 1.0 }], { ...W, max: 1.2, fade: 0.3, peak: -8, highpass: 300 });
+v('crow', ['fs:813115', 'fs:361470', 'mk:316'], { ...W, max: 1.0, fade: 0.2, peak: -8 });
+v('hawk', ['mk:1277', 'mk:1268'], { ...W, max: 2.4, fade: 0.8, peak: -9 });
+v('rooster', [{ src: 'mk:2462', start: 0.3, max: 3.6 }, 'fs:435508'], { ...W, max: 2.4, fade: 0.6, peak: -8 });
+v('owl', ['fs:465697', { src: 'fs:558397', start: 1.0, max: 3.2 }], { ...W, max: 4.4, fade: 1.0, peak: -8, highpass: 120 });
+v('wolf_howl', ['mk:1729', 'fs:472402'], { ...W, max: 5.5, fade: 1.6, peak: -7 });
+v('bell_toll', ['mk:619', { src: 'fs:554655', start: 0.2 }], { ...W, max: 6, fade: 2.4, peak: -7 });
+v('chimes', ['fs:398496', 'mk:2014'], { ...W, max: 3, fade: 1.0, peak: -10 });
+v('creak', [{ src: 'mk:3076', start: 0.4, max: 3 }, 'fs:113361'], { ...W, max: 2.6, fade: 0.8, peak: -9, lowpass: 5000 });
+v('wings', ['fs:153277', { src: 'fs:701283', start: 2.3, max: 1.2 }], { ...W, max: 1.2, fade: 0.3, peak: -8 });
+
 // ---------- ambiências (laços) ----------
 const A = { group: 'amb', loop: true, fade: 0, bitrate: '48k' };
 v('amb_crowd', [{ src: 'mk:364', max: 30 }], { ...A, peak: -12 });

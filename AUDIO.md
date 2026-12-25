@@ -207,8 +207,59 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `bleat_2.mp3` | Mixkit | Little goat bleat — [página](https://mixkit.co/free-sound-effects/discover/bleat/) (mk:319; até 1,2 s) | Mixkit SFX Free | 31,628 | 8,194 |
 | `hoof_trot_1.mp3` | Mixkit | Horse fast walking on dirt ground — [página](https://mixkit.co/free-sound-effects/horse/) (mk:78; laço 0,4–12,4 s, 48 kb/s; nível medido em pedaços de 0,5 s: −35 a −40 dB, sem chegada nem saída) | Mixkit SFX Free | 460,275 | 72,481 |
 | `hoof_gallop_1.mp3` | Mixkit | Horse fast gallop in the dirt — [página](https://mixkit.co/free-sound-effects/horse/) (mk:77; laço 0,4–12,4 s, 48 kb/s; −27 a −33 dB em pedaços de 0,5 s, constante) | Mixkit SFX Free | 463,832 | 72,481 |
+| `gull_1.mp3` | Freesound | Seagull single call (steaq) — [página](https://freesound.org/people/steaq/sounds/263786/) (fs:263786; até 1,2 s; passa-alta 300 Hz) | CC0 | 12,108 | 3,596 |
+| `gull_2.mp3` | Freesound | Seagull (AlienXXX) — [página](https://freesound.org/people/AlienXXX/sounds/798340/) (fs:798340; a partir de 7,8 s; até 1,4 s; passa-alta 300 Hz) | CC0 | 299,194 | 11,746 |
+| `gull_3.mp3` | Freesound | Seagull (AlienXXX) — [página](https://freesound.org/people/AlienXXX/sounds/798340/) (fs:798340; a partir de 3,3 s; até 1 s; passa-alta 300 Hz) | CC0 | 299,194 | 8,612 |
+| `crow_1.mp3` | Freesound | Crow Caw (qubodup) — [página](https://freesound.org/people/qubodup/sounds/813115/) (fs:813115; até 1 s) | CC0 | 16,386 | 5,686 |
+| `crow_2.mp3` | Freesound | Crow Caw (Jofae) — [página](https://freesound.org/people/Jofae/sounds/361470/) (fs:361470; até 1 s) | CC0 | 11,847 | 3,387 |
+| `crow_3.mp3` | Mixkit | Crow shor crowing — [página](https://mixkit.co/free-sound-effects/discover/crow/) (mk:316; até 1 s) | Mixkit SFX Free | 23,799 | 5,895 |
+| `hawk_1.mp3` | Mixkit | Hawk call squawk — [página](https://mixkit.co/free-sound-effects/discover/hawk/) (mk:1277; até 2,4 s) | Mixkit SFX Free | 55,404 | 18,852 |
+| `hawk_2.mp3` | Mixkit | Hawk bird squawk — [página](https://mixkit.co/free-sound-effects/discover/hawk/) (mk:1268; até 2,4 s) | Mixkit SFX Free | 61,666 | 19,688 |
+| `rooster_1.mp3` | Mixkit | Rooster crowing in the morning — [página](https://mixkit.co/free-sound-effects/discover/rooster/) (mk:2462; a partir de 0,3 s; até 3,6 s) | Mixkit SFX Free | 125,676 | 29,301 |
+| `rooster_2.mp3` | Freesound | Rooster Crow 1 (BenjaminNelan) — [página](https://freesound.org/people/BenjaminNelan/sounds/435508/) (fs:435508; até 2,4 s) | CC0 | 54,006 | 16,344 |
+| `owl_1.mp3` | Freesound | Owl Hoot (Breviceps) — [página](https://freesound.org/people/Breviceps/sounds/465697/) (fs:465697; até 4,4 s; passa-alta 120 Hz) | CC0 | 104,766 | 33,898 |
+| `owl_2.mp3` | Freesound | owl_hooting_000102_0145S3 002-070 000-002 037-044.wav (Gerent) — [página](https://freesound.org/people/Gerent/sounds/558397/) (fs:558397; a partir de 1 s; até 3,2 s; passa-alta 120 Hz) | CC0 | 102,048 | 26,166 |
+| `wolf_howl_1.mp3` | Mixkit | Lone wolf howling — [página](https://mixkit.co/free-sound-effects/wolf/) (mk:1729; até 5,5 s) | Mixkit SFX Free | 190,036 | 44,556 |
+| `wolf_howl_2.mp3` | Freesound | 22_Lobo_aullando.wav (JoseAgudelo) — [página](https://freesound.org/people/JoseAgudelo/sounds/472402/) (fs:472402; até 5,5 s) | CC0 | 102,014 | 36,615 |
+| `bell_toll_1.mp3` | Mixkit | Cinematic church bell hit — [página](https://mixkit.co/free-sound-effects/church-bell/) (mk:619; até 6 s) | Mixkit SFX Free | 186,528 | 48,527 |
+| `bell_toll_2.mp3` | Freesound | bec low bell solo.wav (HMTSCCSound) — [página](https://freesound.org/people/HMTSCCSound/sounds/554655/) (fs:554655; a partir de 0,2 s; até 6 s) | CC0 | 727,385 | 48,527 |
+| `chimes_1.mp3` | Freesound | wind chimes - single 04.wav (Anthousai) — [página](https://freesound.org/people/Anthousai/sounds/398496/) (fs:398496; até 3 s) | CC0 | 94,176 | 24,494 |
+| `chimes_2.mp3` | Mixkit | Wind chimes — [página](https://mixkit.co/free-sound-effects/discover/wind-chimes/) (mk:2014; até 3 s) | Mixkit SFX Free | 77,984 | 20,106 |
+| `creak_1.mp3` | Mixkit | Ship hull creak — [página](https://mixkit.co/free-sound-effects/discover/ship-creak/) (mk:3076; a partir de 0,4 s; até 3 s; passa-baixa 5 kHz) | Mixkit SFX Free | 144,400 | 24,494 |
+| `creak_2.mp3` | Freesound | shipcreaks1.wav (deleted_user_1371021) — [página](https://freesound.org/people/deleted_user_1371021/sounds/113361/) (fs:113361; até 2,6 s; passa-baixa 5 kHz) | CC0 | 114,685 | 21,359 |
+| `wings_1.mp3` | Freesound | Beating wings of a pigeon (gerardcatala) — [página](https://freesound.org/people/gerardcatala/sounds/153277/) (fs:153277; até 1,2 s) | CC0 | 30,527 | 10,075 |
+| `wings_2.mp3` | Freesound | pigeons flying wings noise.wav (5ro4) — [página](https://freesound.org/people/5ro4/sounds/701283/) (fs:701283; a partir de 2,3 s; até 1,2 s) | CC0 | 89,223 | 10,075 |
 
-**Total:** 27,894,919 → 3,163,157 bytes (88.7% menor).
+**Total:** 30,817,971 → 3,635,156 bytes (88.2% menor).
+
+## Sons próprios das subregiões (`src/render/regionscape.js` CALLS, tocados por `src/scenes/region.js`)
+Antes, cada subregião tinha só o ambiente em laço (mar, vento, gente, pássaros, grilos). Agora cada uma tem um ou dois sons do que se vê
+nela, com 10 eventos novos (22 arquivos, linhas acima: `gull`, `crow`, `hawk`, `rooster`, `owl`, `wolf_howl`, `bell_toll`, `chimes`,
+`creak`, `wings`). O desenho só pede os sons e a cena os toca, então os sons continuam com "menos movimento" ligado.
+
+| Lugar | Som | Quando | Intervalo |
+|---|---|---|---|
+| Vila das Máscaras | gaivota (`gull`) | de dia | 14–30 s |
+| Recife dos Piratas | gaivota; rangido de casco (`creak`) vindo do navio ou da taverna-navio | gaivota de dia; rangido sempre | 9–20 s; 12–26 s |
+| Feira da Encruzilhada | galo (`rooster`, com legenda) | de manhã | 16–34 s |
+| Necrópole de Vel-Mor | corvo (`crow`); coruja (`owl`) | corvo sempre; coruja de noite | 10–22 s; 16–34 s |
+| Aldeia dos Uivos | uivo (`wolf_howl`, com legenda); coruja | de noite | 24–48 s (lua cheia: 2,2× mais vezes e 1,35× mais alto); 15–30 s |
+| Vale dos Cogumelos | coruja | de noite | 14–28 s |
+| Mosteiro do Juramento | sininhos de vento (`chimes`); sino (`bell_toll`, com legenda) | sininhos sempre; o sino bate 3 vezes quando a hora passa das 6, 12 e 18 | 14–30 s |
+| Vila dos Desterrados / Altar do Sol | falcão (`hawk`) | de dia | 16–34 s / 18–36 s |
+| Posto do Gelo | rajada: o laço `amb_wind` sobe +0,2 enquanto a neve sopra forte (sem arquivo novo) | quando a rajada passa | o da rajada da cena |
+
+- **De onde vem.** Bicho no céu: o som sai do pássaro desenhado mais perto do meio da tela; se ele estiver longe, sai da borda da tela
+  do lado dele. Coisa parada (navio): sai de onde ela está. Bicho longe (coruja, lobo, galo): sai de fora da tela, de um lado ao acaso,
+  com mais eco.
+- **Mistura.** O pan segue a posição na tela (até 80% para um lado). Fora da tela, o volume cai com a distância, até 15%. O tom varia
+  ±6% (o padrão do motor de som) e cada som espera pelo menos 0,3 s antes de tocar de novo. Só uivo, sino e galo têm legenda; os
+  outros são clima e não avisam nada.
+- **Pombos e gaivotas no chão.** Batem asas (`wings`) quando levantam voo perto do herói, e em 60% das vezes também gritam. De noite eles
+  dormem: somem do chão, não levantam voo e não tocam nada.
+- **Sino do Mosteiro.** Tocar o sino da aurora (a ação do lugar) agora toca o sino gravado (`bell_toll`). Antes era o tambor grave
+  (`drum_deep`) como substituto.
+- **Grilos.** O laço de grilos entra quando a noite cai com o herói dentro da subregião. Antes ele só era ligado na entrada.
 
 ## Sons reaproveitados (sem arquivo novo)
 Eventos que usam sons já registrados acima, com outro tom/volume, porque o som novo seria o mesmo tipo de gravação:
