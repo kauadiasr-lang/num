@@ -7,13 +7,13 @@
   // Ordem importa: dados puros → regras puras (rodam também no Node) → desenho → cenas.
   AoB.GAME_SCRIPTS = [
     'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js', 'src/data/tips.js', 'src/data/arcana.js', 'src/data/runes.js', 'src/data/trials.js',
-    'src/game/itemrules.js', 'src/game/enchant.js', 'src/game/runes.js', 'src/game/cultures.js', 'src/game/trials.js', 'src/game/renown.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js', 'src/game/night.js', 'src/game/lineage.js', 'src/game/forest.js', 'src/game/road.js', 'src/game/encounters.js', 'src/game/prowl.js', 'src/game/cave.js', 'src/game/journey.js', 'src/game/unlocks.js', 'src/game/worldmap.js', 'src/game/vitals.js', 'src/game/bank.js', 'src/game/mount.js', 'src/game/side.js', 'src/game/arena.js', 'src/game/regions.js', 'src/game/regionverbs.js', 'src/game/sublineages.js',
+    'src/game/itemrules.js', 'src/game/enchant.js', 'src/game/runes.js', 'src/game/cultures.js', 'src/game/trials.js', 'src/game/renown.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js', 'src/game/night.js', 'src/game/lineage.js', 'src/game/forest.js', 'src/game/road.js', 'src/game/encounters.js', 'src/game/prowl.js', 'src/game/cave.js', 'src/game/journey.js', 'src/game/unlocks.js', 'src/game/worldmap.js', 'src/game/vitals.js', 'src/game/bank.js', 'src/game/mount.js', 'src/game/side.js', 'src/game/arena.js', 'src/game/regions.js', 'src/game/regionverbs.js', 'src/game/sublineages.js', 'src/data/cityquests.js', 'src/game/cityquests.js',
     'src/render/gladiator.js', 'assets/art/body-meta.js', 'src/render/body.js', 'src/render/hair.js', 'src/render/weapons.js', 'src/render/fx.js', 'src/render/sky.js', 'src/render/arena.js',
     'src/ui/result.js', 'src/scenes/combat.js',
     // praça e criação: sem estes o "Novo jogo" caía em "Cena inexistente: creation" (os arquivos existiam, mas não eram carregados)
     'src/ui/panels.js', 'src/ui/rest.js', 'src/ui/stable.js', 'src/ui/side.js', 'src/ui/unlocks.js', 'src/ui/runes.js', 'src/ui/inventory.js', 'src/ui/guide.js', 'src/ui/sheet.js', 'src/ui/lineage.js', 'src/scenes/creation.js', 'src/render/plaza.js', 'src/scenes/plaza.js', 'src/render/forest.js', 'src/scenes/forest.js', 'src/render/road.js', 'src/render/mount.js', 'src/scenes/ride.js', 'src/render/encprops.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/scenes/journey.js', 'src/scenes/unlock.js', 'src/scenes/road.js', 'src/render/cave.js', 'src/render/cavekinds.js', 'src/render/seals.js', 'src/scenes/cave.js', 'src/render/worldmap.js', 'src/ui/worldmap.js',
     // subregiões (src/game/regions.js): o desenho, as janelas de cada lugar e a cena andável
-    'src/render/region.js', 'src/ui/regions.js', 'src/scenes/region.js',
+    'src/render/region.js', 'src/ui/regions.js', 'src/ui/cityquests.js', 'src/scenes/region.js',
   ];
 
   /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus[&time=22&weather=rain&weapon=w_sword_2&ench=fogo] abre uma luta direto, sem passar pela criação. */

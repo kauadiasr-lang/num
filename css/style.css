@@ -159,6 +159,10 @@ body[data-input='touch'] .keycap { display: none; }
 .tabs { position: relative; display: flex; gap: .2rem; border-bottom: 1px solid var(--pn-rule, rgba(184,135,58,.35)); overflow-x: auto; scrollbar-width: none; flex: none; }
 .tab { display: inline-flex; align-items: center; gap: .4em; padding: .55rem .9rem; background: none; border: 0; cursor: pointer; font: 700 .82rem var(--font-title); letter-spacing: .1em; text-transform: uppercase; color: var(--marble-dim); white-space: nowrap; min-height: 2.75rem; transition: color .15s; }
 .tab:hover { color: var(--marble); } .tab.is-on { color: var(--pn-title, var(--bronze-4)); }
+/* abas demais para a largura (UI.tabs → fit): primeiro menos ar; depois só o ícone nas abas fechadas */
+.tabs.is-tight .tab { padding-inline: .5rem; letter-spacing: .03em; gap: .3em; font-size: .76rem; }
+.tabs.is-icons .tab:not(.is-on) .tab__label { display: none; }
+.tabs.is-icons .tab:not(.is-on) { min-width: 2.75rem; justify-content: center; }
 .tabs__ind { position: absolute; left: 0; bottom: -1px; height: 3px; background: linear-gradient(90deg, var(--pn-acc2, var(--bronze-2)), var(--pn-title, var(--bronze-4))); border-radius: 3px 3px 0 0; transition: transform .25s var(--ease-out), width .25s var(--ease-out); box-shadow: 0 0 10px rgba(224,180,92,.6); }
 .tabs__content.swap { animation: tabswap .22s var(--ease-out); } @keyframes tabswap { from { opacity: 0; translate: 0 6px; } }
 .field { display: flex; align-items: center; gap: .8rem; padding: .35rem 0; min-height: 2.75rem; }

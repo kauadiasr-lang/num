@@ -137,6 +137,8 @@
       root.append(hud.map);
       hud.prompt = el('div', { class: 'pz-prompt', 'aria-live': 'polite' });
       root.append(hud.prompt);
+      // rastreador dos pedidos (o mesmo do caminho): a etapa da vez dos pedidos desta cidade
+      hud.quests = el('div', { class: 'plate rd-quests pz-quests', 'aria-live': 'polite' }); hud.quests.hidden = true; root.append(hud.quests);
       say = el('div', { class: 'pz-say', role: 'status' }); root.append(say);
       doc.getElementById('hud').append(root); hud.root = root;
       requestAnimationFrame(() => root.classList.add('is-in'));
@@ -154,6 +156,13 @@
     function mapPct(x) {
       for (let i = 1; i < mapAnchors.length; i++) { const [x1, p1] = mapAnchors[i]; if (x <= x1) { const [x0, p0] = mapAnchors[i - 1]; return p0 + (p1 - p0) * (x1 > x0 ? (x - x0) / (x1 - x0) : 0); } }
       return 100;
+    }
+    let questSig = '';
+    function refreshQuests() {
+      if (!hud.quests || !AoB.CQ) return; const list = AoB.CQ.tracker(state, city.id), sig = JSON.stringify(list); if (sig === questSig) return; questSig = sig;
+      hud.quests.innerHTML = ''; hud.quests.hidden = !list.length;
+      for (const q of list) hud.quests.append(el('div', { class: 'rd-quest' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(q.icon, 16) }), el('div', null, el('b', null, q.name), el('small', null, q.text))));
+      if (list.length) hud.quests.classList.remove('is-pop'), void hud.quests.offsetWidth, hud.quests.classList.add('is-pop');
     }
     let shown = {};
     function refreshHud(force) {
@@ -192,6 +201,7 @@
     }
     // fama (src/game/renown.js): a primeira conversa com cada passante, a partir de Conhecido, é de reconhecimento — pelo seu nome
     function talk(n) {
+      if (openGiver(n)) return;                        // tem pedido (ou recado) para você: abre a conversa dos pedidos
       const lines = n.def.lines || []; if (!lines.length) return;
       if (AoB.Tips) AoB.Tips.done('npc');
       const fame = !n.famed && Game.fameLine && Game.fameLine(state, a => AoB.cosmetic.pick(a));
@@ -200,6 +210,44 @@
       showSay(n.pup, n.def.name, lines[n.line]); n.pup.facing = hero.x >= n.pup.x ? 1 : -1; n.wait = Math.max(n.wait || 0, 3.5);
       AoB.Audio.play('ui_click', { vol: 0.35, rate: 0.8 });
     }
+    // ---------- pedidos (src/ui/cityquests.js) ----------
+    // quem: o posto do morador de porta (smith, tavern...) ou "c:" + o nome do passante — a mesma chave dos dados
+    const whoOf = n => (n.place ? n.place.role : 'c:' + n.def.name);
+    const hasCq = n => !!(AoB.CQ && AoB.CQ.has(state, city.id, whoOf(n)));
+    /** Conversa dos pedidos com um morador (de porta ou passante). O de porta ganha um botão para a casa dele. → true se abriu */
+    function openGiver(n) {
+      if (!hasCq(n) || UI.stack.length || AoB.Engine.busy) return false;
+      target = null; hero.setState('idle'); hero.facing = n.pup.x >= hero.x ? 1 : -1; n.pup.facing = -hero.facing; n.wait = Math.max(n.wait || 0, 4);
+      if (AoB.Tips) { AoB.Tips.done('npc'); AoB.Tips.done('cq_mark'); }
+      AoB.Audio.play('ui_open', { vol: 0.45 });
+      const p = n.place, hd = AoB.CQ.talk(state, city.id, whoOf(n), { name: n.def.name, enter: p ? { label: p.verb || p.name, icon: p.icon, fn: () => openPlace(p) } : null });
+      afterPanel(hd, null); marksAt = 0; return !!hd;
+    }
+    // o sinal em cima da cabeça: "!" pedido novo, "?" pronto para entregar (recalculado a cada meio segundo, não a cada quadro)
+    let marks = new Map(), marksAt = 0;
+    function refreshMarks() {
+      marks = new Map(); if (!AoB.CQ) return;
+      for (const n of npcs.concat(walkers)) { const m = AoB.CQ.mark(state, city.id, whoOf(n)); if (m) marks.set(n.pup, m); }
+    }
+    function drawMarks(c, vl, vr) {
+      if (!marks.size) return; c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 22px "Cinzel", Georgia, serif';
+      for (const [pup, m] of marks) {
+        if (pup.x < vl || pup.x > vr) continue;
+        if (near && near.kind === 'giver' && near.n.pup === pup && !UI.stack.length) continue;     // perto: o botão "Pedido/Entregar" toma o lugar do sinal
+        const bob = AoB.Settings.get('reduceMotion') ? 0 : Math.sin(time * 3 + pup.x * 0.01) * 3, x = pup.x, y = pup.y - pup.height - 30 + bob;
+        // losango dourado com contorno escuro: lê em qualquer fundo (dia, noite, chuva) e não some atrás do balão de fala
+        c.beginPath(); c.moveTo(x, y - 17); c.lineTo(x + 14, y); c.lineTo(x, y + 17); c.lineTo(x - 14, y); c.closePath();
+        c.fillStyle = m === '?' ? '#f3cf5a' : '#e8b23a'; c.strokeStyle = '#2a1a08'; c.lineWidth = 3; c.fill(); c.stroke();
+        c.fillStyle = '#2a1a08'; c.fillText(m, x, y + 1);
+      }
+      c.restore();
+    }
+    // a taverna (aba Pedidos, "Ir até"): anda até a pessoa e abre a conversa ao chegar
+    function goToGiver(who) {
+      const n = npcs.concat(walkers).find(x => whoOf(x) === who); if (!n) return;
+      const dx = n.pup.x - hero.x; target = { x: n.pup.x - Math.sign(dx || 1) * 46, giver: n, run: Math.abs(dx) > 700 };
+    }
+
     // saudação de quem tem posto na praça: o mestre de Gorkhal chama para as Provas; o lojista conhecido dá o desconto da fama
     function greetOf(n) {
       const role = n.place.role, t = state.hero.trials, disc = Game.renownDiscount ? Game.renownDiscount(state) : 0;
@@ -263,7 +311,9 @@
       nightMusic = null; syncWorld();
       const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'plaza') openPause(); });
       const offW = AoB.bus.on('world-changed', () => { refreshHud(true); syncWorld(); });
-      cleanups.push(offP, offW);
+      const offG = AoB.bus.on('cq-goto', who => { if (AoB.Engine.sceneId === 'plaza') goToGiver(who); });       // aba Pedidos da taverna: "Ir até"
+      const offQ = AoB.bus.on('cq', () => { marksAt = 0; });
+      cleanups.push(offP, offW, offG, offQ);
       if (params.arrive) {
         g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza') { UI.banner(city.name, `Dia ${state.world.day}`, { kind: 'gold', ms: 1800 }); AoB.Audio.play('title_hit', { vol: 0.45 }); } }, 380);
       }
@@ -301,6 +351,7 @@
       const wx = (sx - w / 2) / k + cam.x, wy = sy / k;
       for (const n of walkers) if (Math.abs(wx - n.pup.x) < 30 && wy > n.pup.y - n.pup.height && wy < n.pup.y + 6) { target = { x: n.pup.x - Math.sign(n.pup.x - hero.x) * 50, talk: n }; return; }
       for (const v of vamps) if (Math.abs(wx - v.pup.x) < 30 && wy > v.pup.y - v.pup.height && wy < v.pup.y + 6) { target = { x: v.pup.x - Math.sign(v.pup.x - hero.x) * 56, vamp: v }; return; }
+      { const gv = npcs.find(n => marks.has(n.pup) && Math.abs(wx - n.pup.x) < 32 && wy > n.pup.y - n.pup.height - 50 && wy < n.pup.y + 6); if (gv) { target = { x: gv.pup.x - Math.sign(gv.pup.x - hero.x || 1) * 40, giver: gv }; return; } }
       const p = plaza.placeAt(wx, wy) || (npcs.find(n => Math.abs(wx - n.pup.x) < 32 && wy > n.pup.y - n.pup.height && wy < n.pup.y + 6) || {}).place;
       if (p) { goTo(p, true); return; }
       if (wy > R.Plaza.BASE - 20) target = { x: clamp(wx, 90, WORLD_W - 60), place: null };
@@ -316,8 +367,10 @@
       let vx = 0;
       if (Math.abs(ax) > 0.15) { target = null; vx = ax * spdOf(run); }
       else if (target) {
+        // quem pede e anda pela rua (a Aguadeira, o Mercador de Peixe) sai do lugar: o alvo segue a pessoa, parando ao lado dela
+        if (target.giver && target.giver.pup) target.x = target.giver.pup.x - Math.sign(target.giver.pup.x - hero.x || 1) * 46;
         const dx = target.x - hero.x, spd = spdOf(target.run || run);
-        if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.place) openPlace(t0.place); else if (t0.talk) talk(t0.talk); else if (t0.vamp) challenge(t0.vamp); }
+        if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.place) openPlace(t0.place); else if (t0.talk) talk(t0.talk); else if (t0.giver) { if (!openGiver(t0.giver)) talk(t0.giver); } else if (t0.vamp) challenge(t0.vamp); }
         else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
@@ -359,6 +412,8 @@
         n.pup.t += dt * (n.spd / WALK_SPD - 1);
       }
 
+      marksAt -= dt; if (marksAt <= 0) { marksAt = 0.5; refreshMarks(); refreshQuests();
+        if (marks.size && moved && AoB.Tips && !UI.stack.length) for (const pup of marks.keys()) if (Math.abs(pup.x - hero.x) < 700) { AoB.Tips.first('cq_mark'); break; } }
       // vampiros: parados no escuro, acompanham o herói com o olhar; de perto, uma frase (uma vez por aproximação)
       for (const v of vamps) {
         v.pup.update(dt);
@@ -371,13 +426,15 @@
       near = null; let best = 1e9;
       for (const p of PL) { const d = Math.abs(hero.x - p.x), r = Math.max(84, p.w * 0.34); if (d < r && d < best) { best = d; near = { kind: 'place', p }; } }
       for (const n of walkers) { const d = Math.abs(hero.x - n.pup.x); if (d < 64 && d < best * 0.8) { best = d; near = { kind: 'talk', n }; } }
+      // morador de porta com pedido: bem ao lado dele a conversa vence a porta (no meio da porta, continua a porta)
+      for (const n of npcs) { if (!marks.has(n.pup)) continue; const d = Math.abs(hero.x - n.pup.x); if (d < 46 && d < best) { best = d; near = { kind: 'giver', n }; } }
       for (const v of vamps) { const d = Math.abs(hero.x - v.pup.x); if (d < 80 && d < best * 0.9) { best = d; near = { kind: 'vamp', v }; } }
       if (near && near.kind === 'place' && AoB.Tips && moved && !UI.stack.length) {
         AoB.Tips.first('npc');
         if (near.p.id === 'gate' || near.p.id === 'beco' || near.p.id === 'bank' || near.p.id === 'stable') AoB.Tips.first(near.p.id);
       }
       if (In.pressed('mount') && ride && !UI.stack.length) ride.toggle();
-      if ((In.pressed('interact') || In.pressed('confirm')) && near) { if (near.kind === 'place') openPlace(near.p); else if (near.kind === 'vamp') challenge(near.v); else talk(near.n); }
+      if ((In.pressed('interact') || In.pressed('confirm')) && near) { if (near.kind === 'place') openPlace(near.p); else if (near.kind === 'vamp') challenge(near.v); else if (near.kind === 'giver') openGiver(near.n); else talk(near.n); }
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('plaza');
       if (In.pressed('item')) openSheet('gear');
@@ -401,6 +458,7 @@
       dl.length = 0; for (const p of all) dl.push(p); if (stock) dl.push(stock); if (ride) ride.pups(dl);
       dl.sort((a, b) => a.y - b.y);
       for (const p of dl) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
+      drawMarks(c, vl, vr);
       c.restore();
       plaza.drawFront(c, cx, hero);
       placeDom(cx);
@@ -411,7 +469,7 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k];
       const ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
-        const label = near.kind === 'place' ? near.p.verb : near.kind === 'vamp' ? 'Desafiar' : 'Conversar', name = near.kind === 'place' ? near.p.name : near.kind === 'vamp' ? near.v.def.name : near.n.def.name;
+        const label = near.kind === 'place' ? near.p.verb : near.kind === 'vamp' ? 'Desafiar' : near.kind === 'giver' ? (marks.get(near.n.pup) === '?' ? 'Entregar' : 'Pedido') : 'Conversar', name = near.kind === 'place' ? near.p.name : near.kind === 'vamp' ? near.v.def.name : near.n.def.name;
         const key = near.kind + label + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, label), el('span', null, name)); }
         const np = near.kind === 'vamp' ? near.v.pup : near.n && near.n.pup;
@@ -420,7 +478,9 @@
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
       } else { hud.prompt.classList.remove('is-on'); lastPrompt = ''; if (ib) ib.classList.remove('is-ready'); }
-      if (say && say._t > 0 && say._pup) { const [sx, sy] = toS(say._pup.x, say._pup.y - say._pup.height - 22); say.style.transform = `translate(${Math.round(clamp(sx, 140, w - 140))}px, ${Math.round(Math.max(70, sy))}px) translate(-50%, -100%)`; }
+      // o balão de quem fala sobe acima do botão quando os dois estão na mesma cabeça (antes um cobria o outro)
+      const lift = near && !UI.stack.length && say && say._pup && near.kind !== 'place' && (near.kind === 'vamp' ? near.v.pup : near.n.pup) === say._pup ? 44 / k : 0;
+      if (say && say._t > 0 && say._pup) { const [sx, sy] = toS(say._pup.x, say._pup.y - say._pup.height - 22 - lift); say.style.transform = `translate(${Math.round(clamp(sx, 140, w - 140))}px, ${Math.round(Math.max(70, sy))}px) translate(-50%, -100%)`; }
       const pct = mapPct(hero.x).toFixed(1); if (hud.me && hud.me._p !== pct) { hud.me._p = pct; hud.me.style.left = pct + '%'; hud.me.classList.toggle('is-left', hero.facing < 0); }
     }
     return S;

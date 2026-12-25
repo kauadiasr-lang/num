@@ -209,7 +209,7 @@
   // ---------- taverna ----------
   P.tavern = function () {
     const state = Run.state, hero = state.hero, npc = (D.npcs[state.world.city] || {}).tavern;
-    const h = UI.open({ id: 'tavern', title: 'Taverna', icon: 'mug', width: '40rem', body: el('div'), cls: 'panel--tall' });
+    const h = UI.open({ id: 'tavern', title: 'Taverna', icon: 'mug', width: '46rem', body: el('div'), cls: 'panel--tall' });
     const draw = () => {
       const tabs = UI.tabs([
         { id: 'rest', label: 'Descansar', icon: 'bed', render: () => P.restTab(state, h, npc) },      // quarto pago + lembrança do beco (src/ui/rest.js)
@@ -224,6 +224,8 @@
         { id: 'barber', label: 'Barbeiro', icon: 'mirror', render: () => P.barberTab(state, draw) },
         // covis trancados (src/ui/unlocks.js): quem sabe abrir cada covil bebe aqui
         ...(P.unlockBox ? [{ id: 'quests', label: 'Missões', icon: 'key', render: () => P.unlockBox(state, draw) }] : []),
+        // pedidos da gente da cidade (src/ui/cityquests.js): quem pede e onde está; "Ir até" leva o herói (a praça ouve 'cq-goto')
+        ...(P.cqBox ? [{ id: 'cq', label: 'Pedidos', icon: 'scroll', render: () => P.cqBox(state, state.world.city, draw, who => { h.close(); AoB.bus.emit('cq-goto', who); }) }] : []),
         { id: 'rumor', label: 'Boatos', icon: 'scroll', render: () => {
           const r = AoB.dailyRng(state.seed, state.world.day, 'rumor'), list = D.rumors.slice(), picks = []; for (let i = 0; i < 3; i++) picks.push(list.splice(r.int(0, list.length - 1), 1)[0]);
           return el('div', { class: 'stack' }, el('p', { class: 'prose muted' }, 'A taverna sabe de tudo. Hoje, três conversas ouvidas:'), ...picks.map(t => el('div', { class: 'card row' }, el('span', { html: I().svg('info', 20) }), el('p', { class: 'prose grow', style: { margin: 0 } }, t))));

@@ -129,6 +129,7 @@
     // ---------- Aldeia dos Uivos ----------
     elder(ctx) {
       const { state } = ctx, d = state.world.day, now = Game.moonNow(state), body = el('div', { class: 'stack' });
+      if (Game.cqVerb) { Game.cqVerb(state, 'elder'); Run().save(); }          // pedidos (src/game/cityquests.js): "ouça a Anciã" é só a tela
       body.append(prose(`"${now.name} esta noite. Conte comigo, forasteiro." A anciã desenha o ciclo na terra com um graveto.`));
       const row = el('div', { class: 'row moon-row', style: { gap: '.35rem', justifyContent: 'center' } });
       for (let k = 0; k < Game.MOON_LEN; k++) { const ph = Game.moonPhase(d + k); row.append(el('div', { class: `moon-pip moon-pip--${ph.n}${k === 0 ? ' is-today' : ''}`, 'data-tip': `${k === 0 ? 'Hoje' : `Em ${k} dia${k > 1 ? 's' : ''}`}: ${ph.name}` }, el('i'), el('small', null, k === 0 ? 'hoje' : '+' + k))); }
@@ -159,7 +160,8 @@
       open(ctx, { id: 'rg-fairy', title: 'Anel das Fadas', icon: 'sparkle', body, footer: [UI.btn('Obrigado', { variant: 'primary', onClick: () => UI.top().close() })] });
     },
     // ---------- Posto do Gelo ----------
-    brazier(ctx) { const m = ctx.meter(); if (m) m.v = Game.COLD.MAX; AoB.Audio.play('fire', { vol: 0.5 }); ctx.say('Mãos no fogo. O calor volta inteiro.', ); },
+    brazier(ctx, p) { const m = ctx.meter(); if (m) m.v = Game.COLD.MAX; AoB.Audio.play('fire', { vol: 0.5 }); ctx.say('Mãos no fogo. O calor volta inteiro.', );
+      if (Game.cqVerb) { Game.cqVerb(ctx.state, 'brazier', { at: p && p.id }); Run().save(); } },     // "3 braseiros diferentes" conta pelo id do braseiro
     icechest(ctx) {
       const { state } = ctx, m = ctx.meter(), r = Game.iceChest(state, m ? m.v : 0);
       if (!r.ok) { AoB.Audio.play('ui_deny'); ctx.say(r.why); return; }

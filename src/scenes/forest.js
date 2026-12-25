@@ -115,7 +115,7 @@
     // rastreador do pedido do dia (o mesmo da estrada)
     let questSig = '';
     function refreshQuests() {
-      if (!hud.quests || !enc) return; const list = enc.tracker(), om = state.hero.omen, sig = JSON.stringify(list) + (om ? om.id + om.n : '');
+      if (!hud.quests || !enc) return; const list = enc.tracker().concat(AoB.CQ ? AoB.CQ.tracker(state, 'forest') : []), om = state.hero.omen, sig = JSON.stringify(list) + (om ? om.id + om.n : '');
       if (sig === questSig) return; questSig = sig; hud.quests.innerHTML = ''; hud.quests.hidden = !list.length && !om;
       for (const q of list) hud.quests.append(el('div', { class: 'rd-quest' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(q.icon, 16) }), el('div', null, el('b', null, q.name), el('small', null, q.text))));
       if (om && D.omens[om.id]) hud.quests.append(el('div', { class: 'rd-quest rd-quest--omen' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(D.omens[om.id].icon, 16) }), el('div', null, el('b', null, D.omens[om.id].name), el('small', null, `${om.n} luta${om.n > 1 ? 's' : ''} · ${D.omens[om.id].text}`))));
@@ -296,6 +296,8 @@
       makeSpirit(); syncFoes();
       // o encontro do dia (src/game/encounters.js): um por dia, no trecho entre a última Árvore Anciã e o altar
       if (Game.encForest) Game.encForest(state);
+      // pedidos (src/game/cityquests.js): "entre na Floresta Ancestral" conta na entrada, não na volta de uma luta
+      if (params.from !== 'combat' && Game.cqEvent) Game.cqEvent(state, 'enter', { where: 'forest' });
       enc = AoB.Enc && Game.encList ? AoB.Enc.make({ state, place: 'forest', hero, G: { WALK: FR.WALK, NPC_Y: FR.NPC_Y, PROP: FR.BASE + 30 }, say: showSay, stop, fight, save: () => Run.save(),
         refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, isNight, after }) : null;
       buildHud();

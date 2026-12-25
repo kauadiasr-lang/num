@@ -276,11 +276,19 @@
         if (!silent) AoB.Audio.play('ui_tab');
         o.onChange && o.onChange(id);
       };
-      for (const d of defs) { btns[d.id] = el('button', { class: 'tab', type: 'button', role: 'tab', 'data-sfx': 'none', onclick: () => select(d.id) }, d.icon ? el('span', { html: I().svg(d.icon, 16) }) : null, d.label); bar.append(btns[d.id]); }
+      for (const d of defs) { btns[d.id] = el('button', { class: 'tab', type: 'button', role: 'tab', 'data-sfx': 'none', title: d.label, 'aria-label': d.label, onclick: () => select(d.id) }, d.icon ? el('span', { html: I().svg(d.icon, 16) }) : null, el('span', { class: 'tab__label' }, d.label)); bar.append(btns[d.id]); }
       bar.append(ind);
       const node = el('div', { class: 'tabset' }, bar, content);
       node.select = select; node.current = () => cur;
-      g.requestAnimationFrame(() => select(o.initial || defs[0].id, true));
+      // Aba que não cabe some para fora da janela (a barra rola sem barra visível): primeiro aperta o espaço entre as letras;
+      // se ainda não couber, as abas de fora mostram só o ícone (o nome fica no title e na leitura de tela) e a aberta mostra o nome.
+      const fit = () => {
+        if (!bar.clientWidth) return; bar.classList.remove('is-tight', 'is-icons');
+        if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('is-tight');
+        if (bar.scrollWidth > bar.clientWidth + 1 && defs.every(d => d.icon)) bar.classList.add('is-icons');
+      };
+      node.fit = () => { fit(); if (cur) { const b = btns[cur]; ind.style.width = b.offsetWidth + 'px'; ind.style.transform = `translateX(${b.offsetLeft}px)`; } };
+      g.requestAnimationFrame(() => { fit(); select(o.initial || defs[0].id, true); });
       return node;
     },
   };

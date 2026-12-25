@@ -64,7 +64,8 @@
         { id: 'gear', label: 'Inventário', icon: 'bag', render: () => gearTab() },
         { id: 'skills', label: 'Habilidades', icon: 'bolt', render: () => skillsTab(draw) },
         { id: 'lin', label: 'Linhagem', icon: hero.lineage ? D.lineages[hero.lineage].icon : 'bat', render: () => P.lineageBox(draw, 'sheet') },
-        { id: 'fame', label: 'Fama', icon: 'flag', render: () => P.fameBox(draw) }], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
+        { id: 'fame', label: 'Fama', icon: 'flag', render: () => P.fameBox(draw) },
+        ...(P.cqJournal ? [{ id: 'cq', label: 'Pedidos', icon: 'scroll', render: () => P.cqJournal(state, draw) }] : [])], { initial: h._cur || tab || 'attrs', onChange: id => { h._cur = id; } });
       h.body.innerHTML = ''; h.body.append(head(), el('div', { style: { height: '.6rem' } }), tabs);
     };
     function attrsTab(redraw) {

@@ -1058,7 +1058,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/ui/cityquests.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -2171,6 +2171,135 @@ section('subregiões e vertentes', () => {
   ok('cena, desenho e janelas carregam na ordem', ['src/render/region.js', 'src/ui/regions.js', 'src/scenes/region.js'].every(f => boot.includes(f)) && boot.indexOf('src/render/region.js') < boot.indexOf('src/scenes/region.js'));
   ok('guia "Subregiões" e caixa da vertente na aba Linhagens', /guidePage\(\{ id: 'subregioes'/.test(rd('src/ui/regions.js')) && /function subBox/.test(rd('src/ui/lineage.js')));
   ok('temas novos das janelas existem no CSS', ['necro', 'mask', 'sea', 'snow', 'sun', 'monk'].every(t => new RegExp(`\\[data-theme=['"]?${t}['"]?\\]`).test(rd('css/themes.css'))));
+});
+
+section('pedidos das cidades e subregiões', () => {
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const PLACES = G.CQ.PLACES(), ids = G.cqIds();
+  const mk = (lv = 1, city = 'porto') => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.world.city = city; st.hero.level = lv; st.hero.gold = 9000; st.world.time = 10; return st; };
+  // ---------- dados ----------
+  ok('14 lugares (4 cidades + 10 subregiões), 10 pedidos em cada, 140 ids únicos', PLACES.length === 14 && PLACES.every(p => G.cqIds(p).length >= 10) && new Set(ids).size === ids.length && ids.length === 140, PLACES.map(p => p + ':' + G.cqIds(p).length));
+  const ON = ['win', 'enter', 'arrive', 'talk', 'buy', 'verb', 'sleep', 'bank', 'enchant', 'contract', 'give', 'mount'];
+  const VERBS = ['haggle', 'dig', 'shroom', 'fairy', 'brazier', 'icechest', 'meditate', 'bell', 'steal', 'bounty', 'well', 'tide', 'oracle', 'mask', 'pick', 'wager', 'elder'];
+  const KS = ['any', 'enc', 'cave', 'boss', 'region', 'vamp', 'prowl', 'forest', 'heart', 'ladder', 'arena', 'hunter', 'journey', 'wanted', 'trial', 'stage', 'wager'];
+  const WHEN = Object.keys(G.cqWhenText), lands = Object.keys(D.biomes).concat(Object.keys(D.caves));
+  const bad = [];
+  for (const id of ids) {
+    const Q = G.cqDef(id), city = !!D.cities[Q.place], roster = D.npcs[Q.place] || {};
+    if (city && !(Q.by.startsWith('c:') ? (roster.citizens || []).some(c => c.name === Q.by.slice(2)) : roster[Q.by])) bad.push(id + ': quem pede não existe');
+    if (!city && Q.by !== 'keeper') bad.push(id + ': subregião sem a figura do lugar');
+    if (!Q.name || !Q.pitch || !Q.done || !Q.steps.length || !D.icons && !Q.icon) bad.push(id + ': texto');
+    if (Q.pay.item && !D.item(Q.pay.item)) bad.push(id + ': item ' + Q.pay.item);
+    for (const m in Q.pay.mats || {}) if (!D.mats[m]) bad.push(id + ': mat ' + m);
+    Q.steps.forEach((S, k) => {
+      const f = S.f || {};
+      if (!ON.includes(S.on) || !S.goal) bad.push(`${id}#${k}: tipo/texto`);
+      if (S.on === 'give' && k !== Q.steps.length - 1) bad.push(`${id}#${k}: entrega não é a última`);
+      if (S.on === 'give') { for (const m in S.mats || {}) if (!D.mats[m]) bad.push(`${id}#${k}: mat ${m}`); for (const it in S.items || {}) if (!D.item(it)) bad.push(`${id}#${k}: item ${it}`); }
+      if (S.on === 'verb' && !VERBS.includes(f.id)) bad.push(`${id}#${k}: verbo ${f.id}`);
+      if (f.k && !KS.includes(f.k)) bad.push(`${id}#${k}: tipo de luta ${f.k}`);
+      if (f.region && !D.regions[f.region]) bad.push(`${id}#${k}: região ${f.region}`);
+      if (f.cave && !D.caves[f.cave]) bad.push(`${id}#${k}: covil ${f.cave}`);
+      if (f.land && !lands.includes(f.land)) bad.push(`${id}#${k}: terra ${f.land}`);
+      if (f.city && !D.cities[f.city]) bad.push(`${id}#${k}: cidade ${f.city}`);
+      if (f.from && !D.cities[f.from]) bad.push(`${id}#${k}: origem ${f.from}`);
+      if (f.shop && !D.regionShops[f.shop]) bad.push(`${id}#${k}: loja ${f.shop}`);
+      if (f.mask && !D.masks[f.mask]) bad.push(`${id}#${k}: máscara ${f.mask}`);
+      if (S.when && !WHEN.includes(S.when)) bad.push(`${id}#${k}: hora ${S.when}`);
+      if (f.where && !(f.where === 'forest' || (/^region:/.test(f.where) && D.regions[f.where.slice(7)]) || (/^cave:/.test(f.where) && D.caves[f.where.slice(5)]) || (/^city:/.test(f.where) && D.cities[f.where.slice(5)]))) bad.push(`${id}#${k}: lugar ${f.where}`);
+      if (S.on === 'talk') { const r2 = D.npcs[f.place] || {}; if (!(f.who.startsWith('c:') ? (r2.citizens || []).some(c => c.name === f.who.slice(2)) : r2[f.who]) || !S.say) bad.push(`${id}#${k}: recado para quem não existe`); }
+    });
+  }
+  ok('todo pedido aponta para gente, lugar, loja, item, material, hora e verbo que existem', !bad.length, bad.slice(0, 8));
+  // cada pedido pede uma coisa que nenhum outro do mesmo lugar pede (a assinatura das etapas não se repete dentro do lugar)
+  const dup = [];
+  for (const p of PLACES) { const seen = {}; for (const id of G.cqIds(p)) { const sig = JSON.stringify(G.cqDef(id).steps.map(S => [S.on, S.f || null, S.n || 1, S.when || null, S.mats || null, S.items || null])); if (seen[sig]) dup.push(`${seen[sig]} = ${id}`); seen[sig] = id; } }
+  ok('nenhum pedido repete outro do mesmo lugar', !dup.length, dup);
+  // faixa de nível: a da liga da cidade; nas subregiões, a partir do nível do lugar
+  const band = { porto: [1, 15], sylvaneth: [16, 35], kharzum: [36, 55], gorkhal: [56, 75] }, lvBad = [];
+  for (const id of ids) { const Q = G.cqDef(id), b = band[Q.place]; if (b ? Q.lv < b[0] || Q.lv > b[1] : Q.lv < D.regions[Q.place].lv) lvBad.push(`${id}:${Q.lv}`); }
+  ok('níveis dentro da faixa da cidade (Porto 1–15, Sylvaneth 16–35, Kharzum 36–55, Gorkhal 56–75) e da subregião', !lvBad.length, lvBad);
+  ok('cada subregião tem quem guarde os pedidos, e o da Necrópole só fala com os mortos', D.regionOrder.every(r => D.cqKeepers[r] && D.cqKeepers[r].name && D.cqKeepers[r].line) && D.cqKeepers.necropole.dead && !!D.cqKeepers.necropole.deny);
+  // quem guarda fica entre a saída e o primeiro lugar, sem roubar o alcance de nenhum (src/scenes/region.js: KEEP_X 485, alcance 58)
+  const crowd = D.regionOrder.filter(r => D.regions[r].places.some(p => p.kind !== 'exit' && p.kind !== 'deco' && p.kind !== 'obelisk' && Math.abs(p.x - 485) < G.REGION.NEAR + 58) || Math.abs(485 - 270) < G.REGION.EXIT - 80 + 58);
+  ok('a figura dos pedidos não fica em cima de nenhum lugar usável', !crowd.length, crowd);
+  // ritmo: a soma de XP dos 140 (se fizer todos) fica perto de 17 níveis, e nenhum paga mais que um terço de nível
+  const fr = ids.map(id => (G.cqDef(id).pay.xp || 0.15) * G.CQ.XP_MUL), sum = fr.reduce((a, b) => a + b, 0);
+  ok('XP: cada pedido paga entre 4% e 20% de um nível; todos somados ~17 níveis', fr.every(x => x >= 0.04 && x <= 0.2) && sum > 14 && sum < 19, sum.toFixed(1));
+  // ---------- regras ----------
+  let st = mk(1);
+  ok('sem nível, trancado; com nível, aberto; o "!" aparece em cima de quem pede', G.cqStatus(st, 'po_beco') === 'locked' && G.cqStatus(st, 'po_agua') === 'open' && G.cqMark(st, 'porto', 'c:Aguadeira') === '!');
+  ok('aceitar: começa na etapa 1', G.cqAccept(st, 'po_agua') && G.cqOf(st, 'po_agua').s === 0 && !G.cqAccept(st, 'po_agua'));
+  const B0 = { stats: { items: 0, minHp: 1 }, round: 5 }, B1 = { stats: { items: 1, minHp: 1 }, round: 5 };
+  const isA = G.isArenaXp; G.isArenaXp = f => !!f.arenaT;
+  G.cqEvent(st, 'win', { foe: { id: 'x' }, B: B0, city: 'porto' }); G.cqEvent(st, 'win', { foe: { id: 'a', arenaT: 1 }, B: B1, city: 'porto' });
+  const notYet = G.cqStatus(st, 'po_agua') === 'active';
+  G.cqEvent(st, 'win', { foe: { id: 'a', arenaT: 1 }, B: B0, city: 'porto' }); G.isArenaXp = isA;
+  ok('vitória só conta do jeito pedido (na arena do Porto e sem poção)', notYet && G.cqStatus(st, 'po_agua') === 'ready' && G.cqMark(st, 'porto', 'c:Aguadeira') === '?');
+  const g0 = st.hero.gold, x0 = st.hero.xp + st.hero.level * 1e6, rw = G.cqTurnIn(st, 'po_agua');
+  ok('entregar paga XP, ouro e o item uma vez só', rw && st.hero.gold > g0 && st.hero.xp + st.hero.level * 1e6 > x0 && st.hero.inventory.pot_hp_s >= 1 && G.cqTurnIn(st, 'po_agua') === null && G.cqStatus(st, 'po_agua') === 'done');
+  st.hero.level = 3; G.cqAccept(st, 'po_peixe');
+  ok('prazo: a encomenda de peixe vale até amanhã', G.cqOf(st, 'po_peixe').dl === st.world.day + 1);
+  G.cqLose(st, { id: 'x' }); const lostCargo = G.cqStatus(st, 'po_peixe') === 'lost' && G.cqOf(st, 'po_peixe').why === 'carga';
+  ok('encomenda: perder uma luta fora da arena estraga, e dá para aceitar de novo', lostCargo && G.cqCheck(st, 'po_peixe').ok && G.cqAccept(st, 'po_peixe'));
+  G.isArenaXp = f => !!f.arenaT; G.cqLose(st, { id: 'a', arenaT: 1 }); G.isArenaXp = isA;
+  ok('perder na arena não estraga a encomenda', G.cqStatus(st, 'po_peixe') === 'active');
+  st.world.day += 2; G.cqTick(st);
+  ok('o prazo passa: o pedido cai (motivo: prazo)', G.cqStatus(st, 'po_peixe') === 'lost' && G.cqOf(st, 'po_peixe').why === 'prazo');
+  G.cqAccept(st, 'po_peixe'); G.regionEnter(st, 'feira');
+  ok('entrar na Feira (regionEnter embrulhado) entrega a encomenda', G.cqStatus(st, 'po_peixe') === 'ready');
+  st.hero.level = 2; G.cqAccept(st, 'po_beco'); G.sleepUntilMorning(st, 'room'); const roomNo = G.cqStatus(st, 'po_beco') === 'active'; G.sleepUntilMorning(st, 'street');
+  ok('dormir no quarto não conta para "durma no beco"; na rua conta', roomNo && G.cqStatus(st, 'po_beco') === 'ready');
+  st.hero.level = 6; G.cqAccept(st, 'po_tinta'); G.cqEvent(st, 'enchant', { ench: 'fogo' }); delete st.hero.mats.ess_vamp;
+  const noMat = G.cqStatus(st, 'po_tinta') === 'ready' && G.cqTurnIn(st, 'po_tinta') === null; st.hero.mats.ess_vamp = 2;
+  ok('entrega: sem o material na bolsa não fecha; com ele, tira só o pedido', noMat && !!G.cqTurnIn(st, 'po_tinta') && st.hero.mats.ess_vamp === 1);
+  st.hero.level = 10; G.cqAccept(st, 'po_aco');
+  ok('recado: conversar com o ferreiro de Kharzum fecha a etapa (e com outro, não)', !G.cqTalk(st, 'kharzum', 'armorer').length && G.cqTalk(st, 'kharzum', 'smith').length === 1 && G.cqOf(st, 'po_aco').s === 1);
+  st = mk(20, 'sylvaneth'); G.cqAccept(st, 'sy_cha');
+  ['ouro', 'ouro', 'roxo'].forEach(c => G.cqVerb(st, 'shroom', { color: c, good: true }));
+  ok('"cores diferentes": a mesma cor não conta duas vezes', G.cqOf(st, 'sy_cha').p === 2);
+  st = mk(44, 'kharzum'); G.cqAccept(st, 'kh_cofre'); G.cqEvent(st, 'bank', { n: 1 });
+  const smallDep = G.cqOf(st, 'kh_cofre').s === 0; G.cqEvent(st, 'bank', { n: G.duelGoldAt(44) * 3 });
+  G.cqEvent(st, 'win', { foe: { id: 'a' }, B: B0 }); G.cqEvent(st, 'win', { foe: { id: 'a' }, B: B0 }); G.cqLose(st, { id: 'z' });
+  ok('banco pede o valor mínimo; sequência: uma derrota zera a conta (sem derrubar o pedido)', smallDep && G.cqOf(st, 'kh_cofre').s === 1 && G.cqOf(st, 'kh_cofre').p === 0 && G.cqStatus(st, 'kh_cofre') === 'active');
+  st = mk(24, 'porto'); G.cqAccept(st, 'sy_silencio');
+  st.world.road = { from: 'porto', to: 'sylvaneth', x: 100, nf: 1 }; G.arriveRoad(st); const fought = G.cqStatus(st, 'sy_silencio') === 'active';
+  st.world.road = { from: 'porto', to: 'sylvaneth', x: 100 }; st.hero.riding = true; G.arriveRoad(st); const rode = G.cqStatus(st, 'sy_silencio') === 'active';
+  st.world.road = { from: 'porto', to: 'sylvaneth', x: 100 }; st.hero.riding = false; G.arriveRoad(st);
+  ok('chegar sem lutar e a pé: com luta na viagem não conta, montado não conta', fought && rode && G.cqStatus(st, 'sy_silencio') === 'ready');
+  st = mk(21); G.cqAccept(st, 'mo_espada'); G.cqVerb(st, 'bell');
+  ok('prazo "no mesmo dia" (days 0) vence à meia-noite', G.cqOf(st, 'mo_espada').dl === st.world.day);
+  st = mk(40); G.cqAccept(st, 're_lenda'); G.cqVerb(st, 'wager', { capt: 0 }); const other = G.cqOf(st, 're_lenda').p === 0; G.cqVerb(st, 'wager', { capt: 2 });
+  ok('aposta contra o capitão certo (Barba-de-Sal) é a única que conta', other && G.cqOf(st, 're_lenda').p === 1);
+  // a luta de verdade: applyFightResult embrulhado conta a luta da viagem e a vitória
+  st = mk(5, 'porto'); G.cqAccept(st, 'po_costa'); st.world.road = { from: 'porto', to: 'gorkhal', x: 2000 };
+  // um rival de verdade (perfil, armas) vestido de encontro da estrada da costa
+  const foeE = Object.assign(G.regionFoe(st, 'feira', 0, 'guard'), { id: 'enc_t', enc: { place: 'road', i: 0, role: 'x' }, biome: 'costa', region: null, role: null });
+  const BE = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(foeE), seed: 5, foeDef: foeE }); BE.stats.items = 0;
+  G.applyFightResult(st, BE, foeE, 'win', false);
+  ok('luta na estrada conta para "vença 3 encontros na costa" e para as lutas da viagem', G.cqOf(st, 'po_costa').p === 1 && st.world.road.nf === 1);
+  ok('as funções do jogo continuam as mesmas, só ouvidas (embrulhadas uma vez)', ['applyFightResult', 'regionEnter', 'arriveRoad', 'buy', 'regionBuy', 'sleepUntilMorning', 'bankDeposit', 'enchant', 'digGrave', 'eatShroom', 'stealTry', 'tideChest'].every(n => G[n].__cq));
+  st = mk(1); for (const id of G.cqIds('porto').concat(G.cqIds('feira'), G.cqIds('mosteiro'))) { st.hero.level = 75; G.cqAccept(st, id); }
+  ok(`no máximo ${G.CQ.MAX_ACTIVE} aceitos de uma vez`, Object.values(st.world.cq).filter(r => !r.d && !r.x).length === G.CQ.MAX_ACTIVE);
+  // ---------- save ----------
+  st = mk(44, 'kharzum'); G.cqAccept(st, 'kh_cofre'); G.cqEvent(st, 'bank', { n: 1e6 }); G.cqEvent(st, 'win', { foe: { id: 'a' }, B: B0 });
+  G.cqAccept(st, 'kh_sino'); G.cqVerb(st, 'bell'); G.cqTurnIn(st, 'kh_sino');
+  const sv = G.sanitize(JSON.parse(JSON.stringify(st)));
+  ok('save: etapa, contagem e "feito" voltam iguais', sv.world.cq.kh_cofre.s === 1 && sv.world.cq.kh_cofre.p === 1 && sv.world.cq.kh_sino.d === 1);
+  const odd = JSON.parse(JSON.stringify(st)); odd.world.cq = { kh_cofre: { s: 99, p: -4, seen: [1, 'a', {}] }, nada: { s: 0 }, po_agua: 'x' };
+  const so = G.sanitize(odd).world.cq;
+  ok('save estranho: pedido que não existe some, números voltam para a faixa', so && !so.nada && !so.po_agua && so.kh_cofre.s === G.cqDef('kh_cofre').steps.length && so.kh_cofre.p === 0 && so.kh_cofre.seen.length === 1);
+  const old = JSON.parse(JSON.stringify(mk(5))); delete old.world.cq;
+  ok('save antigo (sem pedidos) carrega e tudo começa aberto', !G.sanitize(old).world.cq && G.cqStatus(G.sanitize(old), 'po_agua') === 'open');
+  // ---------- telas ----------
+  const boot = rd('src/boot.js'), ld = rd('tests/load.js');
+  ok('ordem de carga: textos antes do motor, motor depois das subregiões, janelas depois das janelas das subregiões', boot.indexOf('src/data/cityquests.js') > boot.indexOf('src/game/sublineages.js') && boot.indexOf('src/game/cityquests.js') > boot.indexOf('src/data/cityquests.js') && boot.indexOf('src/ui/cityquests.js') > boot.indexOf('src/ui/regions.js') && ld.includes('src/game/cityquests.js'));
+  const ui = rd('src/ui/cityquests.js'), pz = rd('src/scenes/plaza.js'), rg = rd('src/scenes/region.js');
+  ok('praça: sinal na cabeça, conversa dos pedidos, "Ir até" da taverna e rastreador', /drawMarks/.test(pz) && /openGiver/.test(pz) && /cq-goto/.test(pz) && /pz-quests/.test(pz));
+  ok('subregião: figura dos pedidos, Necrópole só com mortos, rastreador', /makeKeeper/.test(rg) && /K\.dead && !Game\.regionDead/.test(rg) && /rg-quests/.test(rg));
+  ok('taverna e Ficha ganham a aba Pedidos; guia tem a página', /P\.cqBox/.test(rd('src/ui/panels.js')) && /P\.cqJournal/.test(rd('src/ui/sheet.js')) && /id: 'pedidos'/.test(ui));
+  ok('floresta conta a entrada; estrada e floresta mostram os pedidos no rastreador', /where: 'forest'/.test(rd('src/scenes/forest.js')) && /CQ\.tracker\(state, 'road'\)/.test(rd('src/scenes/road.js')) && /CQ\.tracker\(state, 'forest'\)/.test(rd('src/scenes/forest.js')));
+  ok('braseiro e Anciã (verbos só de tela) avisam o pedido', /cqVerb\(ctx\.state, 'brazier'/.test(rd('src/ui/regions.js')) && /cqVerb\(state, 'elder'\)/.test(rd('src/ui/regions.js')));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

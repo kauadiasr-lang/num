@@ -183,7 +183,7 @@
     // rastreador de pedidos (canto, abaixo do relógio): ícone, nome do pedido e o que falta
     let questSig = '';
     function refreshQuests() {
-      if (!hud.quests || !enc) return; const list = enc.tracker(), a = Game.encAlly(state), om = state.hero.omen;
+      if (!hud.quests || !enc) return; const list = enc.tracker().concat(AoB.CQ ? AoB.CQ.tracker(state, 'road') : []), a = Game.encAlly(state), om = state.hero.omen;   // + pedidos das cidades (src/ui/cityquests.js)
       const sig = JSON.stringify(list) + (a ? a.n : '') + (om ? om.id + om.n : ''); if (sig === questSig) return; questSig = sig;
       hud.quests.innerHTML = ''; hud.quests.hidden = !list.length && !om;
       for (const q of list) hud.quests.append(el('div', { class: 'rd-quest' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(q.icon, 16) }), el('div', null, el('b', null, q.name), el('small', null, q.text))));

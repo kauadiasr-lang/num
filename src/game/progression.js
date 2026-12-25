@@ -197,6 +197,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     const unl = Game.sanitizeUnlocks && Game.sanitizeUnlocks(w.unlock); if (unl) out.world.unlock = unl;
     // subregiões (src/game/regions.js): moradores vencidos no dia, covas cavadas, máscara vestida, progresso dos ritos
     const rgs = Game.sanitizeRegions && Game.sanitizeRegions(w.regions); if (rgs) out.world.regions = rgs;
+    const cqs = Game.sanitizeCq && Game.sanitizeCq(w.cq); if (cqs) out.world.cq = cqs;                 // pedidos (src/game/cityquests.js)
     const map = Game.sanitizeMap && Game.sanitizeMap(w.map); if (map) out.world.map = map;     // o que já saiu das nuvens no mapa do mundo (src/game/worldmap.js)
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };

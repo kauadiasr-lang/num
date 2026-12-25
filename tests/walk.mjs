@@ -673,7 +673,8 @@ const STEPS = [
     t.check('a carta está pintada (muitas cores, não um retângulo liso)', m.cols > 40, m.cols);
     // meia viagem andada: parte da carta ainda nas nuvens (brancas), parte já de fora
     t.check('nuvens onde ainda não andou, terra onde já andou', m.cloud > 0.2 && m.cloud < 0.9, m.cloud.toFixed(2));
-    t.check('a legenda mostra os desenhos da carta (escudo, covil, covil limpo, jornada, nuvem)', m.keys.length === 5 && m.keys.every(o => o > 40), m.keys);
+    // a subregião entra na legenda quando a boca dela já foi vista (meia viagem andada passa por uma)
+    t.check('a legenda mostra os desenhos da carta (escudo, covil, covil limpo, jornada, subregião vista, nuvem)', (m.keys.length === 5 || m.keys.length === 6) && m.keys.every(o => o > 40), m.keys);
     t.check('marcas: 4 cidades, o herói, a floresta, o covil visto e a jornada', m.kinds.filter(k => k === 'city').length === 4 && m.kinds.includes('hero') && m.kinds.includes('forest') && m.kinds.includes('cave') && m.kinds.includes('journey'), m.kinds);
     t.check('a linha de baixo diz onde o herói está', /Na estrada de Porto Helênico para Fortaleza de Gorkhal/.test(m.info) && /Falta/.test(m.info), m.info);
     t.check('a parte andada aparece em números', /^\d+% das estradas andadas$/.test(m.pct.trim()), m.pct);
@@ -791,6 +792,35 @@ const STEPS = [
     await p.evaluate(() => AoB.Panels.sheet('fame')); await p.waitForTimeout(450); await t.layout('ficha/fama'); await t.shot('fama');
     t.check('aba Fama com as 4 cidades', await p.locator('.panel .card:has-text("admira"), .panel .card .item__name').count() >= 4);
     await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  }],
+  ['pedidos', async (p, t) => {
+    // Pedidos das cidades e subregiões (src/game/cityquests.js): o sinal na praça, a conversa, a aba da taverna, a Ficha,
+    // a figura de uma subregião e o "só com os mortos" da Necrópole.
+    await newRun(p, { level: 6, time: 10, city: 'porto' });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    t.check('o Nicandro tem o sinal "!" (pedido novo)', await p.evaluate(() => AoB.CQ.mark(AoB.Run.state, 'porto', 'tavern')) === '!');
+    await p.evaluate(() => AoB.CQ.talk(AoB.Run.state, 'porto', 'tavern', { name: 'Nicandro' })); await p.waitForTimeout(450);
+    await t.layout('conversa dos pedidos'); await t.shot('pedido_conversa');
+    await p.locator('.panel .cq button:has-text("Aceitar")').first().click(); await p.waitForTimeout(400);
+    t.check('aceitar põe o pedido na etapa 1', await p.evaluate(() => (AoB.Game.cqOf(AoB.Run.state, 'po_beco') || {}).s) === 0);
+    await p.evaluate(() => { AoB.UI.closeAll(); AoB.Panels.tavern(); }); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'tavern'), null, { timeout: 15000 });
+    await p.click('.tab:has-text("Pedidos")'); await p.waitForTimeout(400); await t.layout('taverna/pedidos'); await t.shot('taverna_pedidos');
+    t.check('a aba Pedidos lista os 10 do Porto', await p.locator('.panel .jor.cq').count() === 10);
+    t.check('as abas da taverna cabem na janela (nenhuma escondida)', await p.evaluate(() => { const b = document.querySelector('.panel .tabs'); return b.scrollWidth <= b.clientWidth + 1; }));
+    await p.evaluate(() => { AoB.UI.closeAll(); AoB.Panels.sheet('cq'); }); await p.waitForTimeout(450); await t.layout('ficha/pedidos'); await t.shot('ficha_pedidos');
+    t.check('a Ficha mostra os 14 lugares', await p.locator('.panel .cq-grid__cell').count() === 14);
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);
+    // subregião: a Feira (Dona Ágata) e a Necrópole (vivo: ela não fala)
+    for (const [id, dead] of [['feira', false], ['necropole', true]]) {
+      await p.evaluate(id => { const st = AoB.Run.state; st.hero.level = 30; AoB.Game.startRoad(st, 'gorkhal'); AoB.Engine.go('region', { state: st, slot: 1, id }, { instant: true }); }, id);
+      await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p);
+      await p.evaluate(() => AoB.qaRegion.tp(470)); await p.waitForTimeout(700); await closeTips(p);
+      t.check(`${id}: a figura dos pedidos fica ao alcance logo depois da entrada`, await p.evaluate(() => AoB.qaRegion.near()) === 'keeper');
+      await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(500);
+      if (dead) t.check('Necrópole: vivo, o Velho Ossário vira o rosto (sem janela)', await p.evaluate(() => !AoB.UI.stack.some(s => s.id === 'cq-talk')));
+      else { await t.layout('feira/dona ágata'); await t.shot('feira_pedidos'); t.check('Feira: a conversa mostra os pedidos dela', await p.locator('.panel .jor.cq').count() >= 8); }
+      await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);
+    }
   }],
 ];
 

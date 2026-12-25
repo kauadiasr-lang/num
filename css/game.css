@@ -447,6 +447,8 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 /* o rastreador fica embaixo da placa do herói (canto de cima, à esquerda): o canto direito é do relógio e da pausa */
 .rd-quests { position: absolute; left: var(--gutter); top: calc(max(10px, env(safe-area-inset-top)) + 6.9rem); width: min(17rem, 40vw); display: flex; flex-direction: column; gap: .4rem; padding: .5rem .65rem; }
 .rd-quests[hidden] { display: none; }
+/* na praça e na subregião o painel do herói tem a fileira Bolsa/Ficha: o rastreador desce para não encostar nele */
+.pz-quests, .rg-quests { top: calc(max(10px, env(safe-area-inset-top)) + 7.9rem); }
 .rd-quests.is-pop { animation: rdQuestIn .34s var(--ease-out); }
 @keyframes rdQuestIn { from { opacity: .3; transform: translateX(-10px); } }
 .rd-quest { display: flex; gap: .55rem; align-items: center; min-width: 0; }
@@ -474,6 +476,7 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .reduce-motion .enc-paid { animation: none; }
 @media (max-height: 460px) {
   .rd-quests { top: calc(max(8px, env(safe-area-inset-top)) + 5.2rem); width: min(14rem, 34vw); padding: .35rem .5rem; gap: .3rem; }
+  .pz-quests, .rg-quests { top: calc(max(8px, env(safe-area-inset-top)) + 7rem); }
   .rd-quest small { font-size: .72rem; } .rd-quest b { font-size: .66rem; } .rd-quest__ico { width: 1.4rem; height: 1.4rem; }
   .enc-opt > small { font-size: .74rem; }
 }
@@ -751,3 +754,19 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .steal.is-bad { border-color: #ff6a5a; animation: rgShake .3s linear; } .steal.is-bad .steal__needle { background: #ff6a5a; }
 @keyframes rgShake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 .reduce-motion .steal.is-bad { animation: none; }
+
+/* ---------- pedidos das cidades e das subregiões (src/ui/cityquests.js) ----------
+   O cartão é o mesmo pergaminho das jornadas (.jor), menor: são até 10 por lista. O título quebra linha em vez de vazar as fichas. */
+.jor.cq { gap: .45rem; padding: .8rem .95rem .9rem; }
+.jor.cq .jor__h { font-size: 1.02rem; flex-wrap: wrap; row-gap: .25rem; }
+.jor.cq.is-locked { opacity: .6; filter: saturate(.6); }
+.jor.cq.is-done { opacity: .82; }
+.jor .chip--bad { background: #6b1f14; border-color: #3e110a; color: #ffe2d4; }
+.jor .chip--bad svg { color: #ffb39a; }
+.cq__where { font-size: .84rem; color: #5a3d22; }
+.cq__act { margin-top: .1rem; }
+.cq__msg { border-left: 3px solid var(--gold); padding-left: .6rem; }
+.cq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: .35rem; }
+.cq-grid__cell { display: flex; align-items: center; gap: .45rem; padding: .35rem .6rem; border-radius: 6px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); font-size: .88rem; }
+.cq-grid__cell b { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.cq-grid__cell.is-full { border-color: var(--gold); color: var(--gold); }

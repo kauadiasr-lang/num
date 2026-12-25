@@ -131,6 +131,8 @@
     if (r.ua) out.ua = 1;                                     // a emboscada da prova (src/game/unlocks.js) já aconteceu nesta viagem
     // caçadores de recompensa já vindos nesta viagem (src/scenes/road.js): no máximo um por estrela do mural
     if (typeof r.hunt === 'number' && r.hunt > 0) out.hunt = Math.min(3, Math.round(r.hunt));
+    // lutas desta viagem (src/game/cityquests.js): os pedidos de "chegar sem lutar" contam aqui
+    if (Number.isInteger(r.nf) && r.nf > 0) out.nf = Math.min(99, r.nf);
     // emboscadas de jornada já perdidas nesta viagem (src/game/journey.js): recarregar não faz o capanga se esconder de novo
     if (r.jl && typeof r.jl === 'object') { const jl = {}; for (const c in r.jl) if (D.cities[c] && r.jl[c]) jl[c] = 1; if (Object.keys(jl).length) out.jl = jl; }
     // encontros e pedidos da viagem (uma viagem salva antes deles chega sem: a cena planeja do ponto onde o herói está)

@@ -19,7 +19,7 @@
     const RG = R.Region, REG = Game.REGION;
     let state, id, Rd, rs, view, hero, folk = [], all = [], drawList = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0;
-    let hud = {}, cleanups = [], say = null, meter = null, pick = null, walked = 0, clockAcc = 0, warned = {};
+    let hud = {}, cleanups = [], say = null, meter = null, pick = null, walked = 0, clockAcc = 0, warned = {}, keeper = null, markT = 0, mark = null, questSig = '';
     let W = 3400;
 
     const tierNow = () => Game.tierOf(state.hero.level);
@@ -59,6 +59,31 @@
     // o portão é de ninguém: quem ataca não passa dele, e quem acabou de entrar (ou voltou correndo para a saída) tem onde respirar.
     // Sem isso, na Necrópole à noite um morto que passeava perto da entrada pegava o herói antes do primeiro passo.
     const safeX = () => Rd.places[0].x + 360;
+    // ---------- quem guarda os pedidos (src/data/cityquests.js, D.cqKeepers) ----------
+    // Os moradores mudam todo dia (Game.regionCast); quem guarda os pedidos, não. Fica entre a saída e o primeiro lugar, dentro da
+    // faixa do portão (quem ataca não passa dela), e nunca vira inimigo — nem na Necrópole, onde só fala com quem não respira.
+    const KEEP_X = 485;
+    function makeKeeper() {
+      const K = D.cqKeepers && D.cqKeepers[id]; if (!K) return null;
+      const pup = new R.Puppet({ look: Object.assign({ hairStyle: 0, beard: 0 }, K.look), origin: K.origin, equip: R.equipLook({ weapon: null, body: null, head: null, offhand: null }), facing: -1, scale: 0.97 });
+      pup.driven = true; pup.x = pup.px = pup.tx = KEEP_X; pup.y = RG.NPC_Y + 4;
+      return { K, pup, t: AoB.cosmetic.float(2, 5) };
+    }
+    function keeperTalk() {
+      const K = keeper.K; stop(keeper.pup.x); keeper.pup.facing = hero.x >= keeper.pup.x ? 1 : -1;
+      if (K.dead && !Game.regionDead(state)) { showSay(keeper.pup, K.name, K.deny); AoB.Audio.play('ui_deny', { vol: 0.4 }); return; }
+      if (AoB.Tips) AoB.Tips.done('cq_keeper');
+      AoB.Audio.play('ui_open', { vol: 0.45 });
+      const hd = AoB.CQ && AoB.CQ.talk(state, id, 'keeper', { name: `${K.name}, ${K.title.toLowerCase()}` });
+      if (hd) after(hd); else showSay(keeper.pup, K.name, K.line);
+      markT = 0;
+    }
+    function refreshQuests() {
+      if (!hud.quests || !AoB.CQ) return; const list = AoB.CQ.tracker(state, id), sig = JSON.stringify(list); if (sig === questSig) return; questSig = sig;
+      hud.quests.innerHTML = ''; hud.quests.hidden = !list.length;
+      for (const q of list) hud.quests.append(el('div', { class: 'rd-quest' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(q.icon, 16) }), el('div', null, el('b', null, q.name), el('small', null, q.text))));
+      if (list.length) hud.quests.classList.remove('is-pop'), void hud.quests.offsetWidth, hud.quests.classList.add('is-pop');
+    }
 
     // ---------- HUD ----------
     function buildHud() {
@@ -75,6 +100,7 @@
       hud.map = el('nav', { class: 'pz-map', 'aria-label': 'Lugares de ' + Rd.name });
       hud.track = el('div', { class: 'pz-map__track' }); hud.map.append(hud.track); root.append(hud.map);
       hud.prompt = el('div', { class: 'pz-prompt', 'aria-live': 'polite' }); root.append(hud.prompt);
+      hud.quests = el('div', { class: 'plate rd-quests rg-quests', 'aria-live': 'polite' }); hud.quests.hidden = true; root.append(hud.quests);   // rastreador dos pedidos
       say = el('div', { class: 'pz-say', role: 'status' }); root.append(say);
       hud.alert = el('div', { class: 'pz-prompt rg-alert', 'aria-live': 'assertive' }); root.append(hud.alert);
       doc.getElementById('hud').append(root); hud.root = root;
@@ -184,6 +210,7 @@
       if (folk.some(f => f.locked && f.hostile && !f.asked)) { AoB.Audio.play('ui_deny'); return; }     // alguém já pulou em cima: não dá tempo
       if (n.kind === 'exit') { leave(); return; }
       if (n.kind === 'folk') { talk(n.f); return; }
+      if (n.kind === 'keeper') { keeperTalk(); return; }
       stop(n.p.x);
       AoB.RegionUI.use(ctx(), n.p);
     }
@@ -232,13 +259,14 @@
       // o medidor começa cheio (calor do corpo) ou vazio (sol) a cada visita; voltando de uma luta, de onde parou
       if (id === 'gelo') meter = { v: rs.v.warm != null ? rs.v.warm : Game.COLD.MAX };
       if (id === 'sol') meter = { v: rs.v.heat != null ? rs.v.heat : 0 };
-      makeFolk(); syncView();
+      makeFolk(); keeper = makeKeeper(); syncView();
       buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       AoB.Music.play(Rd.music); ambience();
       const offP = AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'region') openPause(); });
       const offW = AoB.bus.on('world-changed', () => { refreshHud(true); syncView(); if (view) view.setTime(state.world.time, state.world.weather); });
-      cleanups.push(offP, offW);
+      const offQ = AoB.bus.on('cq', () => { markT = 0; });
+      cleanups.push(offP, offW, offQ);
       if (params.from !== 'combat') g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') { UI.banner(Rd.name, Rd.rule.name, { kind: 'gold', ms: 2200 }); AoB.Audio.play('title_hit', { vol: 0.35, rate: 0.8 }); } }, 420);
       if (params.from !== 'combat') g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && AoB.Tips) AoB.Tips.first('region_' + id, { rule: Rd.rule.name }); }, 2700);
       // primeira coisa na Necrópole: quem respira e tem a Máscara de Osso pode vesti-la (ela racha ao sair)
@@ -246,7 +274,7 @@
       if (params.from === 'combat') g.setTimeout(() => AoB.RegionUI.afterFight(ctx(), params), 450);
       Run.save();
       if (AoB.qa) AoB.qaRegion = { id: () => id, x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, 110, W - 110); cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x: clamp(x, 110, W - 110), run: !Rd.calm }; },
-        near: () => near && (near.kind === 'folk' ? 'folk' : near.p ? near.p.id : near.kind), use: () => use(near), meter: () => meter && meter.v, setMeter: v => { if (meter) meter.v = v; },
+        near: () => near && (near.kind === 'folk' ? 'folk' : near.p ? near.p.id : near.kind), use: () => use(near), keeper: () => keeper && { x: keeper.pup.x, mark, name: keeper.K.name }, meter: () => meter && meter.v, setMeter: v => { if (meter) meter.v = v; },
         folk: () => folk.map(f => ({ i: f.res.i, x: Math.round(f.pup.x), hostile: f.hostile, sleep: f.sleep, name: f.res.name })), state: () => JSON.parse(JSON.stringify(Game.regionState(state, id))), pick: () => pick && pick.t };
     };
     S.exit = function () {
@@ -255,7 +283,7 @@
       if (hud.root) hud.root.remove(); hud = {}; say = null;
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
-      drawList = []; view = null; hero = null; folk = []; all = []; meter = null; pick = null; warned = {};
+      drawList = []; view = null; hero = null; folk = []; all = []; meter = null; pick = null; warned = {}; keeper = null; mark = null; questSig = '';
     };
     S.resize = function (W2, H2) { w = W2; h = H2; k = h / RG.H0; if (view) view.resize(w, h, AoB.Engine.dpr); };
 
@@ -265,6 +293,7 @@
       if (pick && pick.t > 0) { grab(); return; }
       const hit = p => Math.abs(wx - p.x) < 30 && wy > p.y - p.height && wy < p.y + 6;
       for (const f of folk) if (!f.sleep && hit(f.pup)) { walkTo(f.pup.x - 70 * Math.sign(f.pup.x - hero.x || 1), { folk: f }); return; }
+      if (keeper && hit(keeper.pup)) { walkTo(keeper.pup.x - 50 * Math.sign(keeper.pup.x - hero.x || 1), { keeper: true }); return; }
       const pl = view.placeAt(wx, wy);
       if (pl) { walkTo(pl.x + (pl.kind === 'exit' ? 60 : -70), { place: pl }); return; }
       if (wy > RG.BASE - 20) walkTo(wx, null);
@@ -303,6 +332,7 @@
           hero.x = tx; const t0 = target; target = null;
           if (t0.place) use(t0.place.kind === 'exit' ? { kind: 'exit' } : { kind: 'place', p: t0.place });
           else if (t0.folk && folk.includes(t0.folk) && !t0.folk.hostile) use({ kind: 'folk', f: t0.folk });
+          else if (t0.keeper && keeper) use({ kind: 'keeper' });
         } else vx = Math.sign(dx) * spd;
       }
       const running = Math.abs(vx) > WALK_SPD + 1;
@@ -378,6 +408,13 @@
         if (d < lim && d < best) { best = d; near = p.kind === 'exit' ? { kind: 'exit', p } : { kind: 'place', p }; }
       }
       for (const f of folk) { if (f.hostile || f.sleep) continue; const d = Math.abs(hero.x - f.pup.x); if (d < 70 && d < best) { best = d; near = { kind: 'folk', f }; } }
+      if (keeper) { const d = Math.abs(hero.x - keeper.pup.x); if (d < 58 && d < best) { best = d; near = { kind: 'keeper' }; } }
+      // quem guarda os pedidos: vira para o herói quando ele chega; o sinal e o rastreador se recalculam a cada meio segundo
+      if (keeper) {
+        keeper.pup.update(dt); const kd = hero.x - keeper.pup.x; if (Math.abs(kd) < 360 && Math.abs(kd) > 12) keeper.pup.facing = Math.sign(kd);
+        markT -= dt; if (markT <= 0) { markT = 0.5; mark = AoB.CQ && (!keeper.K.dead || Game.regionDead(state)) ? AoB.CQ.mark(state, id, 'keeper') : null; refreshQuests();
+          if (mark && AoB.Tips && !UI.stack.length && Math.abs(kd) < 700) AoB.Tips.first('cq_keeper'); }
+      }
       if (!pick && (In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('region');
@@ -398,7 +435,7 @@
       view.drawBack(c, cx);
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
-      drawList.length = 0; for (const f of folk) if (!f.sleep) drawList.push(f.pup); drawList.push(hero); drawList.sort((a, b) => a.y - b.y);
+      drawList.length = 0; for (const f of folk) if (!f.sleep) drawList.push(f.pup); if (keeper) drawList.push(keeper.pup); drawList.push(hero); drawList.sort((a, b) => a.y - b.y);
       for (const p of drawList) {
         if (p.x < vl || p.x > vr) continue;
         const f = p === hero ? null : folk.find(x => x.pup === p);
@@ -406,10 +443,19 @@
         if (f && f.rise < 1) { c.save(); c.beginPath(); c.rect(p.x - 80, 0, 160, p.y + 6); c.clip(); c.translate(0, (1 - f.rise) * (p.height || 150)); p.draw(c, alpha); c.restore(); continue; }
         p.draw(c, alpha);
       }
+      // perto da figura o botão "Pedido/Entregar" toma o lugar do sinal (os dois na mesma cabeça se cobriam)
+      if (keeper && mark && keeper.pup.x > vl && keeper.pup.x < vr && !(near && near.kind === 'keeper' && !UI.stack.length)) drawMark(c, keeper.pup, mark);
       c.restore();
       view.drawFront(c, cx, hero);
       placeDom(cx);
     };
+    // o mesmo losango da praça (src/scenes/plaza.js): "!" pedido novo, "?" pronto para entregar
+    function drawMark(c, pup, m) {
+      const bob = AoB.Settings.get('reduceMotion') ? 0 : Math.sin(time * 3) * 3, x = pup.x, y = pup.y - pup.height - 30 + bob;
+      c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 22px "Cinzel", Georgia, serif';
+      c.beginPath(); c.moveTo(x, y - 17); c.lineTo(x + 14, y); c.lineTo(x, y + 17); c.lineTo(x - 14, y); c.closePath();
+      c.fillStyle = m === '?' ? '#f3cf5a' : '#e8b23a'; c.strokeStyle = '#2a1a08'; c.lineWidth = 3; c.fill(); c.stroke(); c.fillStyle = '#2a1a08'; c.fillText(m, x, y + 1); c.restore();
+    }
     let lastPrompt = '';
     function placeDom(cx) {
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
@@ -417,10 +463,11 @@
         let lab, name;
         if (near.kind === 'exit') { lab = 'Sair'; name = 'Voltar à estrada'; }
         else if (near.kind === 'folk') { lab = 'Conversar'; name = near.f.res.name; }
+        else if (near.kind === 'keeper') { lab = mark === '?' ? 'Entregar' : mark ? 'Pedido' : 'Conversar'; name = keeper.K.name; }
         else { const p = near.p; lab = p.verb || 'Usar'; name = p.kind === 'stall' ? (Game.feiraStalls(state)[p.slot] || {}).name || 'Banca' : p.name; if (p.kind === 'stall') lab = 'Pechinchar'; }
         const key = near.kind + lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
-        const pup = near.kind === 'folk' ? near.f.pup : null, px = pup ? pup.x : near.p.x;
+        const pup = near.kind === 'folk' ? near.f.pup : near.kind === 'keeper' ? keeper.pup : null, px = pup ? pup.x : near.p.x;
         const ay = pup ? pup.y - pup.height - 16 : RG.BASE - Math.min(260, ((RG.SIZE[near.p.art] || [0, 220])[1]) * 0.8);
         const [sx, sy0] = toS(px, ay), sy = sy0 - (pup && say && say._t > 0 && say._pup === pup ? (say._h || 0) + 8 : 0);
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
