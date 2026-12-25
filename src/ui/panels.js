@@ -222,6 +222,8 @@
           }
           return box; } },
         { id: 'barber', label: 'Barbeiro', icon: 'mirror', render: () => P.barberTab(state, draw) },
+        // covis trancados (src/ui/unlocks.js): quem sabe abrir cada covil bebe aqui
+        ...(P.unlockBox ? [{ id: 'quests', label: 'Missões', icon: 'key', render: () => P.unlockBox(state, draw) }] : []),
         { id: 'rumor', label: 'Boatos', icon: 'scroll', render: () => {
           const r = AoB.dailyRng(state.seed, state.world.day, 'rumor'), list = D.rumors.slice(), picks = []; for (let i = 0; i < 3; i++) picks.push(list.splice(r.int(0, list.length - 1), 1)[0]);
           return el('div', { class: 'stack' }, el('p', { class: 'prose muted' }, 'A taverna sabe de tudo. Hoje, três conversas ouvidas:'), ...picks.map(t => el('div', { class: 'card row' }, el('span', { html: I().svg('info', 20) }), el('p', { class: 'prose grow', style: { margin: 0 } }, t))));

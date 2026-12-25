@@ -57,7 +57,8 @@
       const s = city ? Math.round(2 * HALF * Game.CAVE.AT_CITY) : HALF, seen = (m.c || []).includes(id) || !!(w.caves || {})[id];
       const cs = (w.caves || {})[id], wk = Game.weekOf ? Game.weekOf(w.day) : 0;
       const fresh = cs && cs.wk === wk;
-      caves.push({ id, city, s, seen, cleared: !!(fresh && cs.room >= (Game.CAVE ? Game.CAVE.ROOMS : 3)), open: !!(fresh && cs.chest) });
+      // locked: trancado até a missão de quem sabe abrir (src/game/unlocks.js); o mapa põe um cadeado no lugar do visto de limpo
+      caves.push({ id, city, s, seen, cleared: !!(fresh && cs.room >= (Game.CAVE ? Game.CAVE.ROOMS : 3)), open: !!(fresh && cs.chest), locked: !!Game.caveUnlocked && !Game.caveUnlocked(state, id) });
     }
     const lands = {}; for (const b in D.biomes || {}) lands[b] = disc.includes('biome:' + b);
     const journeys = [];

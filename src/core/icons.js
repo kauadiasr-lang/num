@@ -66,6 +66,7 @@
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     check: '<path d="M5 12.500l5 5 9-10.500"/>',
     lock: '<path d="M7 11V8a5 5 0 0110 0v3"/><path d="M5 11h14v10H5z"/>',
+    key: '<circle cx="7.5" cy="12" r="4"/><path d="M11.5 12H21M17.5 12v3.5M20.5 12v2.5"/>',
     chevron: '<path d="M9 5l7 7-7 7"/>',
     chevronL: '<path d="M15 5l-7 7 7 7"/>',
     flag: '<path d="M5 21V4"/><path d="M5 5h12l-3 4 3 4H5"/>',

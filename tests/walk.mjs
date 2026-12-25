@@ -78,6 +78,8 @@ const newRun = (p, o) => p.evaluate(o => {
   if (o.spells) { h.skills = Array.from(new Set(h.skills.concat(o.spells))); h.loadout = o.spells.slice(0, 6); }
   Object.assign(h.equipment, o.equip || {}); h.bag.push(...(o.bag || []));
   if (o.city) st.world.city = o.city; if (o.renown) h.renown = o.renown; if (o.trials) h.trials = o.trials;
+  // os covis começam abertos nos passos antigos (covil, jornada, mapa); o passo "chaves" pede locked e abre um por um
+  if (!o.locked) { st.world.unlock = {}; for (const id of AoB.Data.unlockOrder) st.world.unlock[id] = { s: AoB.Data.unlocks[id].steps.length, got: [], carry: 0, cd: 0 }; }
   AoB.Save.write(1, st); window.__st = st; AoB.Run.set(st, 1); return true;
 }, o);
 const go = (p, scene, foeExpr) => p.evaluate(([scene, foeExpr]) => {
@@ -561,12 +563,103 @@ const STEPS = [
     t.check('o Quadro marca a jornada como feita', await p.locator('.jor.is-done').count() === 1 && await p.locator('.jor__step.is-done').count() === 4);
     await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);   // o próximo passo começa sem painel aberto
   }],
+  ['chaves', async (p, t) => {
+    // Covis trancados: a aba Missões da taverna, a porta trancada na estrada, a enseada de noite (luta pela senha e o cartão do
+    // resultado), a porta que abre, a armadilha (ponteiro), a sentinela do Círculo de Pedras e a porta da Cripta (o nome do rei).
+    await newRun(p, { level: 16, time: 22, city: 'porto', locked: true });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(700); await closeTips(p);
+    await p.evaluate(() => AoB.Panels.tavern()); await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'tavern'), null, { timeout: 15000 });
+    await p.click('.tab:has-text("Missões")'); await p.waitForTimeout(400); await t.layout('taverna/missões'); await t.shot('taverna_missoes');
+    t.check('a taverna do Porto oferece as duas missões dela (Gruta e Cripta), com etapas e o que pagam', await p.locator('.panel .jor').count() === 2 && await p.locator('.panel .jor__step').count() === 4);
+    await p.locator('.panel button:has-text("Aceitar a missão")').first().click(); await p.waitForTimeout(400); await t.shot('taverna_aceita');
+    t.check('aceita: a Senha da Maré na etapa 1', await p.evaluate(() => (AoB.Game.unlockOf(AoB.Run.state, 'costa') || {}).s) === 0);
+    await p.evaluate(() => { AoB.UI.closeAll(); AoB.Panels.board(); }); await p.waitForTimeout(350); await p.click('.tab:has-text("Jornada")'); await p.waitForTimeout(300);
+    t.check('a jornada do Porto espera o covil abrir (botão travado, com o motivo)', await p.locator('.panel button[aria-disabled="true"]:has-text("Aceitar a jornada")').count() === 1);
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);
+    // mapa do mundo: cadeado nos covis e a legenda
+    await p.keyboard.press('KeyM'); await p.waitForSelector('.wmap__cv', { timeout: 4000 }); await p.waitForTimeout(900);
+    t.check('o mapa do mundo marca os covis trancados (legenda)', await p.locator('.wmap__key:has-text("Covil trancado")').count() === 1);
+    await t.shot('mapa_trancado'); await p.keyboard.press('KeyM'); await p.waitForTimeout(350);
+    // a estrada, de noite: a boca do covil com a grade e o cadeado
+    await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.startRoad(st, 'gorkhal'); st.world.road.ev = []; AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1200); await closeTips(p);
+    t.check('na estrada, o covil da costa está selado', await p.evaluate(() => AoB.qaRoad.sealed().includes('costa')));
+    const cx = await p.evaluate(() => AoB.Game.caveSpots('porto', 'gorkhal').find(c => c.id === 'costa').x);
+    await p.evaluate(x => AoB.qaRoad.tp(x + 40), cx); await p.waitForTimeout(1300); await closeTips(p); await t.shot('covil_trancado');
+    await p.evaluate(id => { AoB.qaRoad.door(id); }, 'costa'); await p.waitForTimeout(500); await t.layout('porta trancada'); await t.shot('covil_porta');
+    t.check('a porta trancada diz o que falta', /enseada/i.test(await p.evaluate(() => document.querySelector('.panel').textContent)));
+    await p.click('.panel button:has-text("Seguir viagem")'); await p.waitForTimeout(300);
+    // a enseada: o vigia só de noite; arrancar a senha na luta
+    const cove = await p.evaluate(() => AoB.qaRoad.unl().find(g => g.kind === 'cove'));
+    t.check('de noite, o vigia está na enseada', !!cove && cove.fx != null, cove);
+    await p.evaluate(x => AoB.qaRoad.tp(x - 20), cove.fx); await p.waitForTimeout(900); await closeTips(p);
+    t.check('perto do vigia: a senha', await p.evaluate(() => AoB.qaRoad.unlNear()) === 'cove:costa'); await t.shot('enseada_noite');
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(450); await t.layout('o vigia da enseada');
+    await p.click('.panel button:has-text("Arrancar a senha")'); await t.scene('combat', 8000); await p.waitForTimeout(1500);
+    await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
+    t.check('a luta pela senha termina', await fightToEnd(p));
+    await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(900); await t.layout('resultado/senha'); await t.shot('senha_resultado');
+    const rt = await p.evaluate(() => document.querySelector('.panel--result').textContent);
+    t.check('o resultado mostra a missão, o que pagou e o próximo passo', /A Senha da Maré/.test(rt) && /Próximo/.test(rt), rt.slice(0, 240));
+    await p.locator('.panel--result button:has-text("Voltar à estrada")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(900); await closeTips(p);
+    // a porta: dizer a senha (a grade cai)
+    await p.evaluate(x => AoB.qaRoad.tp(x + 40), cx); await p.waitForTimeout(700);
+    await p.evaluate(id => { AoB.qaRoad.door(id); }, 'costa'); await p.waitForTimeout(450);
+    await p.click('.panel button:has-text("Dizer a senha")'); await p.waitForTimeout(700); await t.shot('covil_abrindo');
+    await p.click('.panel button:has-text("Seguir")'); await p.waitForTimeout(500);
+    t.check('a Gruta abriu: some o selo e a boca do covil volta a ser entrada', await p.evaluate(() => AoB.Game.caveUnlocked(AoB.Run.state, 'costa') && !AoB.qaRoad.sealed().includes('costa')));
+    await p.waitForTimeout(800); await t.shot('covil_aberto');
+    // a armadilha (missão de Sylvaneth): o ponteiro, uma tentativa; parar dentro da faixa trava a mola
+    await p.evaluate(() => { const st = AoB.Run.state, G = AoB.Game; G.abandonRoad(st); st.world.city = 'sylvaneth'; st.world.time = 11; G.unlockAccept(st, 'bosque'); G.startRoad(st, 'porto'); st.world.road.ev = []; AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1100); await closeTips(p);
+    const trap = await p.evaluate(() => AoB.qaRoad.unl().find(g => g.kind === 'trap'));
+    t.check('a primeira armadilha está na trilha', !!trap, trap);
+    await p.evaluate(x => AoB.qaRoad.tp(x - 30), trap.x); await p.waitForTimeout(800); await closeTips(p); await t.shot('armadilha_trilha');
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForSelector('.job__track', { timeout: 4000 }); await p.waitForTimeout(400); await t.layout('armadilha'); await t.shot('armadilha');
+    // trava quando o ponteiro está dentro (no próprio quadro, para não depender da latência do teste)
+    await p.evaluate(() => new Promise(res => { const z = document.querySelector('.job__zone'), n = document.querySelector('.job__needle'), tr = document.querySelector('.job__track'), t0 = performance.now();
+      (function f() { const a = z.getBoundingClientRect(), b = n.getBoundingClientRect(), m = b.left + b.width / 2; if (m > a.left + 3 && m < a.right - 3) { tr.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return res(true); } if (performance.now() - t0 > 8000) return res(false); requestAnimationFrame(f); })(); }));
+    await p.waitForTimeout(1200);
+    t.check('dentro da faixa: a armadilha fica desarmada', await p.evaluate(i => AoB.Game.unlockOf(AoB.Run.state, 'bosque').got.includes(i), trap.sub));
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(300);
+    // a sentinela (missão de Gorkhal): no alto da pedra, vira de tempos em tempos; o "?" enche se você se mexe na frente dela
+    await p.evaluate(() => { const st = AoB.Run.state, G = AoB.Game; G.abandonRoad(st); st.hero.level = 36; st.world.city = 'gorkhal'; st.world.time = 15; G.unlockAccept(st, 'ermo'); G.startRoad(st, 'porto'); st.world.road.ev = []; AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1100); await closeTips(p);
+    const sn = await p.evaluate(() => AoB.qaRoad.unl().find(g => g.kind === 'sneak'));
+    t.check('o Círculo de Pedras: sentinela e dorminhoco', !!sn && sn.sleeper, sn);
+    await p.evaluate(x => AoB.qaRoad.tp(x - 520), sn.x); await p.waitForTimeout(1600); await closeTips(p); await t.shot('sentinela');
+    // a terceira pedra do rei fica dentro da Floresta Ancestral (as outras duas, na estrada)
+    await p.evaluate(() => { const st = AoB.Run.state, G = AoB.Game; G.abandonRoad(st); st.world.city = 'porto'; G.unlockAccept(st, 'campos'); for (const k of ['costa', 'meio']) G.unlockStone(st, k); AoB.Run.save();
+      AoB.Engine.go('forest', { state: st, slot: 1, at: 1300 }, { instant: true }); });
+    await t.scene('forest', 8000); await p.waitForTimeout(1000); await closeTips(p);
+    const fx = await p.evaluate(() => AoB.Game.unlockForestStone(AoB.Run.state).x);
+    await p.evaluate(x => AoB.qaForest.tp(x - 40), fx); await p.waitForTimeout(900); await closeTips(p);
+    t.check('na floresta, a pedra do rei fica ao alcance (Ler)', await p.evaluate(() => AoB.qaForest.near()) === 'ustone'); await t.shot('pedra_floresta');
+    await p.evaluate(() => AoB.qaForest.use()); await p.waitForTimeout(500); await t.layout('pedra do rei');
+    await p.click('.panel button:has-text("Copiar a sílaba")'); await p.waitForTimeout(700);
+    t.check('a sílaba da floresta foi para o caderno (3 de 3: a etapa passa para a porta)', await p.evaluate(() => { const u = AoB.Game.unlockOf(AoB.Run.state, 'campos'); return u.got.length === 3 || u.s === 1; }));
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);
+    // a Cripta: com as três sílabas no caderno, montar o nome na porta
+    await p.evaluate(() => { const st = AoB.Run.state, G = AoB.Game; G.abandonRoad(st); st.world.city = 'porto'; G.startRoad(st, 'gorkhal'); st.world.road.ev = []; AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1100); await closeTips(p);
+    await p.evaluate(id => { AoB.qaRoad.door(id); }, 'campos'); await p.waitForSelector('.unl__slot', { timeout: 4000 }); await p.waitForTimeout(350);
+    await t.layout('porta da cripta'); await t.shot('cripta_nome');
+    for (const sy of ['AR', 'TA', 'MON']) await p.click(`.unl__keys button:has-text("${sy}")`);
+    await p.waitForTimeout(200); await t.shot('cripta_nome_montado');
+    await p.click('.panel button:has-text("Dizer o nome")'); await p.waitForTimeout(900);
+    await p.click('.panel button:has-text("Seguir")'); await p.waitForTimeout(400);
+    t.check('o nome certo abre a Cripta', await p.evaluate(() => AoB.Game.caveUnlocked(AoB.Run.state, 'campos')));
+    await p.evaluate(() => AoB.UI.closeAll()); await p.mouse.move(1, 1); await p.waitForTimeout(200);
+  }],
   ['mapa', async (p, t) => {
     // Mapa do mundo: a Terra do Meio no centro, as nuvens que saem por onde se anda, covis e jornada marcados, aberto pela tecla,
     // pelo botão do HUD, pela pausa e pelo Portão; a mesma tecla fecha.
     await newRun(p, { level: 8, time: 10, city: 'porto' });
     await p.evaluate(() => { const st = window.__st, G = AoB.Game; G.journeyAccept(st, 'porto'); G.startRoad(st, 'gorkhal'); st.world.road.ev = []; for (let i = 0; i < 150; i++) G.roadWalk(st, 150); AoB.Run.save(); });   // sem encontros: um salteador que alcança o herói abriria uma luta no meio do passo
     await go(p, 'road'); await t.scene('road', 8000); await p.waitForTimeout(1000); await closeTips(p);
+    // o ponteiro vai para o canto: parado sobre um alfinete da carta, ele troca a linha de baixo pela do lugar (o passo anterior
+    // termina clicando no meio da tela, e no celular o alfinete de Gorkhal cai ali)
+    await p.mouse.move(1, 1);
     await p.keyboard.press('KeyM'); await p.waitForSelector('.wmap__cv', { timeout: 4000 }); await p.waitForTimeout(1700);
     await t.layout('mapa do mundo'); await t.shot('mapa');
     const m = await p.evaluate(() => {

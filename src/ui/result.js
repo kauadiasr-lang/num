@@ -124,7 +124,7 @@
   };
 
   // para onde o botão principal leva: quem lutou na estrada, na floresta ou num covil volta para lá (o botão dizia "praça" sempre)
-  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
+  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) || foe.unlock ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
   AoB.ResultUI = {
     /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action) recebe 'plaza' | 'rematch' | 'next' (torneio) */
     show(r) {
@@ -197,6 +197,15 @@
           jv.next ? el('div', { class: 'item__meta' }, el('b', null, 'Próximo: '), jv.next) : null)));
         if (rel) body.append(el('div', { class: 'res__drop rar--legend' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('charm', 28) }), el('div', { class: 'grow' },
           el('div', { class: 'item__name' }, `Relíquia: ${rel.name}`), el('div', { class: 'item__meta' }, `${rel.blurb} Única: não se compra nem se vende. Está na Bolsa.`)))); }
+      // covis trancados (src/game/unlocks.js): a etapa que a luta fechou (a senha arrancada, o selo no bolso) ou só o que a luta muda
+      if (rw.unlock && D.unlocks && D.unlocks[rw.unlock.unlock]) { const uv = rw.unlock, Q = D.unlocks[uv.unlock], paid = uv.gold || uv.xp;
+        body.append(el('div', { class: `res__drop ${paid ? 'rar--rare' : 'rar--uncommon'}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(Q.icon, 26) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, `${Q.name}: ${uv.name}`),
+          el('div', { class: 'item__meta' }, paid ? [uv.gold ? `+${AoB.fmt(uv.gold)} de ouro` : '', uv.xp ? `+${AoB.fmt(uv.xp)} de experiência` : ''].filter(Boolean).join(' e ') + '.' : uv.fled ? 'O barulho acordou o círculo: o dorminhoco fugiu com o osso.' : 'O caminho até Kharzum está livre.'),
+          uv.next ? el('div', { class: 'item__meta' }, el('b', null, 'Próximo: '), uv.next) : null))); }
+      // com o pedaço do selo no bolso, a derrota fora da arena devolve o selo aos desertores
+      if (rw.unlockLost) body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('anvil', 26) }), el('div', { class: 'grow' },
+        el('div', { class: 'item__name' }, 'O Selo de Kharzum: o selo foi perdido'), el('div', { class: 'item__meta' }, rw.unlockLost.story), el('div', { class: 'item__meta' }, el('b', null, 'Próximo: '), rw.unlockLost.next))));
       // torneio da semana: o passo em que você está, o prêmio no fim ou a saída
       if (rw.tour) { const t = rw.tour, steps = el('span', { class: 'res__tour' });
         for (let k = 0; k < t.of; k++) steps.append(el('i', { class: k < t.round ? 'on' : t.out && k === t.round ? 'out' : '' }));

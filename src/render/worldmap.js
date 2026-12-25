@@ -503,7 +503,7 @@
       c.restore();
       plaque(c, nm, x, y + 22 * gs, fs);
     }
-    drawCave(c, cv) { const [x, y] = this.cavePt(cv); caveIcon(c, x, y, Math.min(1.4, this.ts), cv.cleared); }
+    drawCave(c, cv) { const [x, y] = this.cavePt(cv); caveIcon(c, x, y, Math.min(1.4, this.ts), cv.cleared, cv.locked); }
     drawJourney(c, j, t) { const [x, y] = this.journeyPt(j); journeyIcon(c, x, y + Math.sin(t * 3) * 2, Math.min(1.4, this.ts)); }
     drawHero(c, t) { const sp = this.spots().find(o => o.kind === 'hero'); heroIcon(c, sp.x, sp.y, Math.min(1.4, this.ts), t, true); }
     drawFocus(c, t) {
@@ -513,13 +513,19 @@
     }
   }
   // ---------- as marcas (soltas: a legenda da janela desenha as mesmas) ----------
-  function caveIcon(c, x, y, k, cleared) {
+  function caveIcon(c, x, y, k, cleared, locked) {
     c.save(); c.translate(x, y); c.scale(k, k);
     c.fillStyle = 'rgba(20,14,8,.22)'; c.beginPath(); c.ellipse(2, 1, 15, 4, 0, 0, 6.283); c.fill();
     const p = () => { c.beginPath(); c.moveTo(-15, 0); c.quadraticCurveTo(-14, -17, 0, -18); c.quadraticCurveTo(14, -17, 15, 0); c.closePath(); };
     p(); c.fillStyle = '#9a8a70'; c.fill(); shadeRight(c, p, '#7a6c56', 3); p(); ink(c, null, 1.7);
     c.beginPath(); c.moveTo(-6.5, 0); c.lineTo(-6.5, -6); c.arc(0, -6, 6.5, Math.PI, 0); c.lineTo(6.5, 0); c.closePath(); ink(c, '#17120d', 1.2);
     if (cleared) { c.beginPath(); c.arc(12, -15, 6.5, 0, 6.283); ink(c, '#3f8a3e', 1.4); c.strokeStyle = '#f4f0e0'; c.lineWidth = 1.8 * LW; c.lineCap = 'round'; c.beginPath(); c.moveTo(9, -15); c.lineTo(11.4, -12.6); c.lineTo(15.2, -17.4); c.stroke(); }
+    // trancado: um cadeado de ferro no canto (forma, não só cor: quem não distingue o verde do cinza vê a alça)
+    if (locked) {
+      c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = 3.4 * LW; c.beginPath(); c.arc(12, -17, 3.8, Math.PI, 0); c.stroke();
+      c.strokeStyle = '#c9c2b0'; c.lineWidth = 1.6 * LW; c.beginPath(); c.arc(12, -17, 3.8, Math.PI, 0); c.stroke();
+      c.beginPath(); c.rect(6.5, -17, 11, 8.5); ink(c, '#6a5f52', 1.3); c.fillStyle = INK; c.fillRect(11.2, -14.6, 1.6, 3.4);
+    }
     c.restore();
   }
   function journeyIcon(c, x, y, k) {
@@ -543,12 +549,12 @@
   }
   R.WorldMap = WorldMap;
   /** Desenha uma marca do mapa numa telinha da legenda (o mesmo desenho da carta, e não um ícone parecido).
-   *  kind: 'hero' | 'cave' | 'cleared' | 'journey' | 'cloud'. */
+   *  kind: 'hero' | 'cave' | 'cleared' | 'locked' | 'journey' | 'cloud'. */
   R.worldMapKey = function (cv, kind) {
     const c = cv.getContext('2d'), s = cv.height / 36; LW = 1.2;
     c.setTransform(s, 0, 0, s, 0, 0); c.clearRect(0, 0, cv.width / s, 36); const mx = cv.width / s / 2;
     if (kind === 'hero') heroIcon(c, mx, 33, 1, 0, false);
-    else if (kind === 'cave' || kind === 'cleared') caveIcon(c, mx - (kind === 'cleared' ? 3 : 0), 30, 1.2, kind === 'cleared');
+    else if (kind === 'cave' || kind === 'cleared' || kind === 'locked') caveIcon(c, mx - (kind !== 'cave' ? 3 : 0), 30, 1.2, kind === 'cleared', kind === 'locked');
     else if (kind === 'journey') journeyIcon(c, mx, 18, 1.3);
     else {
       const ps = [[mx - 11, 21, 10], [mx + 1, 15, 12], [mx + 12, 22, 9]];

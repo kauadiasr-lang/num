@@ -670,6 +670,8 @@
       for (const m of this.marks) this._mk(this.fixed, 'mark' + m.n, 80, 110, 40, 104, (x, r) => paintMark(x, r, m.at === 'cross' ? 'Encruzilhada' : Road.short(this.L.to), m.n));
       this._mk(this.fixed, 'cross', 640, 400, 320, 262, (x, r) => paintCross(x, r, this.cross.arms));
       if (R.CaveArt) for (const cv of this.caves) this._mk(this.fixed, 'cave_' + cv.id, 640, 380, 320, 340, (x, r) => R.CaveArt.paintMouth(x, r, cv.id));
+      // o que tranca cada boca (src/render/seals.js): carimbado por cima enquanto a missão do covil não foi feita (this.sealed, da cena)
+      if (R.Seals) for (const cv of this.caves) this._mk(this.fixed, 'seal_' + cv.id, 640, 380, 320, 340, (x, r) => R.Seals.paint(x, r, cv.id));
     }
     _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _mk(store, key, wu, hu, ax, ay, fn) { const { cv, x } = this._canvas(wu, hu); x.translate(ax, ay); fn(x, rnd(AoB.hashStr(key) ^ this.seed)); store[key] = { cv, wu, hu, ax, ay }; }
@@ -827,7 +829,11 @@
       for (const G of this.gates) if (G.x + 1300 > vl && G.x - 1300 < vr) this._stamp(c, this.fixed['gate_' + G.id], G.x, BASE + 30, 1, G.flip);
       // bocas dos covis: o morro de pedra na beira de trás; as tochas da entrada acesas do entardecer em diante
       const lit = Math.max(this.light.night, this.light.dusk, this.weather === 'rain' ? 0.35 : 0);
-      for (const cv of this.caves) if (cv.x + 330 > vl && cv.x - 330 < vr) { this._stamp(c, this.fixed['cave_' + cv.id], cv.x, BASE + 2); if (lit > 0.2 && R.CaveArt) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) { c.globalAlpha = Math.min(1, lit * 1.4); R.CaveArt.flame(c, cv.x + tx, BASE + 2 + ty, this.t); c.globalAlpha = 1; } }
+      for (const cv of this.caves) if (cv.x + 330 > vl && cv.x - 330 < vr) { this._stamp(c, this.fixed['cave_' + cv.id], cv.x, BASE + 2);
+        // trancado: o selo por cima; aberto agora há pouco, o selo some em 0,9 s (a grade sobe, as raízes soltam)
+        const fo = this.unsealAt && this.unsealAt[cv.id] != null ? 1 - (this.t - this.unsealAt[cv.id]) / 0.9 : 0;
+        if (this.sealed && this.sealed.has(cv.id)) this._stamp(c, this.fixed['seal_' + cv.id], cv.x, BASE + 2);
+        else if (fo > 0) { c.globalAlpha = fo; this._stamp(c, this.fixed['seal_' + cv.id], cv.x, BASE + 2 - (1 - fo) * 40); c.globalAlpha = 1; } if (lit > 0.2 && R.CaveArt) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) { c.globalAlpha = Math.min(1, lit * 1.4); R.CaveArt.flame(c, cv.x + tx, BASE + 2 + ty, this.t); c.globalAlpha = 1; } }
       c.restore();
       this.wx.drawFog(c, w, h, (BASE + 18) * k, k, camX);
     }

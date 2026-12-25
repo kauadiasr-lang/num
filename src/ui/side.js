@@ -51,7 +51,7 @@
     const need = Game.xpToNext(hero.level), bar = UI.bar('xp'); UI.setBar(bar, hero.xp, need, `${hero.xp} / ${need} XP`);
     box.append(el('div', { class: 'card stack' },
       el('div', { class: 'row' }, el('span', { class: 'item__ico', html: I().svg('book', 24) }),
-        el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Treino particular'), el('div', { class: 'item__meta' }, `Uma vez por dia. Passa ${S().TRAIN_HOURS} horas. Vale ${Math.round(S().TRAIN_XP * 100)}% de um nível.`)),
+        el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Treino particular'), el('div', { class: 'item__meta' }, `Uma vez por dia. Passa ${S().TRAIN_HOURS} horas. Vale ${Game.lvlPct(S().TRAIN_XP)}% de um nível.`)),
         UI.chip('coin', AoB.fmt(c.cost), 'chip--gold'), UI.chip('star', `+${c.xp} XP`), UI.chip('hourglass', `${S().TRAIN_HOURS} h`)),
       el('div', null, bar)));
     const go = UI.btn('Treinar', { variant: 'primary', icon: 'book', sfx: 'none', disabled: !c.ok, why: c.why, onClick: () => {
@@ -115,7 +115,7 @@
       steps.append(el('li', { class: `jor__step is-${st}` },
         el('span', { class: 'jor__n', html: st === 'done' ? I().svg('check', 16) : String(k + 1) }),
         el('div', { class: 'grow' }, el('div', { class: 'jor__name' }, C.name), el('div', { class: 'jor__goal' }, C.goal)),
-        el('div', { class: 'jor__pay' }, UI.chip('star', `${Math.round(J.XP[k] * 100)}% de nível`), UI.chip('coin', AoB.fmt(gold(k)), 'chip--gold'))));
+        el('div', { class: 'jor__pay' }, UI.chip('star', `${Game.lvlPct(J.XP[k])}% de nível`), UI.chip('coin', AoB.fmt(gold(k)), 'chip--gold'))));
     });
     const done = cur >= J.CH;
     box.append(el('div', { class: `jor${done ? ' is-done' : ''}` },
@@ -125,7 +125,11 @@
         el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Relíquia: ${relic.name}`), el('div', { class: 'item__meta' }, relic.blurb))) : null,
       done ? el('div', { class: 'wanted__stamp' }, 'Feita') : cur >= 0 ? el('div', { class: 'wanted__stamp wanted__stamp--hunt' }, 'Aceita') : null));
     let act;
-    if (!j) act = UI.btn('Aceitar a jornada', { variant: 'primary', icon: 'scroll', sfx: 'none', onClick: () => {
+    // a jornada termina no covil da cidade: com ele trancado (src/game/unlocks.js), o botão diz de quem é a missão que abre
+    const cid = D.cityBiome[city], shut = !!Game.caveUnlocked && !Game.caveUnlocked(state, cid) && !!D.unlocks[cid];
+    const why = shut ? `O último capítulo é no fundo do ${D.caves[cid].name}, que está trancado. Quem abre: missão "${D.unlocks[cid].name}", na taverna de ${D.cities[D.unlocks[cid].city].name}.` : '';
+    if (!j && shut) box.append(el('p', { class: 'prose muted' }, why));
+    if (!j) act = UI.btn('Aceitar a jornada', { variant: 'primary', icon: 'scroll', sfx: 'none', disabled: shut, why, onClick: () => {
       if (!Game.journeyAccept(state, city)) return; Run.save(); AoB.Audio.play('shuffle', { vol: 0.6 }); AoB.Audio.play('latch', { vol: 0.4, delay: 0.2 });
       UI.toast(`${JD.name}: a primeira pista fica na estrada que sai daqui.`, { icon: JD.icon }); if (AoB.Tips) AoB.Tips.first('journey'); redraw(); } });
     else if (done) act = el('span', { class: 'muted' }, JD.end);
@@ -244,7 +248,7 @@
 
   // ---------- guia ----------
   AoB.guidePage({ id: 'fora', label: 'Fora da arena', icon: 'star', order: 62, build() {
-    const X = S(), pct = f => Math.round(f * 100) + '%';
+    const X = S(), pct = f => Game.lvlPct(f) + '%';
     return [
       { title: 'Experiência fora da arena', intro: 'Os duelos rápidos não têm limite; estes têm (por dia ou por semana), mas pagam bem pelo tempo que tomam e não têm o teto da liga: é por aqui que se passa do nível dela. Os valores são uma fração de um nível, então valem o mesmo no começo e no fim.', entries: [
         { icon: 'star', name: 'Treino com o mestre', tags: [['hourglass', `${X.TRAIN_HOURS} h`], ['star', pct(X.TRAIN_XP) + ' de um nível']], text: 'Mestre de Estilos, aba Treino. Uma vez por dia. Custa uma vez e meia o ouro de um duelo Normal do seu nível.' },

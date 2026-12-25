@@ -20,7 +20,16 @@
   const envK = g.process && g.process.env && g.process.env.AOB_ARMK;
   Game.ARMOR_K = envK ? +envK : 6;
   Game.armorK = L => (L > 30 ? 100 + Game.ARMOR_K * (L - 30) : 100);
-  Game.xpToNext = L => Math.round(40 + 22 * L + 3 * L * L);
+  // ritmo de subida. xpBase é a curva de antes; cada nível agora pede XP_PACE vezes isso (pedido do jogador: "a evolução ainda está
+  // muito rápida, faça upar um pouco mais lento"). As fontes que pagam "uma fração de um nível" (treino, covil, jornada, pedidos:
+  // Game.sideXp) contam essa fração sobre xpBase, e as lutas pagam o mesmo número de antes: assim TODA fonte fica 1/1,3 mais lenta
+  // por igual (−23% de nível por ação), em vez de umas ficarem mais lentas e outras não. Os rivais estão calibrados por nível
+  // (tests/tune.js), então a chance de vitória num nível não muda: só o tempo até chegar nele
+  Game.XP_PACE = 1.3;
+  Game.xpBase = L => Math.round(40 + 22 * L + 3 * L * L);
+  Game.xpToNext = L => Math.round(Game.xpBase(L) * Game.XP_PACE);
+  /** Quanto uma fração f da curva de antes vale de um nível de hoje, em % (o que os textos mostram: "25% de um nível"). */
+  Game.lvlPct = f => Math.round(f / Game.XP_PACE * 100);
   /** Nível das peças (0 a 4) certo para um nível de herói: a categoria de força (D.leagues) cuja faixa cobre o nível. Antes era
    *  um a cada 6 níveis, com o 4 no 25; com o teto no 75, cada cidade nova abre o nível de peça seguinte (Porto 0–1, Clareira 2,
    *  Câmara de Fogo 3, Fosso 4). Todo oponente gerado (duelos, estrada, floresta, covis, provas) usa esta conta. */

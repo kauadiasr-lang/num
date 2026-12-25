@@ -150,7 +150,8 @@
       for (const m of road.marks) tr.append(el('span', { class: 'pz-map__dot rd-mark', style: { left: pc(m.x) }, title: `${m.n} légua${m.n > 1 ? 's' : ''}${m.at === 'cross' ? ' até a placa' : ''}`, 'aria-hidden': 'true' }));
       if (enc) for (const q of enc.pins()) if (q.x < T) pin(q.x, q.icon, q.tip, () => walkTo(q.x, { enc: true }), 'rd-pin ' + q.cls);
       // covis (src/game/cave.js): o vazio da semana aparece apagado
-      for (const cv of road.caves) { const Cd = D.caves[cv.id], open = Game.caveOpen(state, cv.id); pin(cv.x, Cd.icon, `${Cd.name}${open ? '' : ' (vazio esta semana)'}`, () => walkTo(cv.x + 60, { cave: cv }), 'rd-pin rd-pin--cave' + (open ? '' : ' is-done')); }
+      for (const cv of road.caves) { const Cd = D.caves[cv.id], shut = Game.caveUnlocked && !Game.caveUnlocked(state, cv.id), open = !shut && Game.caveOpen(state, cv.id);
+        pin(cv.x, shut ? 'lock' : Cd.icon, `${Cd.name}${shut ? ' (trancado)' : open ? '' : ' (vazio esta semana)'}`, () => walkTo(cv.x + 60, { cave: cv }), 'rd-pin rd-pin--cave' + (open ? '' : ' is-done')); }
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
     }
     // rastreador de pedidos (canto, abaixo do relógio): ícone, nome do pedido e o que falta
@@ -242,6 +243,8 @@
     async function enterCave(cv) {
       if (UI.stack.length || AoB.Engine.busy) return;
       stop(cv.x);
+      // trancado: a missão da taverna abre (src/scenes/unlock.js mostra o motivo ou, na etapa da porta, abre)
+      if (Game.caveUnlocked && !Game.caveUnlocked(state, cv.id)) { if (enc && enc.un) await enc.un.door(cv); return; }
       const Cd = D.caves[cv.id], RL = D.caveRules[Cd.rule], cs = Game.cavePeek(state, cv.id);
       if (!Game.caveOpen(state, cv.id)) { showSay(hero, state.hero.name, `${Cd.name}: vazio esta semana. Enche de novo no dia ${Game.nextWeekDay(state.world.day)}.`); return; }
       AoB.Audio.play('cave_drip', { vol: 0.35, rate: 0.9 });
@@ -345,11 +348,14 @@
       cam.x = cam.px = hero.x; zone = Game.biomeAt(L, hero.x); shownHour = Math.floor(state.world.time);
       makeGuards(); makeCast();
       if (Game.encEnsure) Game.encEnsure(state);
-      const encO = { state, place: 'road', hero, G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
+      // covis trancados (src/game/unlocks.js): o selo por cima de cada boca ainda fechada
+      road.sealed = new Set(road.caves.filter(cv => Game.caveUnlocked && !Game.caveUnlocked(state, cv.id)).map(cv => cv.id));
+      const encO = { state, place: 'road', hero, road, mounted: () => !!(ride && ride.on), G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
         refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, body: castBody, isNight, after, ram: p => !!(ride && ride.ram(p)) };
       enc = AoB.Enc && Game.encList ? AoB.Enc.make(encO) : null;
       // jornadas das cidades (src/scenes/journey.js): as paradas da vez entram junto com os encontros, no mesmo controlador
-      if (enc && AoB.Journey && Game.journeyStops) enc = AoB.Journey.join(enc, AoB.Journey.make(encO));
+      // … e as missões que abrem os covis (src/scenes/unlock.js): a etapa da vez de cada uma
+      if (enc && AoB.Journey && Game.journeyStops) enc = AoB.Journey.join(enc, AoB.Journey.make(encO), AoB.Unlock && Game.unlockStops ? AoB.Unlock.make(encO) : null);
       // criaturas da noite (src/scenes/prowl.js): aparecem andando pela estrada, cada uma acha o herói de um jeito
       prowl = AoB.Prowl ? AoB.Prowl.make({ state, hero, G: { NPC_Y: RR.NPC_Y }, fight, say: showSay, place: 'road', ram: p => !!(ride && ride.ram(p)) }) : null; prowlT = 2;
       // montaria (src/scenes/ride.js): montado ou apeado com o bicho seguindo; volta da luta e da caverna como estava
@@ -374,6 +380,9 @@
         prowlAdd: (kind, dx) => { const at = hero.x + dx, b = Game.biomeAt(L, at); return prowl.add(kind, at, Game.prowlFoe(state, kind, 90 + prowl.list().length, b)).mode; },      // QA: uma criatura num ponto conhecido
         animal: (kind, dx, back) => { animals.push({ kind, x: hero.x + dx, y: back ? RR.BASE + 26 : RR.ROAD_B + 8, facing: -Math.sign(dx) || 1, t: 0, run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: 3 }); },      // QA: um bicho num ponto conhecido (foto dos bichos no jogo)
         counts: () => ({ walkers: walkers.length, carts: carts.length, animals: animals.length, guards: guards.length, chunks: road.chunks.size, biomes: Object.keys(road.bio) }), road: () => road, zone: () => zone, enc: () => enc, encNear: () => (near && near.kind === 'enc' ? near.n.kind + ':' + (near.n.j ? 'jornada' + near.n.gr.ch : near.n.gr.t) : null),
+        unl: () => (enc && enc.un ? enc.un.groups.map(gr => ({ id: gr.id, kind: gr.kind, sub: gr.sub, x: gr.x, mode: gr.mode, sus: gr.sus != null ? +gr.sus.toFixed(2) : null, warn: gr.warn || 0, here: gr.here, fx: gr.foe ? Math.round(gr.foe.pup.x) : null, face: gr.foe ? gr.foe.pup.facing : 0, sleeper: !!gr.sleeper })) : []),
+        door: id => { const cv = road.caves.find(c => c.id === id); return cv && enc && enc.un ? enc.un.door(cv) : null; }, sealed: () => [...(road.sealed || [])],
+        unlNear: () => (near && near.kind === 'enc' && near.n.u ? near.n.kind + ':' + near.n.gr.id : null),
         jor: () => (enc && enc.jr ? enc.jr.groups.map(gr => ({ city: gr.city, ch: gr.ch, x: gr.x, mode: gr.mode, fx: gr.foe ? Math.round(gr.foe.pup.x) : null })) : []) };
     };
     S.exit = function () {
@@ -507,7 +516,7 @@
       if (enc) { const en = enc.near(); if (en) near = { kind: 'enc', n: en }; }       // um encontro ganha de quem só está passando
       if (prowl) { const pn = prowl.near(); if (pn) near = { kind: 'prowl', n: pn }; }
       if (near && near.kind === 'enc' && near.n.kind !== 'ambush' && AoB.Tips && !UI.stack.length) AoB.Tips.first('road_enc');
-      for (const cv of road.caves) if (Math.abs(hero.x - (cv.x + 40)) < 150) { near = { kind: 'cave', cv }; if (AoB.Tips && !UI.stack.length) AoB.Tips.first('road_cave'); }
+      for (const cv of road.caves) if (Math.abs(hero.x - (cv.x + 40)) < 150) { near = { kind: 'cave', cv }; if (AoB.Tips && !UI.stack.length) { const sh = road.sealed && road.sealed.has(cv.id); AoB.Tips.first(sh ? 'unlock_sealed' : 'road_cave', sh ? { city: D.cities[D.unlocks[cv.id].city].name } : null); } }
       // pisou na Terra do Meio pela primeira vez: a hora de mostrar que existe um mapa com ela no centro
       if (hero.x > LEN * 0.36 && hero.x < LEN * 0.64 && AoB.Tips && !UI.stack.length) AoB.Tips.first('mapkey');
       if (Math.abs(hero.x - (CROSS - 60)) < 180) { near = { kind: 'cross' }; } else if (hero.x < CROSS - 500) crossAsk = false;      // a placa ganha de quem passa
@@ -551,11 +560,13 @@
       placeDom(cx);
     };
     let lastPrompt = '';
+    // o que a boca do covil oferece: trancado (Olhar, ou o verbo da porta na última etapa da missão), aberto (Entrar), vazio (Olhar)
+    const caveLab = id => { if (Game.caveUnlocked && !Game.caveUnlocked(state, id)) { const S = Game.unlockStep(state, id); return S && S.kind === 'door' ? S.verb : 'Olhar'; } return Game.caveOpen(state, id) ? 'Entrar' : 'Olhar'; };
     function placeDom(cx) {
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
         const E2 = near.kind === 'enc' || near.kind === 'prowl' ? near.n : null;
-        const lab = E2 ? E2.lab : near.kind === 'cross' ? (trip.to ? 'Trocar de rumo' : 'Escolher o caminho') : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : near.kind === 'cave' ? (Game.caveOpen(state, near.cv.id) ? 'Entrar' : 'Olhar') : 'Conversar';
+        const lab = E2 ? E2.lab : near.kind === 'cross' ? (trip.to ? 'Trocar de rumo' : 'Escolher o caminho') : near.kind === 'gate' ? (near.id === 'to' ? 'Entrar' : 'Voltar') : near.kind === 'cave' ? caveLab(near.cv.id) : 'Conversar';
         const name = E2 ? E2.name : near.kind === 'cross' ? 'Encruzilhada' : near.kind === 'gate' ? D.cities[near.id === 'to' ? trip.to : trip.from].name : near.kind === 'cave' ? D.caves[near.cv.id].name : near.kind === 'guard' ? near.g.def.name : near.kind === 'cart' ? 'Caravaneiro' : 'Viajante';
         const key = near.kind + lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }

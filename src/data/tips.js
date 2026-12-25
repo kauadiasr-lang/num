@@ -50,6 +50,10 @@
     // montaria (src/game/mount.js): o primeiro passeio e o faro do lobo
     mount: { now: 1, icon: 'boot', text: 'Montado: {run} galopa. {mount} sobe e apeia; apeado, o bicho segue você. Na luta e nos covis você desce sozinho.', touch: 'Montado: segure Correr para galopar. O botão Montar sobe e apeia; apeado, o bicho segue você. Na luta e nos covis você desce sozinho.', page: 'estrada' },
     mount_scent: { now: 1, icon: 'eye', text: 'O lobo rosnou: tem alguém escondido ali na frente (a patinha vermelha). Vá devagar, contorne ou chegue de surpresa.', page: 'encontros' },
+    // covis trancados (src/game/unlocks.js): o primeiro covil fechado, a primeira missão aceita e a sentinela do Círculo de Pedras
+    unlock_sealed: { icon: 'lock', text: 'Este covil está trancado. Cada um abre com uma missão de alguém da taverna da cidade daquela terra (este: {city}). Sem prazo; cada etapa paga uma vez.', page: 'chaves' },
+    unlock_quest: { icon: 'key', text: 'Missão aceita. Só a etapa da vez aparece no caminho, com um losango dourado; a linha do caminho também mostra onde fica.', page: 'chaves' },
+    unlock_sneak: { now: 1, icon: 'eye', text: 'A sentinela só vê quem se mexe na frente dela. Pare quando ela olhar para o seu lado ("?" enchendo) e ande quando ela virar. Correndo, ela percebe mais rápido; montado, de cara.', page: 'chaves' },
     road_night: { icon: 'moon', text: 'De noite a estrada muda: menos gente, bandos dormindo em volta do fogo e outros perigos. Uma fogueira conta como noite dormida.', page: 'encontros' },
     // criaturas da noite (src/game/prowl.js): o aviso diz COMO cada uma acha o herói — é o que deixa passar sem lutar
     prowl_carnical: { icon: 'skull', text: 'Carniçal comendo no meio da estrada: ele ouve, não vê. Andando devagar dá para passar; correndo, ele acorda e vem. Chegando de mansinho, ataque de surpresa ({interact}).', touch: 'Carniçal comendo no meio da estrada: ele ouve, não vê. Andando devagar dá para passar; correndo, ele acorda e vem. Chegando de mansinho, toque no botão de usar para atacar de surpresa.', page: 'encontros' },

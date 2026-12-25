@@ -205,11 +205,13 @@ function sideWork(state, botName, log, opt) {
     const t = state.world.time; if (t >= 6 && t < 20) Game.advanceTime(state, 20 - t);
     count('wanted', () => { const f = Game.wantedOf(state).foe, B = fight(state, f, botName, opt.assist), rw = Game.applyFightResult(state, B, f, B.result, opt.assist); log.fights++; log.side.fights++; return !!rw.wanted; });
   }
+  // covis trancados (src/game/unlocks.js): antes do covil, a missão que abre os que já têm nível
+  unlockWork(state, botName, log, opt, r, count);
   // covil da semana (src/game/cave.js): o da estrada que a viagem da semana cruza (gira entre as terras). Entra descansado, a vida
   // vai de uma sala para a outra; quem não é descuidado bebe uma poção entre as salas se estiver abaixo da metade. Perdeu: sai e
   // volta noutra hora (a sala vencida fica limpa). Chefe vencido: abre o baú.
   const cid = D.caveOrder[Game.weekOf(state.world.day) % D.caveOrder.length];
-  if (Game.caveOpen(state, cid)) {
+  if (Game.caveUnlocked(state, cid) && Game.caveOpen(state, cid)) {        // trancado: só depois da missão (unlockWork)
     rest(state, botName, botName !== 'careless');
     count('cave', () => { const c = Game.caveEnter(state, cid);
       while (c.room < Game.CAVE.ROOMS) {
@@ -225,6 +227,43 @@ function sideWork(state, botName, log, opt) {
   for (let k = 0; k < 2; k++) { if (!Game.jobCheck(state).ok) break; const [lo, hi] = JOB_HITS[botName] || JOB_HITS.average; count('job', () => !!Game.jobDone(state, r.int(lo, hi))); }
 }
 
+// covis trancados (src/game/unlocks.js): a missão de cada covil, assim que o bot tem o nível dela. Aceitar e entregar pedem a taverna
+// de uma cidade: o bot "passa lá" (a caminhada da missão é contada à parte no modelo de tempo). Os minijogos acertam com a chance da
+// mão do bot (armadilha: parar o ponteiro na faixa; furtividade: andar só de costas para a sentinela) e cada erro custa o que custa
+// na cena: vida na armadilha, a luta com a sentinela e o dia perdido na furtividade. O vigia da enseada: paga se o ouro sobra, senão luta.
+const UNL_HAND = { skilled: 0.8, average: 0.6, careless: 0.35 }, UNL_SNEAK = { skilled: 0.85, average: 0.65, careless: 0.4 };
+function unlockWork(state, botName, log, opt, r, count) {
+  const h = state.hero, home = state.world.city, U = log.unlock = log.unlock || { day: {}, tries: {}, fights: 0 };
+  const at = (city, fn) => { state.world.city = city; try { return fn(); } finally { state.world.city = home; } };
+  const duel = f => { rest(state, botName, true); const B = fight(state, f, botName, opt.assist); Game.applyFightResult(state, B, f, B.result, opt.assist); log.fights++; log.side.fights++; U.fights++; return B.result === 'win'; };
+  const reserve = Game.roomCost(h) * 2 + (botName === 'careless' ? 0 : 3 * D.consumables.pot_hp_s.price);
+  for (const id of D.unlockOrder) {
+    const Q = D.unlocks[id]; if (Game.caveUnlocked(state, id) || h.level < Q.minLevel) continue;
+    if (!Game.unlockOf(state, id)) at(Q.city, () => Game.unlockAccept(state, id));
+    U.tries[id] = (U.tries[id] || 0) + 1;
+    for (let guard = 0; guard < 12 && !Game.caveUnlocked(state, id); guard++) {
+      const S = Game.unlockStep(state, id), u = Game.unlockOf(state, id); if (!S) break;
+      if (S.kind === 'cove') {
+        const t = state.world.time; if (!Game.isNightAt(t)) Game.advanceTime(state, (20 - t + 24) % 24);
+        if (botName !== 'careless' && h.gold >= Game.unlockToll(state) + reserve) Game.unlockPayToll(state);
+        else if (!duel(Game.unlockFoe(state, id, 'cove'))) break;
+      } else if (S.kind === 'stones') { for (const k of ['costa', 'meio', 'floresta']) Game.unlockStone(state, k); }
+      else if (S.kind === 'traps') { for (let i = 0; i < S.traps.length; i++) { let n = 0; while (!u.got.includes(i) && u.s === 0 && n++ < 20) { if (Game.hpf(h) < 0.3) rest(state, botName, true); Game.unlockTrap(state, i, r.chance(UNL_HAND[botName] - 0.1 * i)); } } }   // cada armadilha, faixa menor
+      else if (S.kind === 'camp') { if (!duel(Game.unlockFoe(state, id, 'camp'))) break; }
+      else if (S.kind === 'carry') { if (u.carry && !duel(Game.unlockFoe(state, id, 'ambush'))) break; at(Q.city, () => Game.unlockDeliver(state)); }
+      else if (S.kind === 'sneak') {
+        if (!Game.unlockSleeperHere(state)) break;                                      // visto hoje: o dorminhoco volta amanhã
+        if (r.chance(UNL_SNEAK[botName])) Game.unlockSneak(state);
+        else { Game.unlockSpotted(state); duel(Game.unlockFoe(state, id, 'sentinel')); break; }
+      } else if (S.kind === 'door') {
+        if (S.answer && botName === 'careless' && r.chance(0.5)) Game.unlockDoor(state, id, S.answer.slice().reverse());   // erra a ordem uma vez
+        Game.unlockDoor(state, id, S.answer);
+      }
+    }
+    if (Game.caveUnlocked(state, id)) U.day[id] = state.world.day;
+    break;                                                                              // uma missão por folga
+  }
+}
 const sideLog = log => (log.side = log.side || { fights: 0, xp: { train: 0, job: 0, wanted: 0, tour: 0, cave: 0 }, n: { train: 0, job: 0, wanted: 0, tour: 0, cave: 0 } });
 function sleepNight(state, botName) {
   const h = state.hero, cost = Game.roomCost(h);

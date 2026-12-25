@@ -32,6 +32,7 @@
     const S = { id: 'forest' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels;
     const FR = R.Forest, POIS = FR.POIS, SAP = FR.SAP, WORLD_W = FR.WORLD_W, F = D.forest;
     let state, forest, hero, spirit = null, guard = null, foes = [], all = [];
+    let ustone = null;
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, moved = false, time = 0, musicNight = null, beatT = -10, fireVol = -1;
     let hud = {}, cleanups = [], say = null, enc = null, drawList = [], prowl = null, ride = null;
     const poi = id => POIS.find(p => p.id === id);
@@ -73,6 +74,7 @@
         for (const f of foes) if (f.def.creature === 'corrompido' && !prowl.list().some(m => m.pup === f.pup)) f.prowl = prowl.add('vulto', f.pup.x, f.def, f.pup);
       }
       forest.sapOn = Game.forestSap(state);
+      ustone = Game.unlockForestStone ? Game.unlockForestStone(state) : null;     // a terceira pedra do rei (src/game/unlocks.js), se for a vez dela
       forest.shades = foes.filter(f => f.def.creature === 'corrompido').map(f => ({ x: f.pup.x, y: f.pup.y, h: f.pup.height, eye: null, pup: f.pup }));
       syncGuard();
       all = foes.map(f => f.pup).concat(spirit ? [spirit.pup] : [], guard ? [guard.pup] : [], [hero]);
@@ -105,6 +107,7 @@
       // seiva e quem está na trilha viram pontinhos (dourado e vermelho) na própria linha: perto dos lugares, botões se atropelariam
       const dot = (x, cls, tip) => tr.append(el('span', { class: 'pz-map__dot ' + cls, style: { left: (x / WORLD_W * 100).toFixed(2) + '%' }, title: tip, 'aria-hidden': 'true' }));
       for (const s of forest.sapOn) dot(s.x, 'pz-map__dot--sap', 'Seiva');
+      if (ustone) pin(ustone.x, 'key', 'Pedra-marco do rei', () => walkTo(ustone.x, { ustone: true }), 'rd-pin rd-pin--quest');
       for (const f of foes) dot(f.pup.x, 'pz-map__dot--foe', f.def.name);
       if (enc) for (const q of enc.pins()) pin(q.x, q.icon, q.tip, () => walkTo(q.x, { enc: true }), 'rd-pin ' + q.cls);
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
@@ -139,6 +142,12 @@
     function showSay(pup, name, text) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = 4.4; say.classList.add('is-on'); say._h = say.offsetHeight; }   // altura lida uma vez (não a cada quadro)
     function stop(faceX) { target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
 
+    // a terceira pedra do rei (missão "O Nome do Rei", src/game/unlocks.js): o mesmo cartão das pedras da estrada
+    async function readStone() {
+      if (!AoB.Unlock || UI.stack.length) return; stop(ustone.x);
+      await AoB.Unlock.readStone(state, 'floresta', { scene: 'forest', save: () => Run.save(), refresh: () => refreshHud(true),
+        after: () => { ustone = Game.unlockForestStone(state); buildPins(); } });
+    }
     function takeSap(s) {
       stop(s.x);
       if (!Game.takeSap(state, s.i)) return;
@@ -247,6 +256,7 @@
       if (n.kind === 'place') { if (n.p.id === 'exit') leave(); else if (n.p.id === 'altar') talkSpirit(); else if (n.p.id === 'heart') faceHeart(); }
       else if (n.kind === 'enc' && enc) enc.use(n.n);
       else if (n.kind === 'prowl' && prowl) prowl.use(n.n);
+      else if (n.kind === 'ustone') readStone();
       else if (n.kind === 'sap') takeSap(n.s); else if (n.kind === 'foe') challenge(n.f); else if (n.kind === 'spirit') talkSpirit(); else if (n.kind === 'guard') faceHeart();
     }
     function openPause() {
@@ -344,7 +354,7 @@
         const dx = target.x - hero.x, spd = spdOf(target.run || run);
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = target.x; const t0 = target; target = null;
-          if (t0.place) use({ kind: 'place', p: t0.place }); else if (t0.sap) { const on = forest.sapOn.find(s => s.i === t0.sap.i); if (on) takeSap(t0.sap); }
+          if (t0.place) use({ kind: 'place', p: t0.place }); else if (t0.ustone) { if (ustone) readStone(); } else if (t0.sap) { const on = forest.sapOn.find(s => s.i === t0.sap.i); if (on) takeSap(t0.sap); }
           else if (t0.foe && t0.foe.prowl) { const pn = prowl && prowl.near(); if (pn && pn.m === t0.foe.prowl) use({ kind: 'prowl', n: pn }); }
           else if (t0.foe) challenge(t0.foe); else if (t0.spirit) talkSpirit(); else if (t0.heart) faceHeart(); else if (t0.enc && enc) { const en = enc.near(); if (en) use({ kind: 'enc', n: en }); }
         } else vx = Math.sign(dx) * spd;
@@ -397,6 +407,7 @@
       near = null; let best = 1e9;
       for (const p of POIS) { if (!p.verb) continue; const d = Math.abs(hero.x - p.x), r = Math.max(90, p.w * 0.3); if (d < r && d < best) { best = d; near = { kind: 'place', p }; } }
       for (const s of forest.sapOn) { const d = Math.abs(hero.x - s.x); if (d < 110 && d < best) { best = d; near = { kind: 'sap', s: SAP[s.i] }; } }
+      if (ustone) { const d = Math.abs(hero.x - ustone.x); if (d < 130 && d < best) { best = d; near = { kind: 'ustone' }; } }
       if (spirit) { const d = Math.abs(hero.x - spirit.pup.x); if (d < 110 && d < best) { best = d; near = { kind: 'spirit' }; } }
       if (guard) { const d = Math.abs(hero.x - guard.pup.x); if (d < 130 && d < best) { best = d; near = { kind: 'guard' }; } }
       for (const f of foes) { if (f.prowl) continue; const d = Math.abs(hero.x - f.pup.x); if (d < 90 && d < best * 0.9) { best = d; near = { kind: 'foe', f }; } }
@@ -424,6 +435,11 @@
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
       if (enc) enc.drawBack(c, vl, vr);
+      if (ustone && ustone.x > vl && ustone.x < vr) {     // a pedra do rei: a mesma da estrada, com o brilho e o losango de missão
+        const EP = R.EncProps, t = time, y = FR.BASE + 30;
+        EP.stamp(c, EP.P.marker('bosque'), ustone.x, y); EP.halo(c, ustone.x, y - 60, 100, 'rgba(255,214,120,.8)', 0.18 + 0.1 * Math.sin(t * 2.2));
+        EP.alert(c, ustone.x, y - 160 + Math.sin(t * 2.4) * 4, 'quest', 0, t);
+      }
       drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList); if (ride) ride.pups(drawList);
       drawList.sort((a, b) => a.y - b.y);
       for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
@@ -439,12 +455,12 @@
       if (near && !UI.stack.length) {
         const st = heartState();
         const E2 = near.kind === 'enc' || near.kind === 'prowl' ? near.n : null;
-        const lab = E2 ? E2.lab : near.kind === 'place' ? (near.p.id === 'heart' ? (st === 'won' ? 'Pegar o coração' : st === 'alive' ? 'Enfrentar' : 'Olhar') : near.p.verb) : near.kind === 'sap' ? 'Colher seiva' : near.kind === 'spirit' ? 'Conversar' : near.kind === 'guard' ? 'Enfrentar' : 'Desafiar';
-        const name = E2 ? E2.name : near.kind === 'place' ? near.p.name : near.kind === 'sap' ? 'Árvore Anciã' : near.kind === 'spirit' ? D.forest.spirit.name : near.kind === 'guard' ? guard.def.name : near.f.def.name;
+        const lab = E2 ? E2.lab : near.kind === 'place' ? (near.p.id === 'heart' ? (st === 'won' ? 'Pegar o coração' : st === 'alive' ? 'Enfrentar' : 'Olhar') : near.p.verb) : near.kind === 'sap' ? 'Colher seiva' : near.kind === 'ustone' ? 'Ler' : near.kind === 'spirit' ? 'Conversar' : near.kind === 'guard' ? 'Enfrentar' : 'Desafiar';
+        const name = E2 ? E2.name : near.kind === 'place' ? near.p.name : near.kind === 'sap' ? 'Árvore Anciã' : near.kind === 'ustone' ? 'Pedra-marco do rei' : near.kind === 'spirit' ? D.forest.spirit.name : near.kind === 'guard' ? guard.def.name : near.f.def.name;
         const key = near.kind + lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
         const pup = E2 ? E2.pup || null : near.kind === 'spirit' ? spirit.pup : near.kind === 'guard' ? guard.pup : near.kind === 'foe' ? near.f.pup : null;
-        const ax = pup ? pup.x : E2 ? E2.ax : near.kind === 'sap' ? near.s.x : near.p.x, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : near.kind === 'sap' ? FR.HOLLOW_Y - 50 : FR.BASE - Math.min(near.p.h, 250) - 6;
+        const ax = pup ? pup.x : E2 ? E2.ax : near.kind === 'sap' ? near.s.x : near.kind === 'ustone' ? ustone.x : near.p.x, ay = pup ? pup.y - pup.height - 16 : E2 ? E2.ay : near.kind === 'sap' ? FR.HOLLOW_Y - 50 : near.kind === 'ustone' ? FR.BASE - 130 : FR.BASE - Math.min(near.p.h, 250) - 6;
         const [sx, sy0] = toS(ax, ay), sy = sy0 - (pup && say && say._t > 0 && say._pup === pup ? (say._h || 0) + 8 : 0);   // a fala da mesma pessoa fica embaixo do aviso
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');

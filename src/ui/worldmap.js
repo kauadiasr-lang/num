@@ -51,6 +51,8 @@
     if (sp.kind === 'cave') {
       const cv = v.caves.find(c => c.id === sp.id), C = D.caves[sp.id];
       const near = cv.city ? `a 2 léguas de ${D.cities[cv.city].name}` : 'no meio de toda viagem';
+      const Q = cv.locked && D.unlocks ? D.unlocks[sp.id] : null;
+      if (Q) return { icon: 'lock', name: `${C.name} (trancado)`, text: `Na estrada, ${near}. ${Q.sealed} Quem abre: missão "${Q.name}", na taverna de ${D.cities[Q.city].name} (nível ${Q.minLevel}).` };
       const st = cv.cleared ? (cv.open ? 'Limpo nesta semana, baú aberto.' : 'Chefe vencido nesta semana; o baú ainda está lá.') : 'Três salas e um chefe. Muda toda semana.';
       return { icon: C.icon || 'skull', name: C.name, text: `Na estrada, ${near}. ${st}` };
     }
@@ -77,7 +79,7 @@
     const key = (kind, label) => { const d = Math.min(3, g.devicePixelRatio || 1), cv2 = el('canvas', { width: Math.round(32 * d), height: Math.round(24 * d), 'aria-hidden': 'true' });
       AoB.Render.worldMapKey(cv2, kind); return el('span', { class: 'wmap__key' }, cv2, label); };
     const legend = el('div', { class: 'wmap__legend' },
-      key('hero', 'Você'), key('cave', 'Covil'), key('cleared', 'Covil limpo na semana'), v.journeys.length ? key('journey', 'Jornada') : null,
+      key('hero', 'Você'), key('cave', 'Covil'), key('cleared', 'Covil limpo na semana'), v.caves.some(c => c.locked) ? key('locked', 'Covil trancado') : null, v.journeys.length ? key('journey', 'Jornada') : null,
       key('cloud', 'Nuvens: não andou'),
       el('span', { class: 'grow' }),
       el('span', { class: 'wmap__pct', 'data-tip': 'Trechos de estrada já andados a pé (a caravana não mostra o caminho)' }, el('b', null, pct + '%'), ' das estradas andadas'));

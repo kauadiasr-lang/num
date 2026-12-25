@@ -20,7 +20,7 @@
     const c = g.document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w || 1)); c.height = Math.max(1, Math.ceil(h || 1));
     c.getContext('2d', { willReadFrequently: true }); return c;
   };
-  AoB.SAVE_VERSION = 2;          // 2: ligas por cidade (Game.migrateLeagues, src/game/progression.js)
+  AoB.SAVE_VERSION = 3;          // 2: ligas por cidade (Game.migrateLeagues, src/game/progression.js); 3: covis trancados (Game.migrateUnlocks, src/game/unlocks.js)
 
   // ---------- matemática ----------
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

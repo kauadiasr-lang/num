@@ -35,6 +35,8 @@ function act(B, id, set = {}) {
   return C.act(B, id === 'strike' || id === 'guard' || id === 'hold' ? { type: id, id } : { type: 'skill', id });
 }
 const bad = f => Object.keys(f.status).filter(id => D.statuses[id] && D.statuses[id].kind === 'bad');
+// os cinco covis abertos (a missão de cada um já feita: src/game/unlocks.js), para os testes do covil e da jornada por si
+const openCaves = st => { st.world.unlock = {}; for (const id of D.unlockOrder) st.world.unlock[id] = { s: D.unlocks[id].steps.length, got: [], carry: 0, cd: 0 }; return st; };
 const iconNames = (() => { const src = fs.readFileSync(path.join(__dirname, '..', 'src/core/icons.js'), 'utf8'); return new Set([...src.matchAll(/^\s{4}([a-z_0-9]+): '/gm)].map(m => m[1])); })();
 
 // ======================================================================================================================
@@ -1055,7 +1057,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -1189,9 +1191,22 @@ section('pocoes e turno', () => {
     ok('vitória com poção sobrando: Espólio na bolsa', rw.loot === 'pot_hp_s' && hs.hero.inventory.pot_hp_s === 1, { loot: rw.loot, inv: hs.hero.inventory }); }
 });
 
+section('ritmo de subida', () => {
+  // cada nível pede 1,3× a curva de antes; as frações de nível (treino, covil, jornada…) contam sobre a curva de antes e as lutas
+  // pagam o mesmo número: toda fonte fica 1/1,3 mais lenta por igual
+  ok('xpToNext = curva base × 1,3 (níveis 1, 10, 40, 74)', [1, 10, 40, 74].every(L => G.xpToNext(L) === Math.round(G.xpBase(L) * 1.3)) && G.xpBase(10) === 560, [1, 10, 40, 74].map(L => [G.xpBase(L), G.xpToNext(L)]));
+  const st = G.newHero({ name: 'Teste', origin: 'anao', styleId: 'danca', seed: 23 }); st.hero.level = 12;     // anão: sem o +10% de experiência do humano
+  ok('fração de um nível usa a curva base (25% no nível 12 = 25% de xpBase)', G.sideXp(st.hero, 0.25) === Math.round(G.xpBase(12) * 0.25), G.sideXp(st.hero, 0.25));
+  const foe = { level: 12, league: 1, id: 'x', quick: true }, rw = G.rewardFor(st.hero, foe, null);
+  ok('luta do mesmo nível paga o número de antes (18 + 9L + 0,9L²): agora ~27% de um nível no 12, era ~35%', rw.xp === Math.round(18 + 9 * 12 + 0.9 * 144) && Math.abs(rw.xp / G.xpToNext(12) - 0.267) < 0.01, [rw.xp, +(rw.xp / G.xpToNext(12)).toFixed(3)]);
+  // subir do 1 ao 15 inteiro: 30% a mais de experiência no total
+  let a = 0, b = 0; for (let L = 1; L < 15; L++) { a += G.xpBase(L); b += G.xpToNext(L); }
+  ok('do 1 ao 15: 30% a mais de experiência no total', Math.abs(b / a - 1.3) < 0.005, [a, b]);
+});
+
 section('fora da arena', () => {
   const X = G.SIDE, fresh = (level = 5, gold = 2000) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca', seed: 21 }); st.hero.level = level; st.hero.gold = gold; return st; };
-  const lvl = (st, f) => Math.max(1, Math.round(G.xpToNext(st.hero.level) * f));
+  const lvl = (st, f) => Math.max(1, Math.round(G.xpBase(st.hero.level) * f));     // "um nível" das frações: a curva de antes (rules.js, XP_PACE)
   // treino: paga, passa 6 horas, TRAIN_XP de um nível (22% desde a parte C), uma vez por dia; nível máximo não treina
   { const s = fresh(8), g0 = s.hero.gold, t0 = s.world.time, r = G.train(s);
     ok('treino: cobra 1,5 duelo de ouro, passa 6 h e dá TRAIN_XP de um nível', r && r.cost === X.trainCost(8) && Math.abs(r.cost - 1.5 * G.duelGoldAt(8)) <= 3 && s.hero.gold === g0 - r.cost && s.world.time === t0 + 6 && r.xp === lvl(s, X.TRAIN_XP) && s.hero.xp === r.xp, r);
@@ -1385,7 +1400,7 @@ section('ligas por cidade', () => {
   // save de antes (versão 1): os 8 rivais da Bronze e da Ferro de antes são as duas primeiras divisões do Porto; o resto volta a ser luta nova
   { const old = JSON.parse(JSON.stringify(fresh(31))); old.v = 1; old.ladder = { league: 4, defeated: ['marcus', 'dagna', 'kael', 'brutus', 'lyra', 'thorin', 'vex', 'selene', 'orgrim', 'isolde', 'nyx', 'ragnar', 'eldrin', 'baldur', 'zara', 'mithras', 'cassius', 'morgana', 'titan', 'valerius'] }; old.flags.finished = true;
     const s2 = G.sanitize(old);
-    ok('save v1 → v2: ficam os 8 do Porto, a divisão aberta é o Mármore, o fim de antes vira lembrança', s2.v === 2 && s2.ladder.defeated.length === 8 && G.unlockedDiv(s2) === 2 && !s2.flags.finished && s2.flags.oldCrown === true && s2.ladder.league === 2, { v: s2.v, n: s2.ladder.defeated.length, div: G.unlockedDiv(s2) });
+    ok('save v1 → v2: ficam os 8 do Porto, a divisão aberta é o Mármore, o fim de antes vira lembrança', s2.v === AoB.SAVE_VERSION && s2.ladder.defeated.length === 8 && G.unlockedDiv(s2) === 2 && !s2.flags.finished && s2.flags.oldCrown === true && s2.ladder.league === 2, { v: s2.v, n: s2.ladder.defeated.length, div: G.unlockedDiv(s2) });
     ok('save v2 volta igual (a migração não roda de novo)', JSON.stringify(G.sanitize(JSON.parse(JSON.stringify(s2))).ladder) === JSON.stringify(s2.ladder)); }
   // ouro e armadura até o nível 75: o ouro não cai de um nível para o outro; a armadura (K) cresce com o nível do atacante depois do 30
   ok('ouro do nível: nunca cai de um nível para o seguinte e o 75 paga >40× o 1', Array.from({ length: 74 }, (_, i) => G.goldAt(i + 2) >= G.goldAt(i + 1)).every(Boolean) && G.goldAt(75) > 40 * G.goldAt(1));
@@ -1403,7 +1418,7 @@ section('ligas por cidade', () => {
 section('covis', () => {
   // covis da estrada (src/game/cave.js): lugar na estrada, quem guarda cada sala, semana, baú uma vez, regra do lugar e save
   const K = G.CAVE, R = G.ROAD;
-  const mk = (lv = 8, seed = 7171) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.world.day = 3; st.world.time = 9; return st; };
+  const mk = (lv = 8, seed = 7171) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.world.day = 3; st.world.time = 9; return openCaves(st); };
   // 1) lugar: um por terra (saída, Campos do Meio, chegada), longe dos portões, em ordem
   const pairs = []; for (const a of D.cityOrder) for (const b of D.cityOrder) if (a !== b) pairs.push([a, b, G.caveSpots(a, b)]);
   const pg = G.caveSpots('porto', 'gorkhal');
@@ -1451,10 +1466,10 @@ section('covis', () => {
     G.applyFightResult(s, B1, fd1, 'lose'); ok('perder não limpa a sala', G.caveState(s, 'costa').room === 1); }
   // 6) quanto rende: um covil inteiro (3 salas + baú) ≈ um nível, do começo ao fim do jogo — a fonte mais forte fora da arena
   { const got = [];
-    for (const L of [2, 8, 16, 29]) { const s = mk(L, 500 + L); G.caveEnter(s, 'bosque'); let xp = 0; const need = G.xpToNext(L);
+    for (const L of [2, 8, 16, 29]) { const s = mk(L, 500 + L); G.caveEnter(s, 'bosque'); let xp = 0; const need = G.xpBase(L);     // nível da curva base (com o ritmo 1,3: ~0,7 nível de hoje)
       for (let r = 0; r < 3; r++) xp += G.rewardFor(s.hero, G.caveFoe(s, 'bosque', r), { result: 'win', turn: 8, log: [], p: { hp: 50, mhp: 100 }, e: { hp: 0, mhp: 100 } }).xp;
       xp += G.sideXp(s.hero, K.CHEST.xp); got.push(+(xp / need).toFixed(2)); }
-    ok('covil inteiro: entre 0,8 e 1,3 nível em todo o jogo', got.every(v => v >= 0.8 && v <= 1.3), got); }
+    ok('covil inteiro: entre 0,8 e 1,3 nível da curva base em todo o jogo', got.every(v => v >= 0.8 && v <= 1.3), got); }
   // 7) save: guarda, limpa o que não presta, não inventa baú aberto
   { const s = mk(8); G.caveEnter(s, 'campos'); G.caveWin(s, G.caveFoe(s, 'campos', 0));
     const back = G.sanitize(JSON.parse(JSON.stringify(s))); ok('save: o covil volta igual', JSON.stringify(back.world.caves) === JSON.stringify(s.world.caves), back.world.caves);
@@ -1503,11 +1518,121 @@ section('investida', () => {
   ok('aviso de primeira vez explica a investida', D.firstTips.road_charge && /primeiro golpe/.test(D.firstTips.road_charge.text));
 });
 
+section('covis trancados', () => {
+  // cada covil da estrada abre com uma missão da taverna (src/game/unlocks.js); nenhuma repete o verbo de outra
+  const R = G.ROAD, U = G.UNLOCK, ids = D.unlockOrder;
+  const mk = (lv = 40, city = 'porto', seed = 6161) => { const st = G.newHero({ name: 'Teste', origin: 'anao', styleId: 'danca' }); st.seed = seed; st.world.city = city; st.hero.level = lv; st.hero.xp = 0; st.hero.gold = 50000; st.world.day = 4; st.world.time = 10; return st; };
+  const fightOf = (st, fd, res) => { const B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(fd), seed: 3, foeDef: fd }); return G.applyFightResult(st, B, fd, res); };
+  ok('uma missão por covil, cada uma numa cidade com taverna', ids.length === D.caveOrder.length && D.caveOrder.every(id => D.unlocks[id]) && ids.every(id => D.cities[D.unlocks[id].city]), ids);
+  const first = ids.map(id => D.unlocks[id].steps[0].kind);
+  ok('nenhuma repete o verbo de outra (a primeira etapa de cada uma é de um tipo só dela)', new Set(first).size === ids.length && first.every(k => ['cove', 'stones', 'traps', 'camp', 'sneak'].includes(k)), first);
+  ok('cada uma termina na porta do covil e pede um nível mínimo crescente (um por ato)', ids.every(id => { const S = D.unlocks[id].steps; return S[S.length - 1].kind === 'door'; }) && ids.map(id => D.unlocks[id].minLevel).every((v, i, a) => !i || v > a[i - 1]), ids.map(id => D.unlocks[id].minLevel));
+  ok('texto de cada etapa: nome e objetivo; cada covil fechado diz por que e quem sabe abrir', ids.every(id => D.unlocks[id].sealed && D.unlocks[id].pitch && D.unlocks[id].end && D.unlocks[id].steps.every(S => S.name && S.goal && S.xp > 0)));
+  // 1) herói novo: tudo fechado; a porta explica; o covil não deixa entrar; a jornada da cidade espera o covil
+  { const st = mk(5); const d = G.unlockDoor(st, 'costa');
+    ok('herói novo: os cinco covis fechados, a porta explica e o covil não deixa entrar', ids.every(id => !G.caveUnlocked(st, id)) && d.locked && /faroleira/.test(d.why) && G.caveEnter(st, 'costa') === null, d);
+    ok('a jornada da cidade não é aceita com o covil dela fechado', G.journeyAccept(st, 'porto') === false && !G.journeyOf(st, 'porto')); }
+  // 2) aceitar: na cidade certa, com o nível certo, uma vez
+  { const st = mk(2); const a = G.unlockCheck(st, 'costa'); st.hero.level = 3; const b = G.unlockCheck(st, 'costa'), c = G.unlockCheck(st, 'bosque');
+    ok('aceitar: nível mínimo e a taverna da cidade certa', !a.ok && /nível 3/.test(a.why) && b.ok && !c.ok && /Sylvaneth/.test(c.why) && G.unlockAccept(st, 'costa') && !G.unlockAccept(st, 'costa'), [a, b, c]);
+    ok('missões da taverna: Porto dá a Gruta e a Cripta', JSON.stringify(G.unlockHere(st)) === '["costa","campos"]'); }
+  // 3) A Senha da Maré: o vigia só existe de noite; pagar ou lutar; a senha abre a grade
+  { const st = mk(6); G.unlockAccept(st, 'costa'); const toll = G.unlockToll(st), g0 = st.hero.gold;
+    const day = G.unlockPayToll(st); st.world.time = 22; const night = G.unlockPayToll(st);
+    ok('Gruta: de dia o vigia não está; de noite ele vende a senha pelo pedágio (2 duelos de ouro), uma vez', day === null && night && night.toll === toll && st.hero.gold === g0 - toll + night.gold && G.unlockOf(st, 'costa').s === 1 && G.unlockPayToll(st) === null, [toll, night && night.xp]);
+    const op = G.unlockDoor(st, 'costa'), rn = op.renown;
+    ok('Gruta: a senha abre a grade, paga, dá renome e o covil deixa entrar', op.open && op.opened && rn === 2 && op.xp > 0 && G.caveUnlocked(st, 'costa') && !!G.caveEnter(st, 'costa'), op);
+    ok('depois de aberto a jornada do Porto pode ser aceita', G.journeyAccept(st, 'porto') === true);
+    const s2 = mk(6); G.unlockAccept(s2, 'costa'); s2.world.time = 23; const fv = G.unlockFoe(s2, 'costa', 'cove'); const lose = fightOf(s2, fv, 'lose');
+    ok('Gruta: perder para o vigia não dá a senha', !lose.unlock && G.unlockOf(s2, 'costa').s === 0);
+    const win = fightOf(s2, fv, 'win');
+    ok('Gruta: vencer o vigia (luta de verdade) arranca a senha', win.unlock && win.unlock.step === 0 && G.unlockOf(s2, 'costa').s === 1 && /Maré de sal/.test(win.unlock.story), win.unlock); }
+  // 4) O Nome do Rei: três pedras em três lugares, qualquer ordem; a porta pede as sílabas na ordem certa; errar custa vida
+  { const st = mk(9); G.unlockAccept(st, 'campos'); const a = G.unlockStone(st, 'floresta'), b = G.unlockStone(st, 'floresta'), c = G.unlockStone(st, 'costa');
+    const early = G.unlockDoor(st, 'campos'), d = G.unlockStone(st, 'meio');
+    ok('Cripta: cada pedra paga uma vez, em qualquer ordem; a terceira fecha a etapa', a && a.syl === 'TA' && b === null && c && c.syl === 'MON' && early.locked && d && d.syl === 'AR' && G.unlockOf(st, 'campos').s === 1, [a && a.xp, c && c.xp, d && d.xp]);
+    ok('Cripta: o caderno guarda as três sílabas e as frases (a ordem está nas frases)', G.unlockSyllables(st).map(x => x.syl).sort().join() === 'AR,MON,TA' && G.unlockSyllables(st).every(x => x.text && x.where));
+    st.hero.hpf = 1; const w = G.unlockDoor(st, 'campos', ['MON', 'TA', 'AR']);
+    ok('Cripta: nome na ordem errada não abre e o sopro frio custa 10% da vida', w.wrong && w.hp > 0 && Math.abs(st.hero.hpf - 0.9) < 0.001 && !G.caveUnlocked(st, 'campos'), w);
+    st.hero.hpf = 0.05; G.unlockDoor(st, 'campos', ['TA', 'AR', 'MON']); ok('Cripta: errar nunca mata (fica com 1 de vida)', st.hero.hpf > 0, st.hero.hpf);
+    const op = G.unlockDoor(st, 'campos', ['AR', 'TA', 'MON']);
+    ok('Cripta: AR-TA-MON abre a porta', op.open && op.opened && G.caveUnlocked(st, 'campos') && /Artamon/.test(op.story), op.story);
+    ok('pedra da floresta: só existe na vez dela', G.unlockForestStone(st) === null && (() => { const s = mk(9); G.unlockAccept(s, 'campos'); return !!G.unlockForestStone(s) && (G.unlockStone(s, 'floresta'), G.unlockForestStone(s) === null); })()); }
+  // 5) As Armadilhas da Trilha: errar dispara (vida) e não conta; as três desarmadas chamam a druida
+  { const st = mk(20, 'sylvaneth'); G.unlockAccept(st, 'bosque'); st.hero.hpf = 1;
+    const miss = G.unlockTrap(st, 2, false), again = G.unlockTrap(st, 2, false);
+    ok('Ruína: armadilha que dispara tira 8% da vida e continua armada', miss.snap > 0 && Math.abs(st.hero.hpf - 0.84) < 0.002 && again.snap > 0 && G.unlockOf(st, 'bosque').got.length === 0, [miss, st.hero.hpf]);
+    st.hero.hpf = 0.03; G.unlockTrap(st, 1, false); ok('Ruína: a armadilha nunca mata', st.hero.hpf > 0);
+    const t0 = G.unlockTrap(st, 0, true), t0b = G.unlockTrap(st, 0, true), t1 = G.unlockTrap(st, 1, true), t2 = G.unlockTrap(st, 2, true);
+    ok('Ruína: cada armadilha paga uma vez; a terceira fecha a etapa', t0.pay && t0.pay.left === 2 && t0b === null && t1.pay.left === 1 && t2.pay && G.unlockOf(st, 'bosque').s === 1, [t0.pay.xp, t2.pay.xp]);
+    const bands = D.unlocks.bosque.steps[0].traps.map(T => T.band);
+    ok('Ruína: cada armadilha é mais difícil que a anterior (faixa menor, ponteiro mais rápido)', bands.every((b, i) => !i || b < bands[i - 1]) && D.unlocks.bosque.steps[0].traps.every((T, i, A) => !i || T.speed > A[i - 1].speed), bands);
+    ok('Ruína: a druida abre as raízes', G.unlockDoor(st, 'bosque').opened && G.caveUnlocked(st, 'bosque')); }
+  // 6) O Selo de Kharzum: vencer o chefe dá o selo; perder fora da arena com ele no bolso devolve; entregar só na taverna
+  { const st = mk(30, 'kharzum'); G.unlockAccept(st, 'serra'); G.startRoad(st, 'porto'); const chief = G.unlockFoe(st, 'serra', 'camp');
+    const w = fightOf(st, chief, 'win'), u = G.unlockOf(st, 'serra');
+    ok('Mina: vencer o chefe do acampamento (luta de verdade) põe o selo no bolso', w.unlock && u.s === 1 && u.carry === 1, u);
+    ok('Mina: na estrada não se entrega o selo (é na taverna de Kharzum)', G.unlockDeliver(st) === null);
+    const stops = G.unlockStops(st, 'kharzum', 'porto').map(p => p.kind);
+    ok('Mina: com o selo no bolso, a emboscada da prova espera na estrada da serra', stops.includes('ambush') && !stops.includes('camp'), stops);
+    const amb = G.unlockFoe(st, 'serra', 'ambush'); const wa = fightOf(st, amb, 'win');
+    ok('Mina: vencer a emboscada não volta nesta viagem e o selo continua no bolso', amb.charged && wa.unlock && wa.unlock.keep && !G.unlockStops(st, 'kharzum', 'porto').some(p => p.kind === 'ambush') && G.unlockOf(st, 'serra').carry === 1);
+    const any = { id: 'x', quick: true, level: 30, league: 2, place: 'road', name: 'Salteador', weapon: 'w_sword_2', body: 'b_light_2', profile: { for: 5, def: 3, agi: 3, pre: 3 }, skills: [], look: { sex: 'm' } };
+    const ll = fightOf(st, any, 'lose');
+    ok('Mina: perder qualquer luta na estrada com o selo devolve o selo ao acampamento', ll.unlockLost && G.unlockOf(st, 'serra').s === 0 && G.unlockOf(st, 'serra').carry === 0, ll.unlockLost);
+    const s2 = mk(30, 'kharzum'); G.unlockAccept(s2, 'serra'); fightOf(s2, G.unlockFoe(s2, 'serra', 'camp'), 'win'); const duel = G.quickDuels(s2)[1]; const lq = fightOf(s2, duel, 'lose');
+    ok('Mina: perder na arena não tira o selo', !lq.unlockLost && G.unlockOf(s2, 'serra').carry === 1, duel.arena);
+    const dv = G.unlockDeliver(s2);
+    ok('Mina: na taverna de Kharzum a escrivã troca o selo pela chave de runas', dv && /chave de runas/.test(dv.story) && G.unlockOf(s2, 'serra').s === 2 && G.unlockDoor(s2, 'serra').opened && G.caveUnlocked(s2, 'serra')); }
+  // 7) O Osso-Sinete: visto pela sentinela, o dorminhoco foge até amanhã; sem ser visto, o osso abre o portão
+  { const st = mk(40, 'gorkhal'); G.unlockAccept(st, 'ermo');
+    ok('Ossos: o dorminhoco está no círculo', G.unlockSleeperHere(st));
+    G.unlockSpotted(st);
+    ok('Ossos: visto pela sentinela, ele some no resto do dia (não dá para pegar o osso)', !G.unlockSleeperHere(st) && G.unlockSneak(st) === null && /amanhã/.test(G.unlockGoals(st)[0].goal));
+    const sn = G.unlockFoe(st, 'ermo', 'sentinel'), ws = fightOf(st, sn, 'win');
+    ok('Ossos: vencer a sentinela não dá o osso (o barulho já acordou o círculo)', sn.charged && ws.unlock && ws.unlock.fled && G.unlockOf(st, 'ermo').s === 0);
+    st.world.day++; const tk = G.unlockSneak(st);
+    ok('Ossos: no dia seguinte ele volta a dormir; pegar sem ser visto fecha a etapa', tk && G.unlockOf(st, 'ermo').s === 1 && G.unlockDoor(st, 'ermo').opened && G.caveUnlocked(st, 'ermo')); }
+  // 8) onde ficam: lugares fixos (a mesma distância da cidade nos dois sentidos), longe de covis, paradas de jornada, marcos e placas
+  { const st = mk(40); for (const id of ids) { st.world.city = D.unlocks[id].city; G.unlockAccept(st, id); } st.world.city = 'porto';
+    let fixed = true, clear = true; const bad = [];
+    const J = G.JOURNEY;
+    for (const a of D.cityOrder) for (const b of D.cityOrder) { if (a === b) continue;
+      const xs = G.unlockReserved(st, a, b), caves = G.caveSpots(a, b).map(c => c.x), jx = [a, b].flatMap(c => J.OUT.map(o => (c === a ? o : R.LEN - o)));
+      for (const x of xs) if (caves.some(c => Math.abs(c - x) < 1500) || jx.some(j => Math.abs(j - x) < 1500) || [10000, 20000, 40000, 50000, 21340, 38660].some(m => Math.abs(m - x) < 600) || Math.abs(x - R.CROSS) < 900) { clear = false; bad.push([a, b, x]); }
+      const rev = G.unlockReserved(st, b, a).map(x => R.LEN - x).filter(x => x !== R.LEN - (R.CROSS - U.MEIO)).sort((p, q) => p - q), fw = xs.filter(x => x !== R.CROSS - U.MEIO).sort((p, q) => p - q);
+      if (JSON.stringify(rev) !== JSON.stringify(fw)) { fixed = false; bad.push([a, b, fw, rev]); } }
+    ok('cada parada de missão é um lugar: a mesma distância da cidade nos dois sentidos', fixed, bad.slice(0, 2));
+    ok('nenhuma parada de missão em cima de covil, parada de jornada, marco, placa ou da própria placa do meio', clear, bad.slice(0, 3));
+    ok('a pedra do meio fica ao pé da placa em qualquer estrada; as outras só na estrada da cidade dona', G.unlockStops(st, 'gorkhal', 'kharzum').some(p => p.sub === 'meio' && p.x === R.CROSS - U.MEIO) && !G.unlockStops(st, 'gorkhal', 'kharzum').some(p => p.id === 'costa'));
+    let crowd = 0, nev = 0; for (let i = 0; i < 40; i++) { const s = mk(40, 'porto', 900 + i); s.world.unlock = JSON.parse(JSON.stringify(st.world.unlock)); s.world.day = 2 + i; const to = D.cityOrder[1 + (i % 3)]; G.startRoad(s, to);
+      const xs = G.unlockReserved(s, 'porto', to), ev = (s.world.road && s.world.road.ev) || []; nev += ev.length; for (const e of ev) if (xs.some(x => Math.abs(x - e.x) < 1000)) crowd++; }
+    ok('40 planos de viagem: nenhum encontro em cima de uma parada de missão', crowd === 0 && nev > 40, [crowd, nev]); }
+  // 9) quem luta: a mesma pessoa a cada tentativa; quem vem correndo golpeia primeiro
+  { const a = mk(30), b = mk(30); const fa = G.unlockFoe(a, 'serra', 'camp'), fb = G.unlockFoe(b, 'serra', 'camp');
+    ok('rival de missão: mesma semente, mesma pessoa; o chefe é um nível acima; emboscada e sentinela golpeiam primeiro', fa.name === fb.name && fa.level === 31 && !fa.charged && G.unlockFoe(a, 'serra', 'ambush').charged && G.unlockFoe(a, 'ermo', 'sentinel').charged && !G.unlockFoe(a, 'costa', 'cove').charged); }
+  // a faixa de nível da missão: o rival não acompanha o herói para sempre (quem perde pode voltar mais forte)
+  { const U = G.UNLOCK, hi = mk(60), Qs = AoB.Data.unlocks;
+    ok('rival de missão: no máximo LVL acima do nível mínimo da missão (o chefe, um a mais)', G.unlockFoe(hi, 'serra', 'camp').level === Qs.serra.minLevel + U.LVL + 1 && G.unlockFoe(hi, 'costa', 'cove').level === Qs.costa.minLevel + U.LVL && G.unlockFoe(hi, 'ermo', 'sentinel').level === Qs.ermo.minLevel + U.LVL,
+      [G.unlockFoe(hi, 'serra', 'camp').level, G.unlockFoe(hi, 'costa', 'cove').level, G.unlockFoe(hi, 'ermo', 'sentinel').level]); }
+  // 10) save: guarda, limpa o que não presta; prova sem bolso volta ao acampamento; migração v2→v3 não tira nada de ninguém
+  { const st = mk(40); st.world.unlock = { costa: { s: 1 }, campos: { s: 0, got: ['meio', 'xx', 'meio'] }, bosque: { s: 0, got: [0, 9, 0] }, serra: { s: 1, carry: 0 }, ermo: { s: 99 }, nada: { s: 1 } };
+    const out = G.sanitizeUnlocks(st.world.unlock);
+    ok('save: etapa, pedras e armadilhas limpas; prova sem bolso volta ao acampamento; etapa demais vira aberto; covil inventado some', out.costa.s === 1 && JSON.stringify(out.campos.got) === '["meio"]' && JSON.stringify(out.bosque.got) === '[0]' && out.serra.s === 0 && out.ermo.s === 2 && !out.nada, out);
+    const old = { v: 2, world: { caves: { costa: { wk: 1, lv: 5, room: 1, chest: false } }, journeys: { kharzum: { ch: 1, day: 3 } } } }; G.migrateUnlocks(old);
+    ok('migração v2→v3: covil já visitado e covil da jornada aceita chegam abertos; os outros ficam com a missão nova', old.v === 3 && old.world.unlock.costa.s === 2 && old.world.unlock.serra.s === 3 && !old.world.unlock.campos && !old.world.unlock.bosque, old.world.unlock);
+    const viaSan = G.sanitize(Object.assign(JSON.parse(JSON.stringify(mk(12))), { v: 2 }));
+    ok('a versão do save é 3; sanitize de um save v2 passa pela migração (covil nenhum tocado: tudo fechado)', AoB.SAVE_VERSION === 3 && viaSan.v === 3 && !viaSan.world.unlock && G.unlockGoals(viaSan).length === 0); }
+  // 11) rastreador
+  { const st = mk(40); G.unlockAccept(st, 'costa'); G.unlockAccept(st, 'campos'); G.unlockStone(st, 'meio'); const gs = G.unlockGoals(st);
+    ok('rastreador: uma linha por missão aceita, com a contagem das pedras', gs.length === 2 && gs[0].id === 'costa' && /\(1\/3\)/.test(gs[1].goal), gs.map(x => x.goal)); }
+});
+
 section('jornada', () => {
   // jornadas das cidades (src/game/journey.js): 4 capítulos (pista, vigia, emboscada na estrada; o mandante no covil), cada um paga
   // uma fração de um nível uma vez; a relíquia do fim é única, tem regra própria e não se compra nem se vende
   const J = G.JOURNEY, R = G.ROAD, cities = Object.keys(D.journeys);
-  const mk = (lv = 8, seed = 5151) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.hero.xp = 0; st.world.day = 3; st.world.time = 10; return st; };
+  const mk = (lv = 8, seed = 5151) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.hero.level = lv; st.hero.xp = 0; st.world.day = 3; st.world.time = 10; return openCaves(st); };
   ok('uma jornada por cidade, quatro capítulos cada', cities.length === D.cityOrder.length && cities.every(c => D.journeys[c].ch.length === J.CH && D.cityBiome[c] && D.caves[D.cityBiome[c]]), cities);
   ok('cada capítulo paga de 30% a 50% de um nível', J.XP.length === J.CH && J.XP.every(f => f >= 0.3 && f <= 0.5), J.XP);
   const relics = cities.map(c => D.item(D.journeys[c].relic));
@@ -1536,7 +1661,7 @@ section('jornada', () => {
   ok('só a parada da vez existe na estrada', JSON.stringify(G.journeyStops(st, 'porto', 'gorkhal')) === JSON.stringify([{ city: 'porto', ch: 0, x: J.OUT[0] }]));
   const f1 = G.journeyFoe(st, 'porto', 1), f2 = G.journeyFoe(st, 'porto', 2);
   ok('vencer fora de ordem não paga', G.journeyWin(st, f1) === null && G.journeyWin(st, f2) === null && G.journeyOf(st, 'porto').ch === 0);
-  let need = G.xpToNext(st.hero.level), g0 = st.hero.gold; const p0 = G.journeyClue(st, 'porto');
+  let need = G.xpBase(st.hero.level), g0 = st.hero.gold; const p0 = G.journeyClue(st, 'porto');
   ok('a pista paga 30% de um nível e ouro, uma vez', p0 && Math.abs(p0.xp / need - J.XP[0]) < 0.01 && st.hero.gold === g0 + p0.gold && p0.gold > 0 && G.journeyClue(st, 'porto') === null, p0 && [p0.xp, need, p0.gold]);
   ok('depois da pista, a parada da vez é o vigia', G.journeyStops(st, 'porto', 'gorkhal')[0].ch === 1 && /Vença/.test(p0.next));
   ok('o vigia luta de desafio; quem embosca vem com investida', !f1.charged && f2.charged === true && f1.journey.ch === 1 && f2.journey.ch === 2 && f1.id !== f2.id);
@@ -1544,10 +1669,10 @@ section('jornada', () => {
   // o texto de depois da luta acompanha o sexo de quem lutou (a vigia, o vigia)
   let gend = true; for (let s = 0; s < 40; s++) { const q = mk(8, 300 + s); G.startRoad(q, 'gorkhal'); const d = G.journeyFoe(q, 'porto', 1); if ((d.look.sex === 'f') !== /a vigia/.test(d.defeat)) gend = false; }
   ok('texto do vigia no gênero de quem lutou', gend);
-  need = G.xpToNext(st.hero.level); const p1 = G.journeyWin(st, f1);
+  need = G.xpBase(st.hero.level); const p1 = G.journeyWin(st, f1);
   ok('vencer o vigia paga 35% de um nível, uma vez', p1 && Math.abs(p1.xp / need - J.XP[1]) < 0.01 && G.journeyWin(st, f1) === null, p1 && p1.xp);
   const cs = G.caveState(st, 'costa'); cs.room = 3; cs.chest = true;
-  need = G.xpToNext(st.hero.level); const p2 = G.journeyWin(st, f2);
+  need = G.xpBase(st.hero.level); const p2 = G.journeyWin(st, f2);
   ok('vencer a emboscada paga 40% e reabre a sala do chefe (o baú aberto continua aberto)', p2 && Math.abs(p2.xp / need - J.XP[2]) < 0.01 && G.caveState(st, 'costa').room === 2 && G.caveState(st, 'costa').chest === true);
   ok('sem paradas na estrada no capítulo do covil', G.journeyStops(st, 'porto', 'gorkhal').length === 0 && G.journeyReserved(st, 'porto', 'gorkhal').length === 0);
   const boss = G.caveFoe(st, 'costa', 2), V = D.journeys.porto.villain;
@@ -1556,7 +1681,7 @@ section('jornada', () => {
   ok('o covil de outra terra não muda', !G.caveFoe(st, 'ermo', 2).journey);
   const wk = st.world.day; st.world.day += 7; const bossNext = G.caveFoe(st, 'costa', 2); st.world.day = wk;
   ok('o mandante é a mesma pessoa na semana seguinte (o chefe comum muda)', bossNext.name === boss.name && JSON.stringify(bossNext.look) === JSON.stringify(boss.look) && bossNext.weapon === boss.weapon);
-  need = G.xpToNext(st.hero.level); const bag0 = st.hero.bag.length, rn0 = st.hero.renown || 0; const p3 = G.journeyWin(st, boss);
+  need = G.xpBase(st.hero.level); const bag0 = st.hero.bag.length, rn0 = st.hero.renown || 0; const p3 = G.journeyWin(st, boss);
   ok('vencer o mandante paga 50% de um nível, a relíquia e renome; a jornada termina', p3 && p3.done && Math.abs(p3.xp / need - J.XP[3]) < 0.01 && p3.items[0] === 'c_garrafa' && st.hero.bag.length === bag0 + 1 && p3.renown === 3 && G.journeyOf(st, 'porto').ch === J.CH, p3 && [p3.xp, need, p3.items]);
   ok('terminada: não paga de novo, e o chefe do covil volta a ser o de sempre', G.journeyWin(st, boss) === null && !G.caveFoe(st, 'costa', 2).journey && st.hero.bag.filter(id => id === 'c_garrafa').length === 1);
   ok('a relíquia não se vende', G.sell(st.hero, 'c_garrafa') === 0 && st.hero.bag.includes('c_garrafa'));
@@ -1610,7 +1735,7 @@ section('jornada', () => {
 // ---------- mapa do mundo (src/game/worldmap.js) ----------
 section('mapa', () => {
   const M = G.MAP, R = G.ROAD;
-  const mk = (seed = 4242) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.world.day = 3; return st; };
+  const mk = (seed = 4242) => { const st = G.newHero({ name: 'Teste', origin: 'humano', styleId: 'danca' }); st.seed = seed; st.world.city = 'porto'; st.world.day = 3; return openCaves(st); };
   const walkAll = st => { for (let i = 0; i < 500 && st.world.road.x < R.LEN - R.EDGE - 1; i++) G.roadWalk(st, 150); };
   const bitsOf = st => Object.assign({}, st.world.map.s);
   // geometria: metade da estrada em cada raio, 30 trechos de 1 000 passos cada

@@ -101,7 +101,7 @@
       const gr = n.gr; o.stop(n.pup ? n.pup.x : gr.x);
       if (n.kind === 'clue') {
         AoB.Audio.play('shuffle', { vol: 0.5 }); AoB.Audio.play('reveal_uncommon', { vol: 0.35, delay: 0.1 });
-        const ch = await AoB.Enc.ask({ title: gr.C.name, icon: gr.JD.icon, text: gr.C.text, note: `${chap(gr)}. Paga ${Math.round(J.XP[0] * 100)}% de um nível e ouro.`,
+        const ch = await AoB.Enc.ask({ title: gr.C.name, icon: gr.JD.icon, text: gr.C.text, note: `${chap(gr)}. Paga ${Game.lvlPct(J.XP[0])}% de um nível e ouro.`,
           options: [{ id: 'go', label: 'Seguir a pista', icon: 'search', primary: true, sfx: 'none' }] });
         if (ch !== 'go' || AoB.Engine.sceneId !== 'road') return;
         const p = Game.journeyClue(state, gr.city); if (!p) return; o.save(); rebuild(); pay(p);
@@ -109,7 +109,7 @@
       }
       if (n.kind === 'foe') {
         const d = gr.foe.def; AoB.Audio.play('equip', { vol: 0.5 });
-        const ch = await AoB.Enc.ask({ title: d.name, icon: 'sword', who: d.name, text: d.line, note: `${d.title}, nível ${d.level}. ${chap(gr)}: vencer paga ${Math.round(J.XP[gr.ch] * 100)}% de um nível, além da luta.`,
+        const ch = await AoB.Enc.ask({ title: d.name, icon: 'sword', who: d.name, text: d.line, note: `${d.title}, nível ${d.level}. ${chap(gr)}: vencer paga ${Game.lvlPct(J.XP[gr.ch])}% de um nível, além da luta.`,
           options: [{ id: 'go', label: 'Lutar', icon: 'sword', primary: true }, { id: 'no', label: 'Agora não', icon: 'retreat', quiet: true }] });
         if (ch === 'go' && AoB.Engine.sceneId === 'road') startFight(d);
       }
@@ -150,25 +150,27 @@
     return { update, near, use, hit, pups, charging, drawBack, drawFront, lights, pins, tracker, rebuild, exit() { groups = []; }, get groups() { return groups; }, reset() { busy = false; } };
   };
 
-  /** Os encontros e as jornadas da estrada como um controlador só (a cena chama um, os dois respondem). O resto do controlador de
-   *  encontros (rebuild, split, groups… que a cena e os testes usam) continua igual: o objeto herda dele. */
-  AoB.Journey.join = function (enc, jr) {
+  /** Os encontros, as jornadas e as missões dos covis trancados (src/scenes/unlock.js) da estrada como um controlador só (a cena
+   *  chama um, todos respondem). O resto do controlador de encontros (rebuild, split, groups… que a cena e os testes usam) continua
+   *  igual: o objeto herda dele. As paradas das jornadas e das missões ficam longe dos encontros (reservadas no plano da viagem). */
+  AoB.Journey.join = function (enc, jr, un) {
+    const xs = [jr, un].filter(Boolean);
     return Object.assign(Object.create(enc), {
-      update: (dt, vx, run) => { enc.update(dt, vx, run); jr.update(dt); },
-      near: () => jr.near() || enc.near(),            // as paradas da jornada ficam longe dos encontros (reservadas no plano)
-      use: n => (n && n.j ? jr.use(n) : enc.use(n)),
-      hit: (wx, wy) => { const a = jr.hit(wx, wy); return a != null ? a : enc.hit(wx, wy); },
-      pups: (hx, out) => jr.pups(hx, enc.pups(hx, out)),
-      charging: () => enc.charging() || jr.charging(),
-      hidden: () => enc.hidden(),
-      drawBack: (c, vl, vr) => { enc.drawBack(c, vl, vr); jr.drawBack(c, vl, vr); },
-      drawFront: (c, vl, vr) => { enc.drawFront(c, vl, vr); jr.drawFront(c, vl, vr); },
-      lights: arr => { enc.lights(arr); jr.lights(arr); },
-      pins: () => jr.pins().concat(enc.pins()),
-      tracker: () => jr.tracker().concat(enc.tracker()),
-      exit: () => { enc.exit(); jr.exit(); },
-      reset: () => { enc.reset(); jr.reset(); },
-      enc, jr,
+      update: (dt, vx, run) => { enc.update(dt, vx, run); for (const x of xs) x.update(dt, vx, run); },
+      near: () => { for (const x of xs) { const n = x.near(); if (n) return n; } return enc.near(); },
+      use: n => (n && n.u && un ? un.use(n) : n && n.j && jr ? jr.use(n) : enc.use(n)),
+      hit: (wx, wy) => { for (const x of xs) { const a = x.hit(wx, wy); if (a != null) return a; } return enc.hit(wx, wy); },
+      pups: (hx, out) => { out = enc.pups(hx, out); for (const x of xs) out = x.pups(hx, out); return out; },
+      charging: () => enc.charging() || xs.some(x => x.charging()),
+      hidden: () => xs.reduce((a, x) => (x.hidden ? a.concat(x.hidden()) : a), enc.hidden()),
+      drawBack: (c, vl, vr) => { enc.drawBack(c, vl, vr); for (const x of xs) x.drawBack(c, vl, vr); },
+      drawFront: (c, vl, vr) => { enc.drawFront(c, vl, vr); for (const x of xs) x.drawFront(c, vl, vr); },
+      lights: arr => { enc.lights(arr); for (const x of xs) x.lights(arr); },
+      pins: () => xs.reduce((a, x) => a.concat(x.pins()), []).concat(enc.pins()),
+      tracker: () => xs.reduce((a, x) => a.concat(x.tracker()), []).concat(enc.tracker()),
+      exit: () => { enc.exit(); for (const x of xs) x.exit(); },
+      reset: () => { enc.reset(); for (const x of xs) x.reset(); },
+      enc, jr, un,
     });
   };
 })(typeof window !== 'undefined' ? window : globalThis);

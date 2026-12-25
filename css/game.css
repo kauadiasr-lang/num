@@ -456,7 +456,7 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .rd-quest__ico { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; color: var(--bronze-4); background: radial-gradient(circle at 35% 30%, #3a2c1f, #1a130d); border: 1px solid var(--bronze-2); }
 .rd-quest--omen .rd-quest__ico { color: #1a1109; background: radial-gradient(circle at 35% 30%, var(--bronze-4), var(--bronze-2)); }
 /* alfinetes do mapa: onde ir por causa de um pedido (dourado, pulsa) e o que uma pista revelou (violeta) */
-.rd-map .rd-pin--quest { color: #1a1109; background: radial-gradient(circle at 35% 30%, #ffe08a, #c08a2e); border-color: #ffe08a; animation: rdPinPulse 1.8s ease-in-out infinite; }
+.rd-map .rd-pin--quest, .pz-map .rd-pin--quest { color: #1a1109; background: radial-gradient(circle at 35% 30%, #ffe08a, #c08a2e); border-color: #ffe08a; animation: rdPinPulse 1.8s ease-in-out infinite; }
 .rd-map .rd-pin--tip { color: #f4efe0; background: radial-gradient(circle at 35% 30%, #6a4a9a, #2a1a40); border-color: #b9a6d6; }
 @keyframes rdPinPulse { 50% { box-shadow: 0 0 0 5px rgba(255,224,138,.22), 0 0 14px rgba(255,224,138,.5); } }
 .reduce-motion .rd-map .rd-pin--quest, .reduce-motion .rd-quests.is-pop { animation: none; }
@@ -575,6 +575,13 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 /* o carimbo vai no canto do título (no meio ele cobria as fichas de um capítulo); o .jor corta o carimbo grande da entrada */
 .jor > .wanted__stamp { top: .7rem; right: 1rem; }
 @media (max-width: 560px) { .jor__step { flex-wrap: wrap; } .jor__pay { flex-direction: row; width: 100%; justify-content: flex-end; } }
+/* covis trancados (src/ui/unlocks.js): o caderno do escriba no pergaminho e a porta da Cripta (casas das sílabas + botões) */
+.unl__notes { background: rgba(255,248,230,.5); border: 1px dashed rgba(107,69,34,.55); padding: .5rem .6rem; }
+.unl__notes .item__name, .unl__notes .item__meta { color: #3a2614; }
+.unl__syl { flex: none; min-width: 3.2rem; font-family: var(--font-title); font-size: 1.05rem; letter-spacing: .08em; color: #5b1f14; }
+.unl__slots, .unl__keys { gap: .5rem; justify-content: center; }
+.unl__slot { min-width: 4.4rem; padding: .45rem .6rem; text-align: center; border-radius: 4px; border: 2px dashed var(--bronze-1); font-family: var(--font-title); font-size: 1.3rem; letter-spacing: .1em; color: var(--ink-1, #8a8070); }
+.unl__slot.is-set { border-style: solid; color: #ffe7a0; background: rgba(40,28,12,.6); }
 
 /* bico: trilho com a faixa dourada (com colchetes: forma, não só cor) e o ponteiro */
 .job__track { position: relative; height: 3.2rem; border-radius: 6px; background: linear-gradient(var(--ink-3), var(--ink-2)); border: 1px solid var(--bronze-1); overflow: hidden; }

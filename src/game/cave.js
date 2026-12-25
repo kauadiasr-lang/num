@@ -92,7 +92,8 @@
   Game.caveOpen = (state, id) => { const c = Game.cavePeek(state, id); return c.room < ROOMS || !c.chest; };
   /** Entrou: o nível de quem mora lá fica o do herói na primeira entrada da semana. */
   Game.caveEnter = function (state, id) {
-    if (!D.caves[id]) return null; const c = Game.caveState(state, id);
+    if (!D.caves[id] || (Game.caveUnlocked && !Game.caveUnlocked(state, id))) return null;     // trancado: a missão da taverna abre (src/game/unlocks.js)
+    const c = Game.caveState(state, id);
     if (!c.lv) c.lv = state.hero.level;
     return c;
   };
@@ -158,7 +159,7 @@
 
   // ---------- guia ----------
   if (AoB.guidePage) AoB.guidePage({ id: 'covis', label: 'Covis', icon: 'skull', order: 61.5, build() {
-    const pct = f => Math.round(f * 100) + '%';
+    const pct = f => Game.lvlPct(f) + '%';
     return [
       { title: 'Como funcionam', intro: 'Cinco covis, um em cada terra, com a entrada na beira da estrada (o mapa da viagem mostra). Três salas: dois guardas e o chefe, depois o baú. A vida não volta entre as salas; dá para sair a qualquer hora e voltar depois.', steps: [
         { icon: 'sword', name: 'Quem mora lá', text: 'Do seu nível na primeira entrada da semana; o chefe, um acima e mais forte. Sair para subir de nível não muda quem está lá dentro.' },

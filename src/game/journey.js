@@ -101,6 +101,8 @@
   Game.journeyOf = (state, city) => (state.world.journeys && state.world.journeys[city]) || null;
   Game.journeyAccept = function (state, city) {
     if (!D.journeys[city] || Game.journeyOf(state, city)) return false;
+    // a jornada termina no covil da cidade: com ele trancado, o último capítulo não teria onde acontecer (src/game/unlocks.js)
+    if (Game.caveUnlocked && !Game.caveUnlocked(state, D.cityBiome[city])) return false;
     store(state)[city] = { ch: 0, day: state.world.day }; return true;
   };
   const activeAt = (state, city, ch) => { const j = Game.journeyOf(state, city); return !!j && j.ch === ch; };
@@ -208,7 +210,7 @@
 
   // ---------- guia ----------
   if (AoB.guidePage) AoB.guidePage({ id: 'jornadas', label: 'Jornadas', icon: 'scroll', order: 61.7, build() {
-    const pct = f => Math.round(f * 100) + '%';
+    const pct = f => Game.lvlPct(f) + '%';
     return [
       { title: 'Como funcionam', intro: 'Cada cidade tem uma jornada de quatro capítulos. Aceite no Quadro da cidade (aba Jornada); ela não tem prazo.', steps: [
         { icon: 'search', name: 'Pista', text: `Uma peça na beira da estrada que sai da cidade (ou chega nela). Examinar paga ${pct(J.XP[0])} de um nível.` },

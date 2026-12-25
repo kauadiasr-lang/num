@@ -1,6 +1,6 @@
 /* Fontes de experiência fora da escada de ligas (revisão das mecânicas, parte B): treino pago com o mestre, cartaz de procurado
  * (ele aparece no beco depois do anoitecer), descobertas (cidade, terra da estrada, floresta), torneio da semana (3 lutas seguidas,
- * sem descanso) e bicos na cidade (minijogo de ritmo). A experiência é sempre uma fração de "um nível" (xpToNext do nível atual),
+ * sem descanso) e bicos na cidade (minijogo de ritmo). A experiência é sempre uma fração de "um nível" (xpBase do nível atual),
  * para valer o mesmo no nível 3 e no 28. Regras puras: a tela (src/ui/side.js) e os bots (tests/bots.js) usam as mesmas funções.
  * Estado no save: state.side = { train, jobs, disc, wanted, tour } — criado na primeira consulta (saves antigos chegam sem). */
 (function (g) {
@@ -21,7 +21,8 @@
     DISC: { city: 0.5, biome: 0.2, forest: 0.3 },
     TOUR_XP: 0.55, tourFee: L => by5(0.5 * duelGold(L)), tourGold: L => by5(4 * duelGold(L)),
   };
-  const lvlXp = (hero, f) => (hero.level >= Game.MAX_LEVEL ? 0 : Math.max(1, Math.round(Game.xpToNext(hero.level) * f)));
+  // a fração é da curva de antes (Game.xpBase): com o ritmo mais lento (rules.js, XP_PACE) a fração de um nível de hoje encolhe junto
+  const lvlXp = (hero, f) => (hero.level >= Game.MAX_LEVEL ? 0 : Math.max(1, Math.round(Game.xpBase(hero.level) * f)));
   Game.sideXp = lvlXp;
   const weekOf = day => Math.floor((Math.max(1, day) - 1) / 7) + 1;
   Game.weekOf = weekOf;

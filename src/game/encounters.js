@@ -151,7 +151,7 @@
   function planLeg(state, trip, rng, ev, o) {
     const { lo, hi, first, cap, slo, shi, end } = o;
     const R = Game.ROAD, L = Game.roadLayout(trip.from, trip.to), seen = state.world.encSeen || [], used = ev.map(e => e.t), xs = [];
-    const caveXs = (Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []).concat(Game.journeyReserved ? Game.journeyReserved(state, trip.from, trip.to) : [], [R.CROSS]);
+    const caveXs = (Game.caveSpots ? Game.caveSpots(trip.from, trip.to).map(s => s.x) : []).concat(Game.journeyReserved ? Game.journeyReserved(state, trip.from, trip.to) : [], Game.unlockReserved ? Game.unlockReserved(state, trip.from, trip.to) : [], [R.CROSS]);
     const nearCave = p => caveXs.some(cx => Math.abs(cx - p) < R.CROSS_R - 100);
     let x = lo + rng.int(first[0], first[1]);
     while (x < hi && xs.length < cap && ev.length + xs.length < 6) { while (nearCave(x)) x += 1500; if (x >= hi) break; xs.push(x); x += rng.int(6400, 10400); }
@@ -324,7 +324,7 @@
   };
   // uma peça de equipamento da faixa do herói (o que um gladiador aposentado, um baú de ruína ou um mercador raro guardam)
   function gearDrop(state, r) {
-    const tier = Math.min(4, Math.floor((state.hero.level - 1) / 6)), pool = Object.keys(D.items).filter(id => { const it = D.items[id]; return it.tier === tier && it.slot !== 'book' && it.slot !== 'charm' && it.price > 0 && id !== 'w_fist_0'; });
+    const tier = Game.tierOf(state.hero.level), pool = Object.keys(D.items).filter(id => { const it = D.items[id]; return it.tier === tier && it.slot !== 'book' && it.slot !== 'charm' && it.price > 0 && id !== 'w_fist_0'; });
     return pool.length ? r.pick(pool) : null;
   }
   const potFor = state => (state.hero.level >= 13 ? 'pot_hp_l' : state.hero.level >= 6 ? 'pot_hp_m' : 'pot_hp_s');

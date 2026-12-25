@@ -829,6 +829,8 @@ virava ouro infinito clicando em dormir (o antigo remendou com uma trava de 20 s
   baú, entrando pela estrada", como fonte forte de experiência fora da arena. Regras puras em `src/game/cave.js`; desenho em
   `src/render/cave.js` (cena andável e boca na estrada); cena em `src/scenes/cave.js`; fundo da luta em `src/render/arena.js`
   (`place: 'cave'`). Estado no save em `state.world.caves[id] = { wk, lv, room, chest }` (saneado; save antigo chega sem).
+- **Trancados desde §4.40.** Cada covil só abre depois da missão de quem sabe abri-lo (aba Missões da taverna); as regras de
+  dentro (salas, chefe, baú, semana) não mudaram.
 - **Cinco covis, um por terra**, cada um com uma regra que vale nas três lutas para os DOIS lados (é o lugar, não um presente):
 
 | Terra | Covil | Regra | No começo da luta |
@@ -908,7 +910,8 @@ sempre do oponente e não de quem possui a maior agilidade".
 ### 4.37 Revisão das mecânicas, parte 2D: jornadas das cidades
 
 Pedido (parte D2): missões de viagem em capítulos, de 3 a 4 por cidade, que podem terminar no covil e dão uma peça única no fim;
-cada parte paga de 30% a 50% de um nível.
+cada parte paga de 30% a 50% de um nível. Desde §4.40, a jornada de uma cidade só pode ser aceita com o covil daquela terra aberto, e as
+frações valem sobre a curva de antes (no nível de hoje: 23% a 38%).
 
 - **Regra** (`src/game/journey.js`, puro). Uma jornada por cidade, aceita no Quadro (aba "Jornada"), sem prazo. Quatro capítulos:
   (1) a **pista**, uma peça parada na beira da estrada (carroça, acampamento frio, marco derrubado, baú arrombado), que se examina;
@@ -1129,6 +1132,61 @@ quero no mínimo 2 horas".
   curar, regeneração do Thalion, teto de atributo, estudo do rival e save do estudo). `walk.mjs` passo "ligas": a trilha do Porto, a
   entrada do chefe, a troca de arma no motor e no boneco, a coroa no resultado e Sylvaneth trancada pelo nível.
 
+### 4.40 Subir de nível mais devagar; covis trancados por missões
+
+Pedido do jogador: "A evolução no jogo ainda está muito rápida, faça upar de nível ser um pouco mais lento e precisar fazer
+missões secundárias novas pra desbloquear estruturas fora da cidade inicial, elas devem fazer sentido e não serem repetitivas".
+
+- **Ritmo.** `Game.xpToNext(L)` = `xpBase(L) × XP_PACE`, com `XP_PACE = 1,3`: cada nível pede 30% mais experiência. As lutas
+  pagam o mesmo de antes. As fontes que pagam "uma fração de um nível" (treino, bicos, cartaz, torneio, covil, jornada, pedidos,
+  missões) usam a curva de antes (`xpBase`). Assim, todas as fontes ficam 1/1,3 mais lentas por igual, em vez de umas mudarem
+  e outras não. Os textos mostram a fração do nível de hoje (`Game.lvlPct`: o treino diz "23% de um nível", não 30%). Os rivais
+  são calibrados por nível, então a chance de vitória em cada nível não muda; só o tempo até chegar nele.
+- **As "estruturas".** São os cinco covis da estrada (§4.35). Cada um fica trancado até a missão de quem sabe abri-lo, numa
+  taverna, na aba nova **Missões**. A Floresta Ancestral e as construções das cidades não têm tranca: a floresta é o caminho
+  das linhagens e dos ritos (trancá-la travaria as linhagens), e as lojas são a base do jogo. Cada missão tem um **verbo
+  próprio**; nenhuma repete o jeito de resolver de outra.
+
+  | covil | missão | quem pede (taverna) | nível | o que se faz |
+  |---|---|---|---|---|
+  | Gruta dos Contrabandistas | A Senha da Maré | Irene, a faroleira (Porto) | 3 | **Horário**: o vigia da enseada só aparece de noite (20h–6h). Comprar a senha (2 duelos de ouro) ou arrancá-la na luta; dizer a senha na grade. |
+  | Cripta do Rei Sem Nome | O Nome do Rei | Fílon, o escriba (Porto) | 8 | **Decifrar**: três pedras-marco em três lugares (estrada da costa, pé da placa do meio em qualquer estrada, Floresta Ancestral) dão uma sílaba e uma frase cada; a ordem está nas frases. Montar AR-TA-MON na porta; errar custa 10% da vida. |
+  | Ruína das Raízes | As Armadilhas da Trilha | Naeris, a druida (Sylvaneth) | 15 | **Destreza**: três armadilhas, cada uma com faixa menor e ponteiro mais rápido; uma tentativa por vez; a que dispara tira 8% da vida e continua armada. A segunda prende um filhote de cervo branco. |
+  | Mina Esquecida | O Selo de Kharzum | Thora, escrivã do Conselho (Kharzum) | 25 | **Carregar**: vencer o chefe dos desertores (um nível acima), levar o pedaço do selo até Kharzum. Um desertor vem buscar no caminho e golpeia primeiro; perder qualquer luta fora da arena com o selo no bolso devolve o selo ao acampamento. |
+  | Covil dos Ossos | O Osso-Sinete | Morka, guardiã dos ossos (Gorkhal) | 35 | **Furtividade**: a sentinela no alto da pedra vira de tempos em tempos e só vê quem se mexe na frente dela (o "?" enche; correndo, mais rápido; de noite, enxerga menos longe; montado, vê de cara). Vista, ela pula em cima de você e o dorminhoco foge até o dia seguinte. |
+
+- **Faixa de nível.** Quem luta numa missão tem o nível do herói, mas no máximo 5 acima do nível mínimo da missão (o chefe, um a
+  mais). Sem esse teto, o chefe dos desertores acompanhava o herói para sempre, e quem perdia nunca "voltava mais forte".
+  Medido: o bot descuidado Muralha gastava 399 min na missão do selo; com o teto, 144 min.
+- **Onde aparece.** Só a etapa da vez fica no caminho, com o losango dourado de missão, o alfinete na linha do caminho e o
+  rastreador no alto da tela. As bocas trancadas têm um desenho próprio por cima (`src/render/seals.js`): grade com cadeado de
+  âncora, laje lisa com coroa e três marcas vazias, raízes, tábuas com o selo partido, portão de fêmures. Ao abrir, o desenho
+  some subindo em 0,9 s, com tremor e sons (fechadura, pedras, porta). O mapa do mundo põe um cadeado no covil, e a legenda ganha
+  "Covil trancado". A jornada de cada cidade termina no covil dela, então só pode ser aceita com ele aberto (o botão diz qual
+  missão abre). Cada etapa paga uma vez, e abrir o covil dá +2 de renome.
+- **Save v3.** `migrateUnlocks` (v2→v3): o covil que o herói já usou, ou cuja jornada ele aceitou, chega aberto. Nada some; os
+  covis que ele nunca tocou ficam trancados, com a missão nova.
+- **Conserto de passagem.** `gearDrop` (peças que caem nos encontros) escolhia a categoria por uma conta de antes das ligas por
+  cidade (um degrau a cada 6 níveis), que dava peças fortes demais cedo: no nível 25 já caía peça da última categoria (a dos níveis
+  60–75). Agora usa `Game.tierOf`, a mesma conta das lojas e dos rivais.
+- **Tempo** (o modelo de §4.39, com as ações das missões somadas: conversa 30 s, ida até quem pede 180–420 s, armadilha 12 s,
+  furtividade 60 s, pedra 20 s, porta 15 s, senha 20 s, entrega 20 s, e as lutas das missões).
+
+  | bot | conteúdo mínimo: antes → ritmo novo → com missões | missões | campanha do bot: antes → ritmo → missões | terminam |
+  |---|---|---|---|---|
+  | hábil | 129 → 141 → 137 min | 33 min | 431 → 539 → 538 min | 100% |
+  | médio | 124 → 148 → 141 min | 34 min | 485 → 584 → 631 min | 100% |
+  | descuidado | 219 → 271 → 267 min | 76 min | 2.420 → 2.539 → 2.515 min | 81% |
+
+  O "conteúdo mínimo" não soma as missões (34 min a mais no bot médio). Ele cai um pouco com as missões porque elas pagam
+  experiência dentro das janelas de nível que só se sobem fora da arena. Dia do jogo em que o bot médio abriu cada covil:
+  Gruta 9–25, Cripta 23–79, Ruína 45–349, Mina 77–442, Covil dos Ossos 102–466 (o maior de cada faixa é o estilo Dança).
+- **Testes.** `verify.js` seção "ritmo de subida" (4) e "covis trancados" (45): cada missão do começo ao fim, cada recusa (nível,
+  cidade, dia, horário), o selo perdido na derrota, a sentinela, a ordem errada do nome, o lugar de cada parada, 40 viagens sem
+  encontro em cima de uma parada, a faixa de nível dos rivais, sanitize e migração v2→v3. `walk.mjs` passo "chaves": a aba
+  Missões, a jornada travada, o cadeado no mapa, a boca trancada, a luta pela senha com o cartão do resultado, a grade que abre, a
+  armadilha, a sentinela, a pedra da floresta e a porta da Cripta.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
@@ -1148,7 +1206,7 @@ Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para
 
 | Comando | O que prova | Tempo |
 |---|---|---|
-| `node tests/verify.js` | 1636 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
+| `node tests/verify.js` | 1685 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
 | `node tests/bots.js` | campanha inteira jogada por bots (cuidadoso, médio, descuidado) nos 4 estilos | ~11 s |
 | `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área) | ~3,5 min |
 
