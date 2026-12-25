@@ -312,6 +312,89 @@ animal não muda a mediana; tirar o cavaleiro inteiro volta a ~49 ms.
 **Substituto declarado:** os animais são desenhados por código (não há desenho feito à mão deles). O bufo do cervo é o do cavalo, mais agudo.
 Os cascos na rua de pedra da praça usam a mesma gravação da terra.
 
+## 1f. Cenários das 10 subregiões e marcos no mapa (`src/render/regionscape.js`, `src/render/region.js`, `src/render/worldmap.js`)
+
+Pedido: "Adicione e melhore os cenários e ambientes, atualize o mapa". Antes, cada subregião era uma faixa só: céu, um fundo longe, um
+fundo do meio e chão liso. A Vila das Máscaras e a Feira usavam as mesmas casas genéricas. Não havia primeiro plano nem nada vivo, e no
+mapa as dez eram a mesma bandeirinha, só com a cor trocada. Ficou valendo a regra do usuário ("o fundo tá poluindo demais... menos
+detalhes"): as camadas novas são silhuetas chapadas e desbotadas, e os enfeites ficam longe das portas.
+
+- **Névoa (a camada mais longe, parallax 0,1).** Uma silhueta própria por lugar, na cor do fundo puxada para o céu: cabo com vila branca
+  e farol (Máscaras), ilhas com coqueiros e um navio (Recife), morros e moinho (Feira), capelas em ruína (Necrópole), serra de mata
+  (Uivos), cogumelos gigantes (Vale), geleiras (Gelo), mosteiro no penhasco com cachoeira (Mosteiro), mesas (Desterrados), zigurate com
+  o disco do sol (Altar). De noite ela some para 45% (é pintada com as cores do dia).
+- **Fundo do meio por lugar.** Máscaras ganhou casas caiadas com telha ou cúpula, venezianas coloridas e máscaras pintadas. A Feira
+  ganhou casas de enxaimel com telhado de palha, medas de feno e um moinho. Os outros oito ganharam uma fileira atrás e outra na frente
+  das casas: pinheiros e torres de vigia com caveira de lobo (Uivos), criptas e grade de ferro (Necrópole), terraços e muretas
+  (Mosteiro), farol e coqueiros (Recife), arco de pedra vermelha (Altar), cercas e cactos (Desterrados), montes de neve (Gelo),
+  cogumelos baixos (Vale).
+- **Chão com trilha.** Calçamento, areia molhada com conchas e poças, terra com sulcos de roda, lajes com musgo, trilha de folhas e
+  raízes, musgo com esporos, neve com pegadas, lajotas, terra rachada, dunas.
+- **Enfeites (42 desenhos).** Postes de lampião, poste de máscaras, vasos, cartazes, barcos, âncora, rede, carrinho, placa, túmulos,
+  urnas, árvore seca, caixão, lenha, couro esticado, totem, trenó, cristais de gelo, roda de oração, incenso, bonsai, gongo, carroça
+  quebrada, gaiola, crânio de boi, estandarte do sol e outros. Uma semente por lugar os espalha a cada 190–270 unidades e pula a
+  largura de cada porta mais 70, para nunca cobrir um lugar de usar. Os que têm fogo (lampião, caldeirão, cogumelo grande, lanterna de
+  pedra, tocha) abrem um furo na escuridão de noite e brilham.
+- **Primeiro plano.** Uma faixa de 58 unidades na borda de baixo (pedras, lápides, cogumelos, tufos) em silhueta escura, com parallax 1,3.
+  Ela passa na frente dos pés e não cobre ninguém.
+- **Vida.**
+  - Bichos: gaivotas (Máscaras, Recife), passarinhos e pombos (Feira), corvos (Necrópole), garças (Mosteiro), urubus (Desterrados,
+    Altar). Os bichos no chão bicam e levantam voo quando o herói chega a 120; voltam 9 s depois de ele se afastar 360.
+  - No ar: confete (Máscaras), espuma da maré (Recife), névoa rasteira (Necrópole), folhas caindo (Uivos), esporos (Vale), rajada de
+    neve (Gelo), fumaça das chaminés (Uivos, Gelo, Desterrados e o incenso do Mosteiro), bola de mato rolando (Desterrados, Altar),
+    poeira e tremor de calor (Altar).
+  - A névoa da Necrópole é desenhada por cima da escuridão: de noite ela fica clara, como névoa de luar. Antes, debaixo do escuro, ela
+    sumia.
+  - Tudo isso para com "menos movimento" ligado.
+- **Prédios refeitos.** O campanário do Mosteiro ganhou o sino de bronze no vão aberto; antes era uma torre sem sino. O navio do Recife
+  agora está adernado sobre escoras, com castelo de popa e janelas acesas, portinholas, cordame e bandeira pirata. A taverna-navio
+  ganhou bandeirolas e lanterna.
+- **Mapa.** Cada subregião vista tem um desenho próprio no traço da carta, uns 30 de altura, a 34 da estrada e ligado a ela por uma
+  trilha pontilhada:
+  - Máscaras: tenda com máscara.
+  - Recife: navio no raso.
+  - Feira: banca de toldo listrado.
+  - Necrópole: mausoléu com cruz.
+  - Uivos: paliçada com a lua.
+  - Vale dos Cogumelos: cogumelo pintado.
+  - Posto do Gelo: cabana com braseiro.
+  - Mosteiro: dois telhados vermelhos.
+  - Desterrados: forca.
+  - Altar do Sol: zigurate com o sol.
+
+  As árvores e pedras do mapa não nascem mais em cima desses desenhos. A paliçada foi afastada 32 para a direita porque, no celular,
+  encostava no nome do Santuário. A legenda "Subregião" usa o desenho da Feira.
+
+**Desempenho (celular simulado 844×390, DSF 3, CPU 4×, dpr 1,5, andando 6 s, mediana de trabalho por quadro):**
+
+- Cada camada nova custa ~1–2 ms por quadro na Feira. Medido desligando uma de cada vez: tudo ligado 12,7–13,4 ms; sem a névoa, 11,0–11,3;
+  sem a vida, 10,4–11,6; sem os enfeites, 10,7–11,0; sem o primeiro plano, 10,3–11,6.
+- **O que pagou por elas.** As camadas do fundo (névoa, longe, meio) eram carimbadas na altura toda, mas metade de cima delas é
+  transparente. Agora a primeira linha com tinta de cada camada é lida uma vez por lugar (`Region._top`, guardada em unidades) e só a
+  parte pintada é carimbada. Com isso, a Feira com tudo ligado foi para 11,6 ms.
+- A leitura custa 20–48 ms por lugar na CPU 4× mais lenta, uma vez por sessão, na entrada. Em tela nova ou troca de resolução ela não
+  se repete.
+
+| Lugar | Antes, dia / noite (ms) | Depois, dia / noite (ms) |
+|---|---|---|
+| Máscaras | 11,9 / 14,0 | 10,3 / 11,8 |
+| Recife | 9,7 / 11,6 | 8,9 / 8,6 |
+| Feira | 11,7 / 13,2 | 10,0 / 11,4 (mediana de 3 rodadas) |
+| Necrópole | 9,6 / 11,1 | 8,4 / 8,2 |
+| Uivos | 11,4 / 10,3 | 10,2 / 11,0 (mediana de 3 rodadas) |
+| Vale dos Cogumelos | 9,5 / 10,0 | 8,5 / 8,3 |
+| Posto do Gelo | 10,7 / 8,6 | 10,9 / 9,2 |
+| Mosteiro | 8,0 / 7,8 | 8,0 / 8,2 |
+| Desterrados | 8,8 / 11,1 | 8,6 / 8,2 |
+| Altar do Sol | 12,7 / 9,5 | 8,9 / 9,2 |
+
+Média das 20 medidas: 10,6 ms antes e 9,3 ms depois. O pior quadro (p99) foi de 20,6–48 ms antes e de 18,2–43,2 ms depois. Uma rodada
+avulsa varia até ±3 ms neste navegador sem tela (algumas deram 15–16 ms e, repetidas, voltaram a 10–11). Por isso os números acima são
+de uma rodada por caso, ou da mediana de 3 onde houve rodada fora da curva.
+
+**Substituto declarado:** todos os cenários, enfeites, bichos e marcos do mapa são desenhados por código no traço do jogo (não há pintura
+feita à mão). Não há sons novos nesta parte: cada lugar continua com o ambiente que já tinha (mar, vento, gente, pássaros, grilos de noite).
+
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**

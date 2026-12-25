@@ -12,6 +12,7 @@
   const AoB = g.AoB, R = AoB.Render = AoB.Render || {}, { clamp, lerp } = AoB;
 
   const INK = '#1f170f', H0 = 540, BASE = 410, WALK = 476, NPC_Y = 452;
+  const TOPS = {};                                    // onde começa a tinta de cada camada do fundo, por lugar (ver Region._top)
 
   // ---------- cor e primitivas (as mesmas da floresta) ----------
   const rgb = h => { if (h[0] !== '#') { const m = h.match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]]; } const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -132,7 +133,14 @@
     pts.push(tw, BASE + 4); poly(c, pts); c.fill();
     if (land === 'serra') { c.fillStyle = 'rgba(255,255,255,.75)'; for (let x = 0; x < tw; x += 160) { const y = BASE - 150 - Math.abs(Math.sin(x / tw * Math.PI * 4 + 1)) * 140; poly(c, [x - 30, y + 34, x, y - 4, x + 30, y + 34]); c.fill(); } }
   }
+  // o cenário de src/render/regionscape.js entra antes do fundo de sempre, no lugar da fileira genérica (Vila, Feira) e depois dele
   function paintMid(c, tw, P, id, r) {
+    const S = R.RegionScape;
+    if (S && S.MID_BACK[id]) S.MID_BACK[id](c, tw, P, r);
+    if (S && S.MID[id]) S.MID[id](c, tw, P, r); else paintMidBase(c, tw, P, id, r);
+    if (S && S.MID_FRONT[id]) S.MID_FRONT[id](c, tw, P, r);
+  }
+  function paintMidBase(c, tw, P, id, r) {
     const m = P.mid;
     const cypress = (x, hh, dead) => { if (dead) { strokes(c, [x, BASE, x, BASE - hh, x, BASE - hh * 0.6, x - 26, BASE - hh * 0.8, x, BASE - hh * 0.4, x + 22, BASE - hh * 0.62], 6, 1, sh(m, -0.3)); return; } c.beginPath(); c.ellipse(x, BASE - hh / 2, 18, hh / 2, 0, 0, 6.283); ink(c, m, 2.4); };
     if (id === 'necropole') { for (let x = 30; x < tw; x += 70 + r() * 60) cypress(x, 140 + r() * 80, r() < 0.5); for (let x = 50; x < tw; x += 50 + r() * 50) { c.beginPath(); c.moveTo(x - 10, BASE); c.lineTo(x - 10, BASE - 26); c.quadraticCurveTo(x, BASE - 38, x + 10, BASE - 26); c.lineTo(x + 10, BASE); c.closePath(); ink(c, sh(m, 0.2), 1.8); } return; }
@@ -153,6 +161,7 @@
     if (id === 'recife' || id === 'mascaras') { c.fillStyle = 'rgba(255,255,255,.18)'; for (let i = 0; i < 10; i++) { c.beginPath(); c.arc(r() * tw, BASE + 30 + r() * 90, 1.5 + r() * 2, 0, 6.283); c.fill(); } }
     if (id === 'gelo') { c.fillStyle = 'rgba(160,190,210,.35)'; for (let i = 0; i < 12; i++) { c.beginPath(); c.ellipse(r() * tw, BASE + 30 + r() * 90, 20 + r() * 30, 4, 0, 0, 6.283); c.fill(); } }
     if (id === 'necropole' || id === 'cogumelos') { c.fillStyle = 'rgba(40,60,30,.25)'; for (let i = 0; i < 18; i++) { c.beginPath(); c.ellipse(r() * tw, BASE + 14 + r() * 100, 14 + r() * 20, 3, 0, 0, 6.283); c.fill(); } }
+    const S = R.RegionScape; if (S && S.GROUND[id]) S.GROUND[id](c, tw, P, r);
     strokes(c, [0, BASE, tw, BASE], 3, 0.6);
   }
 
@@ -165,6 +174,9 @@
       this.dug = []; this.ate = []; this.chest = false; this.shut = {}; this.tide = 1; this.shadow = null; this.lit = 0;
       const pal = { skyTop: this.P.skyTop, skyMid: this.P.skyMid, skyLow: this.P.skyLow, night: this.P.night, wall2: this.P.mid, accent: this.P.accent };
       this.skyPal = pal; this._sprites();
+      // enfeites entre os lugares e a vida do lugar (src/render/regionscape.js)
+      const S = R.RegionScape; this.deco = S ? S.decoSpots(this.id, this.R) : []; this.life = S ? new S.Life(this.id, this.R, this.deco) : null;
+      this.heroX = this.R.places[0].x; this.camX = this.heroX; this.viewW = 1000;
       this.wx = new R.Weather({ weather: this.land === 'serra' && this.id === 'gelo' ? 'snow' : this.weather, time: this.time, seed: AoB.hashStr(o.id) % 9000, pal,
         onThunder: (d, pw) => g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') AoB.Audio.play('thunder', { vol: 0.3 + pw * 0.4 }); }, d * 1000) });
       this.dark = new R.Darkness({ scroll: true });
@@ -173,14 +185,30 @@
     _sprites() { this.glow = glowSprite('rgba(255,180,90,.95)'); this.glowA = glowSprite(this.P.accent); this.glowG = glowSprite('rgba(170,255,140,.9)'); this.glowV = glowSprite('rgba(210,150,255,.95)'); this.glowW = glowSprite('rgba(230,240,255,.9)'); }
     gfxReset() { this._sprites(); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
     get light() { return R.Sky.light(this.time); }
-    setTime(time, weather) { if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, this.id === 'gelo' ? 'snow' : weather); if (this.w) this._paintSky(); }
+    setTime(time, weather) { if (this.life) this.life.time = time; if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, this.id === 'gelo' ? 'snow' : weather); if (this.w) this._paintSky(); }
     resize(w, h, dpr) { this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this._paintSky(); this._paintTiles(); this._paintProps(); }
     _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    // primeira linha com tinta de uma camada do fundo, em unidades. Essas camadas são transparentes em cima (ali aparece o céu) e
+    // carimbar a altura toda pintava à toa metade da tela por camada, três camadas por quadro (névoa, longe, meio). Lê a imagem uma
+    // vez, em faixas de cima para baixo, e para na primeira com tinta.
+    _top(o, hu, key) {
+      const ck = this.id + '|' + key; if (TOPS[ck] != null) return TOPS[ck];          // em unidades: não muda com o tamanho da tela
+      return (TOPS[ck] = this._scanTop(o, hu));
+    }
+    _scanTop(o, hu) {
+      const cv = o.cv, W = cv.width, Hh = cv.height, step = Math.max(8, Math.ceil(Hh / 16));
+      try { for (let y = 0; y < Hh; y += step) { const d = o.x.getImageData(0, y, W, Math.min(step, Hh - y)).data;
+        for (let i = 3; i < d.length; i += 4) if (d[i]) return Math.max(0, y + Math.floor((i >> 2) / W) - 2) / Hh * hu; } } catch (e) { return 0; }
+      return hu;
+    }
     _rng(key) { const s = AoB.makeRng((AoB.hashStr(this.id + '|' + key) >>> 0) || 1); return () => s.next(); }
     _paintTiles() {
-      let o = this._canvas(1400, BASE + 4); paintFar(o.x, 1400, this.P, this.land, this._rng('far')); this.far = { cv: o.cv, tw: 1400 };
-      o = this._canvas(1200, BASE + 4); paintMid(o.x, 1200, this.P, this.id, this._rng('mid')); this.mid = { cv: o.cv, tw: 1200 };
-      o = this._canvas(420, H0 - BASE); o.x.translate(0, -BASE); paintGround(o.x, 420, this.P, this.id, this._rng('ground')); this.ground = { cv: o.cv, tw: 420 };
+      let o = this._canvas(1400, BASE + 4); paintFar(o.x, 1400, this.P, this.land, this._rng('far')); this.far = { cv: o.cv, tw: 1400, top: this._top(o, BASE + 4, 'far') };
+      o = this._canvas(1200, BASE + 4); paintMid(o.x, 1200, this.P, this.id, this._rng('mid')); this.mid = { cv: o.cv, tw: 1200, top: this._top(o, BASE + 4, 'mid') };
+      o = this._canvas(840, H0 - BASE); o.x.translate(0, -BASE); paintGround(o.x, 840, this.P, this.id, this._rng('ground')); this.ground = { cv: o.cv, tw: 840 };
+      const S = R.RegionScape; this.haze = null; this.front = null;
+      if (S && S.HAZE[this.id]) { o = this._canvas(1600, BASE + 4); S.HAZE[this.id](o.x, 1600, this.P, this._rng('haze')); this.haze = { cv: o.cv, tw: 1600, top: this._top(o, BASE + 4, 'haze') }; }
+      if (S) { o = this._canvas(1400, S.FRONT_H); o.x.translate(0, -(H0 - S.FRONT_H)); S.paintFront(o.x, 1400, this.P, this.id, this._rng('front')); this.front = { cv: o.cv, tw: 1400 }; }
     }
     _paintProps() {
       for (const p of this.R.places) {
@@ -189,6 +217,10 @@
         const { cv, x } = this._canvas(sw + pad * 2, shh + pad + 50); x.translate(sw / 2 + pad, shh + pad); fn(x, this._rng(p.id), this.P);
         this.caches[p.id] = { cv, wu: sw + pad * 2, hu: shh + pad + 50, ax: sw / 2 + pad, ay: shh + pad };
       }
+      const S = R.RegionScape;
+      if (S) for (const d of this.deco) { const key = 'deco:' + d.kind + ':' + d.v; if (this.caches[key]) continue; const A = S.DECO_ART[d.kind]; if (!A) continue;
+        const [sw, shh] = S.DECO_SIZE, pad = 30, { cv, x } = this._canvas(sw + pad * 2, shh + pad + 30); x.translate(sw / 2 + pad, shh + pad); A.draw(x, this._rng(key), this.P);
+        this.caches[key] = { cv, wu: sw + pad * 2, hu: shh + pad + 30, ax: sw / 2 + pad, ay: shh + pad }; }
       // mancha de terra revirada (cova cavada esta noite) e cogumelo colhido
       { const { cv, x } = this._canvas(160, 40); x.translate(80, 14); x.beginPath(); x.ellipse(0, 6, 64, 12, 0, 0, 6.283); ink(x, '#3a2c1e', 2); x.fillStyle = '#5a4430'; for (let i = 0; i < 6; i++) { x.beginPath(); x.ellipse(-40 + i * 16, 2 - (i % 2) * 4, 9, 5, 0, 0, 6.283); x.fill(); } this.caches.dug = { cv, wu: 160, hu: 40, ax: 80, ay: 14 }; }
     }
@@ -209,7 +241,7 @@
         if (!isDay) { const ph = this.moon != null ? this.moon : 4, k2 = Math.cos(ph / 8 * 6.283); if (ph !== 4) { x.fillStyle = sc[0]; x.beginPath(); x.arc(bx + br * 0.9 * (ph < 4 ? -1 : 1) * (1 + k2) * 0.5 + (ph === 0 ? 0 : 0), by, br * (ph === 0 ? 1.02 : 0.95), 0, 6.283); x.fill(); } }
       }
     }
-    update(dt) { this.t += dt; this.wx.update(dt); }
+    update(dt) { this.t += dt; this.wx.update(dt); if (this.life && !(AoB.Settings && AoB.Settings.get('reduceMotion'))) this.life.update(dt, this.heroX, this.camX, this.viewW); }
     _stamp(c, key, x, y) { const C = this.caches[key]; if (C) c.drawImage(C.cv, x - C.ax, y - C.ay, C.wu, C.hu); }
 
     drawBack(c, camX) {
@@ -217,11 +249,20 @@
       if (!this.sky) return;
       c.drawImage(this.sky, 0, 0, w, h * BASE / H0 + 2 / (this.dpr || 1));
       this.wx.drawSky(c, w, h, h * BASE / H0, k);
-      const layer = (T, par) => { const tw = T.tw * k; let x0 = ((-camX * par * k) % tw + tw) % tw - tw; for (let x = x0; x < w; x += tw) c.drawImage(T.cv, x, 0, tw, (BASE + 4) * k); };
+      // só a parte com tinta de cada camada (T.top: ver _top)
+      const layer = (T, par) => { const top = T.top || 0, hu = BASE + 4 - top; if (hu <= 0) return; const tw = T.tw * k, sy = top / (BASE + 4) * T.cv.height; let x0 = ((-camX * par * k) % tw + tw) % tw - tw;
+        for (let x = x0; x < w; x += tw) c.drawImage(T.cv, 0, sy, T.cv.width, T.cv.height - sy, x, top * k, tw, hu * k); };
+      this.camX = camX; this.viewW = w / k;
+      const calm = AoB.Settings && AoB.Settings.get('reduceMotion'), life = calm ? null : this.life;
+      // a névoa some no céu da noite (pintada com a cor do dia; sem isso viraria uma faixa clara no escuro)
+      if (this.haze) { c.globalAlpha = 1 - L.night * 0.55; layer(this.haze, 0.1); c.globalAlpha = 1; }
       layer(this.far, 0.2); layer(this.mid, 0.5);
+      if (life) life.foam(c, camX, k, w, t);
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
+      if (life) life.sky(c, camX, vl, vr, L, t);
       const G = this.ground; for (let gx = Math.floor(vl / G.tw) * G.tw; gx < vr; gx += G.tw) c.drawImage(G.cv, gx, BASE, G.tw, H0 - BASE);
+      for (const d of this.deco) { if (d.x < vl - 140 || d.x > vr + 140) continue; this._stamp(c, 'deco:' + d.kind + ':' + d.v, d.x, d.y); }
       // as duas pontas fecham de verdade (mato, rocha ou água — a cor do fundo do meio, escurecida)
       // (um degradê de 120 unidades, não uma faixa chapada: a ponta escurece como mata fechada em vez de parecer tela cortada)
       const endC = sh(this.P.mid, -0.45), ev = rgb(endC), ea = a => `rgba(${ev[0] | 0},${ev[1] | 0},${ev[2] | 0},${a})`;
@@ -239,6 +280,7 @@
         if (p.kind === 'icechest' && this.chest) { c.fillStyle = 'rgba(255,230,140,.8)'; c.beginPath(); c.ellipse(p.x, BASE - 56, 30, 5, 0, 0, 6.283); c.fill(); }
         if (p.kind === 'tidecave' && this.tide > 0.5) { c.fillStyle = 'rgba(40,110,150,.7)'; c.fillRect(p.x - 90, BASE - 60 * this.tide, 180, 60 * this.tide); }
       }
+      if (life) life.back(c, camX, vl, vr, L, t);
       // chamas vivas: braseiros (Posto do Gelo, Mosteiro), velas do trono, o poço do culto
       const FL = R.CaveArt && R.CaveArt.flame;
       if (FL) for (const p of this.R.places) { if (p.x < vl - 60 || p.x > vr + 60) continue; if (p.art === 'brazier') FL(c, p.x, BASE - 64, t + p.x); }
@@ -259,15 +301,22 @@
       const vl = camX - w / k / 2 - 40, vr = camX + w / k / 2 + 40, sx = wx => (wx - camX) * k + w / 2, rain = this.weather === 'rain';
       const D = this.dark, dark = (0.04 + L.night * 0.6 + (this.R.dark || 0) + (rain ? 0.08 : 0)) * (1 - this.wx.flash * 0.8);
       const dl = camX - w / k * 0.85 - 170, dr = camX + w / k * 0.85 + 170;
+      if (focus) this.heroX = focus.x;
+      const S = R.RegionScape, calm = AoB.Settings && AoB.Settings.get('reduceMotion');
+      // frente: as silhuetas da borda de baixo (parallax 1,3) e a vida que passa na frente das figuras — tudo debaixo da escuridão
+      if (this.front) { const F = this.front, fh = S.FRONT_H * k, tw = F.tw * k; let x0 = ((-camX * 1.3 * k) % tw + tw) % tw - tw; for (let x = x0; x < w; x += tw) c.drawImage(F.cv, x, h - fh, tw, fh); }
+      if (this.life && !calm) { c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k); this.life.front(c, camX, vl, vr, L, t); c.restore(); }
       if (D.begin(w, h, this.P.night, dark, 0.3, camX * k)) {
         for (const p of this.R.places) { if (p.x < dl || p.x > dr) continue;
           if (p.art === 'brazier') D.hole(sx(p.x), (BASE - 80) * k, 220 * k, 0.95, 0.6);
           else if (p.kind === 'shop' || p.kind === 'stall' || p.kind === 'oracle' || p.kind === 'elder' || p.kind === 'meditate') D.hole(sx(p.x), (BASE - 110) * k, 170 * k, 0.7, 0.5);
           else if (p.kind === 'rite' || p.kind === 'fairy' || p.kind === 'shroom') D.hole(sx(p.x), (BASE - 90) * k, 150 * k, 0.55, 0.1); }
         if ((this.id === 'mascaras' || this.id === 'feira') && L.night > 0.3) for (let x = Math.floor(dl / 140) * 140 + 20; x < dr; x += 140) D.hole(sx(x), (BASE - 236) * k, 90 * k, 0.55, 0.5);
+        if (S) for (const d of this.deco) { const A = S.DECO_ART[d.kind]; if (A && A.light && d.x > dl && d.x < dr) D.hole(sx(d.x + A.light[0]), (d.y + A.light[1]) * k, 110 * k, 0.7, 0.5); }
         if (focus) D.hole(sx(focus.x), (focus.y - 60) * k, 140 * k, 0.4);
         D.draw(c);
       }
+      if (this.life && this.life.fog.length && !calm) { c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k); this.life.mist(c, vl, vr, L); c.restore(); }
       if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.1).toFixed(3)})`; c.fillRect(0, 0, w, h); }
       // calor do Altar (de dia): tremor alaranjado na tela inteira, mais forte ao meio-dia
       if (this.id === 'sol' && L.day > 0.5) { const hot = clamp(1 - Math.abs(this.time - 13) / 6, 0, 1); if (hot > 0.05) { c.fillStyle = `rgba(255,110,40,${(hot * 0.1).toFixed(3)})`; c.fillRect(0, 0, w, h); } }
@@ -287,6 +336,7 @@
         if (p.art === 'stone_circle') glow(this.glowW, p.x, BASE - 60, 130, this.lit ? 0.35 : 0.06);
         if ((p.kind === 'shop' || p.kind === 'stall' || p.kind === 'elder' || p.kind === 'meditate') && !this.shut[p.id]) glow(this.glow, p.x, BASE - 120, 60, L.night * 0.4);
       }
+      if (S) for (const d of this.deco) { const A = S.DECO_ART[d.kind]; if (A && A.light) glow(this.glow, d.x + A.light[0], d.y + A.light[1], 40, 0.1 + L.night * 0.5); }
       if (this.id === 'mascaras' || this.id === 'feira') { const n = Math.ceil(this.W / 70); for (let i = 0; i < n; i++) { const x = i * 70 + 20; glow(this.glow, x, BASE - 238 + Math.sin(i * 0.9) * 10, 22, 0.2 + L.night * 0.5); } }
       // vagalumes no Vale e na Aldeia à noite; brasas no Altar à noite
       const fl = L.night * (rain ? 0.2 : 1);
@@ -300,7 +350,7 @@
       return null;
     }
   }
-  Object.assign(Region, { H0, BASE, WALK, NPC_Y, ART, SIZE });
+  Object.assign(Region, { H0, BASE, WALK, NPC_Y, ART, SIZE, kit: { poly, ink, strokes, box, roof, house, sh, mixc, rgb, INK } });
   R.Region = Region;
   // a boca da subregião na beira da estrada (src/render/road.js): placa + portal no desenho do lugar, em miniatura
   R.RegionMouth = function (c, id, x, y, t) {

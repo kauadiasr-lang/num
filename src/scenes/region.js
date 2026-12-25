@@ -148,7 +148,8 @@
     function after(hd) { if (!hd) return hd; const prev = hd.onClose; hd.onClose = () => { if (prev) prev(); if (AoB.Engine.sceneId !== 'region' || !hero) return; hero.equip = Object.assign(hero.equip, heroEquip()); hero.look = heroLook(); refreshHud(true); syncView(); }; return hd; }
     function walkTo(x, what) { if (UI.stack.length) return; target = Object.assign({ x: clamp(x, 110, W - 110), run: !Rd.calm && Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 }); }
     function showSay(pup, name, text, sec = 4.4) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = sec; say.classList.add('is-on'); say._h = say.offsetHeight; }
-    function stop(faceX) { target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
+    // sem herói (a cena já saiu, e uma janela pendente — o pedágio do Gelo — respondeu depois): nada a parar
+    function stop(faceX) { if (!hero) return; target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
     const ctx = () => ({ state, id, hero, say: (t, who) => showSay(hero, who || state.hero.name, t), fight, refresh: () => { refreshHud(true); syncView(); buildPins(); }, meter: () => meter, after, setLook: () => { hero.look = heroLook(); }, remake: () => makeFolk() });
 
     /** Luta saindo daqui. Vencendo, volta onde estava; perdendo, acorda na beira da estrada (o lugar põe você para fora). */
@@ -175,7 +176,7 @@
       if (UI.stack.length || AoB.Engine.busy || f.asked) return; f.asked = true; stop(f.pup.x);
       const price = 25 + state.hero.level * 4;
       const pay = await UI.confirm({ title: f.def.name, icon: 'coin', yes: `Pagar ${price}`, no: 'Lutar', text: `"Fogo bom esse seu, forasteiro. Deixa ${price} de ouro e passa a noite inteiro." Ele está sozinho, mas é da terra: aqui as lutas começam com os dois lentos.` });
-      if (AoB.Engine.sceneId !== 'region') return;
+      if (AoB.Engine.sceneId !== 'region' || !hero) return;
       if (pay && state.hero.gold >= price) { state.hero.gold -= price; rs.v.paid = 1; f.hostile = false; f.locked = true; AoB.Audio.play('coin', { vol: 0.6 }); showSay(f.pup, f.def.name, 'Boa noite, então. Fica perto do fogo.'); Run.save(); refreshHud(true); return; }
       if (pay) showSay(hero, state.hero.name, 'Ouro não dá.');
       caught(f);

@@ -21,6 +21,8 @@
   // em cima (depois da placa, para quem chega)
   const MID_REGION = { feira: [CX - 72, CY + 6], necropole: [CX + 30, CY - 58] };                // covil da Terra do Meio: à direita da praça (embaixo fica a placa, nas diagonais as estradas)
   const INK = '#1f170f';
+  const REG_OFF = 34;                               // distância do desenho da subregião até a estrada (a trilha liga os dois)
+  const REG_NUDGE = { uivos: [32, 0] };             // a paliçada encostava no nome do Santuário no celular (lá o nome e o desenho crescem)
   // a cor de cada terra vem da paleta da estrada (D.biomes), um pouco mais viva: vista de cima, a terra é o chão e o mato juntos
   const LAND = { costa: '#c4b46e', campos: '#a2bb5c', ermo: '#c47b4b', bosque: '#5f9452', serra: '#94918a', forest: '#3f6c46' };
   const SEA = '#4a86bd', SHALLOW = '#8cc3e6', SAND = '#ead7a0', ROAD = '#ecdcb0', PAVE = '#dccfae', WOOD = '#c99a5e';
@@ -226,6 +228,7 @@
         if (D.cityOrder.some(c => Math.hypot(POS[c][0] - x, POS[c][1] - y) < 70)) break pick;
         if (Object.values(LP).some(([lx, ly]) => Math.abs(lx - x) < 82 && y > ly - 16 - s * 0.4 && y < ly + 30 + s * 1.2)) break pick;
         if (Math.hypot(x - CX, y - CY) < 56 || Math.hypot(x - FOREST[0], y - FOREST[1]) < 34 || Math.hypot(x - MID_CAVE[0], y - MID_CAVE[1]) < 26 + s * 0.5) break pick;   // a encruzilhada, a placa da floresta, o covil do meio
+        if (regionSpots().some(([rx, ry]) => Math.abs(rx - x) < 22 + s * 0.5 && y > ry - 34 && y < ry + 8 + s)) break pick;   // o desenho de cada subregião (aparece quando é vista)
         if (out.some(o => Math.hypot(o.x - x, o.y - y) < (o.s + s) * 0.58)) break pick;
         out.push({ x, y, kind, s, seed: rng.int(1, 1e9), reg }); gs.got++;
       }
@@ -234,6 +237,13 @@
     once.glyphs = out.sort((a, b) => a.y - b.y); once.gs = null; return true;
   }
   function glyphs() { glyphStep(Infinity); return once.glyphs; }
+  // onde fica o desenho de cada subregião: fixo pelos dados (mesma conta do mapView), para as árvores e pedras não nascerem em cima
+  function regionSpots() {
+    if (once.rspots) return once.rspots; const out = [];
+    for (const id of D.regionOrder || []) { const Rg = D.regions[id], city = Rg.side === 'city' ? D.cityOrder.find(c => D.cityBiome[c] === Rg.land) || null : null;
+      out.push(WorldMap.prototype.regionPt({ id, city, s: city ? Rg.at : 0 })); }
+    return (once.rspots = out);
+  }
   function paintGlyph(c, o) {
     const r = AoB.makeRng(o.seed), rn = () => r.next(), s = o.s;
     c.save(); c.translate(o.x, o.y);
@@ -396,7 +406,13 @@
     }
     cavePt(cv) { if (!cv.city) return MID_CAVE; const p = roadPt(cv.city, cv.s), q = roadPt(cv.city, cv.s + 600), dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1; return [p[0] - dy / L * 22, p[1] + dx / L * 22]; }
     // do outro lado da estrada em relação ao covil (o covil fica à esquerda de quem anda; a subregião, à direita)
-    regionPt(rg) { if (!rg.city) return MID_REGION[rg.id] || [CX, CY]; const p = roadPt(rg.city, rg.s), q = roadPt(rg.city, rg.s + 600), dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1; return [p[0] + dy / L * 20, p[1] - dx / L * 20]; }
+    regionPt(rg) { if (!rg.city) return MID_REGION[rg.id] || [CX, CY]; const p = roadPt(rg.city, rg.s), q = roadPt(rg.city, rg.s + 600), dx = q[0] - p[0], dy = q[1] - p[1], L = Math.hypot(dx, dy) || 1; const n = REG_NUDGE[rg.id] || [0, 0]; return [p[0] + dy / L * REG_OFF + n[0], p[1] - dx / L * REG_OFF + n[1]]; }
+    // a trilha de terra que sai da estrada até o lugar (as subregiões ficam fora da estrada, como na cena da estrada: a placa na beira e o lugar mais adentro)
+    drawSpur(c, rg) {
+      if (!rg.city) return; const a = roadPt(rg.city, rg.s), b = this.regionPt(rg);
+      c.save(); c.lineCap = 'round'; c.setLineDash([0.1, 5 * LW]); c.lineWidth = 4.2 * LW; c.strokeStyle = INK; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1] + 2); c.stroke();
+      c.lineWidth = 2.4 * LW; c.strokeStyle = ROAD; c.stroke(); c.restore();
+    }
     journeyPt(j) { if (j.cave) { const p = this.cavePt({ city: j.city, s: j.s }); return [p[0] + 14, p[1] - 30]; } const p = roadPt(j.city, j.s); return [p[0], p[1] - 16]; }
     update(dt) {
       this.t += dt;
@@ -412,7 +428,8 @@
       c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.cloud, 0, 0, this.cv.width, this.cv.height); c.setTransform(s, 0, 0, s, 0, 0);
       this.drawLabels(c);
       for (const cv of v.caves) if (cv.seen) this.drawCave(c, cv);
-      for (const rg of v.regions || []) if (rg.seen) { const [x, y] = this.regionPt(rg); regionIcon(c, x, y, Math.min(1.4, this.ts), AoB.Data.regions[rg.id].color); }
+      for (const rg of v.regions || []) if (rg.seen) this.drawSpur(c, rg);
+      for (const rg of v.regions || []) if (rg.seen) { const [x, y] = this.regionPt(rg); regionMark(c, rg.id, x, y, Math.min(1.4, this.ts), AoB.Data.regions[rg.id].color); }
       for (const ct of v.cities) this.drawCity(c, ct);
       for (const j of v.journeys) this.drawJourney(c, j, t);
       this.drawHero(c, t);
@@ -535,7 +552,45 @@
     }
     c.restore();
   }
-  /** Subregião: uma bandeirola num mastro, na cor do lugar (forma própria: nem boca de covil, nem losango, nem escudo). */
+  /** Subregião: o desenho do próprio lugar em miniatura, no traço da carta (antes era a mesma bandeirola para as dez — não dava
+   *  para saber qual era qual sem passar o ponteiro). Pé em (x, y); uns 30 de altura. */
+  const MARK = {
+    mascaras(c) { poly(c, [-14, 0, -4, -24, 4, -24, 14, 0]); ink(c, '#3a2a5a', 1.4); const p = () => poly(c, [-14, 0, -4, -24, 4, -24, 14, 0]); shadeRight(c, p, 'rgba(0,0,0,.25)', 0);
+      c.beginPath(); c.ellipse(0, -12, 6.5, 7.5, 0, 0, 6.283); ink(c, '#f4ecdc', 1.2); c.fillStyle = INK; c.beginPath(); c.ellipse(-2.4, -13, 1.6, 1.3, 0, 0, 6.283); c.ellipse(2.4, -13, 1.6, 1.3, 0, 0, 6.283); c.fill();
+      c.beginPath(); c.arc(0, -10, 2.4, 0.2, Math.PI - 0.2); c.lineWidth = 1 * LW; c.strokeStyle = INK; c.stroke(); c.lineWidth = 1.4 * LW; c.beginPath(); c.moveTo(0, -24); c.lineTo(0, -31); c.stroke(); poly(c, [0, -31, 8, -28.5, 0, -26]); ink(c, '#d0507a', 1); },
+    recife(c) { c.beginPath(); c.ellipse(0, -1, 18, 5, 0, 0, 6.283); ink(c, SHALLOW, 1.2); c.strokeStyle = '#ffffff'; c.lineWidth = 1.2 * LW; c.beginPath(); c.moveTo(-14, -1); c.quadraticCurveTo(-10, -3, -6, -1); c.moveTo(8, 0); c.quadraticCurveTo(12, -2, 15, 0); c.stroke();
+      c.beginPath(); c.moveTo(-12, -6); c.quadraticCurveTo(-9, 0, 0, 0); c.quadraticCurveTo(9, 0, 12, -7); c.closePath(); ink(c, '#6a4a2e', 1.4);
+      c.lineWidth = 1.4 * LW; c.strokeStyle = INK; c.beginPath(); c.moveTo(0, -3); c.lineTo(0, -28); c.stroke(); poly(c, [-9, -24, 0, -26, 0, -9, -9, -8]); ink(c, '#f2ead8', 1.2); poly(c, [0, -28, 9, -26, 0, -23]); ink(c, '#1a1a1a', 1); },
+    feira(c) { for (const s of [-1, 1]) { c.fillStyle = INK; c.fillRect(s * 11 - 1, -18, 2, 18); } c.beginPath(); c.rect(-12, -9, 24, 9); ink(c, '#a87a4a', 1.4);
+      for (let i = 0; i < 4; i++) { poly(c, [-14 + i * 7, -22, -7 + i * 7, -22, -7 + i * 7, -16, -10.5 + i * 7, -14, -14 + i * 7, -16]); ink(c, i % 2 ? '#e0a83a' : '#f4ecdc', 1); }
+      for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(-7 + i * 7, -10, 2.6, Math.PI, 0); ink(c, ['#c84a3a', '#6a9a4a', '#e8c04a'][i], 0.9); } },
+    necropole(c) { poly(c, [-12, 0, -12, -16, 12, -16, 12, 0]); ink(c, '#a8a89c', 1.4); const p = () => poly(c, [-12, 0, -12, -16, 12, -16, 12, 0]); shadeRight(c, p, 'rgba(0,0,0,.2)', 3);
+      poly(c, [-15, -16, 0, -26, 15, -16]); ink(c, '#8a8a80', 1.4); c.beginPath(); c.moveTo(-4, 0); c.lineTo(-4, -8); c.arc(0, -8, 4, Math.PI, 0); c.lineTo(4, 0); ink(c, '#17120d', 1);
+      c.fillStyle = '#8fae7a'; c.beginPath(); c.arc(0, -21, 1.8, 0, 6.283); c.fill(); c.lineWidth = 1.4 * LW; c.strokeStyle = INK; c.beginPath(); c.moveTo(17, 0); c.lineTo(17, -11); c.moveTo(13.5, -7.5); c.lineTo(20.5, -7.5); c.stroke(); },
+    uivos(c) { for (let i = 0; i < 5; i++) { const x = -12 + i * 6, h = 18 + (i % 2) * 4; poly(c, [x - 2.8, 0, x - 2.8, -h, x, -h - 4, x + 2.8, -h, x + 2.8, 0]); ink(c, '#8a6238', 1.1); }
+      c.beginPath(); c.arc(9, -30, 5.5, 0, 6.283); ink(c, '#f2e6b0', 1); },
+    cogumelos(c) { c.beginPath(); c.moveTo(-3.5, 0); c.quadraticCurveTo(-5, -10, -2.5, -18); c.lineTo(3, -18); c.quadraticCurveTo(5, -10, 3.5, 0); c.closePath(); ink(c, '#f2ead8', 1.3);
+      c.beginPath(); c.ellipse(0, -18, 15, 10, 0, Math.PI, 0); c.closePath(); ink(c, '#b06ad0', 1.5); c.fillStyle = '#f8f0ff'; for (const [x, y] of [[-7, -21], [1, -25], [8, -20]]) { c.beginPath(); c.arc(x, y, 1.9, 0, 6.283); c.fill(); }
+      c.beginPath(); c.moveTo(10, 0); c.lineTo(10, -6); c.stroke(); c.beginPath(); c.ellipse(10, -6, 5, 3.4, 0, Math.PI, 0); c.closePath(); ink(c, '#4ab0c8', 1.1); },
+    gelo(c) { c.beginPath(); c.rect(-12, -13, 24, 13); ink(c, '#8a6238', 1.4); poly(c, [-15, -13, 0, -24, 15, -13]); ink(c, '#f2f6f8', 1.4); c.fillStyle = '#f2cf72'; c.fillRect(3, -9, 5, 5);
+      c.beginPath(); c.moveTo(17, 0); c.lineTo(17, -7); c.stroke(); poly(c, [13, -7, 21, -7, 19.5, -10, 14.5, -10]); ink(c, '#5a5652', 1); c.beginPath(); c.moveTo(14.5, -10); c.quadraticCurveTo(15, -16, 17, -19); c.quadraticCurveTo(19, -16, 19.5, -10); ink(c, '#f2a03a', 0.9); },
+    mosteiro(c) { c.beginPath(); c.rect(-9, -11, 18, 11); ink(c, '#e0d4bc', 1.3); poly(c, [-15, -11, 0, -18, 15, -11]); ink(c, '#a8402e', 1.3); c.beginPath(); c.rect(-5.5, -24, 11, 7); ink(c, '#e0d4bc', 1.2); poly(c, [-10, -24, 0, -31, 10, -24]); ink(c, '#a8402e', 1.2);
+      c.fillStyle = '#c8902a'; c.beginPath(); c.arc(0, -20.5, 2.2, Math.PI, 0); c.fill(); c.fillStyle = INK; c.fillRect(-2, -5.5, 4, 5.5); },
+    desterrados(c) { c.lineCap = 'round'; c.lineWidth = 4 * LW; c.strokeStyle = INK; c.beginPath(); c.moveTo(-8, 0); c.lineTo(-8, -28); c.lineTo(9, -28); c.moveTo(-8, -21); c.lineTo(-2, -28); c.stroke();
+      c.lineWidth = 2.2 * LW; c.strokeStyle = '#8a6238'; c.stroke(); c.lineWidth = 1.2 * LW; c.strokeStyle = '#d8b878'; c.beginPath(); c.moveTo(7, -28); c.lineTo(7, -18); c.stroke(); c.beginPath(); c.arc(7, -16, 2.4, 0, 6.283); c.stroke();
+      c.beginPath(); c.rect(2, -8, 14, 8); ink(c, '#9a7a52', 1.2); poly(c, [0, -8, 9, -13, 18, -8]); ink(c, '#7a6a5a', 1.1); },
+    // o Altar: pirâmide de degraus clara com o sol vermelho em cima (um obelisco escuro sumia entre as pedras pontudas do ermo)
+    sol(c) { for (const [w, y0, col] of [[16, 0, '#d8a070'], [11.5, -6, '#e0ae7e'], [7, -12, '#e8bc8c']]) { c.beginPath(); c.rect(-w, y0 - 6, w * 2, 6); ink(c, col, 1.2); }
+      c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(0, -18, 16, 18); c.beginPath(); c.arc(0, -25, 5.5, 0, 6.283); ink(c, '#e0503a', 1.2);
+      c.lineWidth = 1.3 * LW; c.strokeStyle = '#e8a03a'; c.lineCap = 'round'; for (let i = 0; i < 7; i++) { const a = Math.PI + (i + 0.5) / 7 * Math.PI; c.beginPath(); c.moveTo(Math.cos(a) * 8, -25 + Math.sin(a) * 8); c.lineTo(Math.cos(a) * 11, -25 + Math.sin(a) * 11); c.stroke(); } },
+  };
+  function regionMark(c, id, x, y, k, col) {
+    const fn = MARK[id]; if (!fn) return regionIcon(c, x, y, k, col);
+    c.save(); c.translate(x, y); c.scale(k, k); c.lineJoin = 'round';
+    c.fillStyle = 'rgba(20,14,8,.22)'; c.beginPath(); c.ellipse(2, 1, 16, 4, 0, 0, 6.283); c.fill();
+    fn(c); c.restore();
+  }
+  /** Subregião sem desenho próprio: uma bandeirola num mastro, na cor do lugar. */
   function regionIcon(c, x, y, k, col) {
     c.save(); c.translate(x, y); c.scale(k, k);
     c.fillStyle = 'rgba(20,14,8,.22)'; c.beginPath(); c.ellipse(1, 1, 7, 2.4, 0, 0, 6.283); c.fill();
@@ -571,7 +626,7 @@
     if (kind === 'hero') heroIcon(c, mx, 33, 1, 0, false);
     else if (kind === 'cave' || kind === 'cleared' || kind === 'locked') caveIcon(c, mx - (kind !== 'cave' ? 3 : 0), 30, 1.2, kind === 'cleared', kind === 'locked');
     else if (kind === 'journey') journeyIcon(c, mx, 18, 1.3);
-    else if (kind === 'region') regionIcon(c, mx, 31, 1.15, '#8fae7a');
+    else if (kind === 'region') regionMark(c, 'feira', mx, 33, 1.1, '#e0a83a');
     else {
       const ps = [[mx - 11, 21, 10], [mx + 1, 15, 12], [mx + 12, 22, 9]];
       c.beginPath(); for (const [x, y, r] of ps) { c.moveTo(x + r + 2, y); c.arc(x, y, r + 2, 0, 6.283); } c.fillStyle = INK; c.fill();
