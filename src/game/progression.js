@@ -134,6 +134,9 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
   function cleanId(v, ok, fb) { return typeof v === 'string' && ok(v) ? v : fb; }
   Game.sanitize = function (s) {
     if (!s || typeof s !== 'object' || !s.hero || typeof s.hero !== 'object') throw new Error('save sem herói');
+    // save v3 chamado direto (testes, importação): a árvore própria do Morto-Vivo devolve os pontos de linhagem antes da leitura
+    // deles. Só mexe no herói (a versão fica para as checagens de v1/v2 lá embaixo); pelo Save, a MIGRATIONS[3] já fez e s.v é 4
+    if ((+s.v || 1) < 4 && Game.refundCova) Game.refundCova(s.hero);
     const h = s.hero, origin = cleanId(h.origin, valid.origin, 'humano'), O = D.origins[origin];
     const out = { v: AoB.SAVE_VERSION, seed: num(s.seed, 1, 1, 4294967295) | 0 || 1, rngState: num(s.rngState, 1, 1, 4294967295) | 0 || 1, createdAt: num(s.createdAt, Date.now()), savedAt: num(s.savedAt, Date.now()), playSeconds: num(s.playSeconds, 0, 0, 1e9) };
     const attrs = {}; for (const k of D.attrs) attrs[k] = Math.round(num(h.attrs && h.attrs[k], 4, 1, 99));

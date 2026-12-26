@@ -48,49 +48,59 @@
   }
 
   // ---------- depois: a rede ----------
-  function webBox(redraw) {
-    const hero = Run.state.hero, L = D.lineages[hero.lineage], box = el('div', { class: 'stack lin-web-box', style: { '--lin': L.color } });
-    box.append(el('div', { class: 'row wrap' }, UI.chip(L.icon, L.name, 'chip--gold'), UI.chip('star', `${hero.linPoints} ponto(s) de linhagem`), el('span', { class: 'grow' }),
-      UI.btn('Renunciar', { variant: 'ghost', cls: 'btn--sm', icon: 'close', sfx: 'none', tip: 'Abandonar a linhagem (os pontos voltam).', onClick: async () => {
-        if (!(await UI.confirm({ title: `Renunciar a ${L.name}?`, text: 'O dom, a fraqueza e as técnicas somem. Os pontos gastos voltam para uma linhagem futura, mas as Essências do rito não.', yes: 'Renunciar', no: 'Manter', danger: true }))) return;
-        Game.renounceLineage(hero); AoB.Audio.play('debuff', { vol: 0.6 }); AoB.bus.emit('look-changed'); Run.save(); redraw(); } })));
-    box.append(el('div', { class: 'lin-line' }, el('span', { html: I().svg(L.gift.icon, 16) }), el('span', null, el('b', null, L.gift.name + ': '), L.gift.text)),
-      el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)));
-    // a rede: 4 colunas x 3 linhas, linhas SVG entre os nós (douradas quando os dois lados já foram aprendidos)
-    const web = el('div', { class: 'lin-web', role: 'group', 'aria-label': 'Rede de ' + L.name }), svg = g.document.createElementNS(SVGNS, 'svg');
-    svg.setAttribute('viewBox', '0 0 400 150'); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'lin-links'); web.append(svg);
+  // A rede serve à linhagem (4 colunas) e à árvore própria de vertente (Morto-Vivo: 5 colunas, coroas na última). Linhas SVG entre
+  // cada nó e os que ele pede (douradas quando os dois lados já foram aprendidos); o nó escolhido abre o cartão de baixo.
+  function netView(o) {      // o = { hero, nodes, cols, key, label }
+    const hero = o.hero, W = o.cols * 100, H = 150;
+    const web = el('div', { class: 'lin-web' + (o.cols > 4 ? ' lin-web--wide' : ''), role: 'group', 'aria-label': o.label }), svg = g.document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'lin-links'); web.append(svg);
     const pos = n => [50 + n.col * 100, 25 + n.row * 50];
-    for (const n of L.nodes) for (const r of n.req) {
+    for (const n of o.nodes) for (const r of n.req) {
       const a = pos(D.linNodes[r]), b = pos(n), ln = g.document.createElementNS(SVGNS, 'line'), lit = hero.linNodes.includes(r) && hero.linNodes.includes(n.id), open = hero.linNodes.includes(r);
       ln.setAttribute('x1', a[0]); ln.setAttribute('y1', a[1]); ln.setAttribute('x2', b[0]); ln.setAttribute('y2', b[1]); ln.setAttribute('class', lit ? 'is-lit' : open ? 'is-open' : '');
       svg.append(ln);
     }
-    if (!linSel[hero.lineage] || !D.linNodes[linSel[hero.lineage]]) linSel[hero.lineage] = (L.nodes.find(n => Game.linNodeState(hero, n.id) === 'available') || L.nodes[0]).id;
-    for (const n of L.nodes) {
-      const st = Game.linNodeState(hero, n.id), [x, y] = pos(n);
-      const b = el('button', { class: `lin-node is-${st}${linSel[hero.lineage] === n.id ? ' is-sel' : ''}`, type: 'button', style: { left: x / 4 + '%', top: y / 1.5 + '%' }, 'aria-pressed': String(linSel[hero.lineage] === n.id),
-        'aria-label': `${n.name}, ${{ learned: 'aprendido', available: 'pode aprender', poor: 'faltam pontos', locked: 'bloqueado' }[st]}` },
+    if (!linSel[o.key] || !o.nodes.some(n => n.id === linSel[o.key])) linSel[o.key] = (o.nodes.find(n => Game.linNodeState(hero, n.id) === 'available') || o.nodes[0]).id;
+    for (const n of o.nodes) {
+      const st = Game.linNodeState(hero, n.id), [x, y] = pos(n), sel = linSel[o.key] === n.id;
+      // a coroa tem outro formato (não só outra cor): o ícone num escudo quadrado, com a borda dupla
+      const b = el('button', { class: `lin-node is-${st}${n.crown ? ' is-crown' : ''}${sel ? ' is-sel' : ''}`, type: 'button', style: { left: x / W * 100 + '%', top: y / H * 100 + '%' }, 'aria-pressed': String(sel),
+        'aria-label': `${n.name}${n.crown ? ' (coroa)' : ''}, ${{ learned: 'aprendido', available: 'pode aprender', poor: 'faltam pontos', locked: 'bloqueado' }[st]}` },
         el('span', { class: 'lin-node__ico', html: I().svg(n.icon, 22) }), el('span', { class: 'lin-node__name' }, n.name), el('span', { class: 'lin-node__cost' }, String(n.cost)));
-      b.addEventListener('click', () => { linSel[hero.lineage] = n.id; AoB.Audio.play('ui_tab'); redraw(); });
+      b.addEventListener('click', () => { linSel[o.key] = n.id; AoB.Audio.play('ui_tab'); o.redraw(); });
       web.append(b);
     }
-    box.append(web);
-    // detalhe do nó escolhido: o que faz, o que pede e o botão
-    const n = D.linNodes[linSel[hero.lineage]], st = Game.linNodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
+    return web;
+  }
+  /** O cartão do nó escolhido: o que faz, o que pede e o botão. pts = { left, name, hint } diz de onde sai o custo. */
+  function nodeCard(redraw, hero, n, pts, banner) {
+    const st = Game.linNodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
+    const lock = st === 'locked' && Game.subNodeLock ? Game.subNodeLock(hero, n) : null;
     const reqTxt = n.req.length ? 'Pede um destes: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : 'Começo da rede.';
-    const meta = sk ? [sk.cost && sk.cost.mp ? sk.cost.mp + ' PM' : '', sk.hpCost ? Math.round(sk.hpCost * 100) + '% da vida' : '', sk.cd ? 'recarga ' + sk.cd : '', Array.isArray(sk.range) ? `alcance ${sk.range[0]}–${sk.range[1]}` : ''].filter(Boolean).join(' · ') : 'Passiva';
+    const meta = sk ? [sk.cost && sk.cost.mp ? sk.cost.mp + ' PM' : '', sk.hpCost ? Math.round(sk.hpCost * 100) + '% da vida' : '', sk.cd ? 'recarga ' + sk.cd : '', Array.isArray(sk.range) ? `alcance ${sk.range[0]}–${sk.range[1]}` : ''].filter(Boolean).join(' · ') : n.crown ? 'Coroa (passiva)' : 'Passiva';
     const act = st === 'learned' ? UI.chip('check', 'Aprendido', 'chip--gold')
       : UI.btn(st === 'available' ? `Aprender (${n.cost})` : st === 'poor' ? 'Faltam pontos' : 'Bloqueado', { variant: st === 'available' ? 'primary' : 'ghost', cls: 'btn--sm', icon: st === 'locked' ? 'lock' : 'plus', sfx: 'none',
-        disabled: st !== 'available', why: st === 'locked' ? reqTxt : `Custa ${n.cost} ponto(s); você tem ${hero.linPoints}. Cada nível dá 1.`,
-        onClick: () => { if (!Game.learnLinNode(hero, n.id)) return; AoB.Audio.play('unlock'); AoB.Audio.play('reveal_uncommon', { delay: 0.1, vol: 0.7 }); UI.banner(n.name, L.name, { kind: 'gold', ms: 1300 }); Run.save(); redraw(); } });
-    box.append(el('div', { class: 'card row lin-detail' }, el('span', { class: 'lin-ico', html: I().svg(n.icon, 24) }),
-      el('div', { class: 'grow' }, el('div', { class: 'item__name' }, n.name, ' ', el('span', { class: 'chip chip--sm' }, sk ? 'Técnica' : 'Passiva')), el('div', { class: 'item__meta' }, sk ? sk.desc : n.desc),
-        el('div', { class: 'item__meta' }, meta + ' · ' + reqTxt)), act));
+        disabled: st !== 'available', why: st === 'locked' ? (lock ? lock + '.' : reqTxt) : `Custa ${n.cost} ${pts.name}; você tem ${Math.max(0, pts.left)}. ${pts.hint}`,
+        onClick: () => { if (!Game.learnLinNode(hero, n.id)) return; AoB.Audio.play('unlock'); AoB.Audio.play(n.crown ? 'reveal_rare' : 'reveal_uncommon', { delay: 0.1, vol: 0.7 }); UI.banner(n.name, banner, { kind: 'gold', ms: 1300 }); Run.save(); redraw(); } });
+    return el('div', { class: 'card row lin-detail' }, el('span', { class: 'lin-ico', html: I().svg(n.icon, 24) }),
+      el('div', { class: 'grow' }, el('div', { class: 'item__name' }, n.name, ' ', el('span', { class: 'chip chip--sm' }, sk ? 'Técnica' : n.crown ? 'Coroa' : 'Passiva')), el('div', { class: 'item__meta' }, sk ? sk.desc : n.desc),
+        el('div', { class: 'item__meta' }, meta + ' · ' + (lock || reqTxt))), act);
+  }
+  function webBox(redraw) {
+    const hero = Run.state.hero, L = D.lineages[hero.lineage], box = el('div', { class: 'stack lin-web-box', style: { '--lin': L.color } });
+    box.append(el('div', { class: 'row wrap' }, UI.chip(L.icon, L.name, 'chip--gold'), UI.chip('star', `${hero.linPoints} ponto(s) de linhagem`), el('span', { class: 'grow' }),
+      UI.btn('Renunciar', { variant: 'ghost', cls: 'btn--sm', icon: 'close', sfx: 'none', tip: 'Abandonar a linhagem (os pontos voltam).', onClick: async () => {
+        if (!(await UI.confirm({ title: `Renunciar a ${L.name}?`, text: 'O dom, a fraqueza e as técnicas somem. Os pontos gastos voltam para uma linhagem futura, mas as Essências do rito não.' + (hero.sub ? ` A vertente ${D.subs[hero.sub].name} cai junto.` : ''), yes: 'Renunciar', no: 'Manter', danger: true }))) return;
+        Game.renounceLineage(hero); AoB.Audio.play('debuff', { vol: 0.6 }); AoB.bus.emit('look-changed'); Run.save(); redraw(); } })));
+    box.append(el('div', { class: 'lin-line' }, el('span', { html: I().svg(L.gift.icon, 16) }), el('span', null, el('b', null, L.gift.name + ': '), L.gift.text)),
+      el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)));
+    box.append(netView({ hero, nodes: L.nodes, cols: 4, key: hero.lineage, label: 'Rede de ' + L.name, redraw }));
+    box.append(nodeCard(redraw, hero, D.linNodes[linSel[hero.lineage]], { left: hero.linPoints, name: 'ponto(s) de linhagem', hint: 'Cada nível dá 1.' }, L.name));
     if (D.subs) box.append(subBox(redraw));
     return box;
   }
 
-  // ---------- a vertente (src/game/sublineages.js): desperta, os três nós dela; antes, onde fica o rito de cada uma ----------
+  // ---------- a vertente (src/game/sublineages.js): desperta, os nós dela; antes, onde fica o rito de cada uma ----------
   function subBox(redraw) {
     const hero = Run.state.hero, subs = (D.subOrder || []).map(id => D.subs[id]).filter(S => S.from.includes(hero.lineage));
     if (!subs.length) return null;
@@ -106,7 +116,8 @@
       el('div', { class: 'row', style: { gap: '.5rem', alignItems: 'center' } }, el('span', { class: 'lin-ico', html: I().svg(S.icon, 24), style: { color: S.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Vertente: ${S.name}`), el('div', { class: 'item__meta' }, S.oath))),
       el('div', { class: 'lin-line' }, el('span', { html: I().svg(S.gift.icon, 16) }), el('span', null, el('b', null, S.gift.name + ': '), S.gift.text)),
       el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, S.flaw)));
-    for (const n of S.nodes) {
+    if (S.points) box.append(...ownTree(redraw, hero, S));
+    else for (const n of S.nodes) {
       const st = Game.linNodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
       const act = st === 'learned' ? UI.chip('check', 'Aprendido', 'chip--gold') : UI.btn(st === 'available' ? `Aprender (${n.cost})` : st === 'poor' ? `${n.cost} pontos` : 'Bloqueado', { variant: st === 'available' ? 'primary' : 'ghost', cls: 'btn--sm', icon: st === 'locked' ? 'lock' : 'plus', sfx: 'none',
         disabled: st !== 'available', why: st === 'locked' ? 'Pede um dos dois primeiros nós da vertente.' : `Custa ${n.cost} ponto(s); você tem ${hero.linPoints}.`,
@@ -121,6 +132,22 @@
       box.append(row);
     }
     return box;
+  }
+  // a árvore própria (Morto-Vivo): os Pontos de Cova, Reenterrar, a rede 5 × 3 e o cartão do nó
+  function ownTree(redraw, hero, S) {
+    const P = S.points, total = Game.subPoints(hero), left = Game.subLeft(hero), lv = hero.level;
+    const next = lv < P.from ? P.from : P.from + P.every * (Math.floor((lv - P.from) / P.every) + 1), ck = Game.canRebury(hero);
+    const cost = Object.keys(P.rebury).map(m => Game.matLabel(m, P.rebury[m])).join(', ');
+    const head = el('div', { class: 'row wrap lin-own' }, UI.chip('skull', `${Math.max(0, left)} de ${total} ${P.name}`, left > 0 ? 'chip--gold' : ''),
+      next <= Game.MAX_LEVEL ? el('span', { class: 'item__meta' }, `+1 no nível ${next}`) : null, el('span', { class: 'grow' }),
+      UI.btn('Reenterrar', { variant: 'ghost', cls: 'btn--sm', icon: 'refresh', sfx: 'none', disabled: !ck.ok, why: ck.why || '', tip: `Desaprende a árvore inteira (os pontos voltam) por ${cost}.`, onClick: async () => {
+        if (!(await UI.confirm({ title: 'Reenterrar?', icon: 'skull', text: `Todos os nós do ${S.name} voltam para a terra e as técnicas saem da barra. Os ${P.name} voltam inteiros para escolher de novo. Custa ${cost}.`, yes: 'Reenterrar', no: 'Manter' }))) return;
+        if (!Game.rebury(hero)) return; AoB.Audio.play('debuff', { vol: 0.5 }); AoB.Audio.play('ui_back', { delay: 0.15, vol: 0.4 }); UI.toast(`Árvore reenterrada: ${total} ${P.name} livres.`, { icon: 'skull' }); Run.save(); redraw(); } }));
+    // a fileira diz o caminho; a coluna da direita, a coroa (texto, não só cor: cada leitura tem palavra)
+    const legend = el('div', { class: 'item__meta lin-rows' }, (S.rows || []).map((r, i) => `${['Em cima', 'No meio', 'Embaixo'][i]}: ${r}`).join(' · ') + ` · À direita, as coroas: uma só, com ${P.crownAt} pontos gastos.`);
+    const key = 'sub:' + S.id, web = netView({ hero, nodes: S.nodes, cols: 5, key, label: 'Árvore do ' + S.name, redraw });
+    const card = nodeCard(redraw, hero, D.linNodes[linSel[key]], { left, name: P.name, hint: `+1 a cada ${P.every} níveis.` }, S.name);
+    return [head, legend, web, card];
   }
 
   /** Aba Linhagens (Mercado Arcano: where = 'arcane'; Ficha: where = 'sheet'). */
@@ -139,7 +166,16 @@
         entries: L.nodes.map(n => { const sk = n.skill && D.skills[n.skill]; return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [sk ? 'bolt' : 'check', sk ? 'técnica' : 'passiva']], text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
     }
     sec.push({ title: 'A rede', intro: 'Cada nó pede UM dos nós ligados antes dele: há dois caminhos até o último. Os pontos não dão para tudo cedo, então a ordem é a escolha. Renunciar devolve os pontos gastos.' });
-    sec.push({ title: 'Estados novos', entries: ['blind', 'ward', 'root', 'seed', 'regen', 'firm', 'fear', 'silence', 'veil'].map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
+    // vertentes com árvore própria (hoje, o Morto-Vivo): os números saem dos dados, para o guia nunca mentir depois de um ajuste
+    for (const id of D.subOrder || []) {
+      const S = D.subs[id], P = S.points; if (!P) continue;
+      const cost = Object.keys(P.rebury).map(m => Game.matLabel(m, P.rebury[m])).join(', '), all = S.nodes.reduce((a, n) => a + n.cost, 0);
+      sec.push({ title: `Árvore do ${S.name}`, intro: `A vertente tem árvore própria, paga com ${P.name} (os pontos de linhagem ficam para a linhagem). ${P.base} ao despertar, +1 a cada ${P.every} níveis a partir do ${P.from}. São ${S.nodes.length} nós em três caminhos (${(S.rows || []).join(', ')}), cada nó pede um dos ligados antes dele. As coroas, na ponta de cada caminho, são uma só por herói e pedem ${P.crownAt} pontos já gastos na árvore. A árvore inteira custa ${all}: não dá para tudo, então o caminho é a escolha. Reenterrar desaprende tudo e devolve os pontos por ${cost}.`,
+        entries: S.nodes.slice().sort((a, b) => a.row - b.row || a.col - b.col).map(n => { const sk = n.skill && D.skills[n.skill];
+          return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [n.crown ? 'crown' : sk ? 'bolt' : 'check', n.crown ? 'coroa' : sk ? 'técnica' : 'passiva'], ['flag', n.req.length ? (S.rows || [])[n.row] || '' : 'começo']],
+            text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
+    }
+    sec.push({ title: 'Estados novos', entries: ['blind', 'ward', 'root', 'seed', 'regen', 'firm', 'fear', 'silence', 'veil', 'horde', 'armless'].filter(k => D.statuses[k]).map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
     return sec;
   } });
 })(typeof window !== 'undefined' ? window : globalThis);

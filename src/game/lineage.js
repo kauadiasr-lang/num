@@ -155,11 +155,14 @@
     const n = D.linNodes[id]; if (!n || (n.sub ? n.sub !== hero.sub || !hero.sub : n.lineage !== hero.lineage)) return 'locked';
     if (hero.linNodes.includes(id)) return 'learned';
     if (n.req.length && !n.req.some(r => hero.linNodes.includes(r))) return 'locked';
+    // árvore própria da vertente (Morto-Vivo): a coroa e os Pontos de Cova, que saem do nível (src/game/sublineages.js)
+    if (n.sub && Game.subOwnPoints && Game.subOwnPoints(n.sub)) return Game.subNodeLock(hero, n) ? 'locked' : Game.subLeft(hero) >= n.cost ? 'available' : 'poor';
     return (hero.linPoints || 0) >= n.cost ? 'available' : 'poor';
   };
   Game.learnLinNode = function (hero, id) {
     if (Game.linNodeState(hero, id) !== 'available') return false; const n = D.linNodes[id];
-    hero.linPoints -= n.cost; hero.linNodes.push(id);
+    if (!(n.sub && Game.subOwnPoints && Game.subOwnPoints(n.sub))) hero.linPoints -= n.cost;     // Pontos de Cova: nada a descontar
+    hero.linNodes.push(id);
     if (n.skill && !hero.loadout.includes(n.skill) && hero.loadout.length < 6) hero.loadout.push(n.skill);
     return true;
   };

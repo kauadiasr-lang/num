@@ -1623,7 +1623,7 @@ section('covis trancados', () => {
     const old = { v: 2, world: { caves: { costa: { wk: 1, lv: 5, room: 1, chest: false } }, journeys: { kharzum: { ch: 1, day: 3 } } } }; G.migrateUnlocks(old);
     ok('migração v2→v3: covil já visitado e covil da jornada aceita chegam abertos; os outros ficam com a missão nova', old.v === 3 && old.world.unlock.costa.s === 2 && old.world.unlock.serra.s === 3 && !old.world.unlock.campos && !old.world.unlock.bosque, old.world.unlock);
     const viaSan = G.sanitize(Object.assign(JSON.parse(JSON.stringify(mk(12))), { v: 2 }));
-    ok('a versão do save é 3; sanitize de um save v2 passa pela migração (covil nenhum tocado: tudo fechado)', AoB.SAVE_VERSION === 3 && viaSan.v === 3 && !viaSan.world.unlock && G.unlockGoals(viaSan).length === 0); }
+    ok('a versão do save é a atual (3+); sanitize de um save v2 passa pela migração (covil nenhum tocado: tudo fechado)', AoB.SAVE_VERSION >= 3 && viaSan.v === AoB.SAVE_VERSION && !viaSan.world.unlock && G.unlockGoals(viaSan).length === 0); }
   // 11) rastreador
   { const st = mk(40); G.unlockAccept(st, 'costa'); G.unlockAccept(st, 'campos'); G.unlockStone(st, 'meio'); const gs = G.unlockGoals(st);
     ok('rastreador: uma linha por missão aceita, com a contagem das pedras', gs.length === 2 && gs[0].id === 'costa' && /\(1\/3\)/.test(gs[1].goal), gs.map(x => x.goal)); }
@@ -2122,7 +2122,8 @@ section('subregiões e vertentes', () => {
   const R = G.ROAD, RO = D.regionOrder, SO = D.subOrder;
   ok('10 subregiões, cada uma com regra, placa, saída e ícone que existe', RO.length === 10 && RO.every(id => { const X = D.regions[id]; return X.name && X.rule && X.sign && iconNames.has(X.icon) && X.places.some(p => p.kind === 'exit') && D.regionKits[X.kit]; }));
   ok('5 vertentes, cada uma de uma subregião diferente e de linhagens que existem', SO.length === 5 && new Set(SO.map(k => D.subs[k].region)).size === 5 && SO.every(k => D.regions[D.subs[k].region] && D.subs[k].from.length && D.subs[k].from.every(l => D.lineages[l]) && iconNames.has(D.subs[k].icon)));
-  ok('cada vertente: 3 nós (2, 2 e 3 pontos), os dois primeiros com técnica que existe, o terceiro pede um deles', SO.every(k => { const N = D.subs[k].nodes; return N.length === 3 && N.map(n => n.cost).join() === '2,2,3' && N.slice(0, 2).every(n => D.skills[n.skill]) && N[2].req.length && N[2].req.every(r => N.slice(0, 2).some(n => n.id === r)) && N.every(n => D.linNodes[n.id] && D.linNodes[n.id].sub === k); }));
+  // o Morto-Vivo tem árvore própria (seção "árvore do Morto-Vivo"); as outras quatro seguem com 3 nós pagos com pontos de linhagem
+  ok('cada vertente sem árvore própria: 3 nós (2, 2 e 3 pontos), os dois primeiros com técnica que existe, o terceiro pede um deles', SO.filter(k => !D.subs[k].points).length === 4 && SO.filter(k => !D.subs[k].points).every(k => { const N = D.subs[k].nodes; return N.length === 3 && N.map(n => n.cost).join() === '2,2,3' && N.slice(0, 2).every(n => D.skills[n.skill]) && N[2].req.length && N[2].req.every(r => N.slice(0, 2).some(n => n.id === r)) && N.every(n => D.linNodes[n.id] && D.linNodes[n.id].sub === k); }));
   // na estrada: nenhuma subregião em cima da placa do meio nem colada em outra, em toda viagem possível
   const trips = []; for (const a of Object.keys(D.cityBiome)) { trips.push([a, null]); for (const b of Object.keys(D.cityBiome)) if (b !== a) trips.push([a, b]); }
   const badTrip = trips.find(([a, b]) => { const sp = G.regionSpots(a, b); return sp.some((s, i) => s.x < 2000 || s.x > R.LEN - 2000 || Math.abs(s.x - R.CROSS) < R.CROSS_R + 400 || (i && s.x - sp[i - 1].x < 3000)); });
@@ -2152,8 +2153,8 @@ section('subregiões e vertentes', () => {
   ok('Juramentado: começa com o voto "sem recuar", que trava o recuo e paga +20% de XP', st.hero.vow === 'recuo' && G.vowRule(st.hero).noRetreat && G.subXpMul(st.hero) === 1.2 && G.setVow(st.hero, 'pocao') && G.vowRule(st.hero).noItems);
   // o rito: nível, linhagem e uma vertente por herói; renunciar devolve os pontos
   ok('rito: pede nível 16, a linhagem certa, e uma vertente só', !G.canStartSubRite(mk('sangue', 15), 'zumbi').ok && /Brota de/.test(G.canStartSubRite(mk('luz'), 'zumbi').why) && /já carrega/.test(G.canStartSubRite(st, 'brasa').why));
-  st = mk('sangue'); st.hero.linPoints = 0; G.grantSub(st, 'zumbi'); G.learnLinNode(st.hero, 'zb_1'); const lp = st.hero.linPoints; G.dropSub(st.hero);
-  ok('despertar dá 2 pontos; largar devolve o que foi gasto e tira a técnica da barra', lp === 0 && st.hero.linPoints === 2 && !st.hero.sub && !st.hero.loadout.includes(D.linNodes.zb_1.skill));
+  st = mk('natureza'); st.hero.linPoints = 0; G.grantSub(st, 'fera'); G.learnLinNode(st.hero, 'fe_1'); const lp = st.hero.linPoints; G.dropSub(st.hero);
+  ok('despertar (vertente de 3 nós) dá 2 pontos; largar devolve o que foi gasto e tira a técnica da barra', lp === 0 && st.hero.linPoints === 2 && !st.hero.sub && !st.hero.loadout.includes(D.linNodes.fe_1.skill));
   // roubo e procurado: o dono pega, vira hostil, sobe uma estrela; pagar o mural zera
   st = mk(null); const W = G.stealWindow(st, 0); const miss = G.stealTry(st, 0, W.a > 0.5 ? 0.02 : 0.98);
   ok('roubo errado: estrela de procurado e o dono da banca vira hostil', miss.caught && st.hero.bounty === 1 && G.regionHostile(st, 'desterrados', G.regionCast(st, 'desterrados')[0]) && !G.stealTry(st, 0, (W.a + W.b) / 2).ok);
@@ -2493,6 +2494,104 @@ section('os 10 itens das subregiões (ferramentas, peças e regras)', () => {
   // celular deitado (até 460 px de altura): a coluna do boneco não cabe as ferramentas (medido: passavam 55 px da janela a 844×390)
   const css = rd('css/game.css'), inv = rd('src/ui/inventory.js');
   ok('Inventário no celular: as ferramentas vão para o painel de detalhe (e só lá)', /\.inv__tools--detail \{ display: none; \}/.test(css) && /\.inv__left > \.inv__tools \{ display: none; \} \.inv__tools--detail \{ display: flex;/.test(css) && /inv__tools inv__tools--detail/.test(inv) && /renderTools\(\); renderDetail\(\)/.test(inv));
+});
+
+section('árvore do Morto-Vivo (Pontos de Cova)', () => {
+  // pedido do usuário: as vertentes com árvores próprias, a do zumbi primeiro. 13 nós em rede 5 × 3, uma coroa só, pontos do nível
+  const S = D.subs.zumbi, N = S.nodes, P = S.points, byId = Object.fromEntries(N.map(n => [n.id, n]));
+  ok('13 nós, posições únicas na rede 5 × 3, a Mordida sozinha na coluna 0', N.length === 13 && new Set(N.map(n => n.col + ':' + n.row)).size === 13 && N.every(n => n.col >= 0 && n.col <= 4 && n.row >= 0 && n.row <= 2)
+    && N.filter(n => !n.req.length).map(n => n.id).join() === 'zb_1' && byId.zb_1.col === 0);
+  ok('cada nó pede um nó da própria árvore numa coluna anterior; técnicas e ícones existem', N.every(n => n.req.every(r => byId[r] && byId[r].col < n.col) && (!n.skill || D.skills[n.skill]) && (n.skill || n.desc) && iconNames.has(n.icon) && D.linNodes[n.id] === n && n.sub === 'zumbi'));
+  ok('3 coroas na coluna 4 (3 pontos cada); a árvore custa 25 e, com uma coroa, 19', N.filter(n => n.crown).length === 3 && N.filter(n => n.crown).every(n => n.col === 4 && n.cost === 3) && N.reduce((a, n) => a + n.cost, 0) === 25);
+  ok('as técnicas novas usam estados que existem (Horda e Sem Braço com desenho e texto)', ['z_moan', 'z_burst', 'z_arm', 'z_feign', 'z_horde', 'z_devour'].every(id => D.skills[id] && D.skills[id].desc && D.skills[id].status.every(x => D.statuses[x.id]))
+    && ['horde', 'armless'].every(id => D.statuses[id] && iconNames.has(D.statuses[id].icon) && D.statuses[id].desc));
+  const mk = (lv = 16) => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.hero.level = lv; st.hero.lineage = 'sangue'; st.hero.linPoints = 0; st.world.time = 22; G.grantSub(st, 'zumbi'); return st; };
+  let st = mk(16); const h = st.hero;
+  ok('Pontos de Cova: 3 no rito, +1 a cada 4 níveis (40: 9, 75: 17), mais o bônus do Rei', G.subPoints(h) === 3 && G.subPoints(Object.assign({}, h, { level: 40 })) === 9 && G.subPoints(Object.assign({}, h, { level: 75 })) === 17 && G.subPoints(Object.assign({}, h, { level: 75, subBonus: 2 })) === 19);
+  ok('despertar o Morto-Vivo não mexe nos pontos de linhagem (os Pontos de Cova são outros)', h.linPoints === 0 && G.subLeft(h) === 3);
+  ok('nó ligado primeiro: o Gemido pede a Mordida', G.linNodeState(h, 'zb_gemido') === 'locked' && G.linNodeState(h, 'zb_1') === 'available');
+  G.learnLinNode(h, 'zb_1'); G.learnLinNode(h, 'zb_gemido'); G.learnLinNode(h, 'zb_braco');
+  ok('3 nós de 1 ponto gastam os 3 Pontos de Cova, sem tocar nos de linhagem; a técnica entra na barra', h.linPoints === 0 && G.subLeft(h) === 0 && G.linNodeState(h, 'zb_2') === 'poor' && h.loadout.includes('z_moan') && h.loadout.includes('z_arm'));
+  ok('atalho: o Fingir de Morto abre o Estouro e o Devorar (cada nó pede UM dos ligados)', byId.zb_estouro.req.includes('zb_fingir') && byId.zb_devorar.req.includes('zb_fingir'));
+  st = mk(75); const k = st.hero; st.hero.subBonus = 2;          // 75 + a bênção do Rei: 19, a árvore inteira com uma coroa
+  for (const id of ['zb_1', 'zb_gemido', 'zb_3', 'zb_braco']) G.learnLinNode(k, id);
+  ok(`coroa: fechada com menos de ${P.crownAt} gastos, e o motivo diz quanto falta`, G.linNodeState(k, 'zb_peste') === 'locked' && /pede 12 pontos gastos/.test(G.subNodeLock(k, byId.zb_peste)));
+  for (const id of ['zb_fingir', 'zb_estouro', 'zb_semdor', 'zb_2', 'zb_horda', 'zb_devorar']) G.learnLinNode(k, id);
+  const spent = G.subSpent(k);
+  ok('com 12 ou mais gastos, as três coroas abrem', spent >= 12 && ['zb_peste', 'zb_carne', 'zb_rei'].every(id => G.linNodeState(k, id) === 'available'), spent);
+  G.learnLinNode(k, 'zb_rei');
+  ok('uma coroa só: depois do Rei da Cova, as outras duas fecham e dizem por quê', G.linNodeState(k, 'zb_peste') === 'locked' && /Uma coroa só/.test(G.subNodeLock(k, byId.zb_carne)) && !G.learnLinNode(k, 'zb_carne'));
+  ok('Reenterrar: pede 2 Terras de Cova', !G.canRebury(k).ok && /Terra/.test(G.canRebury(k).why));
+  k.mats.terra_cova = 3; const sk0 = k.loadout.length;
+  ok('Reenterrar: cobra 2 Terras, a árvore volta inteira e as técnicas dela saem da barra', G.rebury(k) && k.mats.terra_cova === 1 && G.subSpent(k) === 0 && !k.linNodes.some(id => D.linNodes[id].sub === 'zumbi') && !k.loadout.some(x => x.startsWith('z_')) && k.loadout.length < sk0);
+  st = mk(30); G.learnLinNode(st.hero, 'zb_1'); const lp0 = st.hero.linPoints; G.dropSub(st.hero);
+  ok('largar o Morto-Vivo não devolve pontos de linhagem (não foram gastos) e tira a Mordida da barra', st.hero.linPoints === lp0 && !st.hero.sub && !st.hero.loadout.includes('z_bite'));
+  // save: o Morto-Vivo de antes (nós pagos com pontos de linhagem) recebe os pontos de volta e mantém os nós
+  const old = mk(18); old.hero.linNodes = ['sg_1', 'zb_1', 'zb_2', 'zb_3']; old.hero.linPoints = 1; old.v = 3;
+  const viaSan = G.sanitize(JSON.parse(JSON.stringify(old)));
+  ok('save v3 → v4 (sanitize direto): os 7 pontos de linhagem dos 3 nós voltam e os nós ficam', viaSan.v === AoB.SAVE_VERSION && viaSan.hero.linPoints === 8 && ['zb_1', 'zb_2', 'zb_3'].every(id => viaSan.hero.linNodes.includes(id)));
+  const mig = G.migrateCova(JSON.parse(JSON.stringify(old))), viaMig = G.sanitize(mig);
+  ok('save v3 → v4 pela migração do Save: devolve uma vez só (sem pagar em dobro no sanitize)', mig.v === 4 && viaMig.hero.linPoints === 8 && /MIGRATIONS\[3\] = Game\.migrateCova/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/sublineages.js'), 'utf8')));
+  ok('Morto-Vivo antigo no nível 18: 4 de Cova gastos de 3 — os nós ficam, só não entra nó novo', G.subLeft(viaSan.hero) === -1 && G.linNodeState(viaSan.hero, 'zb_braco') === 'poor' && G.linNodeState(viaSan.hero, 'zb_1') === 'learned');
+  const vamp = mk(20); vamp.hero.sub = null; vamp.hero.linNodes = ['sg_1']; vamp.hero.linPoints = 2; vamp.v = 3;
+  ok('save v3 de quem não é Morto-Vivo: nada muda', G.sanitize(JSON.parse(JSON.stringify(vamp))).hero.linPoints === 2);
+  ok('save: bônus de Cova guardado e limitado', G.sanitize(JSON.parse(JSON.stringify(Object.assign(mk(20), { v: 4 }), (k2, v) => k2 === 'subBonus' ? 99 : v))).hero.subBonus === 9 || (s2 => { s2.hero.subBonus = 99; return G.sanitize(s2).hero.subBonus === 9; })(JSON.parse(JSON.stringify(mk(20)))));
+
+  // ---- em luta ----
+  const Z = G.ITEM_RULES.sl_zumbi;
+  const duel = (nodes, o = {}) => {
+    const s1 = mk(o.lv || 40); s1.hero.linNodes = nodes.slice(); s1.hero.loadout = o.loadout || [];
+    const foe = Object.assign({}, D.rivals.thalion, { id: 'tz_' + nodes.length, bag: o.bag || {} });
+    const B = C.create({ hero: G.fighterFromHero(s1.hero), foe: G.fighterFromFoe(foe), seed: o.seed || 7, foeDef: foe }); B.out = [];
+    return B;
+  };
+  const plague = (B, f, n) => { for (let i = 0; i < n; i++) B.addStatus(f, 'plague', 4, { src: B.p }); return f.status.plague.stacks; };
+  let B = duel(['zb_1']);
+  ok('Estouro: sem Praga no alvo não sai (e diz por quê)', (B.p.cd = {}, B.p.mp = 99, !C.skillLegal(B, B.p, 'z_burst').ok && /Praga/.test(C.skillLegal(B, B.p, 'z_burst').why)));
+  plague(B, B.e, 3); const hp0 = B.e.hp; Z.onHit({ B, f: B.p, t: B.e, dmg: 5, skill: D.skills.z_burst });
+  ok('Estouro: colhe as 3 camadas — 21% da vida máxima e a Praga some', !B.e.status.plague && Math.abs((hp0 - B.e.hp) - Math.round(B.e.d.hpMax * 0.21 * B.p.dmgMul)) <= 1, [hp0 - B.e.hp, B.e.d.hpMax]);
+  B = duel([]); B.e.hp = Math.round(B.e.d.hpMax * 0.5); B.p.mp = 99; B.p.cd = {};
+  ok('Devorar: acima de 25% não sai; abaixo, sai', !C.skillLegal(B, B.p, 'z_devour').ok && /25%/.test(C.skillLegal(B, B.p, 'z_devour').why) && (B.e.hp = Math.round(B.e.d.hpMax * 0.2), B.p.pos = B.e.pos - 1, C.skillLegal(B, B.p, 'z_devour').ok));
+  // a cura de quem mata come antes do fim e não passa pelo corte de cura do morto (healMul −50%)
+  B = duel(['zb_devorar']); B.e.hp = 1; B.p.hp = Math.round(B.p.d.hpMax * 0.4); const ph = B.p.hp; B.p.mp = 99; B.p.cd = {}; B.p.pos = B.e.pos - 1; B.p.d.acc = 999; B.waiting = true; B.turnStarted = true; B.turnOf = 'p';
+  const evD = C.act(B, { type: 'skill', id: 'z_devour' });
+  ok('Devorar que mata: cura 30% da vida inteira (sem o corte do morto) antes do fim da luta', B.result === 'win' && B.p.hp - ph === Math.round(B.p.d.hpMax * 0.3) && evD.findIndex(e => e.t === 'heal') < evD.findIndex(e => e.t === 'end'), [B.p.hp - ph, B.result]);
+  B = duel([]); B.addStatus(B.e, 'horde', 3, { src: B.p }); const he = B.e.hp; B.turnOf = 'e'; B.turnStarted = false; C.advance(B);
+  ok('Horda: no começo do turno do alvo, morde (3% da vida) e deixa uma camada de Praga', B.e.status.plague && B.e.status.plague.stacks >= 1 && he - B.e.hp >= Math.round(B.e.d.hpMax * 0.03) - 1);
+  B = duel([]); B.addStatus(B.e, 'root', 2, { src: B.p }); B.p.pos = 0; B.e.pos = 9; const pe = B.e.pos; B.turnOf = 'e'; B.turnStarted = false; C.advance(B);
+  ok('Mão da Cova consertada: Enraizar de 2 ainda prende no primeiro turno do alvo (com 1 a raiz sumia antes dele andar)', D.skills.z_grasp.status.find(x => x.id === 'root').turns === 2 && B.e.pos === pe);
+  B = duel(['zb_semdor']); const stunOk = B.addStatus(B.p, 'stun', 1, { src: B.e }), fearOk = B.addStatus(B.p, 'fear', 2, { src: B.e }), slowOk = B.addStatus(B.p, 'slow', 2, { src: B.e });
+  ok('Sem Dor: Atordoado e Apavorado não pegam (Lento pega); golpe de arma tira 10% menos', !stunOk && !fearOk && slowOk && Z.onTakeHit({ B, f: B.p, a: B.e, dmg: 100, o: { skill: { id: 'strike', mult: 1 } } }) === 90 && Z.onTakeHit({ B, f: B.p, a: B.e, dmg: 100, o: { skill: D.skills.fireball } }) === 100);
+  B = duel(['zb_carne']); plague(B, B.e, 2);
+  const saves = [0, 1, 2].map(() => !!Z.onLethal({ B, f: B.p, a: B.e }));
+  ok('Carne que Não Cai: um golpe mortal segurado por camada de Praga no oponente (2 camadas: 2 vezes)', saves.join() === 'true,true,false');
+  B = duel(['zb_peste']); B.addStatus(B.e, 'plague', 4, { src: B.p });
+  ok('Peste Andante: a Praga do morto dura 2 turnos a mais', B.e.status.plague.turns === 6);
+  B = duel(['zb_peste'], { bag: { pot_hp_s: 2 } }); plague(B, B.e, 3); const opt = C.options(B, B.e).find(x => x.type === 'item' && x.id === 'pot_hp_s');
+  ok('Peste Andante: com 3 camadas o vivo não bebe poção de vida (e o botão diz por quê)', opt && !opt.ok && /Peste Andante/.test(opt.why));
+  B = duel(['zb_rei']); C.begin(B);
+  ok('Rei da Cova: a luta começa com o oponente Enraizado; carniçal e afogado deixam o rei passar (vulto não é morto)', B.e.status.root && B.e.status.root.turns === 2 && G.deadSpare(Object.assign({}, mk(40).hero, { linNodes: ['zb_rei'] }), 'carnical') && !G.deadSpare(Object.assign({}, mk(40).hero, { linNodes: ['zb_rei'] }), 'vulto'));
+  B = duel([]); B.p.mp = 99; B.p.cd = {}; B.waiting = true; B.turnStarted = true; B.turnOf = 'p'; C.act(B, { type: 'skill', id: 'z_feign' });
+  ok('Fingir de Morto: esquiva o próximo ataque e guarda o crítico que passa pela guarda', B.p.status.evade && B.p.flags.sureCrit === true);
+  B = duel([]); B.p.mp = 99; B.p.cd = {}; B.p.pos = 2; B.e.pos = 5; B.waiting = true; B.turnStarted = true; B.turnOf = 'p'; C.act(B, { type: 'skill', id: 'z_arm' });
+  ok('Braço Solto: depois do arremesso, Sem Braço — a arma bate 30% mais fraca', B.p.status.armless && Z.modDamage({ B, f: B.p, t: B.e, skill: { id: 'strike', mult: 1 } }) === 0.7 && Z.modDamage({ B, f: B.p, t: B.e, skill: D.skills.z_moan }) === 1);
+  B = duel([]); plague(B, B.e, 1); B.addStatus(B.e, 'stun', 0); Z.onHit({ B, f: B.p, t: B.e, dmg: 0, skill: D.skills.z_arm });
+  ok('Braço Solto atordoa quem já tem Praga; Gemido piora a Praga de quem já tem', B.e.status.stun && (Z.onHit({ B, f: B.p, t: B.e, dmg: 0, skill: D.skills.z_moan }), B.e.status.plague.stacks === 2));
+  // Gemido puxa em vez de Apavorar: com Medo o alvo recuava sozinho e o zumbi gastava o turno seguinte para voltar a colar
+  B = duel([]); B.p.mp = 99; B.p.cd = {}; B.p.pos = 0; B.e.pos = 4; B.waiting = true; B.turnStarted = true; B.turnOf = 'p'; const gev = C.act(B, { type: 'skill', id: 'z_moan' });
+  ok('Gemido puxa o vivo até colar e não Apavora (o Medo fazia o alvo fugir da Mordida)', Math.abs(B.e.pos - B.p.pos) === 1 && !B.e.status.fear && D.skills.z_moan.pull && !D.skills.z_moan.status.length && gev.some(e => e.t === 'ench' && e.id === 'gemido'), [B.p.pos, B.e.pos]);
+  // a IA: com 1 camada o Estouro rende pouco e apaga o bônus da Fome Sem Fim — espera 2; com 3 é o golpe da vez (bot: Praga 39% → 44% no nível 40)
+  const aiPick = (stacks, id, d) => { let n = 0; for (let sd = 1; sd <= 40; sd++) { const b = duel(['zb_1', 'zb_gemido', 'zb_estouro'], { loadout: [id], seed: sd }); b.p.ai = 'duelista'; b.p.mp = 99; b.p.cd = {}; b.p.pos = 3; b.e.pos = 3 + d; if (stacks) plague(b, b.e, stacks); if (G.AI.choose(b, b.p).id === id) n++; } return n; };
+  const one = aiPick(1, 'z_burst', 1), three = aiPick(3, 'z_burst', 1), far = aiPick(0, 'z_moan', 4);
+  // de longe, puxar e andar empatam no peso de sempre do Poço de Gravidade (62): o Gemido sai em boa parte das vezes, não em todas
+  ok('IA: o Estouro espera 2 camadas e, com 3, quase sempre sai; o Gemido sai de longe', one <= 8 && three >= 32 && far >= 10, [one, three, far]);
+  // a tela: rede 5 × 3 com coroas, Pontos de Cova, Reenterrar e o motivo da coroa; guia com os números dos dados; a cena da luta desenha o que é do zumbi
+  const rdz = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), lui = rdz('src/ui/lineage.js'), csc = rdz('src/scenes/combat.js');
+  ok('tela e guia da árvore: rede larga, coroa com motivo, Reenterrar, guia "Árvore do"; luta com Gemido, Estouro e dano de Praga/Horda próprios',
+    /function ownTree/.test(lui) && /lin-web--wide/.test(lui) && /Game\.subNodeLock\(hero, n\)/.test(lui) && /Game\.rebury\(hero\)/.test(lui) && /Árvore do \$\{S\.name\}/.test(lui)
+    && /gemido\(ev\)/.test(csc) && /estouro\(ev\)/.test(csc) && /ev\.kind === 'plague' \|\| ev\.kind === 'horde'/.test(csc) && /\.lin-node\.is-crown/.test(rdz('css/game.css')));
+  // a IA (inimigos zumbis da etapa seguinte): Devorar é a prioridade quando abre; o Estouro sobe com as camadas
+  ok('IA: técnicas do Morto-Vivo têm vez (Devorar abaixo de 25%, Estouro com Praga, Fingir de perto)', /sk\.below/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/ai.js'), 'utf8')) && /sk\.needsFoe/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/ai.js'), 'utf8')));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

@@ -14,7 +14,7 @@
   const BANNER = { carnical: ['O carniçal ouviu você!', 'Ele corre menos que você correndo'], afogado: ['Algo sobe da poça!', 'Ele é lento: corra'], vulto: ['O vulto viu você!', 'Mais rápido que você, mas desiste longe de onde estava'] };
   const LOST = { carnical: 'O carniçal perdeu o seu rastro e voltou para a carniça.', afogado: 'O afogado desistiu e voltou para a poça.', vulto: 'O vulto desistiu e voltou a vagar.' };
 
-  /** Um passo de uma criatura. m = { kind, pup, def, mode, sus, home, react, rise, goal, wait, wary, t }; h = { hero, vx, running, catch(m), alarm(m), lost(m) } */
+  /** Um passo de uma criatura. m = { kind, pup, def, mode, sus, home, react, rise, goal, wait, wary, t }; h = { hero, vx, running, spare(kind), catch(m), alarm(m), lost(m) } */
   function step(m, dt, h) {
     const P = AoB.Data.prowlers[m.kind], p = m.pup, hero = h.hero, dx = hero.x - p.x, d = Math.abs(dx), s = Math.sign(dx) || p.facing;
     const moving = Math.abs(h.vx) > 1, running = h.running;
@@ -25,12 +25,13 @@
     switch (m.mode) {
       case 'feed':
         if (p.state !== 'feed') p.setState('feed');
+        if (h.spare && h.spare(m.kind)) return;          // Rei da Cova (Morto-Vivo): o morto que come não levanta a cabeça para outro morto
         if ((m.wait -= dt) <= 0) { m.wait = AoB.cosmetic.float(6, 12); p.facing = -p.facing; }       // vira de vez em quando (de costas não muda nada: ele ouve)
         if (m.wary > 0) m.wary -= dt;
         fill(AoB.Game.prowlSus('carnical', { d, moving, running, mode: m.wary > 0 ? 'wary' : 'feed' }));
         return;
       case 'hide':
-        if (d < P.rise) { m.mode = 'rise'; m.rise = 0; p.facing = s; p.setState('idle'); h.alarm(m); }
+        if (d < P.rise && !(h.spare && h.spare(m.kind))) { m.mode = 'rise'; m.rise = 0; p.facing = s; p.setState('idle'); h.alarm(m); }
         return;
       case 'rise':
         p.facing = s; m.rise = Math.min(1, m.rise + dt / P.react); if (m.rise >= 1) m.mode = 'chase';
@@ -94,6 +95,8 @@
     }
     const H = {
       hero, vx: 0, running: false,
+      // o carniçal e o afogado são mortos: com a coroa do Rei da Cova eles deixam o herói passar (src/game/sublineages.js)
+      spare: kind => !!(o.state && AoB.Game.deadSpare && AoB.Game.deadSpare(o.state.hero, kind)),
       // o = { ram(pup) }: montado no carneiro, a marrada da viagem derruba quem alcançou o herói e a luta não acontece
       catch: m => { if (o.ram && o.ram(m.pup)) { knock(m); return; } fight(m, false); },
       alarm: m => {

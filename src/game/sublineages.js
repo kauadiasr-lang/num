@@ -6,8 +6,10 @@
  *   Juramentado (de Vigília)                 — Mosteiro do Juramento, de dia, depois de meditar em 3 dias. Um voto trava uma ação e paga força.
  *   Máscara     (de Sombras)                 — Vila das Máscaras, depois de vestir as 3 máscaras em dias diferentes. Imita a técnica do outro.
  *   Brasa       (de Sangue Antigo)           — Altar do Sol Vermelho, ao meio-dia, 3 Cinzas Solares. O vampiro que anda no sol e queima.
- * Como entram no jogo: a vertente fica em hero.sub; os 3 nós dela moram em D.linNodes com n.sub (sem n.lineage) e usam os mesmos
- * pontos de linhagem; a regra sl_<id> entra na luta por cima da regra da linhagem (src/game/rules.js). Renunciar à linhagem leva junto. */
+ * Como entram no jogo: a vertente fica em hero.sub; os nós dela moram em D.linNodes com n.sub (sem n.lineage); a regra sl_<id>
+ * entra na luta por cima da regra da linhagem (src/game/rules.js). Renunciar à linhagem leva junto.
+ * Pontos: as vertentes de 3 nós usam os pontos de linhagem. O Morto-Vivo tem árvore própria (13 nós em rede, 3 fileiras e uma
+ * coroa no fim de cada) paga com Pontos de Cova, que saem do nível (S.points) e não disputam com a linhagem principal. */
 (function (g) {
   'use strict';
   const AoB = g.AoB, D = AoB.Data, Game = AoB.Game, RULES = Game.ITEM_RULES, { clamp } = AoB;
@@ -17,13 +19,34 @@
   Game.SUB_LEVEL = 16;
 
   D.statuses.feral = { name: 'Forma de Fera', icon: 'paw', kind: 'good', stack: 1, desc: '+25% de dano e golpes que abrem Sangramento. Não bebe poção de vida.' };
+  // Morto-Vivo: a Horda é um dano por turno que traz Praga junto (o motor lê tick: src/game/combat.js); o braço volta sozinho
+  D.statuses.horde = { name: 'Horda', icon: 'shroud', kind: 'bad', stack: 1, tick: { dmg: 0.03, add: 'plague', addTurns: 4 }, desc: 'Mãos de mortos seguram e mordem: no começo de cada turno, 3% da vida e mais uma camada de Praga.' };
+  D.statuses.armless = { name: 'Sem Braço', icon: 'fist', kind: 'bad', stack: 1, desc: 'O braço foi arremessado: a arma bate 30% mais fraca até ele voltar.' };
 
   // ---------- técnicas das vertentes ----------
   const sk = (id, o) => { D.skills[id] = Object.assign({ id, cd: 0, cost: {}, range: 'weapon', mult: 1, hits: 1, kind: 'attack', status: [], tags: [], lineage: true }, o); };
-  sk('z_bite', { name: 'Mordida Contagiosa', icon: 'skull', cost: { mp: 8 }, cd: 3, range: [1, 1], mult: 0.95, drain: 0.25, status: [{ id: 'plague', ch: 100, turns: 4 }],
+  sk('z_bite', { name: 'Mordida Contagiosa', icon: 'fang', cost: { mp: 8 }, cd: 3, range: [1, 1], mult: 0.95, drain: 0.25, status: [{ id: 'plague', ch: 100, turns: 4 }],
     desc: 'Mordida colada: Praga no alvo (mais uma camada) e cura 25% do dano (que, morto, você recebe pela metade).' });
-  sk('z_grasp', { name: 'Mão da Cova', icon: 'hand', cost: { mp: 10 }, cd: 4, range: [1, 6], mult: 0.45, status: [{ id: 'root', ch: 100, turns: 1 }, { id: 'plague', ch: 100, turns: 4 }],
+  // Enraizar por 2: o estado conta um a menos no começo do turno de quem o carrega, antes de ele agir. Com 1 a raiz sumia antes
+  // de prender qualquer passo (a Mão da Cova dizia "Enraíza por 1 turno" e não prendia nenhum) — o Enraizar da Natureza já usa 2
+  sk('z_grasp', { name: 'Mão da Cova', icon: 'hand', cost: { mp: 10 }, cd: 4, range: [1, 6], mult: 0.45, status: [{ id: 'root', ch: 100, turns: 2 }, { id: 'plague', ch: 100, turns: 4 }],
     desc: 'Uma mão sai do chão debaixo do alvo, de 1 a 6 casas: Enraíza por 1 turno e deixa Praga.' });
+  // ---- a árvore do Morto-Vivo: cada técnica é um verbo que a Praga alimenta (o Gemido semeia, o Estouro colhe, o Braço Solto
+  // atordoa quem já está doente, a Horda segura e morde, o Devorar fecha a luta) ----
+  // Gemido puxa (não assusta): o Medo fazia o alvo recuar sozinho a cada turno, e um zumbi de perto gastava o turno seguinte para
+  // voltar a colar — a bot mostrou o caminho da Praga 4–6 pontos abaixo dos outros por isso. Puxar põe o alvo na boca da Mordida.
+  sk('z_moan', { name: 'Gemido', icon: 'ghost', kind: 'cast', cost: { mp: 6 }, cd: 4, range: [1, 5], mult: 0.25, pull: true, pullFx: 'gemido', feeds: 'plague', status: [],
+    desc: 'Um gemido de dentro da cova, de 1 a 5 casas, que chama o vivo: puxa o alvo até colar em você e, se ele já tem Praga, ganha mais uma camada.' });
+  sk('z_burst', { name: 'Estouro', icon: 'sparkle', cost: { mp: 12 }, cd: 5, mult: 0.6, needsFoe: 'plague',
+    desc: 'Golpe da arma que estoura a Praga: gasta todas as camadas e tira 7% da vida máxima do alvo por camada (até 21%), sem guarda que segure.' });
+  sk('z_arm', { name: 'Braço Solto', icon: 'fist', cost: { mp: 10 }, cd: 4, range: [2, 5], mult: 1.1, selfAfter: [{ id: 'armless', turns: 3 }],
+    desc: 'Arranca o próprio braço e arremessa, de 2 a 5 casas: dano ×1,1 e, se o alvo tem Praga, Atordoa. Até o braço voltar (3 turnos), sua arma bate 30% mais fraca.' });
+  sk('z_feign', { name: 'Fingir de Morto', icon: 'sleep', kind: 'buff', cost: { mp: 8 }, cd: 5, self: [{ id: 'evade', turns: 1 }], sureCrit: true,
+    desc: 'Cai no chão como um corpo qualquer: esquiva o próximo ataque, e o seu próximo golpe que acertar é crítico e passa pela Guarda.' });
+  sk('z_horde', { name: 'Horda', icon: 'shroud', cost: { mp: 12 }, cd: 6, range: [1, 6], mult: 0.4, status: [{ id: 'slow', ch: 100, turns: 3 }, { id: 'horde', ch: 100, turns: 3 }],
+    desc: 'Mãos e bocas saem da terra em volta do alvo, de 1 a 6 casas: Lento por 3 turnos e, no começo de cada um deles, mordem (3% da vida dele) e deixam mais uma camada de Praga.' });
+  sk('z_devour', { name: 'Devorar', icon: 'heart', cost: { mp: 10 }, cd: 3, mult: 1.6, below: 0.25, killHeal: 0.3,
+    desc: 'Só em quem está abaixo de 25% da vida: golpe da arma ×1,6. Se matar, você come — cura 30% da vida inteira, sem o corte de cura do morto.' });
   sk('f_howl', { name: 'Uivo', icon: 'paw', kind: 'buff', cost: { mp: 10 }, cd: 6, self: [{ id: 'feral', turns: 4 }],
     desc: 'Vira fera por 4 turnos: +25% de dano e golpes que abrem Sangramento. Garra não segura frasco: nada de poção de vida enquanto durar.' });
   sk('f_pounce', { name: 'Bote', icon: 'fang', cost: { mp: 8 }, cd: 3, range: [2, 4], dash: 3, mult: 1.05, status: [{ id: 'bleed', ch: 70, turns: 2, power: 0.05 }],
@@ -51,15 +74,32 @@
   };
   Game.registerSub({ id: 'zumbi', name: 'Morto-Vivo', from: ['sangue', 'sombras'], region: 'necropole', icon: 'skull', color: '#8fae7a', eyes: 'ghoul', skin: '#a3ad94',
     cost: { terra_cova: 3 }, when: 'night',
+    // Pontos de Cova: 3 no rito e +1 a cada 4 níveis depois do 16 (nível 40: 9, nível 75: 17), mais os bônus de feitos (hero.subBonus).
+    // A árvore toda custa 25; com uma coroa só, 19 — quem chega ao 75 com a bênção do Rei fecha a sua. Calculados do nível, não
+    // guardados: não há ponto para perder num save editado nem conta para refazer quando o herói sobe vários níveis de uma vez
+    points: { name: 'Pontos de Cova', base: 3, from: 16, every: 4, crownAt: 12, rebury: { terra_cova: 2 } },
     oath: 'Morrer e não parar: a cova devolve quem a Rainha escolhe.',
     gift: { name: 'Carne Morta', icon: 'skull', text: 'Sangramento, Veneno e Praga não pegam em você. Golpes que acertam têm 35% de deixar Praga. Os mortos da Necrópole tratam você como um deles e o Mercado dos Mortos abre.' },
     flaw: 'Toda cura que você recebe cai pela metade, e o fogo dói +25%.',
     rite: { title: 'O Beijo da Rainha', when: 'Só de noite (20h–6h), no trono da Necrópole.', text: 'Três punhados de terra de cova no colo da Rainha. Ela se levanta do trono, e quem ela vence vira pó; quem a vence, vira dela.',
       tip: 'Ela espalha Praga e prende com a Mão da Cova: fique longe das camadas acumularem, e fogo dói nela.' },
+    // rede 5 × 3: a Mordida no meio da coluna 0; fileira 0 Praga, 1 Carne, 2 Horda; coluna 4, as coroas (só uma). Cada nó pede
+    // UM dos ligados — o Fingir de Morto abre atalho para o Estouro e para o Devorar (quem joga de Carne não fica preso nela)
+    rows: ['Praga', 'Carne', 'Horda'],
     nodes: [
-      { id: 'zb_1', col: 0, row: 0, cost: 2, req: [], name: 'Mordida Contagiosa', icon: 'skull', skill: 'z_bite' },
-      { id: 'zb_2', col: 1, row: 0, cost: 2, req: [], name: 'Mão da Cova', icon: 'hand', skill: 'z_grasp' },
-      { id: 'zb_3', col: 2, row: 0, cost: 3, req: ['zb_1', 'zb_2'], name: 'Fome Sem Fim', icon: 'crown', desc: '+6% de dano por camada de Praga no alvo (até +18%), e cada golpe num alvo com 3 camadas cura 4% da sua vida.' } ] });
+      { id: 'zb_1', col: 0, row: 1, cost: 1, req: [], name: 'Mordida Contagiosa', icon: 'fang', skill: 'z_bite' },
+      { id: 'zb_gemido', col: 1, row: 0, cost: 1, req: ['zb_1'], name: 'Gemido', icon: 'ghost', skill: 'z_moan' },
+      { id: 'zb_3', col: 2, row: 0, cost: 2, req: ['zb_gemido'], name: 'Fome Sem Fim', icon: 'skull', desc: '+6% de dano por camada de Praga no alvo (até +18%), e cada golpe num alvo com 3 camadas cura 4% da sua vida.' },
+      { id: 'zb_estouro', col: 3, row: 0, cost: 2, req: ['zb_3', 'zb_fingir'], name: 'Estouro', icon: 'sparkle', skill: 'z_burst' },
+      { id: 'zb_peste', col: 4, row: 0, cost: 3, req: ['zb_estouro'], crown: true, name: 'Peste Andante', icon: 'crown', desc: 'A Praga que você deixa dura 2 turnos a mais, e quem carrega 3 camadas dela não consegue beber poção de vida.' },
+      { id: 'zb_braco', col: 1, row: 1, cost: 1, req: ['zb_1'], name: 'Braço Solto', icon: 'fist', skill: 'z_arm' },
+      { id: 'zb_fingir', col: 2, row: 1, cost: 2, req: ['zb_braco'], name: 'Fingir de Morto', icon: 'sleep', skill: 'z_feign' },
+      { id: 'zb_semdor', col: 3, row: 1, cost: 2, req: ['zb_fingir'], name: 'Sem Dor', icon: 'shield', desc: 'Atordoado e Apavorado não pegam em você, e golpes de arma tiram 10% menos.' },
+      { id: 'zb_carne', col: 4, row: 1, cost: 3, req: ['zb_semdor'], crown: true, name: 'Carne que Não Cai', icon: 'crown', desc: 'O golpe que mataria deixa você com 1 de vida — uma vez por camada de Praga no oponente, até 3 por luta.' },
+      { id: 'zb_2', col: 1, row: 2, cost: 1, req: ['zb_1'], name: 'Mão da Cova', icon: 'hand', skill: 'z_grasp' },
+      { id: 'zb_horda', col: 2, row: 2, cost: 2, req: ['zb_2'], name: 'Horda', icon: 'shroud', skill: 'z_horde' },
+      { id: 'zb_devorar', col: 3, row: 2, cost: 2, req: ['zb_horda', 'zb_fingir'], name: 'Devorar', icon: 'heart', skill: 'z_devour' },
+      { id: 'zb_rei', col: 4, row: 2, cost: 3, req: ['zb_devorar'], crown: true, name: 'Rei da Cova', icon: 'crown', desc: 'Os mortos não atacam você fora das lutas, e toda luta começa com o oponente Enraizado (1 turno).' } ] });
   Game.registerSub({ id: 'fera', name: 'Fera da Lua', from: ['natureza'], region: 'uivos', icon: 'paw', color: '#c8b86a', eyes: 'wolf',
     cost: { presa: 2 }, when: 'full',
     oath: 'Deixar a lua entrar: o bicho que mora em todo mundo, solto.',
@@ -110,10 +150,33 @@
   Object.assign(RULES, {
     sl_zumbi: { name: 'Carne Morta', sub: 'zumbi', desc: () => D.subs.zumbi.gift.text, immune: ['bleed', 'poison', 'plague'], mods: { healMul: -0.5 },
       onHit(c) {
-        if (c.dmg > 0 && c.t.hp > 0 && c.B.rng.chance(0.35)) c.B.addStatus(c.t, 'plague', 4, { src: c.f });
-        if (knows(c.f, 'zb_3') && plagueOf(c.t) >= 3 && c.f.hp > 0) c.B.heal(c.f, Math.max(1, Math.round(c.f.d.hpMax * 0.04)), 'fome');
+        const B = c.B, t = c.t, id = c.skill && c.skill.id, had = plagueOf(t);      // as camadas de ANTES do golpe (o sorteio abaixo pode somar uma)
+        if (t.hp <= 0) return;
+        // Estouro: colhe a Praga inteira de uma vez (dano direto, sem guarda nem teto de golpe: é a doença que arrebenta por dentro)
+        if (id === 'z_burst' && had) { B.removeStatus(t, 'plague'); B.emit({ t: 'ench', id: 'estouro', side: c.f.side, dst: t.side, n: had }); B.dealDamage(c.f, t, Math.max(1, Math.round(t.d.hpMax * 0.07 * had * c.f.dmgMul)), { dot: true, kind: 'estouro' }); return; }
+        if (c.dmg > 0 && B.rng.chance(0.35)) B.addStatus(t, 'plague', 4, { src: c.f });
+        if (c.skill.feeds === 'plague' && had) B.addStatus(t, 'plague', 4, { src: c.f });       // Gemido: o doente piora
+        if (id === 'z_arm' && had) B.addStatus(t, 'stun', 1, { src: c.f });                   // Braço Solto: o doente cai
+        if (knows(c.f, 'zb_3') && plagueOf(t) >= 3 && c.f.hp > 0) B.heal(c.f, Math.max(1, Math.round(c.f.d.hpMax * 0.04)), 'fome');
       },
-      modDamage(c) { return knows(c.f, 'zb_3') ? 1 + 0.06 * plagueOf(c.t) : 1; } },
+      modDamage(c) {
+        const weapon = c.skill && (c.skill.id === 'strike' || c.skill.range === 'weapon');
+        return (knows(c.f, 'zb_3') ? 1 + 0.06 * plagueOf(c.t) : 1) * (weapon && c.f.status.armless ? 0.7 : 1);
+      },
+      // Sem Dor: o corpo que já morreu não treme nem foge; o golpe da arma entra em carne que não sente
+      onStatusIn(c) { if (knows(c.f, 'zb_semdor') && (c.id === 'stun' || c.id === 'fear')) { c.B.text(c.f.side, 'Sem Dor', 'shield'); return true; } return false; },
+      onTakeHit(c) { const s = c.o && c.o.skill; return knows(c.f, 'zb_semdor') && s && (s.id === 'strike' || s.range === 'weapon') ? c.dmg * 0.9 : c.dmg; },
+      // Carne que Não Cai: cada camada de Praga no oponente é uma vida a mais (até 3). Quem limpa a Praga, mata o morto
+      onLethal(c) {
+        if (!knows(c.f, 'zb_carne')) return false; const used = c.f.flags.undying || 0;
+        if (used >= 3 || used >= plagueOf(c.a)) return false;
+        c.f.flags.undying = used + 1; c.B.text(c.f.side, 'Não cai!', 'skull'); return true;
+      },
+      // Rei da Cova: a terra prende o pé de quem vem lutar com o rei (2: conta um a menos antes do primeiro turno dele)
+      onStart(c) { if (knows(c.f, 'zb_rei')) { const o = c.B.p === c.f ? c.B.e : c.B.p; c.B.addStatus(o, 'root', 2, { src: c.f }); c.B.text(c.f.side, 'A cova prende', 'hand'); } },
+      // Peste Andante: a Praga que sai deste morto dura mais, e com 3 camadas o vivo não consegue beber
+      statusTurns(c) { return c.id === 'plague' && knows(c.f, 'zb_peste') ? c.turns + 2 : c.turns; },
+      foeNoPotion(c) { return knows(c.f, 'zb_peste') && plagueOf(c.t) >= 3 ? 'Peste Andante: 3 camadas de Praga' : null; } },
     sl_fera: { name: 'Garras', sub: 'fera', desc: () => D.subs.fera.gift.text,
       onHit(c) {
         if (c.dmg <= 0 || c.t.hp <= 0) return; const feral = !!c.f.status.feral;
@@ -208,19 +271,20 @@
       look: { sex: 'f', skin: '#d8a47a', hair: '#e0503a', tint: '#8a2a1a', plume: '#f0a868', hairStyle: 5, beard: 0, scale: 1.04, eyes: 'ember' },
       intro: 'O sol do meio-dia bate no disco de cobre e desce como uma coluna no altar. De dentro do fogo sai uma mulher de cabelo em brasa.', defeat: 'Leve o sol. Ele pesa.' });
   };
-  /** Vencer o guardião: paga o custo, desperta a vertente (+2 pontos para os nós) e muda o olhar. */
+  /** Vencer o guardião: paga o custo, desperta a vertente e muda o olhar. A de 3 nós ganha +2 pontos de linhagem para eles; a de
+   *  árvore própria (Morto-Vivo) já nasce com os seus Pontos de Cova. */
   Game.grantSub = function (state, id) {
     const S = D.subs[id], hero = state.hero; if (!S || hero.sub || !S.from.includes(hero.lineage)) return false;
     for (const m in S.cost) hero.mats[m] = Math.max(0, (hero.mats[m] || 0) - S.cost[m]);
     for (const m in hero.mats) if (!hero.mats[m]) delete hero.mats[m];
-    hero.sub = id; hero.linPoints = (hero.linPoints || 0) + 2; if (id === 'juramentado' && !hero.vow) hero.vow = 'recuo';
+    hero.sub = id; if (!S.points) hero.linPoints = (hero.linPoints || 0) + 2; if (id === 'juramentado' && !hero.vow) hero.vow = 'recuo';
     Game.subLook(hero); return true;
   };
   /** Largar a vertente (renunciar à linhagem leva junto): os pontos dos nós voltam e as técnicas saem da barra. */
   Game.dropSub = function (hero) {
     if (!hero.sub) return false; const S = D.subs[hero.sub];
     const mine = hero.linNodes.filter(id => D.linNodes[id] && D.linNodes[id].sub === hero.sub);
-    for (const id of mine) hero.linPoints += D.linNodes[id].cost;
+    if (!S.points) for (const id of mine) hero.linPoints += D.linNodes[id].cost;      // os Pontos de Cova não são de linhagem: nada volta
     const gone = new Set(mine.map(id => D.linNodes[id].skill).filter(Boolean));
     hero.loadout = hero.loadout.filter(s => !gone.has(s)); hero.linNodes = hero.linNodes.filter(id => !mine.includes(id));
     hero.sub = null; delete hero.vow; Game.subLook(hero); void S; return true;
@@ -231,6 +295,55 @@
     if (S && S.eyes) L.subEyes = S.eyes; else delete L.subEyes;
     if (S && S.skin) { if (!L.skinBase) L.skinBase = L.skin; L.skin = S.skin; } else if (L.skinBase) { L.skin = L.skinBase; delete L.skinBase; }
   };
+  // ---------- a árvore própria (Pontos de Cova) ----------
+  const ownPts = sub => (D.subs[sub] && D.subs[sub].points) || null;
+  Game.subOwnPoints = ownPts;
+  /** Pontos da árvore própria: os do nível (S.points) mais os bônus de feitos (hero.subBonus: a bênção do Rei). 0 sem árvore própria. */
+  Game.subPoints = function (hero) {
+    const P = hero && hero.sub && ownPts(hero.sub); if (!P) return 0;
+    return P.base + Math.max(0, Math.floor((hero.level - P.from) / P.every)) + (hero.subBonus || 0);
+  };
+  Game.subSpent = hero => (hero.linNodes || []).reduce((n, id) => { const x = D.linNodes[id]; return n + (x && x.sub && x.sub === hero.sub ? x.cost : 0); }, 0);
+  /** O que sobra para gastar. Pode ser negativo num Morto-Vivo antigo (nós aprendidos com o preço de antes): os nós ficam, só não
+   *  entra nó novo até o nível alcançar (src/game/sublineages.js, Game.refundCova devolveu os pontos de linhagem deles). */
+  Game.subLeft = hero => Game.subPoints(hero) - Game.subSpent(hero);
+  /** Por que um nó da árvore própria está fechado além do nó ligado: a coroa (uma só, e só com S.points.crownAt gastos). null = livre. */
+  Game.subNodeLock = function (hero, n) {
+    const P = n && n.sub && ownPts(n.sub); if (!P || !n.crown) return null;
+    const other = (hero.linNodes || []).find(id => id !== n.id && D.linNodes[id] && D.linNodes[id].sub === n.sub && D.linNodes[id].crown);
+    if (other) return `Uma coroa só: você já tem ${D.linNodes[other].name}`;
+    const spent = Game.subSpent(hero); if (spent < P.crownAt) return `A coroa pede ${P.crownAt} pontos gastos na árvore (${spent}/${P.crownAt})`;
+    return null;
+  };
+  /** Reenterrar: a árvore própria volta inteira (as técnicas saem da barra) por S.points.rebury (2 Terras de Cova). { ok, why } */
+  Game.canRebury = function (hero) {
+    const P = hero.sub && ownPts(hero.sub); if (!P) return { ok: false, why: 'Esta vertente não tem árvore própria.' };
+    if (!Game.subSpent(hero)) return { ok: false, why: 'Nenhum nó aprendido para desenterrar.' };
+    for (const m in P.rebury) { const miss = P.rebury[m] - ((hero.mats && hero.mats[m]) || 0); if (miss > 0) return { ok: false, why: `${miss > 1 ? 'Faltam' : 'Falta'} ${Game.matLabel(m, miss)}.` }; }
+    return { ok: true };
+  };
+  Game.rebury = function (hero) {
+    if (!Game.canRebury(hero).ok) return false; const P = ownPts(hero.sub);
+    for (const m in P.rebury) { hero.mats[m] -= P.rebury[m]; if (hero.mats[m] <= 0) delete hero.mats[m]; }
+    const mine = hero.linNodes.filter(id => D.linNodes[id] && D.linNodes[id].sub === hero.sub);
+    const gone = new Set(mine.map(id => D.linNodes[id].skill).filter(Boolean));
+    hero.loadout = hero.loadout.filter(x => !gone.has(x)); hero.linNodes = hero.linNodes.filter(id => !mine.includes(id)); return true;
+  };
+  /** Rei da Cova: os mortos da estrada (carniçal e afogado) deixam o herói passar (src/scenes/prowl.js). */
+  Game.deadSpare = (hero, kind) => !!(hero && hero.sub === 'zumbi' && (hero.linNodes || []).includes('zb_rei') && (kind === 'carnical' || kind === 'afogado'));
+
+  // ---------- save v3 → v4: a árvore própria do Morto-Vivo ----------
+  // Antes os 3 nós do Morto-Vivo (2 + 2 + 3) saíam dos pontos de linhagem; agora saem dos Pontos de Cova. Os nós ficam aprendidos
+  // e os pontos de linhagem pagos por eles voltam (para a linhagem principal): ninguém perde nada do que já tinha.
+  const OLD_COST = { zb_1: 2, zb_2: 2, zb_3: 3 };
+  Game.refundCova = function (h) {
+    if (!h || typeof h !== 'object' || h.sub !== 'zumbi' || !Array.isArray(h.linNodes)) return 0;
+    let n = 0; for (const id of new Set(h.linNodes)) n += OLD_COST[id] || 0;
+    h.linPoints = (Number.isFinite(+h.linPoints) ? +h.linPoints : 0) + n; return n;
+  };
+  Game.migrateCova = function (s) { if (s && typeof s === 'object') { Game.refundCova(s.hero); s.v = 4; } return s; };
+  if (AoB.Save && AoB.Save.MIGRATIONS) AoB.Save.MIGRATIONS[3] = Game.migrateCova;
+
   /** Experiência a mais por vitória (o voto do Juramentado paga 20%). */
   Game.subXpMul = hero => (hero.sub === 'juramentado' && D.vows[hero.vow] ? 1.2 : 1);
 
@@ -240,6 +353,8 @@
     if (out.sub === 'juramentado') out.vow = D.vows[h.vow] ? h.vow : 'recuo';
     out.fx = Array.isArray(h.fx) ? h.fx.filter(x => x && D.fx && D.fx[x.id] && Number.isInteger(x.n) && x.n > 0).map(x => ({ id: x.id, n: clamp(x.n, 1, 5) })).slice(0, 6) : [];
     out.bounty = Number.isInteger(h.bounty) ? clamp(h.bounty, 0, 3) : 0;
+    // bônus de Pontos de Cova por feitos (a bênção do Rei: +2). Fica guardado mesmo sem a vertente: é um feito, não um nó
+    out.subBonus = Number.isInteger(h.subBonus) ? clamp(h.subBonus, 0, 9) : 0;
     // a pele de antes do Morto-Vivo volta se a vertente cair; o olhar é refeito a partir da vertente (o save guarda só o id)
     const lk = h.look || {}; if (out.sub && typeof lk.skinBase === 'string' && /^#[0-9a-f]{6}$/i.test(lk.skinBase)) out.look.skinBase = lk.skinBase;
     Game.subLook(out);

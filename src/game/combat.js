@@ -37,6 +37,12 @@
     return null;
   }
   function inRangeOf(B, f, range) { const d = dist(B); return d >= range[0] && d <= range[1]; }
+  /** Regra do OPONENTE que tira a poção de vida da mão (Peste Andante: 3 camadas de Praga). Devolve o motivo, ou null. */
+  function potionBan(B, f) {
+    const o = other(B, f); if (!o || !o.d) return null;
+    for (const r of o.d.rules) { const def = Game.ITEM_RULES[r.id]; const w = def && def.foeNoPotion && def.foeNoPotion({ B, f: o, t: f, rt: r.rt }); if (w) return w; }
+    return null;
+  }
 
   function skillLegal(B, f, id) {
     const sk = D.skills[id]; if (!sk) return { ok: false, why: 'Habilidade desconhecida' };
@@ -51,6 +57,10 @@
     if (sk.cost.res && f.res < sk.cost.res) return { ok: false, why: `Precisa de ${sk.cost.res} de ${(D.styles[f.style] || {}).res ? D.styles[f.style].res.name : 'recurso'}` };
     if (sk.needs === 'shield' && !f.d.isShield) return { ok: false, why: 'Exige escudo' };
     if (sk.needs === 'bow' && !f.d.isBow) return { ok: false, why: 'Exige arco' };
+    // técnicas que dependem do estado do alvo (Morto-Vivo, src/game/sublineages.js): o Estouro colhe a Praga, o Devorar só termina
+    const tg = other(B, f);
+    if (sk.needsFoe && tg && !tg.status[sk.needsFoe]) return { ok: false, why: `Alvo sem ${(D.statuses[sk.needsFoe] || {}).name || sk.needsFoe}` };
+    if (sk.below && tg && tg.hp / tg.d.hpMax >= sk.below) return { ok: false, why: `Alvo acima de ${Math.round(sk.below * 100)}% da vida` };
     if (sk.kind === 'attack' || sk.kind === 'cast') {
       const r = skillRange(f, sk), lo = sk.dash || sk.range === 'weapon' ? 1 : r[0];            // com investida (ou arma), estar perto também serve
       if (dist(B) < lo) return { ok: false, why: 'Perto demais' };
@@ -117,7 +127,7 @@
     const sh = shoveLegal(B, f), wall = !canRetreat(B, f);      // na borda e colado, o mesmo botão empurra (shove: a interface troca nome e ícone)
     out.push({ type: 'retreat', id: 'retreat', shove: wall && dist(B) <= 1, ok: (wall ? sh.ok : true) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? `${tr.label || 'Prova'}: sem recuar` : rooted ? rooted.name : sh.why });
     out.push({ type: 'hold', id: 'hold', ok: true });
-    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = `${tr.label || 'Prova'}: sem itens`; } else if (it.use.heal && f.status.feral) { ok = false; why = 'A fera não bebe poção'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
+    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = `${tr.label || 'Prova'}: sem itens`; } else if (it.use.heal && f.status.feral) { ok = false; why = 'A fera não bebe poção'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.heal && potionBan(B, f)) { ok = false; why = potionBan(B, f); } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
     return out;
   }
 
@@ -131,6 +141,8 @@
     for (const r of f.d.rules) { const rd = Game.ITEM_RULES[r.id]; if (rd && rd.immune && rd.immune.includes(id)) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; } }
     // regras que desviam um estado antes de ele pegar (Runa do Crisol: devolve sangramento/queimadura/veneno a quem causou)
     for (const r of f.d.rules) { const rd = Game.ITEM_RULES[r.id]; if (rd && rd.onStatusIn && rd.onStatusIn({ B, f, id, turns, o, rt: r.rt })) return false; }
+    // regras de quem CAUSA o estado que mudam a duração (Peste Andante: a Praga do morto dura mais)
+    if (o.src && o.src !== f && o.src.d) for (const r of o.src.d.rules) { const rd = Game.ITEM_RULES[r.id]; if (rd && rd.statusTurns) turns = rd.statusTurns({ B, f: o.src, t: f, id, turns, rt: r.rt }); }
     if (id === 'stun') {
       if ((f.flags.stunImmune || 0) > 0 || f.d.pass.stunImmune) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; }
       if (f.d.m.stunOnce && !f.flags.stunOnceUsed) { f.flags.stunOnceUsed = true; emit(B, { t: 'text', side: f.side, text: 'Firme!', icon: 'shield' }); return false; }
@@ -218,7 +230,12 @@
     const ev = emit(B, { t: 'hit', src: a.side, dst: d.side, dmg: dmg + absorbed, real: dmg, absorbed, crit: !!o.crit, guarded: !!o.guarded, skill: o.skill ? o.skill.id : 'strike', hp: d.hp, hpBefore: before, kind: o.kind || null, dot: !!o.dot, trap: !!o.trap, i: o.i || 0 });
     if (d.side === 'p') { B.stats.minHp = Math.min(B.stats.minHp, d.hp / d.d.hpMax); if (dmg > 0) B.stats.damageTaken += dmg; }
     else if (dmg > 0) B.stats.damageDealt += dmg;
-    if (d.hp <= 0) { endFight(B, d.side === 'p' ? 'lose' : 'win'); return ev; }
+    if (d.hp <= 0) {
+      // Devorar (Morto-Vivo): quem mata com ele come — a cura vem antes do fim da luta (a vida que sobra segue para a próxima) e
+      // não passa pelo corte de cura do morto nem pelo veneno: é carne, não remédio
+      const kh = o.skill && o.skill.killHeal; if (kh && a.hp > 0) { const n = Math.min(a.d.hpMax - a.hp, Math.round(a.d.hpMax * kh)); if (n > 0) { a.hp += n; emit(B, { t: 'heal', side: a.side, amount: n, src: o.skill.id, hp: a.hp }); } }
+      endFight(B, d.side === 'p' ? 'lose' : 'win'); return ev;
+    }
     if (saved) { emit(B, { t: 'ench', id: 'martir', side: d.side }); if (saved > 1) heal(B, d, saved, 'martir'); }
     checkPhases(B); lowHp(B, d);
     return ev;
@@ -358,7 +375,7 @@
         if (id) { const st = d.status[id]; removeStatus(B, d, id); if (id === 'barrier') addBarrier(B, a, st.amount / a.d.hpMax); else addStatus(B, a, id, Math.max(1, st.turns), { power: st.power, src: a }); emit(B, { t: 'ench', id: 'roubo', side: a.side, dst: d.side, what: id }); }
       }
       if (!B.over && sk.pull && d.hp > 0 && dist(B) > 1) {       // Poço de Gravidade: puxa o alvo até colar; pisa nas armadilhas de quem puxou
-        emit(B, { t: 'ench', id: 'gravidade', side: a.side, dst: d.side });
+        emit(B, { t: 'ench', id: sk.pullFx || 'gravidade', side: a.side, dst: d.side });   // pullFx: o Gemido puxa com outro desenho
         if (d.d.m.noPull) emit(B, { t: 'ench', id: 'ancorado', side: d.side }); else moveBy(B, d, dist(B) - 1, 'pull');
       }
       if (a.flags.veilStrike && !B.over && d.hp > 0) { a.flags.veilStrike = false; addStatus(B, d, 'fear', 1, { src: a }); }
@@ -429,6 +446,13 @@
     const plague = f.status.plague;
     if (plague) {             // Praga (mortos da Necrópole, vertente Morto-Vivo): 2% da vida por camada, até 3 — fraca sozinha, cruel acumulada
       const n = Math.max(1, Math.round(f.d.hpMax * 0.02 * plague.stacks * dotMul(B, plague))); dealDamage(B, other(B, f), f, n, { dot: true, kind: 'plague' }); if (B.over) return 'dead';
+    }
+    // estados com tick (D.statuses[id].tick): dano por turno que traz outro estado junto (Horda do Morto-Vivo: morde e passa Praga)
+    for (const id of Object.keys(f.status)) {
+      const sd = D.statuses[id], st = f.status[id]; if (!sd || !sd.tick || !st) continue;
+      const src = (st.src && B[st.src]) || other(B, f), n = Math.max(1, Math.round(f.d.hpMax * sd.tick.dmg * dotMul(B, st)));
+      dealDamage(B, src, f, n, { dot: true, kind: id }); if (B.over) return 'dead';
+      if (sd.tick.add) addStatus(B, f, sd.tick.add, sd.tick.addTurns || 3, { src });
     }
     const bur = f.status.burden;
     if (bur && bur.amount > 0) {                       // Runa do Fardo: a parte adiada do golpe pesado chega em parcelas iguais
@@ -550,7 +574,9 @@
     if (sk.kind === 'buff' || (sk.kind === 'move' && !sk.move)) {
       emit(B, { t: 'cast', side: f.side, skill: sk.id }); if (sk.barrier) addBarrier(B, f, sk.barrier * (1 + f.d.m.magicMul) + f.d.at.int * 0.002);
       if (sk.anchor) addStatus(B, f, 'anchor', 2, { src: f, amount: f.hp, power: sk.anchor });
-      for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f, power: s.power, stacks: s.stacks }); return;
+      for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f, power: s.power, stacks: s.stacks });
+      if (sk.sureCrit) f.flags.sureCrit = true;          // Fingir de Morto: o próximo golpe que acertar é crítico e passa pela guarda
+      return;
     }
     if (sk.kind === 'move') { emit(B, { t: 'cast', side: f.side, skill: sk.id }); for (const s of sk.self || []) addStatus(B, f, s.id, s.turns, { src: f }); moveBy(B, f, sk.move, 'skill'); f.flags.retreated = true; return; }
     if (sk.kind === 'trap') {
@@ -590,6 +616,8 @@
       if (rr.hit && i === 0) { flat = 0; if (sk.special === 'quake' && spent >= 5) addStatus(B, t, 'stun', 1, { src: f }); if (sk.special === 'patience_shot' && spent >= 4 && f.d.pass.markOnPatience) addStatus(B, t, 'marked', 3, { src: f }); }
       if (t.hp <= 0) break;
     }
+    // o preço que vem depois do golpe, acertando ou não (Braço Solto: o braço foi junto e a arma fica fraca até ele voltar)
+    if (!B.over) for (const s of sk.selfAfter || []) addStatus(B, f, s.id, s.turns, { src: f });
     unveil(B, f);
   }
 
@@ -648,6 +676,7 @@
   function useItem(B, f, id) {
     const it = D.consumables[id]; if (!it || !(f.bag[id] > 0)) throw new Error('item indisponível: ' + id);
     if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) throw new Error('item ilegal: limite de poções');
+    if (it.use.heal && potionBan(B, f)) throw new Error('item ilegal: ' + potionBan(B, f));
     if (it.use.heal && f.status.feral) throw new Error('item ilegal: forma de fera');      // Uivo (vertente Fera): garra não segura frasco
     const u = it.use; f.bag[id]--; if (u.heal) f.flags.heals = (f.flags.heals || 0) + 1; if (f.bag[id] <= 0) delete f.bag[id]; B.stats.items++;
     f.flags.items = (f.flags.items || 0) + 1;            // o voto do Juramentado (src/game/sublineages.js) quebra com qualquer item

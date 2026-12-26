@@ -1227,6 +1227,47 @@ não ocupam espaço de equipamento; as duas peças de "amuleto" e a pistola ocup
   desenho. `walk.mjs` passo "ferramentas" (1280×720 e 844×390): cada tela onde se compra ou usa um item, a revista no portão, o
   Inventário dentro da janela e o tiro com a pistola na mão.
 
+### 4.42 Árvore própria do Morto-Vivo (Pontos de Cova)
+
+Pedido do jogador: "As vertentes devem ter skill trees próprias, mas por enquanto vamos dar o foco na do zumbi" (primeira parte
+da atualização dos zumbis; depois vêm as árvores sorteadas dos inimigos e o Zumberlênio). Regras em `src/game/sublineages.js`,
+motor em `src/game/combat.js` (ganchos genéricos), IA em `src/game/ai.js`, tela em `src/ui/lineage.js`, luta em `src/scenes/combat.js`.
+
+- **Pontos de Cova**, separados dos de linhagem: 3 ao despertar, +1 a cada 4 níveis a partir do 16 (nível 40 = 9, nível 75 =
+  17). `hero.subBonus` (0–9) guarda os pontos de presente (o Zumberlênio dará +2). A árvore custa 25; com uma coroa, 19.
+- **13 nós em rede 5 × 3** (Praga em cima, Carne no meio, Horda embaixo); cada nó pede um dos ligados numa coluna anterior.
+  **Coroas** na coluna 4 (3 pontos): uma só por herói, e só com 12 pontos já gastos — a tela diz o motivo ("7/12").
+- **Reenterrar** (2 Terras de Cova): desaprende tudo e devolve os pontos; as técnicas saem da barra.
+
+| nó | custo | o que faz |
+|---|---|---|
+| Mordida Contagiosa | 1 | técnica de sempre (agora 1 ponto) |
+| Gemido | 1 | puxa o alvo de 1–5 casas até colar; se já tem Praga, +1 camada |
+| Fome Sem Fim | 2 | +6% de dano por camada de Praga (até +18%); com 3 camadas cada golpe cura 4% |
+| Estouro | 2 | golpe que gasta toda a Praga: 7% da vida máxima por camada (até 21%), sem guarda |
+| Peste Andante (coroa) | 3 | a Praga dura +2 turnos; com 3 camadas o vivo não bebe poção de vida |
+| Braço Solto | 1 | arremessa o braço (2–5 casas); atordoa quem tem Praga; depois, Sem Braço (arma −30% por 3 turnos) |
+| Fingir de Morto | 2 | esquiva o próximo ataque e guarda um crítico que passa pela guarda |
+| Sem Dor | 2 | Atordoado e Apavorado não pegam; golpe de arma tira 10% menos |
+| Carne que Não Cai (coroa) | 3 | um golpe mortal segurado por camada de Praga no oponente (até 3) |
+| Mão da Cova | 1 | técnica de sempre; Enraizar agora dura 2 (com 1 a raiz sumia antes do alvo andar: bug antigo) |
+| Horda | 2 | Lento + Horda: no turno do alvo, 3% da vida e uma camada de Praga |
+| Devorar | 2 | só abaixo de 25% da vida do alvo; matar cura 30% |
+| Rei da Cova (coroa) | 3 | a luta começa com o oponente Enraizado; carniçal e afogado deixam passar |
+
+- **Gemido: puxar em vez de assustar.** A primeira versão dava Medo. A bot (9 rivais × 3 estilos × 30 sementes, n = 810, ±1,7%)
+  mostrou o caminho da Praga 4–6 pontos abaixo dos outros: o Medo faz o alvo recuar sozinho a cada turno e o zumbi, de perto,
+  gastava o turno seguinte voltando. O Gemido agora puxa (o mesmo `pull` do Poço de Gravidade, com desenho próprio).
+- **IA do Estouro.** Com 1 camada ele rende pouco e apaga o bônus da Fome Sem Fim: a IA espera 2 camadas (com 3, é o golpe da vez).
+- **Vitórias (n = 810 por linha)** — nível 40: vivo 45,1%, zumbi antigo (3 nós) 47,4%, Praga 43,6%, Carne 46,3%, Horda 46,9%;
+  nível 60: 53,3 / 51,6 / 53,2 / 53,1 / 51,9%. A árvore não fica mais forte que não ser zumbi; cada caminho tem a sua vez.
+  O Estouro barato (10 PM, recarga 4) foi testado e desfeito: com Gemido e IA consertados, o custo original já empata.
+- **Save v4.** `migrateCova` devolve aos pontos de linhagem o que os 3 nós antigos custavam (2, 2 e 3); um zumbi antigo de nível
+  18 começa com −1 de Pontos de Cova a pagar (a tela mostra 0 e espera o próximo nível).
+- **Testes.** `verify.js` seção "árvore do Morto-Vivo" (38): estrutura, pontos, coroas, Reenterrar, migração, cada regra de
+  combate, Gemido puxando, a IA (Estouro com 1 × 3 camadas em 40 sementes) e a tela. `walk.mjs` passo "cova" (1280×720 e
+  844×390): a rede, a coroa fechada com o motivo, aprender, Reenterrar e uma luta inteira de zumbi pela IA.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

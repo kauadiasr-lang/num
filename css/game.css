@@ -378,9 +378,9 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .lin-links line { stroke: rgba(185,171,145,.22); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 4 5; }
 .lin-links line.is-open { stroke: color-mix(in srgb, var(--lin) 55%, transparent); stroke-dasharray: none; }
 .lin-links line.is-lit { stroke: var(--lin); stroke-width: 3; stroke-dasharray: none; filter: drop-shadow(0 0 3px var(--lin)); }
-.lin-node { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: .1rem; width: 5.6rem; padding: .25rem .2rem; border: 0; background: none; color: var(--marble); cursor: pointer; font: inherit; }
+.lin-node { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: .25rem; width: 5.6rem; padding: .25rem .2rem; border: 0; background: none; color: var(--marble); cursor: pointer; font: inherit; }
 .lin-node__ico { position: relative; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; border-radius: 50%; background: var(--ink-2); border: 2px solid rgba(185,171,145,.35); color: var(--marble-dim); transition: transform .18s var(--ease-pop), border-color .18s, box-shadow .18s; }
-.lin-node__name { font-size: .74rem; line-height: 1.1; text-align: center; text-shadow: 0 1px 0 #000; }
+.lin-node__name { position: relative; font-size: .74rem; line-height: 1.1; text-align: center; text-shadow: 0 1px 0 #000, 0 0 3px #000; }   /* position: o nome pinta por cima do anel do nó escolhido */
 .lin-node__cost { position: absolute; top: .05rem; right: 1rem; min-width: 1.15rem; height: 1.15rem; border-radius: 50%; display: grid; place-items: center; font: 600 .72rem var(--font-num); background: var(--ink-0); border: 1px solid var(--bronze-2); color: var(--gold); }
 .lin-node:hover .lin-node__ico, .lin-node:focus-visible .lin-node__ico { transform: scale(1.08); }
 .lin-node:focus-visible { outline: none; } .lin-node:focus-visible .lin-node__ico { box-shadow: 0 0 0 3px var(--marble); }
@@ -392,7 +392,14 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 @keyframes linpulse { 50% { box-shadow: 0 0 0 4px rgba(230,191,90,.25), 0 0 14px rgba(230,191,90,.45); } }
 .lin-detail { align-items: center; gap: .7rem; border-left: 3px solid var(--lin); }
 .res__lin { border-width: 2px; }
-@media (max-width: 640px) { .lin-web { height: 11.5rem; } .lin-node { width: 4.6rem; } .lin-node__ico { width: 2.4rem; height: 2.4rem; } .lin-node__name { font-size: .66rem; } .lin-node__cost { right: .6rem; } .lin-detail { flex-wrap: wrap; } .lin-detail > .grow { flex: 1 1 calc(100% - 3.6rem); } .lin-detail > :last-child { margin-left: auto; } }
+/* árvore própria de vertente (Morto-Vivo): 5 colunas, nós um pouco mais estreitos; a coroa é quadrada e de borda dupla (forma, não só cor) */
+.lin-web.lin-web--wide { height: 16rem; }            /* fileiras mais distantes: os nomes de duas linhas (Carne que Não Cai) não batem no número do nó de baixo */
+.lin-web--wide .lin-node { width: 5rem; }
+.lin-node.is-crown .lin-node__ico { border-radius: .7rem; border-style: double; border-width: 4px; }
+.lin-node.is-crown.is-learned .lin-node__ico { box-shadow: 0 0 0 2px var(--ink-0), 0 0 16px color-mix(in srgb, var(--lin) 70%, transparent); }
+.lin-own { align-items: center; gap: .4rem; }
+.lin-rows { font-size: .78rem; }
+@media (max-width: 640px) { .lin-web { height: 11.5rem; } .lin-web.lin-web--wide { height: 14rem; } .lin-node, .lin-web--wide .lin-node { width: 4.2rem; } .lin-node__ico { width: 2.4rem; height: 2.4rem; } .lin-node__name { font-size: .66rem; } .lin-node__cost { right: .6rem; } .lin-detail { flex-wrap: wrap; } .lin-detail > .grow { flex: 1 1 calc(100% - 3.6rem); } .lin-detail > :last-child { margin-left: auto; } }
 @media (prefers-reduced-motion: reduce) { .lin-node.is-available .lin-node__ico { animation: none; } }
 
 /* ---------- runas: Forja de Kharzum (minijogo do martelo) e Ateliê de Sylvaneth (broto) — src/ui/runes.js ---------- */

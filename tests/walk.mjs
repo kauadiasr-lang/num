@@ -770,6 +770,38 @@ const STEPS = [
     t.check('o guardião é o Conde', await p.evaluate(() => __aob.combat.B.e.name) === 'Conde Valdric');
     t.check('o rito do Sangue é na cripta', await p.evaluate(() => AoB.Game.riteFoe(window.__st || AoB.Run.state, 'sangue').place) === 'crypt');
   }],
+  ['cova', async (p, t) => {
+    // árvore própria do Morto-Vivo (Ficha → Linhagem): Pontos de Cova, rede 5 × 3, coroa fechada com o motivo, aprender e Reenterrar
+    await newRun(p, { level: 40, time: 22, mats: { terra_cova: 6 } });    // o rito gasta 3; sobram 3 para Reenterrar (custa 2)
+    await p.evaluate(() => { const G = AoB.Game, st = window.__st, h = st.hero; h.lineage = 'sangue'; h.linPoints = 3; G.grantSub(st, 'zumbi');
+      for (const id of ['zb_1', 'zb_gemido', 'zb_3', 'zb_braco', 'zb_fingir']) G.learnLinNode(h, id); AoB.Save.write(1, st); AoB.Run.set(st, 1); });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
+    await p.evaluate(() => AoB.Panels.sheet('lin')); await p.waitForTimeout(500);
+    t.check('rede do Morto-Vivo: 13 nós, 3 coroas', await p.locator('.lin-web--wide .lin-node').count() === 13 && await p.locator('.lin-web--wide .lin-node.is-crown').count() === 3);
+    t.check('Pontos de Cova à mostra (2 de 9 no nível 40)', /2 de 9 Pontos de Cova/.test(await p.locator('.lin-own').innerText()));
+    await p.locator('.lin-web--wide .lin-node:has-text("Peste Andante")').click(); await p.waitForTimeout(300);
+    t.check('coroa fechada diz quanto falta', /pede 12 pontos gastos/.test(await p.locator('.lin-sub .lin-detail').innerText()));
+    await t.layout('arvore do morto'); await p.locator('.lin-sub .lin-web').scrollIntoViewIfNeeded(); await p.waitForTimeout(250); await t.shot('cova_arvore');
+    await p.locator('.lin-web--wide .lin-node:has-text("Estouro")').click(); await p.waitForTimeout(300);
+    await p.locator('.lin-sub .lin-detail .btn:has-text("Aprender")').click(); await p.waitForTimeout(500);
+    t.check('aprender gasta Pontos de Cova (0 de 9) e o Estouro fica aprendido', /0 de 9/.test(await p.locator('.lin-own').innerText()) && await p.evaluate(() => AoB.Run.state.hero.linNodes.includes('zb_estouro')));
+    await p.locator('.lin-own .btn:has-text("Reenterrar")').click(); await p.waitForTimeout(400); await t.layout('confirmar reenterrar');
+    await p.click('.panel button:has-text("Reenterrar") >> nth=-1'); await p.waitForTimeout(500);
+    t.check('Reenterrar: 9 de 9 livres e 1 Terra de Cova sobrando', /9 de 9/.test(await p.locator('.lin-own').innerText()) && await p.evaluate(() => AoB.Run.state.hero.mats.terra_cova === 1));
+    await p.locator('.lin-sub .lin-web').scrollIntoViewIfNeeded(); await p.waitForTimeout(250); await t.shot('cova_reenterrada');
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+    // uma luta de zumbi de verdade: o herói joga pela IA (Gemido puxa, Estouro colhe, Horda morde) e a cena desenha cada um sem erro
+    await p.evaluate(() => { const G = AoB.Game, h = window.__st.hero; for (const id of ['zb_1', 'zb_gemido', 'zb_2', 'zb_horda', 'zb_3', 'zb_braco', 'zb_fingir', 'zb_estouro']) G.learnLinNode(h, id);
+      h.loadout = ['z_moan', 'z_burst', 'z_horde', 'z_bite', 'z_grasp', 'z_feign']; AoB.Save.write(1, window.__st); });
+    await go(p, 'combat', 'G.quickDuels(window.__st)[1]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p);
+    const used = new Set(); let over = false;
+    for (let i = 0; i < 1500 && !over; i++) {
+      const s = await p.evaluate(() => { const c = window.__aob && __aob.combat; if (!c || c.B.over) return { over: true }; if (c.phase !== 'input') return {}; c.B.p.mp = c.B.p.d.mpMax;
+        const a = AoB.Game.AI.choose(c.B, Object.assign(c.B.p, { ai: 'duelista' })); c.act(a); return { id: a.id || a.type }; });
+      if (s.over) over = true; else if (s.id) used.add(s.id); await p.waitForTimeout(s.id ? 120 : 60); if (i % 20 === 19) await closeTips(p);
+    }
+    t.check('luta de zumbi termina e usa técnicas do Morto-Vivo (' + [...used].filter(x => /^z_/.test(x)).join(', ') + ')', over && [...used].filter(x => /^z_/.test(x)).length >= 2);
+  }],
   ['provas', async (p, t) => {
     // Gorkhal: aba Provas do Fosso no Mestre de Estilos; desafia o Mestre do Punho (sem magia), a regra fica no topo, joga até o fim
     await newRun(p, { level: 10, origin: 'orc', style: 'colosso', city: 'gorkhal', renown: 140, spells: ['fireball', 'power_strike'], trials: { done: ['armas'], owned: ['armas'], marks: ['armas'] } });

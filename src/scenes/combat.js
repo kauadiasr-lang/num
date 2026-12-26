@@ -463,6 +463,19 @@
         const c = chestOf(ev.side); fx.glow(c.x, c.y, { r: 120, life: 0.6, color: '200,230,120' }); fx.spark(c.x, L.gy, { n: 18, color: '#d8f08a', dir: -1.57, spread: 0.9, speed: 220, gravity: -40 });
         fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Bênção da Floresta', { color: '#d8f08a', size: 22 }); AoB.Audio.play('heal', { vol: 0.6 });
       },
+      // ---- Morto-Vivo (src/game/sublineages.js) ----
+      gemido(ev) {            // Gemido: um bafo verde-pálido sai de quem geme e arrasta o vivo até colar (não é o redemoinho violeta do Poço)
+        const c = chestOf(ev.dst), me = headOf(ev.side); fx.ring(me.x, me.y, { r0: 14, r1: 110, color: '#b4c6a2', life: 0.5, width: 3 }); fx.ring(me.x, me.y, { r0: 10, r1: 70, color: '#7f9a6a', life: 0.4, width: 2 });
+        fx.slash(c.x, c.y, me.x, me.y + 30, { color: '#9fbf86', life: 0.4, width: 5, bend: -0.2 }); fx.dust(c.x, c.y + 30, 8, 'rgba(150,180,130,.45)');
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y - 30, 'Puxado!', { color: '#c8dcb4', size: 24 });
+        AoB.Audio.play('gasp', { vol: 0.7, rate: 0.45 }); AoB.Audio.play('drum_deep', { vol: 0.6, rate: 0.7, delay: 0.12 }); AoB.Engine.shake(0.2); wait = Math.max(wait, 0.3);
+      },
+      estouro(ev) {           // Estouro: as camadas de Praga arrebentam juntas — anel verde, respingos que caem e o número de camadas
+        const c = chestOf(ev.dst), n = Math.max(1, ev.n || 1); fx.glow(c.x, c.y, { r: 110 + n * 20, life: 0.45, color: '150,200,90' });
+        fx.ring(c.x, c.y, { r0: 10, r1: 70 + n * 25, color: '#a8d06a', life: 0.4, width: 5 }); fx.spark(c.x, c.y, { n: 12 + n * 8, color: '#b8e07a', spread: 6.28, speed: 260 + n * 40, gravity: 600 });
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y - 40, n > 1 ? `Estouro ×${n}` : 'Estouro', { color: '#c8ec8a', size: 22 + n * 2 });
+        AoB.Audio.play('hit_blunt', { vol: 0.8, rate: 0.7 }); AoB.Audio.play('debuff', { vol: 0.6, rate: 0.6, delay: 0.05 }); AoB.Engine.shake(0.2 + n * 0.08); AoB.Engine.hitstop(40 + n * 15); wait = Math.max(wait, 0.35);
+      },
       // ---- feitiços do Mercado Arcano ----
       gravidade(ev) {         // Poço de Gravidade: um redemoinho escuro abre no alvo e anéis se fecham em direção a quem conjurou
         const c = chestOf(ev.dst), me = chestOf(ev.side); fx.ring(c.x, c.y, { r0: 120, r1: 8, color: '#7a5ac8', life: 0.45, width: 5 }); fx.ring(c.x, c.y, { r0: 80, r1: 4, color: '#3e2a6e', life: 0.35, width: 3 });
@@ -638,6 +651,13 @@
         fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: col, size: ev.kind === 'canto' ? 24 : 20 });
         if (ev.kind === 'fardo') AoB.Audio.play('hit_blunt', { vol: 0.45, rate: 0.75 });
         d.setState('hurt'); wait = Math.max(wait, 0.22); return;
+      }
+      // Praga, Horda e Estouro: dano de doença, número verde e o corpo encolhe, sem o tranco de um golpe (o Estouro já tem o seu acima)
+      if (ev.kind === 'plague' || ev.kind === 'horde' || ev.kind === 'estouro') {
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'horde' ? '#c9b98a' : '#a8d06a', size: ev.kind === 'estouro' ? 30 : 20 });
+        if (ev.kind === 'horde') fx.dust(c.x, L.gy, 6, 'rgba(120,110,90,.5)'); else fx.spark(c.x, c.y, { n: 5, color: '#a8d06a', spread: 6.28, speed: 90, gravity: 300 });
+        if (ev.kind !== 'estouro') AoB.Audio.play('debuff', { vol: 0.35, rate: ev.kind === 'horde' ? 0.6 : 0.85 });
+        d.setState('hurt'); wait = Math.max(wait, ev.kind === 'estouro' ? 0.3 : 0.2); return;
       }
       if (ev.kind === 'bleed' || ev.kind === 'burn') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'burn' ? '#ff9a3a' : '#e8594e', size: 20 }); AoB.Audio.play(ev.kind, { vol: 0.6 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.guarded) {
