@@ -995,6 +995,13 @@ section('nome e sexo', () => {
   // 4) vampiros da noite: o sexo vem do nome
   bad = []; for (let d = 1; d <= 30; d++) { const st = bots.heroAt('danca', 8, 300 + d); st.world.day = d; st.world.time = 22; for (const v of G.nightVampires(st)) if (D.vampFem.includes(v.name.split(' ')[0]) !== (v.look.sex === 'f')) bad.push(v.name); }
   ok('vampiros: sexo do corpo combina com o nome', !bad.length, bad.slice(0, 3).join(', '));
+  // 5) um nome, uma pessoa: o primeiro nome de vampiro de rua não repete chefe nenhum (Morwen virou só a Rainha da Cova)
+  const st5 = bots.heroAt('danca', 20, 5), bosses = [];
+  for (const id in D.rivals) bosses.push(D.rivals[id].name.split(/[ ,]/)[0]);
+  for (const id of D.subOrder) { const f = G.subRiteFoe(st5, id); if (f) bosses.push(f.name.split(' ')[0]); }
+  for (const id in D.lineages) { const f = G.riteFoe(st5, id); if (f && f.name) bosses.push(f.name.split(' ')[0]); }
+  const clash = D.vampNames.first.filter(n => bosses.includes(n));
+  ok(`vampiros: nenhum primeiro nome igual ao de um chefe (${bosses.length} chefes)`, !clash.length && bosses.includes('Morwen') && D.vampFem.every(n => D.vampNames.first.includes(n)), clash.join(', '));
 });
 
 section('save', () => {
