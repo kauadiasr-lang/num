@@ -13,9 +13,11 @@
 
   RULES.cr_vampiro = { name: 'Sede e Névoa', creature: 'vampiro',
     desc: () => 'Cada golpe cura 12% do dano causado. Uma vez por luta, abaixo de 25% de vida, vira névoa e esquiva por 2 turnos.',
-    onHit(c) { if (c.dmg > 0 && c.f.hp > 0) c.B.heal(c.f, Math.max(1, Math.round(c.dmg * 0.12)), 'sede'); },
+    // vampiro com a árvore do Sangue Antigo (os da rua) usa a regra da linhagem: Sede em todos, Névoa só em quem tem o nó.
+    // Esta regra fica para quem não tem árvore (o Conde do rito)
+    onHit(c) { if (c.f.lineage !== 'sangue' && c.dmg > 0 && c.f.hp > 0) c.B.heal(c.f, Math.max(1, Math.round(c.dmg * 0.12)), 'sede'); },
     onLowHp(c) {
-      if (c.f.flags.mist) return; c.f.flags.mist = true;
+      if (c.f.lineage === 'sangue' || c.f.flags.mist) return; c.f.flags.mist = true;
       c.B.emit({ t: 'ench', id: 'nevoa', side: c.f.side }); c.B.addStatus(c.f, 'evade', 2, { src: c.f }); c.B.text(c.f.side, 'Névoa!', 'moon');
     } };
 
@@ -52,6 +54,8 @@
           hairStyle: Game.pickHair(r.float(), fem ? 'f' : 'm', 'humano'), beard: 0, scale: r.float(0.98, 1.06), vamp: true },
         reward: null, quickGold: 1.25, quickXp: 0.7, mats: { ess_vamp: [1, 2] },
         line: r.pick(D.vampLines), intro: 'Um vulto pálido entra na arena vazia. A tocha mais próxima se apaga.', defeat: 'Vira cinza antes de tocar o chão.' });
+      // a árvore do Sangue Antigo sorteada (src/game/sublineages.js): a Névoa deixou de ser de todo vampiro, é um nó
+      if (Game.foeTree) Game.foeTree(state, out[out.length - 1], 'sangue', id);
     }
     return out;
   };

@@ -89,6 +89,8 @@
       phase = 'intro'; introT = 0; arena.roar(0.6);
       // investida (foeDef.charged): a legenda diz por que ele bate primeiro, mesmo quando quem cria a luta não escreveu intro
       const intro = AoB.Engine.sceneParams && (P.foe.intro || (P.foe.charged ? `${P.foe.name} chega correndo e golpeia antes de você firmar o pé.` : '')); if (intro) UI.caption(intro);
+      // árvore sorteada (zumbi, vampiro): uma legenda curta depois da entrada, para quem não viu cartão (o morto vem correndo)
+      if (Game.foeTreeLine && P.foe.treeKind) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(Game.foeTreeLine(P.foe)); }, intro ? 2600 : 400);
       if (ff.study) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(`Estudo do rival ${ff.study}/${Game.ARENA.STUDY.max}: você já viu ${ff.name} lutar`); }, intro ? 2600 : 400);
       if (P.foe.charged && AoB.Tips) AoB.Tips.first('road_charge', null, { any: true });
       // escada (src/game/arena.js): a diferença de nível pesa no dano dos dois, e o título do rival já diz quanto

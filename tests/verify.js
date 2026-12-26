@@ -2601,5 +2601,56 @@ section('árvore do Morto-Vivo (Pontos de Cova)', () => {
   ok('IA: técnicas do Morto-Vivo têm vez (Devorar abaixo de 25%, Estouro com Praga, Fingir de perto)', /sk\.below/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/ai.js'), 'utf8')) && /sk\.needsFoe/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/ai.js'), 'utf8')));
 });
 
+section('árvores sorteadas dos inimigos (zumbis e vampiros)', () => {
+  const Z = D.subs.zumbi, S = D.lineages.sangue, node = (T, id) => T.nodes.find(n => n.id === id);
+  // 1) o sorteio: raiz primeiro, cada nó pede um ligado já aprendido, uma coroa só e só com 12 gastos; teto nunca estourado
+  let bad = [], crowns = 0, maxPts = 0;
+  for (const kind of ['zumbi', 'sangue']) for (const lv of [1, 10, 30, 50, 66, 75]) for (let sd = 1; sd <= 60; sd++) {
+    const T = kind === 'zumbi' ? Z : S, def = G.foeTree({ seed: sd }, { id: 'x' + sd, level: lv, skills: ['power_strike', 'h_cleave', 'deep_cut', 'shadow_step'], quickXp: 1, quickGold: 1 }, kind);
+    const [low, top] = G.foeTreeRange(kind, lv), seen = [];
+    let spent = 0, crownN = 0;
+    for (const id of def.linNodes) { const n = node(T, id);
+      if (n.req.length && !n.req.some(r => seen.includes(r))) bad.push(`${kind} ${lv}/${sd}: ${id} sem pré-requisito`);
+      const crown = n.crown || id === 'sg_6'; if (crown) { crownN++; if (spent < (kind === 'zumbi' ? Z.points.crownAt - 3 : 7)) bad.push(`${kind} ${lv}/${sd}: coroa com ${spent}`); }
+      seen.push(id); spent += n.cost; }
+    if (def.linNodes[0] !== T.nodes[0].id) bad.push(`${kind} ${lv}/${sd}: não começa pela raiz`);
+    if (spent !== def.treePts || spent > top || crownN > 1) bad.push(`${kind} ${lv}/${sd}: ${spent} pontos (teto ${top}), ${crownN} coroas`);
+    if (spent < low - 1) bad.push(`${kind} ${lv}/${sd}: ${spent} abaixo do piso ${low}`);
+    if (def.skills.length > 6 || !def.skills.includes(kind === 'zumbi' ? 'z_bite' : 'v_bite')) bad.push(`${kind} ${lv}/${sd}: barra ${def.skills}`);
+    if (Math.abs(def.quickXp - (1 + 0.05 * spent)) > 0.002 || Math.abs(def.quickGold - (1 + 0.05 * spent)) > 0.002) bad.push(`${kind} ${lv}/${sd}: prêmio ${def.quickXp}`);
+    crowns += crownN; maxPts = Math.max(maxPts, spent);
+  }
+  ok('sorteio: raiz primeiro, pré-requisitos, uma coroa (árvore de 12+ no zumbi / inteira no vampiro), teto, barra ≤ 6, +5% por ponto', !bad.length, bad.slice(0, 3).join(' / '));
+  ok(`faixas: zumbi 75 chega a 13 e às vezes tem coroa; nível 10 = 1–2 (coroas vistas: ${crowns}, maior árvore: ${maxPts})`, crowns > 0 && maxPts >= 12 && G.foeTreeRange('zumbi', 10).join() === '1,2' && G.foeTreeRange('sangue', 60).join() === '3,7' && G.foeTreeRange('zumbi', 75).join() === '6,13');
+  // 2) fileira favorita: legível (60% das escolhas na mesma fileira) — em média mais da metade dos nós fora da raiz está nela
+  let favN = 0, allN = 0; for (let sd = 1; sd <= 80; sd++) { const d = G.foeTree({ seed: sd }, { id: 'f', level: 75, skills: [] }, 'zumbi'), row = Z.rows.indexOf(d.treeRow);
+    d.linNodes.slice(1).forEach(id => { allN++; if (node(Z, id).row === row) favN++; }); }
+  ok(`fileira favorita pesa (${(100 * favN / allN).toFixed(0)}% dos nós nela)`, favN / allN > 0.5);
+  // 3) moradores e vampiros: o mesmo morador tem a mesma árvore em dias diferentes; a Rainha também tem; o Krag (rival do Sangue) também
+  const st = bots.heroAt('danca', 40, 7); st.world.time = 22;
+  const day = d => { st.world.day = d; return G.regionFoe(st, 'necropole', 3, 'morto', { charged: true }); };
+  const a = day(2), b = day(9), v = G.nightVampires(st)[0], mw = G.subRiteFoe(st, 'zumbi'), kg = G.fighterFromFoe(D.rivals.krag);
+  ok('mesmo morador, mesma árvore em dias diferentes (a semente é ele, não o dia)', a.id !== b.id && a.linNodes.join() === b.linNodes.join() && a.sub === 'zumbi' && a.treeKind === 'zumbi');
+  ok('vampiro da rua, Morwen e Krag carregam a árvore', v.lineage === 'sangue' && v.linNodes.includes('sg_1') && mw.linNodes.includes('zb_1') && mw.treePts >= 1 && kg.linNodes.includes('sg_1') && kg.lineage === 'sangue' && !D.rivals.krag.linNodes);
+  // 4) regras: a Praga não vem em dobro (cr_morto calado em quem tem a vertente); a Névoa só com o nó; o Conde (sem árvore) segue com a regra antiga
+  const RU = G.ITEM_RULES; let added = 0; const fakeB = { rng: { chance: () => true }, addStatus: () => added++, heal: () => {}, emit: () => {}, text: () => {} };
+  RU.cr_morto.onHit({ B: fakeB, f: { sub: 'zumbi' }, t: { hp: 10 }, dmg: 5 }); const zAdds = added; RU.cr_morto.onHit({ B: fakeB, f: { sub: null }, t: { hp: 10 }, dmg: 5 });
+  ok('Praga: o morto com árvore não soma a regra da criatura (40%) à da vertente (35%)', zAdds === 0 && added === 1);
+  const mist = (lin, nodes) => { const f = { lineage: lin, linNodes: nodes, flags: {}, side: 'e' }; let ev = 0; const B2 = Object.assign({}, fakeB, { addStatus: () => ev++ });
+    RU.cr_vampiro.onLowHp({ B: B2, f }); RU.ln_sangue.onLowHp({ B: B2, f }); return ev; };
+  ok('Névoa: só quem tem o nó (vampiro com árvore); o Conde sem árvore continua virando névoa', mist('sangue', ['sg_1']) === 0 && mist('sangue', ['sg_1', 'sg_3']) === 1 && mist(null, []) === 1);
+  // 5) a luta: bots (herói com a IA duelista) contra moradores e vampiros — a árvore pesa, mas a luta segue vencível
+  const winRate = (kind, lv) => { let w = 0; for (let sd = 1; sd <= 24; sd++) { const s2 = bots.heroAt(['danca', 'colosso', 'muralha'][sd % 3], lv, sd * 13 + 5); s2.world.day = sd; s2.world.time = 22;
+    const def = kind === 'v' ? G.nightVampires(s2)[0] : G.regionFoe(s2, 'necropole', sd % 5, 'morto', { charged: true });
+    const hf = G.fighterFromHero(s2.hero); hf.ai = 'duelista'; hf.hp = hf.d.hpMax; const B3 = C.create({ hero: hf, foe: G.fighterFromFoe(def), seed: sd * 97 + lv, foeDef: def }); B3.out = []; C.begin(B3); C.advance(B3);
+    let g2 = 0; while (!B3.over && g2++ < 500) C.step(B3, G.AI.choose(B3, B3.p)); if (B3.result === 'win') w++; } return w / 24; };
+  const rates = [winRate('v', 25), winRate('m', 25), winRate('v', 60), winRate('m', 60)];
+  // medido com 180 lutas por linha (scratchpad): vampiro 72% / 46%, morto 79% / 69% nos níveis 25 / 60 — aqui 24, então faixa larga
+  ok(`bots: lutas vencíveis e não de graça (vitórias ${rates.map(r => (100 * r).toFixed(0) + '%').join(' / ')})`, rates.every(r => r >= 0.25 && r <= 0.95));
+  // 6) a tela: cartão do vampiro com os nós; legenda na luta; guia com a seção
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  ok('cartão, legenda e guia mostram a árvore do inimigo', /foeTreeBox\(d\)/.test(rd('src/scenes/plaza.js')) && /foeTreeLine\(P\.foe\)/.test(rd('src/scenes/combat.js')) && /Inimigos com árvore/.test(rd('src/ui/lineage.js')) && /o\.extra/.test(rd('src/core/ui.js')));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

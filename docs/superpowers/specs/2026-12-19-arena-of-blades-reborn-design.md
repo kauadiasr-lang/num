@@ -1268,6 +1268,32 @@ motor em `src/game/combat.js` (ganchos genéricos), IA em `src/game/ai.js`, tela
   combate, Gemido puxando, a IA (Estouro com 1 × 3 camadas em 40 sementes) e a tela. `walk.mjs` passo "cova" (1280×720 e
   844×390): a rede, a coroa fechada com o motivo, aprender, Reenterrar e uma luta inteira de zumbi pela IA.
 
+### 4.43 Árvores sorteadas nos zumbis e vampiros inimigos
+
+Pedido do jogador: "todo zumbi com quem vamos lutar deve ter a skill tree evoluída em um ponto aleatório, o mesmo com vampiros".
+Regras em `src/game/sublineages.js` (`Game.rollTree`, `Game.foeTree`, `Game.foeTreeRange`, `Game.foeTreeInfo`, `Game.foeTreeLine`).
+
+- **Quem:** moradores da Necrópole e a Rainha Morwen (árvore do Morto-Vivo); vampiros da rua à noite e o Krag, rival do Sangue
+  (Sangue Antigo). O Conde Valdric, sem árvore, segue com a regra antiga da criatura.
+- **Quanto:** de um piso a um teto que sobem com o nível. Morto-Vivo: teto 1 + nível/6 (até 13); Sangue: 1 + nível/10 (até 10);
+  piso = metade. Sempre começa pela raiz; cada nó pede um ligado já aprendido; uma coroa só. A coroa do inimigo pede árvore de 12
+  pontos contando a própria coroa — com "12 gastos antes", o teto de 13 nunca chegava lá (o teste pegou: 0 coroas em 720 sorteios).
+  Resultado: 4,5% dos zumbis no nível 66, 12,5% no 75. Senhor da Noite só com a árvore inteira.
+- **Legível:** cada inimigo tem uma fileira favorita (60% das escolhas): mais da metade dos nós fica nela ("um zumbi da Horda").
+- **Sempre o mesmo:** a semente é o inimigo (o morador pela casa dele, não pelo dia; o Krag pelo id, igual em todo save).
+- **Prêmio:** +5% de XP e ouro por ponto na árvore.
+- **Sem dobra:** o morto com a vertente não soma a Praga da criatura (40%) à da vertente (35%); o vampiro com árvore usa a regra
+  da linhagem (Sede em todos; Névoa só com o nó), em vez da regra fixa de criatura em que todo vampiro virava névoa.
+- **Tela:** o cartão do vampiro mostra um chip por nó e o prêmio; o morto vem correndo, então a luta abre com uma legenda da árvore;
+  guia "Inimigos com árvore" com as faixas tiradas da mesma conta.
+- **Bots (herói com a IA duelista, 3 estilos × 60 sementes, n = 180 por linha), vitórias antes → depois:** vampiro 61,7 → 66,7%
+  (nível 10), 69,4 → 71,7% (25), 64,4 → 60,6% (40), 56,7 → 46,1% (60), 45,0 → 48,9% (75); morto 65,0 → 67,2%, 77,8 → 78,9%,
+  76,1 → 74,4%, 78,9 → 69,4%, 76,7 → 71,7%. Cedo fica um pouco mais fácil (sem Névoa garantida); do meio para o fim, mais duro, e o
+  prêmio acompanha (+25% a +50%).
+- **Testes:** `verify.js` seção "árvores sorteadas" (9): o sorteio em 720 casos (raiz, pré-requisitos, coroa, teto, barra ≤ 6,
+  prêmio), faixas, fileira favorita, mesma árvore em dias diferentes, regras sem dobra, Névoa só com o nó, bots e a tela.
+  `walk.mjs` passo "rua": o cartão com um chip por nó, sem nada vazando, nos dois tamanhos.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

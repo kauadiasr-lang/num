@@ -245,11 +245,12 @@
     const base = { id: 'subrite_' + id, quick: true, champion: true, grantSub: id, league: tier, level, reward: null, quickGold: 1.8, quickXp: 1.5, offhand: null, head: null,
       hpMul: +(1 + 0.45 * ramp).toFixed(2), dmgMul: +(1 + 0.3 * ramp).toFixed(2), noPenalty: true };
     const R = D.regions[S.region];
-    if (id === 'zumbi') return Object.assign(base, { name: 'Morwen', title: 'A Rainha da Cova', creature: 'morto', origin: 'humano', place: 'crypt', sub: 'zumbi', linNodes: ['zb_1', 'zb_2', 'zb_3'],
+    // a Rainha também tem a árvore sorteada (sempre a mesma: a semente é o trono dela), do tamanho do nível de quem a desafia
+    if (id === 'zumbi') return Game.foeTree(state, Object.assign(base, { name: 'Morwen', title: 'A Rainha da Cova', creature: 'morto', origin: 'humano', place: 'crypt', sub: 'zumbi',
       weapon: `w_dagger_${tier}`, body: `b_light_${tier}`, profile: { for: 3, agi: 3, def: 3, pre: 3, int: 3, sor: 1 }, skills: ['z_bite', 'z_grasp', 'deep_cut', 'warcry'], ai: 'duelista',
       phases: [{ at: 0.5, banner: 'A COVA SE ABRE', sub: 'Mãos saem da terra em volta do trono: Barreira e Fúria', apply: { self: [{ id: 'fury', turns: 3 }], barrier: 0.15, foe: [{ id: 'plague', turns: 4 }] } }],
       look: { sex: 'f', skin: '#a3ad94', hair: '#1e1a14', tint: '#3a3a2e', plume: '#8fae7a', hairStyle: 4, beard: 0, scale: 1.06, eyes: 'ghoul' },
-      intro: 'A Rainha se levanta do trono de ossos. A terra das três covas escorre dos dedos dela.', defeat: 'Agora você é da terra... e a terra é sua.' });
+      intro: 'A Rainha se levanta do trono de ossos. A terra das três covas escorre dos dedos dela.', defeat: 'Agora você é da terra... e a terra é sua.' }), 'zumbi', 'subrite_zumbi');
     if (id === 'fera') return Object.assign(base, { name: 'Fenrik', title: 'O Alfa da Lua', creature: 'lobo', origin: 'humano', place: 'road', biome: R.land, night: false, sub: 'fera', linNodes: ['fe_1', 'fe_2'],
       weapon: `w_fist_${tier}`, body: `b_medium_${tier}`, profile: { for: 5, agi: 4, def: 2, pre: 2, int: 1, sor: 1 }, skills: ['f_howl', 'f_pounce', 'deep_cut', 'power_strike'], ai: 'bruto',
       phases: [{ at: 0.5, banner: 'LUA CHEIA', sub: 'O Alfa uiva para a lua: vira fera e esquiva o próximo golpe', apply: { self: [{ id: 'feral', turns: 4 }, { id: 'evade', turns: 1 }] } }],
@@ -341,6 +342,58 @@
     let n = 0; for (const id of new Set(h.linNodes)) n += OLD_COST[id] || 0;
     h.linPoints = (Number.isFinite(+h.linPoints) ? +h.linPoints : 0) + n; return n;
   };
+  // ---------- árvores sorteadas dos inimigos (zumbis e vampiros) ----------
+  // Todo morto e todo vampiro inimigo carrega um pedaço da árvore que o jogador pode ter. Aleatória, mas legível: cada um tem uma
+  // fileira favorita (60% das escolhas), então se lê "este é um zumbi da Horda". A semente é o próprio inimigo: o mesmo morador da
+  // Necrópole tem sempre a mesma árvore (cresce com o nível), e recarregar o save não sorteia de novo.
+  /** Sorteio puro: gasta até `pts` pontos a partir da raiz; cada nó pede um ligado já aprendido; uma coroa só, e só com `crownAt` gastos. */
+  Game.rollTree = function (nodes, o) {
+    const r = o.rng, got = [], has = id => got.includes(id), isCrown = n => !!(n.crown || (o.crownIds || []).includes(n.id));
+    let spent = 0, crowned = false;
+    for (let guard = 0; guard < 40; guard++) {
+      const open = nodes.filter(n => !has(n.id) && n.cost <= o.pts - spent && (!n.req.length || n.req.some(has)) && (!isCrown(n) || (!crowned && spent >= o.crownAt)));
+      if (!open.length) break;
+      const fav = open.filter(n => n.row === o.fav), pool = fav.length && r.chance(0.6) ? fav : open, n = pool[r.int(0, pool.length - 1)];
+      got.push(n.id); spent += n.cost; if (isCrown(n)) crowned = true;
+    }
+    return { nodes: got, spent };
+  };
+  /** Teto e piso de pontos pelo nível. Morto-Vivo: teto 1 + nível/6 (até 13); Sangue Antigo: 1 + nível/10 (até 10); piso = metade. */
+  Game.foeTreeRange = function (kind, level) {
+    const top = kind === 'zumbi' ? Math.min(13, 1 + Math.floor(level / 6)) : Math.min(10, 1 + Math.floor(level / 10));
+    return [Math.max(1, Math.floor(top / 2)), top];
+  };
+  /** Dá a árvore sorteada ao inimigo (muda e devolve o def): nós, técnicas na barra (cabem 6), vertente ou linhagem e o prêmio
+   *  (+5% de XP e ouro por ponto: mais árvore, luta mais dura). `key` é a identidade do inimigo; sem ela, o id. */
+  Game.foeTree = function (state, def, kind, key) {
+    const zb = kind === 'zumbi', T = zb ? D.subs.zumbi : D.lineages && D.lineages.sangue; if (!T || !def) return def;
+    const r = AoB.makeRng((AoB.hashStr(`${state && state.seed != null ? state.seed : ''}|arvore|${key || def.id}`) >>> 0) || 1);
+    const rows = zb ? [0, 1, 2] : [0, 2], fav = rows[r.int(0, rows.length - 1)], [low, top] = Game.foeTreeRange(kind, def.level || 1);
+    // coroa do inimigo: árvore de 12 pontos CONTANDO a coroa (9 antes dela), senão o teto de 13 nunca chegaria lá (12 + 3 = 15) e
+    // nenhum morto teria coroa; na prática, só do nível ~66 em diante. Senhor da Noite, a coroa do Sangue: só com a árvore inteira (10)
+    const t = Game.rollTree(T.nodes, { rng: r, pts: r.int(low, top), fav, crownAt: zb ? T.points.crownAt - 3 : 7, crownIds: zb ? [] : ['sg_6'] });
+    def.linNodes = t.nodes; def.treePts = t.spent; def.treeKind = kind;
+    def.treeRow = zb ? T.rows[fav] : (fav === 0 ? 'Pacto' : 'Névoa');
+    if (zb) def.sub = 'zumbi'; else def.lineage = 'sangue';
+    const tech = t.nodes.map(id => (T.nodes.find(n => n.id === id) || {}).skill).filter(Boolean);
+    def.skills = Array.from(new Set(tech.concat(def.skills || []))).slice(0, 6);
+    const bonus = 1 + 0.05 * t.spent;
+    if (def.quickXp != null) def.quickXp = +(def.quickXp * bonus).toFixed(3);
+    if (def.quickGold != null) def.quickGold = +(def.quickGold * bonus).toFixed(3);
+    return def;
+  };
+  /** O que o jogador vê antes da luta: { title, row, pts, nodes: [{ id, name, icon, crown }] } ou null. */
+  Game.foeTreeInfo = function (def) {
+    if (!def || !def.treeKind || !def.linNodes) return null; const zb = def.treeKind === 'zumbi', T = zb ? D.subs.zumbi : D.lineages.sangue;
+    return { title: `Árvore ${zb ? 'do Morto-Vivo' : 'do Sangue Antigo'}`, row: def.treeRow, pts: def.treePts,
+      nodes: def.linNodes.map(id => T.nodes.find(n => n.id === id)).filter(Boolean).map(n => ({ id: n.id, name: n.name, icon: n.icon, crown: !!(n.crown || n.id === 'sg_6') })) };
+  };
+  /** Uma linha curta: "Árvore do Morto-Vivo · Horda · 5 pontos: Mordida Contagiosa, Mão da Cova, Horda". */
+  Game.foeTreeLine = function (def) {
+    const i = Game.foeTreeInfo(def); if (!i) return '';
+    return `${i.title} · ${i.row} · ${i.pts} ${i.pts === 1 ? 'ponto' : 'pontos'}: ${i.nodes.map(n => n.name).join(', ')}.`;
+  };
+
   Game.migrateCova = function (s) { if (s && typeof s === 'object') { Game.refundCova(s.hero); s.v = 4; } return s; };
   if (AoB.Save && AoB.Save.MIGRATIONS) AoB.Save.MIGRATIONS[3] = Game.migrateCova;
 

@@ -103,8 +103,10 @@
       target = null; hero.setState('idle'); hero.facing = v.pup.x >= hero.x ? 1 : -1; v.pup.facing = -hero.facing;
       const d = v.def, weak = (D.weakness.vampiro || []).map(e => D.enchants[e].name).join(' e ');
       AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.8 });
-      const ok = await UI.confirm({ title: d.name, icon: 'bat', yes: 'Lutar', no: 'Deixar para lá',
-        text: `Vampiro, nível ${d.level}. Sede: cada golpe que acerta cura um pouco. Mordida: de perto, cura muito. Névoa: com pouca vida, some por 2 turnos. Fraco contra ${weak}. Vencer dá Essência Vampírica.` });
+      // o texto segue a árvore sorteada dele (src/game/sublineages.js): a Névoa só aparece em quem tem o nó
+      const has = id => (d.linNodes || []).includes(id);
+      const ok = await UI.confirm({ title: d.name, icon: 'bat', yes: 'Lutar', no: 'Deixar para lá', extra: AoB.Panels.foeTreeBox ? AoB.Panels.foeTreeBox(d) : null,
+        text: `Vampiro, nível ${d.level}. Sede: cada golpe que acerta cura um pouco.${has('sg_1') ? ' Presas: de perto, a mordida cura muito.' : ''}${has('sg_3') ? ' Névoa: com pouca vida, some por 2 turnos.' : ''}${has('sg_5') ? ' Carne da Noite: cura um pouco a cada turno.' : ''} Fraco contra ${weak}. Vencer dá Essência Vampírica.` });
       if (!ok || AoB.Engine.sceneId !== 'plaza') return;
       const at = hero.x; Run.save();
       const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'),

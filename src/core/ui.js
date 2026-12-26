@@ -114,7 +114,7 @@
         const no = this.btn(o.no || 'Cancelar', { variant: 'ghost', sfx: 'back', onClick: () => { fin(false); h.close(); } });
         // a pergunta usa o tema do painel de baixo ("Vender item raro?" na Ferraria continua na Ferraria), com o som comum
         const under = this.top();
-        const h = this.open({ title: o.title, icon: o.icon || 'info', width: '26rem', body: el('p', { class: 'prose' }, o.text), footer: o.danger ? [no, yes] : [yes, no], onClose: () => fin(false), cls: 'panel--small', theme: o.theme || (under && under.theme), inherit: true });
+        const h = this.open({ title: o.title, icon: o.icon || 'info', width: '26rem', body: o.extra ? el('div', { class: 'stack' }, el('p', { class: 'prose' }, o.text), o.extra) : el('p', { class: 'prose' }, o.text), footer: o.danger ? [no, yes] : [yes, no], onClose: () => fin(false), cls: 'panel--small', theme: o.theme || (under && under.theme), inherit: true });
       });
     },
     // Navegação espacial: setas/direcional movem o foco; no controle, "confirmar" aciona; "voltar" fecha o painel.

@@ -166,6 +166,8 @@
     return bag;
   };
   Game.fighterFromFoe = function (def) {
+    // rival da linhagem do Sangue (Krag): árvore sorteada pelo id, igual em todo save (a liga é a mesma para todos)
+    if (Game.foeTree && def.lineage === 'sangue' && !def.linNodes && D.rivals && D.rivals[def.id]) def = Game.foeTree(null, Object.assign({}, def, { skills: def.skills.slice() }), 'sangue', def.id);
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin, def.culture);
     const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [], bag: Game.foeBag(def) });

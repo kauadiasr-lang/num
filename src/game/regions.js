@@ -281,13 +281,16 @@
     if (wolf) { look.eyes = 'wolf'; look.hairStyle = 3; look.tint = '#2a2018'; }
     const title = o.title || D.forSex(wolf ? K.wolf.title : K.title, res.sex);
     const lines = wolf ? K.wolf.lines : K.lines;
-    return { id: `rg_${id}_${state.world.day}_${i}${o.tag || ''}`, quick: true, region: id, ri: i, role, place: 'road', biome: R.land, league: tier, level,
+    const def = { id: `rg_${id}_${state.world.day}_${i}${o.tag || ''}`, quick: true, region: id, ri: i, role, place: 'road', biome: R.land, league: tier, level,
       name: o.name || res.name, title, origin: res.origin, creature: wolf ? 'lobo' : K.creature || null,
       weapon: `w_${cls}_${tier}`, body: `b_${cls === 'staff' || cls === 'dagger' || cls === 'bow' ? 'light' : 'medium'}_${tier}`, offhand: null, head: null,
       profile: Object.assign({}, kit.PROFILE[cls]), skills: kit.SKILLS[cls].slice(), ai: wolf ? 'bruto' : kit.AI_OF[cls],
       hpMul: +(P.hp * (1 + 0.08 * ramp)).toFixed(2), dmgMul: +(P.dm * (1 + 0.05 * ramp)).toFixed(2), look, quickGold: P.gold, quickXp: P.xp,
       line: o.line || lines[(i + state.world.day) % lines.length], intro: o.intro, defeat: o.defeat, charged: o.charged || undefined, noPenalty: role === 'duel' || role === 'wager' || undefined,
       regionRule: id === 'gelo' ? 'gelo' : undefined, wagerStake: o.stake };
+    // o morto da Necrópole carrega a árvore do Morto-Vivo, sorteada pela identidade do morador (não pelo dia): o mesmo vizinho de
+    // cova tem sempre a mesma fileira favorita, e a árvore só cresce com o nível (src/game/sublineages.js)
+    return role === 'morto' && Game.foeTree ? Game.foeTree(state, def, 'zumbi', `rg_${id}_${i}`) : def;
   };
   // as criaturas novas: o morto da Necrópole e o lobo da lua (fracos ao fogo e à prata/sagrado)
   D.weakness.morto = ['fogo', 'sagrado']; D.weakness.lobo = ['sagrado'];
@@ -295,7 +298,8 @@
   RULES.cr_lobo = { name: 'Garras da Lua', desc: () => 'Golpes que acertam têm 35% de chance de abrir Sangramento.',
     onHit(c) { if (c.dmg > 0 && c.t.hp > 0 && c.B.rng.chance(0.35)) c.B.addStatus(c.t, 'bleed', 2, { src: c.f, power: 0.03 }); } };
   RULES.cr_morto = { name: 'Mordida da Cova', desc: () => 'Golpes que acertam têm 40% de chance de deixar Praga.',
-    onHit(c) { if (c.dmg > 0 && c.t.hp > 0 && c.B.rng.chance(0.4)) c.B.addStatus(c.t, 'plague', 4, { src: c.f }); } };
+    // quem tem a árvore do Morto-Vivo já passa Praga pela regra da vertente (35%): as duas juntas dobrariam a chance
+    onHit(c) { if (c.f.sub !== 'zumbi' && c.dmg > 0 && c.t.hp > 0 && c.B.rng.chance(0.4)) c.B.addStatus(c.t, 'plague', 4, { src: c.f }); } };
   /** Venceu um morador: some até amanhã (a Necrópole e a aldeia esvaziam aos poucos). */
   Game.regionWin = function (state, foe) {
     if (!foe || !(foe.region || foe.bounty)) return null; const out = {};

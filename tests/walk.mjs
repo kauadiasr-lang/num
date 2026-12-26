@@ -234,7 +234,14 @@ const STEPS = [
     t.check('os 6 feitiços usados na cena real', Object.keys(seen).length === SP.length, { usados: Object.keys(seen), estado: await p.evaluate(() => { const c = __aob.combat, B = c.B; return { fase: c.phase, fim: B.over, rodada: B.round, dist: __aob.Game.Combat.dist(B), mp: B.p.mp, cd: B.p.cd, opcoes: __aob.Game.Combat.options(B, B.p).filter(o => !o.ok && o.id).map(o => o.id + ':' + o.why) }; }) });
   }],
   ['rua', async (p, t) => {
-    await newRun(p, { time: 22, weather: 'rain' });
+    await newRun(p, { time: 22, weather: 'rain', level: 40 });
+    // o cartão antes da luta com a árvore sorteada do vampiro (o mesmo bloco que a praça põe no confirmar)
+    const nodes = await p.evaluate(() => { const d = AoB.Game.nightVampires(window.__st)[0];
+      AoB.UI.confirm({ title: d.name, icon: 'bat', yes: 'Lutar', no: 'Deixar para lá', extra: AoB.Panels.foeTreeBox(d), text: `Vampiro, nível ${d.level}.` }); return d.linNodes.length; });
+    await p.waitForTimeout(500);
+    t.check('cartão do vampiro mostra um chip por nó da árvore', await p.evaluate(() => document.querySelectorAll('.foe-tree .chip').length) === nodes && nodes >= 2, { nodes });
+    await t.layout('cartao_vampiro'); await t.shot('cartao_vampiro');
+    await p.evaluate(() => { const b = [...document.querySelectorAll('.panel button')].find(x => /Deixar/.test(x.textContent)); if (b) b.click(); }); await p.waitForTimeout(300);
     await go(p, 'combat', 'G.nightVampires(window.__st)[0]'); await t.scene('combat'); await p.waitForTimeout(1800); await closeTips(p);
     t.check('vampiro luta na rua', await p.evaluate(() => __aob.combat.S && __aob.combat.S.arena ? __aob.combat.S.arena.place : window.__st && AoB.Game.nightVampires(window.__st)[0].place) === 'street');
     await t.shot('rua'); t.check('luta de rua termina', await fightToEnd(p));

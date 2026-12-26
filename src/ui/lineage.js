@@ -151,6 +151,14 @@
   }
 
   /** Aba Linhagens (Mercado Arcano: where = 'arcane'; Ficha: where = 'sheet'). */
+  /** A árvore sorteada de um inimigo (zumbi ou vampiro), para o cartão antes da luta: título curto e um chip por nó (a coroa em ouro).
+   *  Ícone + nome em vez de frase: o jogador lê "Mordida · Gemido · Estouro" de relance e já sabe o que vem. */
+  P.foeTreeBox = function (def) {
+    const i = Game.foeTreeInfo && Game.foeTreeInfo(def); if (!i) return null;
+    return el('div', { class: 'stack foe-tree' },
+      el('div', { class: 'muted small' }, `${i.title} · ${i.row} · ${i.pts} ${i.pts === 1 ? 'ponto' : 'pontos'} (+${5 * i.pts}% de prêmio)`),
+      el('div', { class: 'row wrap' }, ...i.nodes.map(n => UI.chip(n.icon, n.name, n.crown ? 'chip--gold' : ''))));
+  };
   P.lineageBox = (redraw, where) => (Run.state.hero.lineage ? webBox(redraw) : choiceBox(redraw, where));
 
   // ---------- guia ----------
@@ -174,6 +182,17 @@
         entries: S.nodes.slice().sort((a, b) => a.row - b.row || a.col - b.col).map(n => { const sk = n.skill && D.skills[n.skill];
           return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [n.crown ? 'crown' : sk ? 'bolt' : 'check', n.crown ? 'coroa' : sk ? 'técnica' : 'passiva'], ['flag', n.req.length ? (S.rows || [])[n.row] || '' : 'começo']],
             text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
+    }
+    // árvores sorteadas: os números vêm de Game.foeTreeRange, a mesma conta que o sorteio usa
+    if (Game.foeTreeRange) {
+      const ex = lv => { const z = Game.foeTreeRange('zumbi', lv), s = Game.foeTreeRange('sangue', lv); return `nível ${lv}: zumbi ${z[0]}–${z[1]}, vampiro ${s[0]}–${s[1]}`; };
+      sec.push({ title: 'Inimigos com árvore', intro: 'Todo morto e todo vampiro inimigo carrega um pedaço da mesma árvore que você pode ter, sorteado para ele. A árvore cresce com o nível e cada um tem um caminho favorito (60% das escolhas), então dá para ler o inimigo: um zumbi da Horda, um vampiro da Névoa.',
+        entries: [
+          { icon: 'skull', name: 'Quantos pontos', text: `Entre um piso e um teto que sobem com o nível (${ex(10)}; ${ex(40)}; ${ex(75)}). Coroa só em árvore de 12 pontos ou mais (contando a coroa: zumbis do nível 66 em diante); o Senhor da Noite, só com a árvore inteira.` },
+          { icon: 'eye', name: 'Onde ver', text: 'O cartão antes da luta mostra cada nó; quem vem correndo (a Necrópole) mostra a árvore numa legenda logo no começo.' },
+          { icon: 'coin', name: 'Prêmio', text: 'Cada ponto na árvore do inimigo dá +5% de experiência e ouro: árvore maior, luta mais dura, prêmio maior.' },
+          { icon: 'moon', name: 'Vampiros', text: 'A Sede é de todos; a Névoa, que antes salvava todo vampiro com pouca vida, agora só vem com o nó Névoa.' },
+          { icon: 'flag', name: 'Sempre o mesmo', text: 'O mesmo morador da Necrópole tem sempre a mesma árvore (só cresce com o nível). Recarregar o jogo não sorteia de novo.' }] });
     }
     sec.push({ title: 'Estados novos', entries: ['blind', 'ward', 'root', 'seed', 'regen', 'firm', 'fear', 'silence', 'veil', 'horde', 'armless'].filter(k => D.statuses[k]).map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
     return sec;
