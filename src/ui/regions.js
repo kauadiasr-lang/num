@@ -173,6 +173,7 @@
       ctx.say(`Uma hora de pá. No fundo, um punhado de Terra de Cova (${r.n} na bolsa).`);
     },
     rite(ctx, p) { riteCard(ctx, p.sub); },
+    king(ctx) { kingCard(ctx); },
     // ---------- Aldeia dos Uivos ----------
     elder(ctx) {
       const { state } = ctx, d = Game.moonDay(state, state.world.day), now = Game.moonNow(state), body = el('div', { class: 'stack' });   // d: o dia da lua (o Calendário a move)
@@ -413,6 +414,8 @@
     body.append(prose(S.rite.text));
     body.append(tip('crown', `Brota de ${S.from.map(l => D.lineages[l].name).join(' ou ')}, a partir do nível ${Game.SUB_LEVEL}. ${S.rite.when} O guardião: ${foe.name}, ${foe.title.toLowerCase()} (nível ${foe.level}, com virada na metade da vida).`));
     body.append(tip('eye', S.rite.tip));
+    // a Rainha dá a cova, mas a árvore inteira é do Rei (src/game/king.js)
+    if (subId === 'zumbi' && Game.KING && !(hero.king && hero.king.beaten)) body.append(tip('crown', 'A Rainha dá a cova, mas a árvore inteira é do Rei: sem a bênção de Zumberlênio, ela abre pela metade (Estouro, Sem Dor, Devorar e as coroas ficam fechados). A cripta dele, ao lado do trono, abre para você toda noite.'));
     const cost = Object.keys(S.cost).map(m => Game.matLabel(m, S.cost[m])); if (cost.length) body.append(tip('bag', `Custa ${cost.join(' + ')} (só se vencer).`));
     const nodes = Object.values(D.linNodes).filter(n => n.sub === subId);
     if (nodes.length) body.append(el('div', { class: 'stack', style: { gap: '.3rem' } }, el('b', null, 'Os três nós (2 pontos de linhagem de presente):'), ...nodes.map(n => el('div', { class: 'item__meta' }, `• ${n.name} (${n.cost} pts): ${n.desc || (n.skill && D.skills[n.skill] ? D.skills[n.skill].desc : '')}`))));
@@ -420,6 +423,54 @@
     const go = UI.btn(hero.sub === subId ? 'Já desperta' : 'Pedir o rito', { variant: 'primary', icon: 'sword', disabled: !can.ok, why: can.ok ? '' : can.why, onClick: () => { UI.top().close(); AoB.Audio.play('drum_deep', { vol: 0.6 }); ctx.fight(foe, { stay: true }); } });
     open(ctx, { id: 'rg-rite', title: S.rite.title, icon: S.icon, body, width: '32rem', footer: [go, UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
   }
+  // ---------- o Rei da Cova (src/game/king.js) ----------
+  // Uma janela só para as três portas (chamado por 3 mortos, Morto-Vivo sem a bênção, revanche): o que muda é a fala dele e o que
+  // está em jogo. Fechada, conta por que (dia, já lutou hoje, a contagem da noite). O que perder custa fica escrito antes do botão.
+  const KING_SAYS = {
+    kills: '"TRÊS DOS MEUS! Numa noite só!" A tampa arrasta sozinha e sai um rei verde, de crista amarela, rindo. "Ou luta comigo, ou se ajoelha e vira meu."',
+    rite: '"A Rainha te deu a cova sem me perguntar?" A tampa arrasta e o rei verde sai rindo. "A árvore fica pela metade até você me derrubar."',
+    rematch: '"De novo? HAHAHA! Uma vez por semana eu deixo." A tampa arrasta e o rei verde sai ajeitando a crista.' };
+  function kingCard(ctx) {
+    const { state } = ctx, hero = state.hero, K = Game.KING, w = Game.kingWhy(state), body = el('div', { class: 'stack' });
+    if (!w.ok) {
+      body.append(prose('Uma cripta baixa e torta. No frontão, uma coroa de ossos entalhada; na tampa, uma fresta de luz verde.'));
+      body.append(tip('lock', w.why));
+      if (hero.king && hero.king.beaten) body.append(tip('crown', 'Você tem a bênção do Rei: a árvore do Morto-Vivo abre inteira.'));
+      else if (Game.kingHalf(hero)) body.append(tip('skull', 'Sua árvore do Morto-Vivo está pela metade (Estouro, Sem Dor, Devorar e as coroas fechados) até vencê-lo.'));
+      AoB.Audio.play('ui_deny', { vol: 0.4 });
+      open(ctx, { id: 'rg-king', title: 'Cripta do Rei', icon: 'crown', body, footer: [UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
+      return;
+    }
+    const foe = Game.kingFight(state), n = Game.kingMinions(hero.level), turn = Game.kingCanTurn(hero), zumbi = hero.sub === 'zumbi';
+    AoB.Audio.play('drum_deep', { vol: 0.5 }); AoB.Audio.play('growl', { vol: 0.35, rate: 0.7, delay: 0.25 });
+    body.append(prose(KING_SAYS[w.door]));
+    body.append(tip('sword', `Nível ${K.LEVEL}, com a árvore do Morto-Vivo inteira e 3 técnicas próprias. Luta com uma cópia de osso da sua arma.` + (n ? ` Você está no nível ${hero.level}: ele tira ${n} súdito${n > 1 ? 's' : ''} do chão (um por vez, apanha no lugar dele de perto; arremesso e feitiço passam por cima).` : '')));
+    body.append(tip('sun', 'A cura é a arma: depois de uma poção ou feitiço de cura, todo dano que ele tentar no turno seguinte volta para ele (Luz da Vida) — e a Praga sai de você.'));
+    if (hero.lineage === 'sangue') body.append(tip('fang', 'Vampiro não bebe poção nesta luta: só feitiço cura.'));
+    if (zumbi) body.append(tip('skull', 'A Praga dele atravessa a Carne Morta pela metade.'));
+    // o que está em jogo, antes do botão
+    if (w.door === 'rematch') body.append(tip('coin', 'Revanche: ouro e experiência. Perder não custa nada; a tampa abre de novo na semana que vem.'));
+    else {
+      body.append(tip('crown', `Vencendo: a bênção — a árvore do Morto-Vivo abre inteira e +${K.BONUS} Pontos de Cova.` + (zumbi ? '' : ' Vivo, você fica vivo e leva o Pente de Costela dele.')));
+      body.append(tip('lock', zumbi ? 'Perdendo: a meia árvore continua. Ele volta a abrir amanhã à noite.'
+        : turn ? 'Perdendo (ou desistindo): você vira Morto-Vivo agora, com a árvore pela metade até vencê-lo.'
+        : `Perdendo (ou desistindo): Mordida Real — toda cura que você recebe cai pela metade por ${K.BITE_DAYS} dias. (A Carne Morta só pega em ${D.subs.zumbi.from.map(l => D.lineages[l].name).join(' ou ')}, sem outra vertente.)`));
+    }
+    let h;
+    const fightBtn = UI.btn('Lutar', { variant: 'primary', icon: 'sword', onClick: () => { h.close(); AoB.Audio.play('drum_deep', { vol: 0.6 }); ctx.fight(foe, { stay: true }); } });
+    const foot = [fightBtn];
+    if (w.door === 'kills') foot.push(UI.btn('Ajoelhar', { icon: 'skull', disabled: !turn, why: turn ? '' : `A Carne Morta só pega em ${D.subs.zumbi.from.map(l => D.lineages[l].name).join(' ou ')}, sem outra vertente: de joelhos, você não serve para ele.`, onClick: async () => {
+      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Ajoelhar', icon: 'skull', yes: 'Ajoelhar', no: 'Voltar', text: 'Você vira Morto-Vivo agora, sem luta: imune a Sangramento, Veneno e Praga, os mortos viram seus, mas toda cura cai pela metade — e a árvore fica pela metade até você vencê-lo um dia.' });
+      if (!ok || AoB.Engine.sceneId !== 'region') return;
+      const r = Game.kingKneel(state); if (!r) return; h.close();
+      save(); ctx.setLook(); ctx.remake(); ctx.refresh();
+      UI.banner('Vertente: Morto-Vivo', 'Meia árvore até vencer o Rei', { kind: 'gold', ms: 2600, sound: 'fanfare_boss' });
+      ctx.say('"HAHAHA! Bem-vindo à cova. Quando quiser a outra metade, bata na tampa."', 'Zumberlênio');
+    } }));
+    foot.push(UI.btn(w.door === 'kills' ? 'Fugir' : 'Sair', { variant: 'ghost', onClick: () => { h.close(); if (w.door === 'kills') ctx.say('"Corre, corre!" Ele ri e volta para a cripta. A tampa fica aberta até o sol nascer.', 'Zumberlênio'); } }));
+    h = open(ctx, { id: 'rg-king', title: `${foe.name}, ${foe.title}`, icon: 'crown', body, width: '32rem', footer: foot });
+  }
+  U.kingCard = kingCard;
   /** O voto do Juramentado: qual ação some das lutas. Dá para trocar no Mosteiro (e na Ficha, aba Linhagem). */
   function vowPicker(ctx) {
     const hero = ctx.state.hero, box = el('div', { class: 'stack', style: { gap: '.35rem' } }, el('b', null, 'Seu voto:'));
@@ -451,9 +502,18 @@
   };
   /** Voltou de uma luta: vertente nova (e o voto, se for o Juramentado). */
   U.afterFight = function (ctx, params) {
+    const state = ctx.state;
+    // porta 1 do Rei: o 3º morto da noite caiu — a terra treme e ele sai (os dois primeiros só contam, para o jogador ver chegando)
+    if (ctx.id === 'necropole' && params.won && params.foeRole === 'morto' && Game.kingKill) {
+      const ks = state.hero.king || {}, nk = Game.nightKey(state);
+      if (Game.kingCalled(state)) { UI.banner('O Rei da Cova', 'A terra treme', { kind: 'gold', ms: 1800, sound: 'drum_deep' }); g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && !UI.stack.length) kingCard(ctx); }, 1900); return; }
+      if (nk !== null && ks.kn === nk && ks.kc > 0 && state.hero.sub !== 'zumbi' && !ks.beaten && ks.last !== nk) ctx.say(`Embaixo da terra, alguém conta os seus: ${ks.kc} de ${Game.KING.CALL_KILLS}.`);
+    }
+    if (params.foeRole === 'king' && !params.won && Game.kingBitten(state.hero)) ctx.say('A mão ainda arde onde ele mordeu. Toda cura vai pela metade por uns dias.');
     if (params.granted && D.subs[params.granted]) {
       const S = D.subs[params.granted];
-      UI.banner(`Vertente: ${S.name}`, S.gift.name, { kind: 'gold', ms: 2600, sound: 'fanfare_boss' });
+      // vertente que chegou pela derrota para o Rei: é maldição, e pela metade
+      UI.banner(`Vertente: ${S.name}`, params.foeRole === 'king' ? 'Meia árvore até vencer o Rei' : S.gift.name, { kind: 'gold', ms: 2600, sound: 'fanfare_boss' });
       if (params.granted === 'juramentado') g.setTimeout(() => { if (AoB.Engine.sceneId !== 'region') return; open(ctx, { id: 'rg-vow', title: 'O juramento', icon: 'bell', body: el('div', { class: 'stack' }, prose('O abade espera. Que ação você deixa para trás em toda luta? (Dá para trocar depois, aqui ou na Ficha.)'), vowPicker(ctx)), footer: [UI.btn('Jurar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] }); }, 2700);
     }
   };

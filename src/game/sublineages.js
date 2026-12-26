@@ -274,9 +274,10 @@
   };
   /** Vencer o guardião: paga o custo, desperta a vertente e muda o olhar. A de 3 nós ganha +2 pontos de linhagem para eles; a de
    *  árvore própria (Morto-Vivo) já nasce com os seus Pontos de Cova. */
-  Game.grantSub = function (state, id) {
+  // o.free: a vertente chega sem rito e sem custo (a maldição do Rei da Cova, src/game/king.js: quem perde para ele ou se ajoelha)
+  Game.grantSub = function (state, id, o = {}) {
     const S = D.subs[id], hero = state.hero; if (!S || hero.sub || !S.from.includes(hero.lineage)) return false;
-    for (const m in S.cost) hero.mats[m] = Math.max(0, (hero.mats[m] || 0) - S.cost[m]);
+    if (!o.free) for (const m in S.cost) hero.mats[m] = Math.max(0, (hero.mats[m] || 0) - S.cost[m]);
     for (const m in hero.mats) if (!hero.mats[m]) delete hero.mats[m];
     hero.sub = id; if (!S.points) hero.linPoints = (hero.linPoints || 0) + 2; if (id === 'juramentado' && !hero.vow) hero.vow = 'recuo';
     Game.subLook(hero); return true;
@@ -310,7 +311,10 @@
   Game.subLeft = hero => Game.subPoints(hero) - Game.subSpent(hero);
   /** Por que um nó da árvore própria está fechado além do nó ligado: a coroa (uma só, e só com S.points.crownAt gastos). null = livre. */
   Game.subNodeLock = function (hero, n) {
-    const P = n && n.sub && ownPts(n.sub); if (!P || !n.crown) return null;
+    const P = n && n.sub && ownPts(n.sub); if (!P) return null;
+    // meia árvore (o Rei da Cova não deu a bênção): da coluna P.halfFrom em diante fica fechada; o que já foi aprendido fica
+    if (P.halfFrom != null && n.col >= P.halfFrom && Game.subHalfWhy) { const why = Game.subHalfWhy(hero, n); if (why) return why; }
+    if (!n.crown) return null;
     const other = (hero.linNodes || []).find(id => id !== n.id && D.linNodes[id] && D.linNodes[id].sub === n.sub && D.linNodes[id].crown);
     if (other) return `Uma coroa só: você já tem ${D.linNodes[other].name}`;
     const spent = Game.subSpent(hero); if (spent < P.crownAt) return `A coroa pede ${P.crownAt} pontos gastos na árvore (${spent}/${P.crownAt})`;

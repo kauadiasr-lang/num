@@ -220,9 +220,22 @@
         body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': L.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(L.icon, 30), style: { color: L.color } }),
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Linhagem despertada: ${L.name}`), el('div', { class: 'item__meta' }, `${L.gift.name}: ${L.gift.text}`), el('div', { class: 'item__meta' }, '2 pontos de linhagem: gaste na Ficha, aba Linhagem.')))); }
       // vertente despertada (rito de uma subregião): o mesmo cartão grande, na cor da vertente
-      if (rw.sub && D.subs && D.subs[rw.sub]) { const S = D.subs[rw.sub];
+      // (a que árvore própria tem — Morto-Vivo — conta os Pontos de Cova dela; a que veio da derrota para o Rei é maldição, e pela metade)
+      if (rw.sub && D.subs && D.subs[rw.sub]) { const S = D.subs[rw.sub], cursed = rw.king && rw.king.sub;
+        const pts = S.points ? `${AoB.Game.subPoints(hero)} ${S.points.name} para a árvore própria dela (Ficha, aba Linhagem).` : '+2 pontos de linhagem para os nós da vertente (Ficha, aba Linhagem).';
         body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': S.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(S.icon, 30), style: { color: S.color } }),
-          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Vertente despertada: ${S.name}`), el('div', { class: 'item__meta' }, S.gift.text), el('div', { class: 'item__meta' }, '+2 pontos de linhagem para os nós da vertente (Ficha, aba Linhagem).')))); }
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, cursed ? `O Rei te pôs na cova: ${S.name}` : `Vertente despertada: ${S.name}`), el('div', { class: 'item__meta' }, S.gift.text), el('div', { class: 'item__meta' }, pts),
+            cursed ? el('div', { class: 'item__meta', style: { color: 'var(--pn-acc2, #e6a65a)' } }, 'Meia árvore: Estouro, Sem Dor, Devorar e as coroas só abrem quando você vencer o Rei (a cripta abre para você toda noite).') : null))); }
+      // o Rei da Cova (src/game/king.js): a bênção, o pente do vivo, a Mordida Real, a revanche
+      if (rw.king) { const kv = rw.king, K = AoB.Game.KING;
+        if (kv.won && kv.first) body.append(el('div', { class: 'res__drop rar--legend' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('crown', 30) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, 'A bênção do Rei da Cova'), el('div', { class: 'item__meta' }, `A árvore do Morto-Vivo abre inteira e +${kv.bonus} Pontos de Cova${hero.sub === 'zumbi' ? '.' : ' (esperando, se um dia a Rainha beijar você).'}`))));
+        if (kv.item && D.items[kv.item]) { const it = D.items[kv.item], ru = it.rule && AoB.Game.ITEM_RULES[it.rule];
+          body.append(el('div', { class: `res__drop rar--${it.rarity}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, ru ? ru.desc() : it.blurb)))); }
+        if (kv.won && !kv.first) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('crown', 20) }), el('div', null, 'Revanche vencida. A tampa da cripta abre de novo na semana que vem.')));
+        if (kv.bite) body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('fang', 26) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, 'Mordida Real'), el('div', { class: 'item__meta' }, `Toda cura que você recebe cai pela metade por ${kv.bite} dias. O Rei volta a sair quando você derrubar ${K.CALL_KILLS} dos dele numa noite.`))));
+        if (!kv.won && kv.door === 'rite') body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('skull', 20) }), el('div', null, 'A meia árvore continua. A tampa abre de novo amanhã à noite.'))); }
       // subregiões: a aposta dos capitães, o palco dos Touros e o caçador de recompensa (src/game/regionverbs.js)
       { const rg = rw.region || {}, rl = rw.regionLost || {}, tip = (icon, text) => body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(icon, 20) }), el('div', null, text)));
         if (rg.wager) tip('coin', `A aposta de ${rg.wager.stake} pagou ${rg.wager.odds}× por cima: +${rg.wager.pay} de ouro vieram da mesa.`);

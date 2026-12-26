@@ -147,7 +147,10 @@
     const legend = el('div', { class: 'item__meta lin-rows' }, (S.rows || []).map((r, i) => `${['Em cima', 'No meio', 'Embaixo'][i]}: ${r}`).join(' · ') + ` · À direita, as coroas: uma só, com ${P.crownAt} pontos gastos.`);
     const key = 'sub:' + S.id, web = netView({ hero, nodes: S.nodes, cols: 5, key, label: 'Árvore do ' + S.name, redraw });
     const card = nodeCard(redraw, hero, D.linNodes[linSel[key]], { left, name: P.name, hint: `+1 a cada ${P.every} níveis.` }, S.name);
-    return [head, legend, web, card];
+    // meia árvore (src/game/king.js): diz em uma linha o que está fechado e onde se abre, antes da rede (o cadeado do nó repete o motivo)
+    const half = P.halfFrom != null && Game.kingHalf && Game.kingHalf(hero) ? el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('crown', 20) }),
+      el('div', null, `Meia árvore: da coluna ${P.halfFrom + 1} em diante (Estouro, Sem Dor, Devorar e as coroas) só abre com a bênção do Rei da Cova — vença Zumberlênio na cripta da Necrópole, à noite. O que já foi aprendido fica.`)) : null;
+    return [head, legend, half, web, card].filter(Boolean);
   }
 
   /** Aba Linhagens (Mercado Arcano: where = 'arcane'; Ficha: where = 'sheet'). */
@@ -182,6 +185,13 @@
         entries: S.nodes.slice().sort((a, b) => a.row - b.row || a.col - b.col).map(n => { const sk = n.skill && D.skills[n.skill];
           return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [n.crown ? 'crown' : sk ? 'bolt' : 'check', n.crown ? 'coroa' : sk ? 'técnica' : 'passiva'], ['flag', n.req.length ? (S.rows || [])[n.row] || '' : 'começo']],
             text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
+      if (P.halfFrom != null && Game.KING) { const K = Game.KING;
+        sec.push({ title: 'O Rei da Cova', intro: `Zumberlênio, o rei dos mortos, mora numa cripta da Necrópole, ao lado do trono da Rainha. A Rainha dá a cova, mas a árvore inteira é dele: sem a bênção, da coluna ${P.halfFrom + 1} em diante fica fechada (o que já foi aprendido fica).`, entries: [
+          { icon: 'skull', name: `Porta 1: ${K.CALL_KILLS} mortos numa noite`, text: `Um vivo que derruba ${K.CALL_KILLS} mortos da Necrópole na mesma noite chama o Rei: Lutar, Ajoelhar (vira Morto-Vivo agora, sem luta, com a meia árvore — só quem é de ${D.subs.zumbi.from.map(l => D.lineages[l].name).join(' ou ')}) ou Fugir (ele espera na cripta até o sol nascer).` },
+          { icon: 'crown', name: 'Porta 2: Morto-Vivo sem a bênção', text: 'Quem virou Morto-Vivo (pela Rainha ou pelo joelho) e não venceu o Rei tem a tampa aberta toda noite. Uma luta por noite.' },
+          { icon: 'sun', name: 'Como vencer', text: `Nível ${K.LEVEL}, com a árvore inteira e 3 técnicas próprias, e luta com uma cópia de osso da sua arma. Acima do nível ${K.MINION_FROM + K.MINION_EVERY - 1}, tira súditos do chão (um a cada ${K.MINION_EVERY} níveis, até ${K.MINION_MAX}). A cura é a arma: depois de uma poção ou feitiço de cura, o dano dele volta para ele no turno seguinte. Vampiro não bebe poção nesta luta.` },
+          { icon: 'trophy', name: 'Prêmio e preço', text: `Vencer: a árvore inteira e +${K.BONUS} Pontos de Cova (vivo, também o Pente de Costela). Revanche uma vez por semana. Perder vivo: vira Morto-Vivo pela metade, ou, quem não pode carregar a vertente, Mordida Real (cura pela metade por ${K.BITE_DAYS} dias).` }] });
+      }
     }
     // árvores sorteadas: os números vêm de Game.foeTreeRange, a mesma conta que o sorteio usa
     if (Game.foeTreeRange) {

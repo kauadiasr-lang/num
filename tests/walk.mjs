@@ -919,6 +919,47 @@ const STEPS = [
     t.check('Tiro: a pistola apareceu na mão durante o gesto e voltou ao coldre', await p.evaluate(() => window.__gun && !window.__aob.combat.pu.p.gunInHand()));
     t.check('Tiro: a luta termina depois do tiro', await fightToEnd(p));
   }],
+  ['rei', async (p, t) => {
+    // O Rei da Cova (src/game/king.js): a cripta fechada (conta 0/3), os 3 mortos da noite chamando o Rei (a volta da luta abre a
+    // janela sozinha), Ajoelhar (vira Morto-Vivo pela metade), a porta 2 na noite seguinte e a luta começando.
+    await newRun(p, { level: 30, time: 22, city: 'porto' });              // a estrada sai do Porto para Gorkhal (a mesma cidade nas duas pontas não abre estrada)
+    const enter = (at, extra) => p.evaluate(([at, extra]) => { const st = window.__st, G = AoB.Game; st.hero.lineage = 'sombras'; G.startRoad(st, 'gorkhal');
+      G.regionState(st, 'necropole').v.bone = 1;                         // a máscara: os mortos não atacam enquanto a câmera olha a cripta
+      AoB.UI.closeAll(); AoB.Engine.go('region', Object.assign({ state: st, slot: 1, id: 'necropole', at }, extra || {}), { instant: true }); }, [at, extra]);
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    await enter(2790); await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p); await p.evaluate(() => AoB.UI.closeAll());
+    await p.evaluate(() => AoB.qaRegion.tp(2790)); await p.waitForTimeout(700); await closeTips(p);
+    t.check('Cripta do Rei ao alcance (lugar "king")', await p.evaluate(() => AoB.qaRegion.near()) === 'king');
+    await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(500);
+    t.check('Cripta fechada: diz a contagem da noite (0/3)', await p.locator('.panel :text("0/3")').count() > 0);
+    await t.layout('necrópole/cripta fechada'); await t.shot('rei_cripta_fechada');
+    // 3 mortos na noite → a volta da luta abre a janela do Rei sozinha (o caminho de verdade: U.afterFight)
+    await p.evaluate(() => { const st = window.__st; for (let i = 0; i < 3; i++) AoB.Game.regionWin(st, { region: 'necropole', role: 'morto', ri: i }); AoB.UI.closeAll(); });
+    await enter(2600, { from: 'combat', won: true, foeRole: 'morto' }); await t.scene('region', 8000);
+    await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'rg-king'), null, { timeout: 8000 }).catch(() => {});
+    t.check('3º morto da noite: a janela do Rei abre sozinha com Lutar, Ajoelhar e Fugir', await p.evaluate(() => AoB.UI.stack.some(s => s.id === 'rg-king') && ['Lutar', 'Ajoelhar', 'Fugir'].every(w => [...document.querySelectorAll('.panel button')].some(b => b.textContent.trim() === w && !b.disabled))));
+    await t.layout('necrópole/o Rei chama'); await t.shot('rei_chamado');
+    // Ajoelhar → confirmar → vira Morto-Vivo (pele e olhar mudam, a meia árvore fecha a coluna 3)
+    await p.evaluate(() => [...document.querySelectorAll('.panel button')].find(b => b.textContent.trim() === 'Ajoelhar').click()); await p.waitForTimeout(450);
+    await t.layout('necrópole/ajoelhar'); await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Ajoelhar').pop().click()); await p.waitForTimeout(900);   // o da confirmação: o último na página
+    t.check('Ajoelhar: virou Morto-Vivo com a meia árvore', await p.evaluate(() => { const h = AoB.Run.state.hero; return h.sub === 'zumbi' && AoB.Game.kingHalf(h) && /Meia árvore/.test(AoB.Game.subNodeLock(h, AoB.Data.linNodes.zb_estouro) || ''); }));
+    await t.shot('rei_ajoelhou');
+    // a árvore mostra a faixa da meia árvore
+    await p.waitForTimeout(2200);                                                    // a faixa "Vertente: Morto-Vivo" sai antes de abrir a Ficha
+    await p.evaluate(() => { AoB.UI.closeAll(); AoB.Panels.sheet('lin'); }); await p.waitForTimeout(700);
+    t.check('Ficha/Linhagem: a faixa "Meia árvore" aparece', await p.locator('.panel :text("Meia árvore")').count() > 0);
+    await t.layout('ficha/meia árvore'); await t.shot('rei_meia_arvore'); await p.evaluate(() => AoB.UI.closeAll());
+    // porta 2: noite seguinte, a tampa abre para o Morto-Vivo; Lutar começa a luta com o Rei
+    await p.evaluate(() => { const st = window.__st; st.world.day += 1; st.world.time = 22; });
+    await enter(2790); await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p); await p.evaluate(() => AoB.UI.closeAll());
+    await p.evaluate(() => AoB.qaRegion.tp(2790)); await p.waitForTimeout(600); await closeTips(p); await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(500);
+    t.check('Porta 2: a tampa abre para o Morto-Vivo (Lutar e Sair, sem Ajoelhar)', await p.evaluate(() => { const b = [...document.querySelectorAll('.panel button')].map(x => x.textContent.trim()); return b.includes('Lutar') && b.includes('Sair') && !b.includes('Ajoelhar'); }));
+    await t.layout('necrópole/porta 2'); await t.shot('rei_porta2');
+    await p.evaluate(() => [...document.querySelectorAll('.panel button')].find(b => b.textContent.trim() === 'Lutar').click());
+    await t.scene('combat', 10000); await p.waitForTimeout(2500);
+    t.check('Lutar: a luta com Zumberlênio começa (súdito de pé no nível 30? não: só acima do 37)', await p.evaluate(() => { const c = window.__aob && window.__aob.combat, B = c && c.B; return !!(B && B.e && B.e.name === 'Zumberlênio' && !B.e.minion); }));
+    await t.shot('rei_luta');
+  }],
 ];
 
 // ---------- execução ----------

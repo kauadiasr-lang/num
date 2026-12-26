@@ -2146,7 +2146,8 @@ section('subregiões e vertentes', () => {
     && shut.rows.filter(r => r.free).length === 1 && shut.rows.find(r => r.free).tool === 'mortalha' && shut.rows.find(r => r.free).can);
   G.grantSub(st, 'zumbi');
   ok('Morto-Vivo: ninguém ataca, o mercado abre e a compra cobra', cast.every(c => !G.regionHostile(st, 'necropole', c)) && !G.regionShop(st, 'mortos').gated && (g0 => G.regionBuy(st, 'mortos', 3).ok && st.hero.gold < g0)(st.hero.gold));
-  ok('as peças "excl" só se compram nas lojas das subregiões', Object.keys(D.items).filter(k => D.items[k].excl).every(k => Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
+  // (as que são prêmio — o Pente de Costela do Rei da Cova — não se compram: saem de quem as dá, e dizem quem é)
+  ok('as peças "excl" só se compram nas lojas das subregiões (prêmio não se compra em lugar nenhum)', Object.keys(D.items).filter(k => D.items[k].excl).every(k => D.items[k].prize ? !Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k)) : Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
   // os dons prometidos no texto
   st = mk('natureza'); st.world.day = (() => { for (let d = 1; d < 40; d++) { st.world.day = d; if (G.wolfNight(st)) return d; } return 1; })();
   const wolves = G.regionCast(st, 'uivos'); const hostileBefore = wolves.some(c => G.regionHostile(st, 'uivos', c));
@@ -2520,7 +2521,7 @@ section('árvore do Morto-Vivo (Pontos de Cova)', () => {
   G.learnLinNode(h, 'zb_1'); G.learnLinNode(h, 'zb_gemido'); G.learnLinNode(h, 'zb_braco');
   ok('3 nós de 1 ponto gastam os 3 Pontos de Cova, sem tocar nos de linhagem; a técnica entra na barra', h.linPoints === 0 && G.subLeft(h) === 0 && G.linNodeState(h, 'zb_2') === 'poor' && h.loadout.includes('z_moan') && h.loadout.includes('z_arm'));
   ok('atalho: o Fingir de Morto abre o Estouro e o Devorar (cada nó pede UM dos ligados)', byId.zb_estouro.req.includes('zb_fingir') && byId.zb_devorar.req.includes('zb_fingir'));
-  st = mk(75); const k = st.hero; st.hero.subBonus = 2;          // 75 + a bênção do Rei: 19, a árvore inteira com uma coroa
+  st = mk(75); const k = st.hero; st.hero.subBonus = 2; st.hero.king = { beaten: 1 };    // 75 + a bênção do Rei (a árvore inteira abre): 19, com uma coroa
   for (const id of ['zb_1', 'zb_gemido', 'zb_3', 'zb_braco']) G.learnLinNode(k, id);
   ok(`coroa: fechada com menos de ${P.crownAt} gastos, e o motivo diz quanto falta`, G.linNodeState(k, 'zb_peste') === 'locked' && /pede 12 pontos gastos/.test(G.subNodeLock(k, byId.zb_peste)));
   for (const id of ['zb_fingir', 'zb_estouro', 'zb_semdor', 'zb_2', 'zb_horda', 'zb_devorar']) G.learnLinNode(k, id);
@@ -2717,6 +2718,78 @@ section('Rei da Cova (Zumberlênio): súditos, Luz da Vida e a cabeça que cai',
   const rc = rate(true), rn = rate(false);
   // faixas: com cura 35–90% (medido 67% com 14 sementes); sem cura abaixo de 20% (medido 0%) — o Rei é feito para ser vencido com cura
   ok('Bot nível 30: com cura vence 35–90%, sem cura abaixo de 20%', rc >= 0.35 && rc <= 0.9 && rn < 0.2 && rc > rn, [rc, rn]);
+});
+
+section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio e a revanche', () => {
+  // herói pronto: vivo sem linhagem (não pode carregar a Carne Morta), de Sombras (pode) ou já Morto-Vivo; noite às 22h
+  const mk = (o = {}) => { const st = bots.heroAt('danca', o.L || 30, 13); st.world.time = o.time == null ? 22 : o.time; const h = st.hero;
+    if (o.lin) h.lineage = o.lin; if (o.zumbi) { h.lineage = 'sombras'; h.sub = 'zumbi'; h.linNodes = (o.nodes || []).slice(); } return st; };
+  const kill = st => G.regionWin(st, { region: 'necropole', role: 'morto', ri: 0 });
+  const kills = (st, n) => { let r = null; for (let i = 0; i < n; i++) r = kill(st); return r; };
+  // fechada de dia; de noite conta os mortos do vivo; o 3º chama o Rei (e só o 3º)
+  const day = mk({ time: 13 });
+  ok('Cripta: de dia a tampa não abre (o Rei dorme)', !G.kingWhy(day).ok && /dia/.test(G.kingWhy(day).why), G.kingWhy(day));
+  ok('Porta 1: morto vencido de dia não conta', kill(day).king === undefined);
+  const a = mk(); const k2 = kills(a, 2);
+  ok('Porta 1: 2 mortos na noite contam, mas não chamam (a tampa diz 2/3)', k2.king.kills === 2 && !k2.king.called && !G.kingWhy(a).ok && /2\/3/.test(G.kingWhy(a).why), [k2, G.kingWhy(a)]);
+  const k3 = kill(a);
+  ok('Porta 1: o 3º morto da mesma noite chama o Rei (porta "kills")', k3.king.called && G.kingCalled(a) && G.kingWhy(a).door === 'kills', k3);
+  const nn = mk(); kills(nn, 2); nn.world.day += 1; const kn = kill(nn);
+  ok('Porta 1: a contagem recomeça na noite seguinte', kn.king.kills === 1 && !kn.king.called, kn);
+  ok('Porta 1: o morto vencido por um Morto-Vivo não conta', kill(mk({ zumbi: true })).king === undefined);
+  // quem não pode carregar a vertente: Ajoelhar não existe; perder dá Mordida Real (cura pela metade por 3 dias)
+  ok('Ajoelhar: sem Sangue nem Sombras, o Rei não aceita (null)', G.kingKneel(a) === null && !G.kingCanTurn(a.hero));
+  const lose = G.kingAfter(a, G.kingFight(a), 'lose');
+  const fb = G.fighterFromHero(a.hero);
+  ok('Derrota (vivo, não pode virar): Mordida Real por 3 dias, a cura cai pela metade', lose.bite === 3 && !a.hero.sub && fb.d.rules.some(r => r.id === 'mordida_real') && fb.d.m.healMul <= -0.5, [lose, fb.d.m.healMul]);
+  ok('Uma luta por noite: depois dela a tampa só abre na próxima', !G.kingWhy(a).ok && /esta noite/.test(G.kingWhy(a).why), G.kingWhy(a));
+  a.world.day += 3; G.refreshWorld(a); const still = G.kingBitten(a.hero); a.world.day += 1; G.refreshWorld(a);
+  ok('Mordida Real: ainda vale no 3º dia, passa no 4º', still && !G.kingBitten(a.hero) && !G.fighterFromHero(a.hero).d.rules.some(r => r.id === 'mordida_real'));
+  // quem pode: Ajoelhar vira Morto-Vivo de graça (sem gastar Terra de Cova), com a meia árvore
+  const s = mk({ lin: 'sombras' }); s.hero.mats.terra_cova = 3; kills(s, 3); const tc0 = s.hero.mats.terra_cova;      // 3 + 1 por morto vencido
+  const kn2 = G.kingKneel(s), lockE = G.subNodeLock(s.hero, D.linNodes.zb_estouro), lockC = G.subNodeLock(s.hero, D.linNodes.zb_carne);
+  ok('Ajoelhar (Sombras): vira Morto-Vivo sem rito e sem custo (as 3 Terras de Cova ficam)', kn2 && kn2.sub === 'zumbi' && s.hero.sub === 'zumbi' && s.hero.mats.terra_cova === tc0 && tc0 === 6, [kn2, s.hero.mats, tc0]);
+  ok('Meia árvore: colunas 3 e 4 fechadas (Estouro, coroas) com o motivo; colunas 0–2 seguem a regra de sempre', /Meia árvore/.test(lockE || '') && /Meia árvore/.test(lockC || '') && G.subNodeLock(s.hero, D.linNodes.zb_fingir) === null && G.linNodeState(s.hero, 'zb_1') === 'available', [lockE, lockC]);
+  ok('Meia árvore: nó da coluna 3 não se aprende', !G.learnLinNode(Object.assign(s.hero, { linNodes: ['zb_1', 'zb_braco', 'zb_fingir'] }), 'zb_semdor') && !s.hero.linNodes.includes('zb_semdor'));
+  // um Morto-Vivo de antes desta versão, com nó da coluna 3: o nó fica aprendido (só não compra o que falta)
+  const old = mk({ zumbi: true, nodes: ['zb_1', 'zb_gemido', 'zb_3', 'zb_estouro'] });
+  ok('Meia árvore: nó já aprendido fica (Morto-Vivo de antes)', G.linNodeState(old.hero, 'zb_estouro') === 'learned' && G.knownSkills(old.hero).includes('z_burst'));
+  // porta 2: Morto-Vivo sem a bênção — a tampa abre toda noite; perder não muda nada
+  s.world.day += 1;
+  ok('Porta 2: na noite seguinte a tampa abre para o Morto-Vivo (porta "rite")', G.kingWhy(s).door === 'rite', G.kingWhy(s));
+  const lr = G.kingAfter(s, G.kingFight(s), 'lose');
+  ok('Porta 2: perder continua pela metade, sem Mordida', !lr.won && !lr.bite && !lr.sub && G.kingHalf(s.hero), lr);
+  s.world.day += 1; const pts0 = G.subPoints(s.hero), w1 = G.kingAfter(s, G.kingFight(s), 'win');
+  ok('Vitória: a bênção abre a árvore inteira e dá +2 Pontos de Cova (uma vez)', w1.first && w1.bonus === 2 && s.hero.king.beaten === 1 && G.subPoints(s.hero) === pts0 + 2 && G.subNodeLock(s.hero, D.linNodes.zb_estouro) === null, [w1, pts0, G.subPoints(s.hero)]);
+  ok('Revanche: na mesma semana a tampa fica fechada', !G.kingWhy(Object.assign(s, { world: Object.assign(s.world, { day: s.world.day + 1 }) })).ok && /semana/.test(G.kingWhy(s).why), G.kingWhy(s));
+  s.world.day += 7; const w2 = G.kingAfter(s, G.kingFight(s), 'win');
+  ok('Revanche: abre na semana seguinte e não paga a bênção de novo', w2.won && !w2.first && G.subPoints(s.hero) === pts0 + 2, [w2, G.subPoints(s.hero)]);
+  // vivo que vence: fica vivo e leva o Pente de Costela; o pente limpa 2+ estados ruins uma vez por luta e dá Fúria
+  const v = mk({ lin: 'sombras' }); kills(v, 3); const wv = G.kingAfter(v, G.kingFight(v), 'win');
+  ok('Vitória (vivo): fica vivo, leva o Pente de Costela, a bênção espera (+2)', wv.item === 'xc_pente' && v.hero.bag.includes('xc_pente') && !v.hero.sub && v.hero.subBonus === 2 && v.hero.king.beaten === 1, wv);
+  ok('Revanche perdida (vivo, com a bênção): não amaldiçoa', (() => { v.world.day += 8; const r = G.kingAfter(v, G.kingFight(v), 'lose'); return !r.bite && !r.sub && !v.hero.sub; })());
+  v.hero.equipment.charm = 'xc_pente'; v.hero.bag = v.hero.bag.filter(x => x !== 'xc_pente');
+  const PB = C.create({ hero: G.fighterFromHero(v.hero), foe: G.fighterFromFoe(G.kingFoe(v)), seed: 3, foeDef: G.kingFoe(v) }); C.begin(PB);
+  PB.addStatus(PB.p, 'bleed', 3, { src: PB.e }); PB.addStatus(PB.p, 'slow', 3, { src: PB.e });
+  const rp = G.ITEM_RULES.pente_rei; rp.onTurn({ B: PB, f: PB.p, t: PB.e });
+  const cleaned = !PB.p.status.bleed && !PB.p.status.slow && !!PB.p.status.fury;
+  PB.addStatus(PB.p, 'bleed', 3, { src: PB.e }); PB.addStatus(PB.p, 'slow', 3, { src: PB.e }); rp.onTurn({ B: PB, f: PB.p, t: PB.e });
+  ok('Pente de Costela: tira 2+ estados ruins e dá Fúria — uma vez por luta', cleaned && !!PB.p.status.bleed && G.derive(G.fighterFromHero(v.hero)).rules.some(r => r.id === 'pente_rei'));
+  // a luta de verdade passa pelo Game.applyFightResult: a derrota de um vivo de Sombras vira a vertente (com o cartão)
+  const r = mk({ lin: 'sombras', L: 22 }); kills(r, 3); const def = G.kingFight(r);
+  const RB = C.create({ hero: G.fighterFromHero(r.hero), foe: G.fighterFromFoe(def), seed: 9, foeDef: def }); C.begin(RB); RB.p.hp = 1;
+  let guard = 0; while (!RB.over && guard++ < 400) { if (RB.waiting && RB.turnOf === 'p') C.step(RB, { type: 'hold' }); else C.advance(RB); }
+  const rw = G.applyFightResult(r, RB, def, RB.result);
+  ok('Fim de luta (derrota, Sombras): rewards.king + rewards.sub = zumbi, sem multa de ouro', RB.result === 'lose' && rw.king && rw.king.sub === 'zumbi' && rw.sub === 'zumbi' && r.hero.sub === 'zumbi' && !rw.penalty, [RB.result, rw.king, rw.penalty]);
+  // save: só números; lixo some; volta igual pelo Game.sanitize
+  const out = {}; G.sanitizeKing(out, { king: { kn: 'x', kc: 99, beaten: 'sim', wk: 3.4, bite: -5, junk: 1 } });
+  ok('Save: lixo some (texto, negativo, campo inventado), números arredondados e limitados', JSON.stringify(out.king) === JSON.stringify({ wk: 3, kc: 9 }), out);
+  const rt = G.sanitize(JSON.parse(JSON.stringify(s)));
+  const canon = o => JSON.stringify(Object.keys(o || {}).sort().map(k => [k, o[k]]));
+  ok('Save: hero.king volta igual pelo Game.sanitize (e save antigo sem ele chega sem)', canon(rt.hero.king) === canon(s.hero.king) && G.sanitize(JSON.parse(JSON.stringify(mk()))).hero.king === undefined, [rt.hero.king, s.hero.king]);
+  // o lugar: a Cripta do Rei existe na Necrópole, com desenho, e não encosta nos vizinhos
+  const pl = D.regions.necropole.places, kp = pl.find(p => p.kind === 'king');
+  ok('Lugar: Cripta do Rei na Necrópole, entre a última cova e o trono, longe o bastante dos dois', kp && kp.art === 'crypt_king' && pl.every(p => p === kp || Math.abs(p.x - kp.x) >= 300), kp);
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

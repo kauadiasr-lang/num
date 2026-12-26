@@ -244,6 +244,7 @@
       const nk = Game.nightKey(state), keep = rs.keep || {};
       view.dug = nk !== null && keep['dug' + nk] ? keep['dug' + nk].map(s => +String(s).slice(1)) : [];
       view.ate = rs.did.ate || []; view.chest = !!rs.did.chest;
+      view.kingOpen = id === 'necropole' && !!Game.kingWhy && Game.kingWhy(state).ok;
       view.caps = {}; if (id === 'cogumelos') for (const s of Game.shrooms(state)) view.caps[s.slot] = s.hex;
       view.moon = Game.moonNow(state).n; view.lit = id === 'uivos' && Game.wolfNight(state);
       for (const p of Rd.places) if (p.shop) { const v = Game.regionShop(state, p.shop); view.shut[p.id] = !v || !v.open; }

@@ -54,7 +54,7 @@
 
   // ---------- os lugares de usar: um desenho para cada art (0,0 = meio do pé, na linha do chão) ----------
   // tamanho do carimbo: w × h acima do chão (+ 40 abaixo)
-  const SIZE = { stage: [420, 300], pirate_ship: [520, 420], tide_cave: [380, 300], mausoleum: [320, 320], crypt_queen: [380, 360], stone_circle: [440, 260], bell_tower: [240, 420],
+  const SIZE = { stage: [420, 300], pirate_ship: [520, 420], tide_cave: [380, 300], mausoleum: [320, 320], crypt_queen: [380, 360], crypt_king: [290, 270], stone_circle: [440, 260], bell_tower: [240, 420],
     hall: [400, 320], obelisk: [140, 460], altar_sun: [320, 260], wagon_silver: [320, 240], tavern_ship: [380, 300], cabin_trapper: [320, 290], hut_elder: [300, 270], hut_lodge: [340, 290],
     shack_fence: [300, 260], fairy_ring: [320, 200], board_wanted: [200, 240] };
   const ART = {
@@ -97,6 +97,16 @@
     crypt_queen(c, r) { for (let i = 0; i < 4; i++) box(c, -170 + i * 14, -i * 14 - 14, 340 - i * 28, 14, '#6a6a60', 2.2); const CA = R.CaveArt && R.CaveArt.P; c.save(); c.translate(0, -56); if (CA) CA.throne(c, r, 0, 0, 1.4); c.restore();
       for (let i = 0; i < 9; i++) { const a = Math.PI * (1.05 + i * 0.1); c.beginPath(); c.ellipse(Math.cos(a) * 160, -200 + Math.sin(a) * 120, 9, 12, 0, 0, 6.283); ink(c, '#e8dcc0', 1.8); }
       if (CA) { CA.candles(c, r, -150, -56); CA.candles(c, r, 150, -56); CA.bones(c, r, 0, 0, 1.2); } },
+    // a cripta do Rei da Cova: baixa, larga e torta (ele é rei de quem já caiu), com a coroa de ossos dele entalhada no frontão
+    // e uma fresta verde na tampa — a fresta acende quando a tampa vai abrir (o brilho mora em _glows, abaixo)
+    crypt_king(c, r) { for (let i = 0; i < 2; i++) box(c, -138 + i * 12, -i * 12 - 12, 276 - i * 24, 12, '#6a6a60', 2.2);
+      for (const s of [-1, 1]) { box(c, s * 104 - 12, -168, 24, 144, '#8e8e82', 2.4); c.beginPath(); c.ellipse(s * 104, -180, 13, 12, 0, 0, 6.283); ink(c, '#e6dcc2', 2); c.fillStyle = '#1a1612'; for (const e of [-1, 1]) { c.beginPath(); c.arc(s * 104 + e * 4.5, -181, 2.6, 0, 6.283); c.fill(); } }
+      box(c, -92, -164, 184, 140, '#7e7e72'); poly(c, [-118, -164, -4, -218, 118, -168]); ink(c, '#6e6e64', 3);
+      box(c, -48, -146, 96, 122, '#5a5a52', 2.6); strokes(c, [-48, -104, 48, -104, -48, -62, 48, -62], 1.6, 0.35);
+      c.fillStyle = 'rgba(143,174,122,.9)'; c.fillRect(-2, -144, 4, 118);
+      for (let i = 0; i < 5; i++) { const x = -30 + i * 15, hh = i === 2 ? 26 : i % 2 ? 16 : 20; poly(c, [x - 5.5, -170, x, -170 - hh, x + 5.5, -170]); ink(c, i % 2 ? '#c4b796' : '#e6dcc2', 1.6); }
+      box(c, -36, -174, 72, 9, '#3e3128', 1.6); c.fillStyle = '#c9a040'; c.fillRect(-34, -171, 68, 2); c.beginPath(); c.arc(0, -169.5, 3.4, 0, 6.283); c.fillStyle = '#7fbf5a'; c.fill();
+      const CA = R.CaveArt && R.CaveArt.P; if (CA) { CA.bones(c, r, -70, 0, 0.8); CA.bones(c, r, 74, 0, 0.7); } },
     // Aldeia dos Uivos
     hut_elder(c, r) { house(c, r, 200, 130, '#7a5a3a', '#4a5a30', { lit: true, roofH: 90 }); for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(-90 + i * 45, -130); c.lineTo(-92 + i * 45, -112); c.lineWidth = 2; c.strokeStyle = '#e8dcc0'; c.stroke(); } c.fillStyle = '#e8e0c0'; c.beginPath(); c.arc(0, -236, 14, 0, 6.283); c.fill(); c.fillStyle = '#7a5a3a'; c.beginPath(); c.arc(6, -238, 12, 0, 6.283); c.fill(); },
     hut_lodge(c, r) { house(c, r, 250, 150, '#6a4a2e', '#3a2a1a', { lit: true, roofH: 80 }); box(c, -150, -150, 26, 150, '#5a3a22', 2); for (let i = 0; i < 3; i++) { poly(c, [70 + i * 22, -110, 80 + i * 22, -90, 90 + i * 22, -110]); ink(c, '#a87a4a', 1.6); } c.save(); c.translate(-80, -110); poly(c, [-16, 0, 0, -26, 16, 0, 0, 30]); ink(c, '#a8784a', 2); c.restore(); },
@@ -173,7 +183,7 @@
       this.id = o.id; this.R = AoB.Data.regions[o.id]; this.P = this.R.pal; this.W = this.R.W; this.land = this.R.land;
       this.time = o.time; this.weather = o.weather || 'clear'; this.t = 0; this.caches = {};
       // o que a cena conta para o desenho: covas cavadas, cogumelos colhidos, baú aberto, bancas fechadas, maré, sombra do obelisco
-      this.dug = []; this.ate = []; this.chest = false; this.shut = {}; this.tide = 1; this.shadow = null; this.lit = 0;
+      this.dug = []; this.ate = []; this.kingOpen = false; this.chest = false; this.shut = {}; this.tide = 1; this.shadow = null; this.lit = 0;
       const pal = { skyTop: this.P.skyTop, skyMid: this.P.skyMid, skyLow: this.P.skyLow, night: this.P.night, wall2: this.P.mid, accent: this.P.accent };
       this.skyPal = pal; this._sprites();
       // enfeites entre os lugares e a vida do lugar (src/render/regionscape.js)
@@ -341,6 +351,8 @@
         if (p.art === 'brazier') glow(this.glow, p.x, BASE - 80, 90 + Math.sin(t * 11 + p.x) * 6, 0.35 + L.night * 0.4);
         if (p.art === 'crypt_queen') { glow(this.glowG, p.x, BASE - 140, 110, 0.18 + L.night * 0.3); glow(this.glow, p.x - 150, BASE - 90, 30, 0.5); glow(this.glow, p.x + 150, BASE - 90, 30, 0.5); }
         if (p.art === 'mausoleum') glow(this.glowG, p.x, BASE - 282, 30, 0.35 + L.night * 0.4);
+        // a fresta da tampa: quase apagada fechada, viva e pulsando quando o Rei espera (a cena manda this.kingOpen)
+        if (p.art === 'crypt_king') glow(this.glowG, p.x, BASE - 90, this.kingOpen ? 84 + Math.sin(t * 3) * 8 : 40, this.kingOpen ? 0.5 + L.night * 0.3 : 0.08 + L.night * 0.12);
         if (p.art === 'fairy_ring') for (let i = 0; i < 8; i++) { const a = (t * 0.3 + i / 8) % 1; glow(this.glowV, p.x - 100 + i * 28 + Math.sin(t + i) * 10, BASE - 20 - a * 140, 8, (1 - a) * (0.5 + L.night * 0.4)); }
         if (p.kind === 'shroom' && !this.ate.includes(p.slot)) glow(this.glowA, p.x, BASE - 40, 70, 0.12 + L.night * 0.3);
         if (p.art === 'tent_oracle') glow(this.glowW, p.x, BASE - 64, 30, 0.4 + Math.sin(t * 2) * 0.1);

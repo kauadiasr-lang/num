@@ -88,7 +88,7 @@
     const hero = state.hero, Z = D.subs.zumbi, kit = Game.FIGHT_KIT, W = Game.kingWeapon(hero), cls = Game.item(W.weapon).cls || 'fist';
     const tier = Game.tierOf(K.LEVEL), n = Game.kingMinions(hero.level);
     const tech = Z.nodes.map(x => x.skill).filter(Boolean);
-    const def = { id: 'rei_cova', quick: true, champion: true, king: true, name: 'Zumberlênio', title: 'O Rei da Cova', level: K.LEVEL, league: tier,
+    const def = { id: 'rei_cova', role: 'king', quick: true, champion: true, king: true, name: 'Zumberlênio', title: 'O Rei da Cova', level: K.LEVEL, league: tier,
       origin: 'humano', creature: 'morto', sub: 'zumbi', linNodes: Z.nodes.map(x => x.id), treeKind: 'zumbi', treePts: Z.nodes.reduce((a, x) => a + (x.cost || 1), 0), treeRow: 'Coroa',
       rules: ['rei_cova'], minions: { n, hp: K.MINION_HP, bite: K.BITE },
       weapon: W.weapon, enchant: W.enchant, runes: W.rune ? [W.rune] : [], boneWeapon: W.from || 'fist', body: `b_medium_${tier}`, offhand: null, head: null,
@@ -103,4 +103,100 @@
       line: 'HAHAHA! GOSTOU? É SUA.', defeat: 'Minha... crista...', door: o.door || null, rematch: !!o.rematch };
     return def;
   };
+
+  // ---------- as duas portas, a meia árvore, a Mordida Real, o prêmio e a revanche ----------
+  // hero.king guarda só números: kn/kc = a noite (Game.nightKey) e quantos mortos o herói VIVO derrubou nela; call = a noite em que
+  // o Rei foi chamado (porta 1); last = a última noite em que houve luta ou joelho (uma por noite); wk = a semana dessa luta (a
+  // revanche, depois da bênção, é semanal); beaten = venceu (a bênção: árvore inteira); bite = Mordida Real até o fim deste dia.
+  // Porta 1: vivo derruba 3 mortos numa noite → Lutar / Ajoelhar / Fugir. Porta 2: quem já é Morto-Vivo (pelo rito da Rainha, ou
+  // pelo joelho) e não venceu o Rei tem a árvore pela metade, e a tampa da cripta abre para ele toda noite.
+  // Regra única: a árvore só abre inteira com a bênção. A meia árvore fecha da coluna 3 em diante (Estouro, Sem Dor, Devorar e as
+  // 3 coroas); os nós já aprendidos ficam — o Morto-Vivo de antes desta versão não perde nada, só não compra o que falta.
+  Object.assign(K, { CALL_KILLS: 3, BITE_DAYS: 3, BONUS: 2, HALF_FROM: 3 });
+  D.subs.zumbi.points.halfFrom = K.HALF_FROM;
+  const kst = hero => (hero.king = hero.king || {});
+  const night = state => Game.nightKey(state);
+  /** Quem pode carregar a Carne Morta (a linhagem certa e nenhuma outra vertente): perder para o Rei vira Morto-Vivo; senão, Mordida Real. */
+  Game.kingCanTurn = hero => !hero.sub && !!hero.lineage && D.subs.zumbi.from.includes(hero.lineage);
+  /** Meia árvore: Morto-Vivo sem a bênção do Rei. */
+  Game.kingHalf = hero => hero.sub === 'zumbi' && !(hero.king && hero.king.beaten);
+  Game.subHalfWhy = (hero, n) => (n.sub === 'zumbi' && Game.kingHalf(hero) ? 'Meia árvore: o Rei da Cova não deu a bênção. Vença Zumberlênio na cripta da Necrópole, à noite' : null);
+
+  /** Porta 1: um morto da Necrópole caiu. Conta só para o vivo, só de noite, até a bênção. → { kills, called } ou null. */
+  Game.kingKill = function (state) {
+    const h = state.hero, ks = kst(h), nk = night(state); if (nk === null || h.sub === 'zumbi' || ks.beaten) return null;
+    if (ks.kn !== nk) { ks.kn = nk; ks.kc = 0; }
+    ks.kc = Math.min(9, (ks.kc || 0) + 1);
+    const called = ks.kc >= K.CALL_KILLS && ks.call !== nk && ks.last !== nk; if (called) ks.call = nk;
+    return { kills: ks.kc, need: K.CALL_KILLS, called };
+  };
+  /** O Rei foi chamado esta noite e ainda espera (a porta 1 ainda não foi respondida com luta ou joelho). */
+  Game.kingCalled = state => { const ks = kst(state.hero), nk = night(state); return nk !== null && ks.call === nk && ks.last !== nk; };
+  /** A tampa da cripta abre? → { ok, door: 'kills' | 'rite' | 'rematch', why }. Uma luta por noite; a revanche, uma por semana. */
+  Game.kingWhy = function (state) {
+    const h = state.hero, ks = kst(h), nk = night(state);
+    if (nk === null) return { ok: false, why: 'A tampa está fechada. O Rei dorme de dia: volte depois que o sol se puser (20h).' };
+    if (ks.last === nk) return { ok: false, why: 'O Rei já voltou para a terra esta noite. A tampa só abre de novo na próxima.' };
+    if (ks.beaten) return ks.wk === Game.weekOf(state.world.day) ? { ok: false, why: 'Revanche uma vez por semana: o Rei ainda conta os ossos da última.' } : { ok: true, door: 'rematch' };
+    if (h.sub === 'zumbi') return { ok: true, door: 'rite' };
+    if (Game.kingCalled(state)) return { ok: true, door: 'kills' };
+    const kc = ks.kn === nk ? ks.kc || 0 : 0;
+    return { ok: false, why: `Ninguém responde. Dizem que o Rei só sai quando um vivo derruba ${K.CALL_KILLS} dos seus na mesma noite (${kc}/${K.CALL_KILLS} esta noite).` };
+  };
+  /** O oponente pronto para a porta que está aberta (null se fechada). */
+  Game.kingFight = function (state) { const w = Game.kingWhy(state); return w.ok ? Game.kingFoe(state, { door: w.door, rematch: w.door === 'rematch' }) : null; };
+  // a maldição: vira Morto-Vivo pela metade (sem rito, sem custo) ou, quem não pode carregar a vertente, Mordida Real por 3 dias
+  function curse(state) {
+    const h = state.hero;
+    if (Game.kingCanTurn(h) && Game.grantSub(state, 'zumbi', { free: true })) return { sub: 'zumbi', half: true };
+    kst(h).bite = state.world.day + K.BITE_DAYS; return { bite: K.BITE_DAYS };
+  }
+  /** Ajoelhar (porta 1, só quem pode carregar a vertente): vira Morto-Vivo com a meia árvore, sem luta. */
+  Game.kingKneel = function (state) {
+    const h = state.hero, ks = kst(h); if (!Game.kingCalled(state) || !Game.kingCanTurn(h)) return null;
+    ks.last = night(state); delete ks.call; return curse(state);
+  };
+  /** Depois da luta (Game.applyFightResult). → o que a tela de resultado conta. */
+  Game.kingAfter = function (state, def, result) {
+    const h = state.hero, ks = kst(h), nk = night(state), out = { door: def.door || null, won: result === 'win' };
+    ks.last = nk !== null ? nk : state.world.day; ks.wk = Game.weekOf(state.world.day); delete ks.call;
+    if (result === 'win') {
+      if (!ks.beaten) {
+        ks.beaten = 1; out.first = true; out.bonus = K.BONUS; h.subBonus = Math.min(9, (h.subBonus || 0) + K.BONUS);
+        // vivo: fica vivo, com o pente dele no bolso (a árvore inteira espera, se um dia a Rainha o beijar)
+        if (h.sub !== 'zumbi' && !h.bag.includes('xc_pente') && h.equipment.charm !== 'xc_pente') { h.bag.push('xc_pente'); out.item = 'xc_pente'; if (!state.codex.items.includes('xc_pente')) state.codex.items.push('xc_pente'); }
+      }
+      return out;
+    }
+    // o vivo que perde (ou desiste) vira dele; o morto que perde continua pela metade; a revanche perdida não custa nada
+    if ((result === 'lose' || result === 'yield') && h.sub !== 'zumbi' && !ks.beaten) Object.assign(out, curse(state));
+    return out;
+  };
+  /** A Mordida Real acaba quando o dia passa do último dela (Game.refreshWorld). */
+  Game.kingRefresh = function (state) { const ks = state.hero.king; if (ks && ks.bite && state.world.day > ks.bite) delete ks.bite; };
+  Game.kingBitten = hero => !!(hero.king && hero.king.bite);
+  Game.heroXrules = hero => (Game.kingBitten(hero) ? ['mordida_real'] : []);
+  RULES.mordida_real = { name: 'Mordida Real', desc: () => `O Rei da Cova mordeu: toda cura que você recebe cai pela metade (por ${K.BITE_DAYS} dias).`, mods: { healMul: -0.5 },
+    onStart(c) { c.B.text(c.f.side, 'Mordida Real', 'fang'); } };
+  /** Save: só números pequenos; o que não for número some (ids inventados não entram). */
+  Game.sanitizeKing = function (out, h) {
+    const k = h && h.king; if (!k || typeof k !== 'object') return;
+    const n = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? AoB.clamp(Math.round(v), lo, hi) : null), o = {};
+    for (const key of ['kn', 'call', 'last', 'wk', 'bite']) { const v = n(k[key], -1, 1e6); if (v !== null && v >= 0) o[key] = v; }
+    const kc = n(k.kc, 0, 9); if (kc) o.kc = kc; if (k.beaten === 1 || k.beaten === true) o.beaten = 1;
+    if (Object.keys(o).length) out.king = o;
+  };
+
+  // ---------- o prêmio do vivo: o Pente de Costela ----------
+  // Um verbo que nenhuma peça tinha: limpar a si mesmo uma vez por luta, sozinho, no pior momento (a costela penteia a crista do
+  // Rei e tira dele tudo o que gruda). Uma vez por luta para não virar imunidade.
+  D.items.xc_pente = { id: 'xc_pente', slot: 'charm', tier: 3, name: 'Pente de Costela do Rei', icon: 'charm', rule: 'pente_rei', price: 2800, sell: 1120, rarity: 'epic', excl: true, prize: 'rei_cova',
+    blurb: 'O prêmio de quem venceu Zumberlênio vivo.' };
+  RULES.pente_rei = { name: 'Pente de Costela', desc: () => 'Uma vez por luta, no começo do seu turno com 2 ou mais estados ruins: tira todos e você entra em Fúria até o fim do próximo turno.',
+    onTurn(c) {
+      const f = c.f, bad = Object.keys(f.status).filter(id => D.statuses[id] && D.statuses[id].kind === 'bad' && !D.statuses[id].sticky);
+      if (f.flags.pente || bad.length < 2) return; f.flags.pente = 1;
+      for (const id of bad) c.B.removeStatus(f, id);
+      c.B.addStatus(f, 'fury', 3, { src: f }); c.B.text(f.side, 'Pente de Costela!', 'sparkle');
+    } };
 })(typeof window !== 'undefined' ? window : globalThis);

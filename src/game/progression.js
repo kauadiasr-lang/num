@@ -186,6 +186,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     out.hero.bank = Game.sanitizeBank ? Game.sanitizeBank(h.bank) : undefined; if (!out.hero.bank) delete out.hero.bank;
     // montaria (src/game/mount.js): os animais comprados, o que vai junto, o alugado e se está na sela; saves de antes chegam a pé
     if (Game.sanitizeMount) Game.sanitizeMount(out.hero, h);
+    // o Rei da Cova (src/game/king.js): a contagem da noite, a bênção, a revanche da semana e a Mordida Real; saves de antes chegam sem
+    if (Game.sanitizeKing) Game.sanitizeKing(out.hero, h);
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
@@ -323,6 +325,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     const w = state.world; const r = AoB.dailyRng(state.seed, w.day, 'weather'); w.weather = r.pick(WEATHERS);
     if (w.contracts.day !== w.day) w.contracts = { day: w.day, list: Game.rollContracts(state) };
     if (w.sold.day !== w.day) w.sold = { day: w.day, ids: [] };
+    if (Game.kingRefresh) Game.kingRefresh(state);           // a Mordida Real passa quando os dias dela acabam (src/game/king.js)
   };
   Game.rollContracts = function (state) {
     const r = AoB.dailyRng(state.seed, state.world.day, 'contracts'), tier = D.divisions[Game.unlockedDiv(state)].tier, goldBase = [60, 150, 400, 900, 2200][tier], list = [];
@@ -524,6 +527,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // estudo do rival (src/game/arena.js): a derrota na escada deixa uma marca para a revanche; a vitória apaga
     if (ladder && Game.studyAfter) { const n0 = Game.studyOf(state, foeDef.id), n = Game.studyAfter(state, foeDef, result); if (n > n0) rewards.study = n; }
     if (result !== 'win' && foeDef.journey && Game.journeyLose) Game.journeyLose(state, foeDef);   // a emboscada perdida não se repete na mesma viagem
+    // o Rei da Cova decide aqui, vencido ou não: a bênção, ou o vivo que perde vira Morto-Vivo pela metade (ou leva a Mordida Real)
+    if (foeDef.king && Game.kingAfter) { const kv = Game.kingAfter(state, foeDef, result); if (kv) { rewards.king = kv; if (kv.sub) rewards.sub = kv.sub; } }
     // com o pedaço do selo no bolso, perder fora da arena devolve o selo aos desertores (src/game/unlocks.js)
     if (result !== 'win' && Game.unlockLose) { const ul = Game.unlockLose(state, foeDef); if (ul) rewards.unlockLost = ul; }
     // torneio da semana: vitória passa à próxima luta (a 3ª paga o prêmio); qualquer outro resultado tira você do torneio

@@ -110,6 +110,8 @@
         { id: 'g1', x: 1300, kind: 'grave', slot: 1, art: 'grave', name: 'Cova', icon: 'skull', verb: 'Cavar' },
         { id: 'shop', x: 1850, kind: 'shop', shop: 'mortos', art: 'mausoleum', name: 'Mercado dos Mortos', icon: 'bag', verb: 'Comprar' },
         { id: 'g2', x: 2450, kind: 'grave', slot: 2, art: 'grave', name: 'Cova', icon: 'skull', verb: 'Cavar' },
+        // a cripta do Rei da Cova (src/game/king.js): a tampa só abre de noite, para quem ele quer ver
+        { id: 'king', x: 2790, kind: 'king', art: 'crypt_king', name: 'Cripta do Rei', icon: 'crown', verb: 'Bater na tampa' },
         { id: 'rite', x: 3150, kind: 'rite', sub: 'zumbi', art: 'crypt_queen', name: 'Trono da Rainha da Cova', icon: 'crown', verb: 'Pedir o rito' }],
       pop: 5, kit: 'morto' },
     uivos: { id: 'uivos', name: 'Aldeia dos Uivos', land: 'bosque', side: 'city', at: REG.CITY[0], icon: 'moon', color: '#c8b86a', lv: 14, W: 3400,
@@ -307,6 +309,8 @@
     const rs = Game.regionState(state, foe.region);
     if (foe.ri != null && !rs.gone.includes(foe.ri) && foe.role !== 'wager' && foe.role !== 'duel') rs.gone.push(foe.ri);
     if (foe.role === 'morto' && Game.addMat) { const n = 1; Game.addMat(state.hero, 'terra_cova', n); out.mats = { terra_cova: n }; }
+    // porta 1 do Rei da Cova (src/game/king.js): o vivo que derruba 3 mortos na mesma noite o chama
+    if (foe.role === 'morto' && Game.kingKill) { const kk = Game.kingKill(state); if (kk) out.king = kk; }
     if (foe.role === 'cult' && Game.addMat) { Game.addMat(state.hero, 'cinza_solar', 1); out.mats = { cinza_solar: 1 }; }
     if (foe.role === 'guard' && rs.v.caught) rs.v.caught = rs.v.caught.filter(x => x !== foe.ri);
     if (Game.regionWinVerb) Object.assign(out, Game.regionWinVerb(state, foe) || {});
