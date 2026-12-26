@@ -442,6 +442,32 @@ cada lugar soava igual aos outros (só o ambiente de mar, vento ou gente) e algu
 
 **Substituto declarado:** as silhuetas, o farol e os lampiões são desenhados por código no traço do jogo, como o resto dos cenários.
 
+## 1h. Os 10 itens das subregiões (`src/game/regiontools.js`, `src/render/gladiator.js`, `src/render/body.js`, `src/core/icons.js`)
+
+**Ícones (traço de 24 px, `stroke` 1.6, mesmo jogo de ícones da interface):** 5 novos — `scale` (Balança Viciada), `pistol`
+(Pistola de Pederneira), `calendar` (Calendário da Anciã), `shroud` (Mortalha), `icebox` (Caixa de Gelo). Reaproveitados porque já
+diziam a coisa certa: `mask` (Máscara do Espelho), `sun` (Espelho Solar), `hourglass` (Ampulheta de Esporos), `scroll` (Pergaminho do
+Abade), `bag` (Saco de Fundo Falso). Conferidos lado a lado a 64 px e no Inventário a 18 px (o da Mortalha e o do Saco se distinguem
+pela alça do saco).
+
+**Pistola (desenhada por código, no traço das armas):**
+- No coldre: na cintura, atrás das costas (`_thrArt`, `translate(-62, -30)`, `rotate(-0.55)`), com a coronha curva para fora do
+  quadril — antes ficava escondida atrás do tronco.
+- Na mão: gesto próprio `aim` na tabela SWING (0,74 s; o tiro sai a 0,5): o braço sobe reto (fx 30, fy −7, ângulo 0), coice
+  curto (o cano sobe 0,42 rad e o corpo recua) e volta. A pistola (`_pistol`: cano, boca, coronha curva de madeira, cão de
+  pederneira) aparece só enquanto dura esse gesto (`gunInHand()`), com 72% do tamanho de uma arma — do tamanho de uma faca, não de
+  um bacamarte. O coldre fica vazio enquanto ela está na mão.
+- Clarão, faíscas e fumaça nascem na boca do cano (`anchor('tip')`), não no peito. A primeira versão ligava a pistola a um relógio
+  de 0,78 s e ele acabava antes do tiro quando a cena ia mais devagar: a foto mostrava o clarão saindo da espada. Ligada ao gesto,
+  isso não acontece mais (verificado no navegador e em `tests/verify.js`).
+
+**Mortalha:** o herói fica a 55% de opacidade enquanto a veste (não há desenho de pano por cima do corpo).
+
+**Fotos conferidas (1280×720 e 844×390, 0 erros):** pechincha com a faixa da Balança, cabana da Anciã (comprar e girar), anel
+das fadas, salão do copista, Receptador esfriando, Inventário com as ferramentas (no celular, no painel de detalhe — na coluna do
+boneco elas saíam 55 px da janela), Mestre de Estilos com "Esquecer", revista no portão (com e sem o Saco), tiro, tiro na chuva,
+Máscara do Espelho, Espelho Solar e a Ampulheta (pergunta e "a areia volta").
+
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**
@@ -449,6 +475,7 @@ cada lugar soava igual aos outros (só o ambiente de mar, vento ou gente) e algu
 - Cabelo, barba e capacete (5 níveis, com pluma): encaixados nas medidas do desenho e pintados no traço dele, mas ainda feitos por código. Orelhas de elfo/orc feitas por código só na mulher (o homem tem as do desenho, seção 1c).
 - Couraça, manica, ombreira, caneleiras, cinto, saiote, faixas, sandálias, escudo, aljava, cachecol e capa (o recorte vem do contorno do desenho, mas as peças em si são código).
 - Armas (espada, adaga, machado, martelo, lança, cajado, arco): ainda no traço grosso do boneco antigo.
+- Pistola de Pederneira (no coldre e na mão) e a Mortalha (só transparência, sem pano desenhado): código, seção 1h.
 - A mulher anã, elfa ou orc é o corpo humano feminino com cor, largura/altura e orelhas por código (só chegaram rascunhos masculinos; o homem de cada origem tem corpo desenhado, seção 1c).
 - Uma única pose no desenho → movimento de "recorte" (peças rígidas girando em juntas). Expressões: os 4 rostos do usuário (seção 1b); medo e dor femininos são adaptados do masculino.
 

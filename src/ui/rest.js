@@ -32,6 +32,18 @@
     return { el: root, refresh };
   };
   /** Avisos que ficaram para quando o jogador voltar a ver a praça: juros do banco e noites sem dormir. */
+  /** Cartão da revista do portão: o que os guardas levaram e o que o fundo falso segurou (src/game/regiontools.js). */
+  P.gateSearchCard = function (state, r) {
+    AoB.Audio.play('bag_rummage', { vol: 0.8 });
+    const stars = '★'.repeat(state.hero.bounty || 0);
+    if (!r.found.length && !r.hidden) { UI.toast(`Os guardas do portão reviraram a bolsa (procurado ${stars}). Nada quente.`, { icon: 'bag', ms: 3600 }); return; }
+    const body = el('div', { class: 'stack' }, el('p', { class: 'prose' }, `Seu rosto está no mural (${stars}). No portão, dois guardas viram a bolsa de boca para baixo.`));
+    if (r.found.length) { body.append(el('div', { class: 'item__name' }, 'Confiscado: mercadoria roubada')); for (const id of r.found) body.append(P.itemRow(id)); }
+    if (r.hidden) { body.append(el('div', { class: 'item__name' }, 'O fundo falso segurou')); body.append(P.itemRow(r.hidden)); }
+    body.append(el('div', { class: 'res__tip' }, el('span', { html: I().svg('flame', 20) }), el('div', null, r.hidden && !r.found.length ? 'O Saco de Fundo Falso passou. Esfrie a peça com o Receptador (Desterrados) ou limpe o nome no mural da vila.' : 'Peça roubada fica quente por 3 dias. O Receptador esfria; o Saco de Fundo Falso esconde uma; limpar o nome acaba com a revista.')));
+    if (r.found.length) AoB.Audio.play('ui_deny', { vol: 0.5, delay: 0.5 }); else AoB.Audio.play('coin', { vol: 0.4, delay: 0.5 });
+    UI.open({ id: 'gate-search', title: 'Revista no portão', icon: 'bag', width: '28rem', body, footer: [UI.btn('Seguir', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] });
+  };
   P.vitalsNews = function (state) {
     const h = state.hero, got = Game.bankTakeNews ? Game.bankTakeNews(h) : 0;
     if (got > 0) { UI.toast(`O banco rendeu +${AoB.fmt(got)} de ouro.`, { icon: 'coin' }); AoB.Audio.play('coin', { vol: 0.5 }); }

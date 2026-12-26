@@ -2133,7 +2133,9 @@ section('subregiões e vertentes', () => {
   let st = mk('sangue'); const cast = G.regionCast(st, 'necropole');
   ok('Necrópole: vivo, todo morador é hostil', cast.every(c => G.regionHostile(st, 'necropole', c)));
   const shut = G.regionShop(st, 'mortos');
-  ok('Necrópole: vivo, o Mercado dos Mortos não vende nada (e diz por quê)', shut.gated && shut.rows.every(r => !r.can && r.why) && !G.regionBuy(st, 'mortos', 0).ok);
+  // a Mortalha (src/game/regiontools.js) é a exceção de propósito: passa pela grade para qualquer um, vivo ou morto
+  ok('Necrópole: vivo, o Mercado dos Mortos não vende nada além da Mortalha (e diz por quê)', shut.gated && shut.rows.filter(r => !r.free).every(r => !r.can && r.why) && !G.regionBuy(st, 'mortos', 0).ok
+    && shut.rows.filter(r => r.free).length === 1 && shut.rows.find(r => r.free).tool === 'mortalha' && shut.rows.find(r => r.free).can);
   G.grantSub(st, 'zumbi');
   ok('Morto-Vivo: ninguém ataca, o mercado abre e a compra cobra', cast.every(c => !G.regionHostile(st, 'necropole', c)) && !G.regionShop(st, 'mortos').gated && (g0 => G.regionBuy(st, 'mortos', 3).ok && st.hero.gold < g0)(st.hero.gold));
   ok('as peças "excl" só se compram nas lojas das subregiões', Object.keys(D.items).filter(k => D.items[k].excl).every(k => Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
@@ -2324,6 +2326,173 @@ section('sons e silhuetas das subregiões', () => {
   ok('cada silhueta tem luzes para a noite', D.regionOrder.every(id => new RegExp(id + ': \\{[^\\n]*lights: \\[\\[|' + id + ': \\{ draw[\\s\\S]*?lights: \\[\\[').test(sky)));
   const road = rd('src/render/road.js');
   ok('estrada: silhueta em resolução baixa, no parallax do meio, luzes sem alocar por quadro', /'rgsky_' \+ rg\.id[^\n]*1\.25\)/.test(road) && /\(rg\.x \+ SKY_DX - camX\) \* 0\.42 \* k/.test(road) && /_skyLights\(camX\)/.test(road) && /pool\[out\.length\]/.test(road));
+});
+
+section('os 10 itens das subregiões (ferramentas, peças e regras)', () => {
+  // src/game/regiontools.js — um item por subregião, cada um com uma regra que nenhum outro tem
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const mk = (lv = 20, seed = 41) => { const st = G.newHero({ name: 'Rui', origin: 'humano', styleId: 'danca', seed }); st.world.city = 'porto'; st.hero.level = lv; st.hero.gold = 20000; st.world.day = 10; st.world.time = 12; return st; };
+  const fight = (st, foeDef, o = {}) => { const B = C.create(Object.assign({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(foeDef), seed: o.seed || 5, foeDef }, o)); B.out = []; const ev = C.begin(B); return { B, ev: ev.concat(C.advance(B)) }; };   // advance: se o rival começa, roda a vez dele
+  const rival = D.rivals[D.rivalOrder[4]];
+  // a semana das ligas e dos covis continua a de sempre (o módulo já a redefiniu por engano: 1-based, dias 1–7 = semana 1)
+  ok('Game.weekOf continua o de src/game/side.js (dia 1 e 7 = semana 1, dia 8 = semana 2)', G.weekOf(1) === 1 && G.weekOf(7) === 1 && G.weekOf(8) === 2 && G.nextWeekDay(3) === 8);
+
+  // ---------- dados ----------
+  const icons = rd('src/core/icons.js');
+  ok('7 ferramentas, cada uma com ícone desenhado, cor, máximo e texto', G.TOOL_ORDER.length === 7 && G.TOOL_ORDER.every(id => { const T = D.tools[id]; return T && new RegExp('\\n    ' + T.icon + ": '").test(icons) && /^#[0-9a-f]{6}$/.test(T.color) && T.max >= 1 && T.desc.length > 40; }));
+  ok('3 peças exclusivas: Máscara do Espelho, Pistola e Espelho Solar (uma subregião cada)', ['xc_espelho', 'xa_pederneira', 'xc_solar'].every(id => D.item(id) && typeof D.item(id).excl === 'string') && D.item('xa_pederneira').slot === 'ranged');
+  const tools = rd('src/game/regiontools.js');
+  ok('cada regra nova tem comentário dizendo de onde veio e por quê', (tools.match(/\/\/ /g) || []).length > 40);
+
+  // ---------- lojas ----------
+  { const st = mk(); st.hero.mats.presa = 3; st.hero.mats.ferro_estrela = 2;
+    const row = (sh, t) => G.regionShop(st, sh).rows.find(r => r.tool === t);
+    ok('ferramentas nas lojas certas: Cambista, Mercado dos Mortos, Peleteiro, Receptador', row('cambio', 'balanca') && row('mortos', 'mortalha') && row('escambo', 'caixa_gelo') && row('receptador', 'saco'));
+    ok('a Mortalha passa pela grade: vivo compra, o resto do Mercado dos Mortos continua fechado', row('mortos', 'mortalha').can && G.regionShop(st, 'mortos').rows.filter(r => !r.free).every(r => !r.can));
+    const k = G.regionShop(st, 'receptador').rows.findIndex(r => r.tool === 'saco'), g0 = st.hero.gold;
+    const b1 = G.regionBuy(st, 'receptador', k), b2 = G.regionBuy(st, 'receptador', k);
+    ok('comprar ferramenta: cobra uma vez, vai para hero.tools, a segunda é recusada (máximo 1)', b1.ok && !b2.ok && G.toolN(st.hero, 'saco') === 1 && st.hero.gold === g0 - row('receptador', 'saco').price);
+    const km = G.regionShop(st, 'mortos').rows.findIndex(r => r.tool === 'mortalha'); for (let i = 0; i < 5; i++) G.regionBuy(st, 'mortos', km);
+    ok('Mortalha: até 3 na bolsa', G.toolN(st.hero, 'mortalha') === 3);
+    const ke = G.regionShop(st, 'escambo').rows.findIndex(r => r.tool === 'caixa_gelo'); const p0 = st.hero.mats.presa;
+    ok('Caixa de Gelo é troca (presas + ferro-estrela), sem ouro', G.regionBuy(st, 'escambo', ke).ok && st.hero.mats.presa === p0 - 2 && st.hero.mats.ferro_estrela === 1);
+    ok('as peças entram no estoque: máscara no Mascareiro, pistola no Contrabando, espelho no Culto', D.regionShops.mascareiro.stock.some(e => e.id === 'xc_espelho') && D.regionShops.contrabando.stock.some(e => e.id === 'xa_pederneira') && D.regionShops.culto.stock.some(e => e.id === 'xc_solar'));
+  }
+
+  // ---------- Espelho Solar ----------
+  { const st = mk(); st.hero.equipment.charm = 'xc_solar';
+    const stun = o => fight(st, rival, o).ev.some(e => e.t === 'ench' && e.id === 'espelho_solar');   // o evento (o atordoamento pode já ter sido gasto na vez do rival)
+    ok('Espelho Solar: de dia ao ar livre ofusca; de noite, na chuva ou num covil, não', stun({}) && !stun({ night: true }) && !stun({ rain: true }) && !stun({ indoor: true })); }
+
+  // ---------- Máscara do Espelho ----------
+  { let fights = 0, mirrored = 0, twice = 0, strike = 0, errs = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const st = mk(20, seed); st.hero.equipment.charm = 'xc_espelho'; const foe = D.rivals[D.rivalOrder[seed % D.rivalOrder.length]];
+      const { B, ev } = fight(st, foe, { seed }); const all = ev.slice();
+      try { let n = 0; while (!B.over && n++ < 300) { const ops = C.options(B); const a = ops.find(o => o.type === 'strike' && o.ok) || ops.find(o => o.type === 'advance' && o.ok) || ops.find(o => o.ok); all.push(...C.step(B, { type: a.type, id: a.id })); } } catch (e) { errs++; }
+      fights++; const m = all.filter(e => e.t === 'ench' && e.id === 'mascara_espelho'); if (m.length) mirrored++; if (m.length > 1) twice++; if (m.some(e => e.skill === 'strike')) strike++;
+    }
+    ok(`Máscara do Espelho: ${mirrored}/${fights} lutas devolveram, nunca 2 vezes na mesma luta, nunca o golpe comum, 0 erros`, mirrored >= fights * 0.5 && !twice && !strike && !errs, { mirrored, twice, strike, errs }); }
+
+  // ---------- Pistola de Pederneira ----------
+  { const st = mk(10); st.hero.equipment.ranged = 'xa_pederneira'; st.hero.equipment.hands = st.hero.equipment.hands || null;
+    const f10 = G.fighterFromHero(st.hero); st.hero.level = 30; const f30 = G.fighterFromHero(st.hero);
+    ok('pistola: 1 tiro só, dano cresce com o nível (nv 30 ≥ 1,3× nv 10), meia armadura', f10.d.thr.uses === 1 && f30.d.thr.atk > f10.d.thr.atk * 1.3 && f10.d.thr.wet && D.item('xa_pederneira').pierce === 0.5);
+    const { B } = fight(st, rival); const op = C.options(B).find(o => o.type === 'throw');
+    ok('pistola carregada: o botão de arremesso tem 1', op && op.left === 1 && B.p.throws === 1);
+    const { B: Br } = fight(st, rival, { rain: true }); let ev = []; for (let i = 0; i < 12 && !Br.over; i++) { const o = C.options(Br); const t = o.find(x => x.type === 'throw'); if (t && t.ok) { ev = C.step(Br, { type: 'throw', id: 'throw' }); break; } const a = o.find(x => x.type === 'advance' && x.ok) || o.find(x => x.type === 'hold' && x.ok) || o.find(x => x.ok); C.step(Br, { type: a.type, id: a.id }); }
+    ok('na chuva a pólvora molha: o tiro sai como estalo (misfire), sem dano', ev.some(e => e.t === 'attack' && e.misfire) && !ev.some(e => e.t === 'hit' && e.src === 'p'), ev.map(e => e.t));
+    const rw = G.applyFightResult(st, Br, rival, 'win');
+    ok('depois do tiro (mesmo falho) a pistola fica vazia e o resultado avisa', st.hero.gunEmpty === 1 && rw.gunFired && G.gunState(st.hero) === 'empty');
+    const { B: Be } = fight(st, rival); const oe = C.options(Be).find(o => o.type === 'throw');
+    ok('vazia: a próxima luta começa sem tiro e o botão diz por quê', Be.p.throws === 0 && oe && !oe.ok && /descarregada/i.test(oe.why));
+    G.sleepUntilMorning(st, 'street'); const still = st.hero.gunEmpty === 1; G.sleepUntilMorning(st, 'room');
+    ok('dormir na rua não recarrega; num quarto, sim', still && !st.hero.gunEmpty && G.gunState(st.hero) === 'loaded'); }
+
+  // ---------- Balança Viciada ----------
+  { const st = mk(); const stall = G.feiraStalls(st)[1], H = G.haggleStart(st, 1, stall.goods[0]), r = G.scaleRead(st, H);
+    ok('balança: a faixa sempre contém o mínimo escondido e é estreita (≤ 10%)', r.lo <= H.floor && H.floor <= r.hi && (r.hi - r.lo) <= H.floor * 0.1 + 1);
+    let caughtAt = 0; for (let k = 1; k <= 12 && !caughtAt; k++) { const Hk = G.haggleStart(st, 1, stall.goods[0]); if (G.scaleNotice(st, Hk).caught) caughtAt = k; }
+    ok(`balança: o risco não zera ao reabrir a pechincha (pego na ${caughtAt}ª oferta) e a banca fecha até amanhã`, caughtAt > 0 && G.feiraBanned(st, 1) && G.haggleStart(st, 1, stall.goods[0]).banned && G.regionState(st, 'feira').did.scale[H.key] === caughtAt); }
+
+  // ---------- Mortalha ----------
+  { const st = mk(); G.toolAdd(st.hero, 'mortalha', 2); const R0 = G.REGION;
+    const w = G.shroudWear(st);
+    ok('mortalha: andando, quem dorme não acorda (0) e quem anda só nota a 160; correndo, vale o raio de quem corre', w.ok && w.left === 1 && G.shroudWake(st, false) === 0 && G.shroudSee(st, false) === 160 && G.shroudWake(st, true) === R0.WAKE_RUN && G.shroudSee(st, true) === R0.SEE);
+    ok('vestir de novo na mesma visita é recusado', !G.shroudWear(st).ok && G.toolN(st.hero, 'mortalha') === 1);
+    const foe = Object.assign({}, rival, { region: 'necropole' }); const { B } = fight(st, foe); G.applyFightResult(st, B, foe, 'win');
+    ok('lutar na Necrópole rasga a mortalha (os raios voltam ao normal)', !G.shroudOn(st) && G.shroudWake(st, false) === R0.WAKE); }
+
+  // ---------- Calendário da Anciã ----------
+  { const st = mk(); st.hero.mats.presa = 2; st.world.day = 9;
+    ok('calendário: a Anciã cobra ouro + 2 presas', G.buyCalendar(st).ok && G.toolN(st.hero, 'calendario') === 1 && !st.hero.mats.presa);
+    const n0 = G.moonNow(st).n, a = G.moonShiftTry(st, 1), b = G.moonShiftTry(st, -1);
+    ok('girar a lua adianta um dia para o mundo e só uma vez por semana', a.ok && G.moonNow(st).n === (n0 + 1) % G.MOON_LEN && !b.ok && /dia 15/.test(b.why), b);
+    st.world.day = 15; ok('na semana seguinte gira de novo (e volta)', G.moonShiftTry(st, -1).ok && G.moonNow(st).n === G.moonPhase(15).n);
+    // a véspera da cheia vira cheia: a Aldeia dos Uivos vira lobo um dia antes
+    const s2 = mk(); G.toolAdd(s2.hero, 'calendario'); s2.world.time = 22; let d = 1; while (G.daysToMoon(d, 'cheia') !== 1) d++; s2.world.day = d;
+    const before = G.wolfNight(s2); G.moonShiftTry(s2, 1);
+    ok('na véspera da cheia, adiantar a lua faz os lobos saírem hoje', !before && G.wolfNight(s2)); }
+
+  // ---------- Ampulheta de Esporos ----------
+  { const st = mk(); st.hero.mats.po_fada = 3;
+    ok('ampulheta: a fada troca por 3 Pós de Fada', G.buyHourglass(st).ok && G.toolN(st.hero, 'ampulheta') === 1 && !st.hero.mats.po_fada);
+    ok('só pergunta na derrota, e não nas Provas de Gorkhal', G.hourglassReady(st, rival, 'lose').ok && !G.hourglassReady(st, rival, 'win').ok && !G.hourglassReady(st, Object.assign({}, rival, { trial: 'x' }), 'lose').ok);
+    const g0 = st.hero.gold, t0 = st.world.day * 24 + st.world.time, hp0 = st.hero.hp, r = G.hourglassTurn(st, rival);
+    ok('virar: 24 horas passam, nada de ouro perdido, e não gira de novo na semana', r.ok && st.world.day * 24 + st.world.time - t0 === 24 && st.hero.gold === g0 && !G.hourglassReady(st, rival, 'lose').ok);
+    ok('o dia do Vale não cura (as 24 horas são de luta, sem descanso)', st.hero.hp === hp0 || hp0 == null, { hp0, hp: st.hero.hp });
+    const s3 = mk(); G.toolAdd(s3.hero, 'ampulheta'); G.regionState(s3, 'recife').v.stake = 300; const g3 = s3.hero.gold;
+    ok('na aposta do convés (Recife) a aposta volta', G.hourglassTurn(s3, Object.assign({}, rival, { role: 'wager' })).refund === 300 && s3.hero.gold === g3 + 300);
+    ok('a cena de luta pergunta antes de gravar a bolsa e a derrota, e a subregião aceita "rewind"', /hourglassReady\(state, P\.foe, B\.result\)[\s\S]{0,200}hourglassAsk\(\); return;[\s\S]{0,60}commitResult\(\)/.test(rd('src/scenes/combat.js')) && /what === 'rewind'/.test(rd('src/scenes/region.js'))); }
+
+  // ---------- Caixa de Gelo ----------
+  { const st = mk(8); st.world.city = 'porto'; G.toolAdd(st.hero, 'caixa_gelo');
+    const acc = G.cqAccept(st, 'po_peixe'); const r = G.cqOf(st, 'po_peixe');
+    ok('Caixa de Gelo: prazo novo de pedido ganha um dia', acc && r && r.dl === st.world.day + 1 + 1, r);
+    const road = { id: 'bandido_teste', name: 'Bandido', road: true };     // luta fora da arena (na arena a carga nunca se perde)
+    const lost = G.cqLose(st, road);
+    ok('cair numa luta fora da arena não estraga a carga (o pedido continua)', lost.some(x => x.id === 'po_peixe' && x.kept) && !G.cqOf(st, 'po_peixe').x);
+    delete st.hero.tools.caixa_gelo; const lost2 = G.cqLose(st, road);
+    ok('sem a caixa, a carga se perde como antes', lost2.some(x => x.id === 'po_peixe' && x.lost) && G.cqOf(st, 'po_peixe').x === 1); }
+
+  // ---------- Pergaminho do Abade ----------
+  { const st = mk(10); const h = st.hero, tree = D.styles[h.styleId].tree; h.styleNodes = []; h.stylePoints = 10; G.learnNode(h, tree[0].id); G.learnNode(h, tree[1].id);
+    ok('copista: só para quem já meditou', !G.copyScrollCheck(st).ok);
+    G.regionKeep(st, 'mosteiro').med = 1; const c1 = G.copyScroll(st), c2 = G.copyScroll(st);
+    ok('copista: um pergaminho por dia, pelo preço do nível', c1.ok && c1.price === G.SCROLL.PRICE(10) && !c2.ok && G.toolN(h, 'pergaminho') === 1);
+    const p0 = h.stylePoints;
+    ok('esquecer: só a técnica de cima do estilo', !G.forgetCheck(h, tree[0].id).ok && G.forgetCheck(h, tree[1].id).ok);
+    const f = G.forgetNode(h, tree[1].id);
+    ok('esquecer devolve os pontos, queima o pergaminho e tira a técnica do que está equipado', f.ok && h.stylePoints === p0 + tree[1].cost && !h.styleNodes.includes(tree[1].id) && !G.toolN(h, 'pergaminho') && (h.loadout || []).every(id => G.knownSkills(h).includes(id))); }
+
+  // ---------- Mercadoria quente + Saco de Fundo Falso ----------
+  { const st = mk(20); let got = null; const W = G.stealWindow(st, 1); got = G.stealTry(st, 1, (W.a + W.b) / 2);
+    ok('roubo bem-sucedido: a peça fica quente por 3 dias', got.ok && !got.caught && got.hot && got.hot.length && G.isHot(st, got.hot[0]));
+    const id = got.hot[0], later = JSON.parse(JSON.stringify(st)); later.world.day += 3; ok('esfria sozinha depois de 3 dias', !G.isHot(later, id) && G.isHot(st, id));
+    ok('sem estrela no mural, ninguém revista', G.gateSearch(st) === null);
+    st.hero.bounty = 1; G.toolAdd(st.hero, 'saco'); const s1 = G.gateSearch(st);
+    ok('com o Saco, a peça mais valiosa passa escondida', s1.hidden === id && !s1.found.length && st.hero.bag.includes(id));
+    delete st.hero.tools.saco; const s2 = G.gateSearch(st);
+    ok('sem o Saco, a revista confisca a peça quente', s2.found.includes(id) && !st.hero.bag.includes(id));
+    const s4 = mk(20); s4.hero.bag.push('w_sword_2'); s4.hero.hot = [{ id: 'w_sword_2', d: s4.world.day + 2 }];
+    const cp = G.coolPrice('w_sword_2'), g4 = s4.hero.gold;
+    ok('o Receptador esfria por 25% do preço', G.coolItem(s4, 'w_sword_2').ok && s4.hero.gold === g4 - cp && !G.isHot(s4, 'w_sword_2'));
+    s4.hero.hot = [{ id: 'w_sword_2', d: s4.world.day + 2 }]; const hs = G.hotSell(s4, 'w_sword_2');
+    ok('vender quente numa cidade: +1 estrela (no máximo 3)', hs.hot && s4.hero.bounty === 1);
+    ok('a venda na cidade pergunta antes e o portão revista ao chegar (conta feita na entrada, gravada)', /hotSell\(Run\.state, id\)/.test(rd('src/ui/panels.js')) && /const search = Game\.gateSearch \? Game\.gateSearch\(state\)/.test(rd('src/scenes/plaza.js'))); }
+
+  // ---------- save ----------
+  { const st = mk(); st.hero.tools = { saco: 1, mortalha: 9, nada: 2, balanca: -1, pergaminho: 2 }; st.hero.toolWeek = { cal: 3, amp: 'x' }; st.hero.gunEmpty = 1;
+    st.hero.hot = [{ id: 'w_sword_1', d: 12 }, { id: 'inexistente', d: 3 }, null]; st.world.moonShift = 3;
+    const b = G.sanitize(JSON.parse(JSON.stringify(st)));
+    ok('save: ferramentas válidas ficam (com teto), lixo sai', JSON.stringify(b.hero.tools) === JSON.stringify({ saco: 1, mortalha: 3, pergaminho: 2 }), b.hero.tools);
+    ok('save: semana das ferramentas, pistola vazia, peças quentes e a lua girada sobrevivem', b.hero.toolWeek.cal === 3 && b.hero.toolWeek.amp === undefined && b.hero.gunEmpty === 1 && b.hero.hot.length === 1 && b.world.moonShift === 3);
+    const old = mk(); delete old.hero.tools; delete old.hero.hot; delete old.world.moonShift; const b2 = G.sanitize(JSON.parse(JSON.stringify(old)));
+    ok('save antigo (sem nada disso) carrega com tudo vazio', JSON.stringify(b2.hero.tools) === '{}' && Array.isArray(b2.hero.hot) && !b2.world.moonShift && G.moonNow(b2).n === G.moonPhase(b2.world.day).n);
+    st.world.moonShift = 99; ok('save: lua girada fora do ciclo é descartada', !G.sanitize(JSON.parse(JSON.stringify(st))).world.moonShift); }
+
+  // ---------- telas e sons (texto dos arquivos) ----------
+  const man = (() => { const sb = {}; new Function('window', rd('src/data/audio-manifest.js'))(sb); return sb.AoB.AudioManifest; })(), md = rd('AUDIO.md'), au = rd('src/core/audio.js');
+  const evs = ['pistol_shot', 'pistol_click', 'mirror_chime', 'cloth_tear', 'hourglass', 'page_turn', 'scale_tick', 'bag_rummage'];
+  ok('8 sons gravados novos, 2–3 variações cada, todos com arquivo e linha no AUDIO.md', evs.every(e => man[e] && man[e].files.length >= 2 && man[e].files.every(f => fs.existsSync(path.join(__dirname, '..', 'assets', 'audio', f + '.mp3')) && new RegExp('\\| `' + f + '\\.mp3` \\| (Mixkit|Freesound) \\|').test(md))));
+  ok('legendas para o tiro, o estalo, o espelho, o pano, a ampulheta e a revista', ['pistol_shot', 'pistol_click', 'mirror_chime', 'cloth_tear', 'hourglass', 'bag_rummage'].every(e => new RegExp(e + ": '\\[").test(au)));
+  const reg = rd('src/scenes/region.js'), ui = rd('src/ui/regions.js');
+  ok('Necrópole: acordar e notar usam a mortalha; correr rasga; o herói fica meio apagado', /Game\.shroudWake\(state, running\)/.test(reg) && /Game\.shroudSee\(state, running\)/.test(reg) && /shroudTear\(state, 'correu'\)/.test(reg) && /p === hero && shrouded/.test(reg));
+  // numa cena de lado não dá para contornar ninguém: de Mortalha, o morto de pé desconfia antes de atacar (medido no navegador:
+  // atravessar andando de dia e de noite = 0 lutas; parar ao lado de um acordado = luta em ~3,4 s; sem ela, ~1,9 s)
+  ok('Mortalha: o acordado desconfia por SUSPECT s (mais que os ~1,5 s de passar andando) e o clique longe não corre de mortalha', G.SHROUD.SUSPECT > (2 * G.SHROUD.SEE) / 210 && /veiled && !f\.alarmed/.test(reg) && /f\.sus = \(f\.sus \|\| 0\) \+ dt\) < Game\.SHROUD\.SUSPECT/.test(reg) && /autoRun = \(\) => !Rd\.calm && !\(id === 'necropole' && Game\.shroudOn\(state\)\)/.test(reg));
+  ok('pechincha com a balança, calendário da Anciã, ampulheta da fada, copista do salão, esfriar no Receptador', /scaleNotice\(state, H\)/.test(ui) && /moonShiftTry\(state, dir\)/.test(ui) && /buyHourglass\(state\)/.test(ui) && /copyScroll\(state\)/.test(ui) && /coolItem\(state, x\.id\)/.test(ui));
+  ok('Mestre de Estilos: "Esquecer" na última técnica (com pergaminho); Inventário mostra as ferramentas; guia tem a página', /forgetNode\(hero, n\.id\)/.test(rd('src/ui/sheet.js')) && /renderTools\(\)/.test(rd('src/ui/inventory.js')) && /id: 'ferramentas'/.test(ui));
+  const sc = rd('src/scenes/combat.js');
+  ok('luta: tiro com clarão e fumaça, estalo na chuva, espelho e sol com efeito próprio; chuva e covil chegam ao motor', /function gunEvent/.test(sc) && /ev\.misfire/.test(sc) && /ev\.id === 'mascara_espelho'/.test(sc) && /ev\.id === 'espelho_solar'/.test(sc) && /rain: \(state\.world \|\| \{\}\)\.weather === 'rain' && !P\.foe\.cave, indoor: !!P\.foe\.cave/.test(sc));
+  ok('pistola desenhada no coldre (fica depois do tiro) e bala reta no voo', /k === 'pistola'/.test(rd('src/render/body.js')) && /this\.equip\.thr !== 'pistola'/.test(rd('src/render/body.js')) && /q\.kind === 'pistola'/.test(rd('src/render/fx.js')));
+  // a pistola sai do coldre só durante o gesto de mirar: ligada ao próprio gesto (não a um relógio à parte, que acabava antes do tiro
+  // quando a cena ia mais devagar — visto na foto: o clarão saía da espada); o clarão nasce na boca do cano ('tip')
+  const gl = rd('src/render/gladiator.js'), bd = rd('src/render/body.js');
+  ok('pistola na mão: gesto "aim", desenho próprio, coldre vazio enquanto mira, clarão na boca do cano', /\baim: \{/.test(gl) && /gunInHand\(\) \{ return this\.equip\.thr === 'pistola' && this\.state === 'swing'/.test(gl) && /if \(this\.gunInHand\(\)\) return this\._pistol\(/.test(gl) && /gunInHand && this\.gunInHand\(\)\) return;/.test(bd) && /p\.attack\('aim'/.test(sc) && /p\.anchor\('tip', 1\)/.test(sc) && !/gunOut/.test(gl + bd + sc));
+  // celular deitado (até 460 px de altura): a coluna do boneco não cabe as ferramentas (medido: passavam 55 px da janela a 844×390)
+  const css = rd('css/game.css'), inv = rd('src/ui/inventory.js');
+  ok('Inventário no celular: as ferramentas vão para o painel de detalhe (e só lá)', /\.inv__tools--detail \{ display: none; \}/.test(css) && /\.inv__left > \.inv__tools \{ display: none; \} \.inv__tools--detail \{ display: flex;/.test(css) && /inv__tools inv__tools--detail/.test(inv) && /renderTools\(\); renderDetail\(\)/.test(inv));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

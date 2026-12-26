@@ -316,6 +316,11 @@
       cleanups.push(offP, offW, offG, offQ);
       if (params.arrive) {
         g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza') { UI.banner(city.name, `Dia ${state.world.day}`, { kind: 'gold', ms: 1800 }); AoB.Audio.play('title_hit', { vol: 0.45 }); } }, 380);
+        // revista do portão (src/game/regiontools.js): quem está no mural é revistado ao chegar. A conta é feita aqui, na entrada,
+        // e gravada logo abaixo — recarregar o jogo não escapa dela; o cartão só mostra o que já aconteceu
+        const search = Game.gateSearch ? Game.gateSearch(state) : null;
+        // depois do letreiro da cidade (entra a 0,38 s, fica 1,8 s e some): o cartão não abre por cima dele
+        if (search) g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza') P.gateSearchCard(state, search); }, 2700);
       }
       if (params.first) g.setTimeout(() => { if (AoB.Engine.sceneId === 'plaza' && !moved && AoB.Tips) AoB.Tips.first('move'); }, 2300);
       if (!params.first) Run.save();

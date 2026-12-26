@@ -135,12 +135,20 @@
       if (st) {
         box.append(el('div', { class: 'h-eyebrow' }, `Técnicas de ${st.name}`));
         const tree = el('div', { class: 'stack' });
+        // Pergaminho do Abade (src/game/regiontools.js): a última técnica aprendida do estilo ganha "Esquecer" (devolve os pontos)
+        const forgetBtn = n => {
+          if (!Game.forgetCheck || !Game.toolN(hero, 'pergaminho') || Game.nodeState(hero, n.id) !== 'learned' || !Game.forgetCheck(hero, n.id).ok) return null;
+          return el('div', { class: 'row', style: { gap: '.35rem' } }, UI.chip('check', 'Aprendida'), UI.btn('Esquecer', { variant: 'ghost', cls: 'btn--sm', icon: 'scroll', sfx: 'none', tip: `Usa 1 Pergaminho do Abade e devolve ${n.cost} ponto(s) de estilo.`, onClick: async () => {
+            if (!await UI.confirm({ title: `Esquecer ${n.name}?`, icon: 'scroll', yes: 'Queimar o pergaminho', no: 'Manter', text: `O pergaminho queima e a técnica sai da memória: ${n.cost} ponto(s) de estilo voltam para gastar de novo. (${Game.toolN(hero, 'pergaminho')} pergaminho(s) na bolsa)` })) return;
+            const r = Game.forgetNode(hero, n.id); if (!r.ok) { AoB.Audio.play('ui_deny'); UI.toast(r.why, { icon: 'info', kind: 'warn' }); return; }
+            AoB.Audio.play('page_turn', { vol: 0.7 }); AoB.Audio.play('fire', { vol: 0.35, delay: 0.15 }); UI.toast(`${n.name} esquecida: +${r.refund} ponto(s) de estilo.`, { icon: 'scroll' }); Run.save(); draw(); } }));
+        };
         for (const n of st.tree) {
           const state2 = Game.nodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
           const label = { learned: 'Aprendida', available: 'Aprender', poor: 'Faltam pontos', locked: 'Bloqueada' }[state2];
           const btn = state2 === 'learned' ? UI.chip('check', 'Aprendida') : UI.btn(label + (state2 === 'available' ? ` (${n.cost})` : ''), { variant: state2 === 'available' ? 'primary' : 'ghost', cls: 'btn--sm', icon: state2 === 'locked' ? 'lock' : null, disabled: state2 !== 'available',
             why: state2 === 'locked' ? 'Aprenda a técnica anterior primeiro.' : `Esta técnica custa ${n.cost} ponto(s) de estilo.`, sfx: 'none', onClick: () => { if (Game.learnNode(hero, n.id)) { AoB.Audio.play('unlock'); AoB.Audio.play('buff', { vol: 0.4 }); UI.toast(`${n.name} aprendida.`, { icon: 'check' }); Run.save(); draw(); } } });
-          tree.append(el('div', { class: `card row${state2 === 'learned' ? ' is-selected' : ''}${state2 === 'locked' ? ' is-dim' : ''}` }, el('span', { class: 'item__ico', html: I().svg(n.icon || (sk && sk.icon) || 'star', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${n.tier}. ${n.name}`, n.skill === st.signature ? ' ' : '', n.skill === st.signature ? UI.chip('star', 'Assinatura') : null), el('div', { class: 'item__meta' }, n.desc || (sk ? sk.desc : ''))), btn));
+          tree.append(el('div', { class: `card row${state2 === 'learned' ? ' is-selected' : ''}${state2 === 'locked' ? ' is-dim' : ''}` }, el('span', { class: 'item__ico', html: I().svg(n.icon || (sk && sk.icon) || 'star', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${n.tier}. ${n.name}`, n.skill === st.signature ? ' ' : '', n.skill === st.signature ? UI.chip('star', 'Assinatura') : null), el('div', { class: 'item__meta' }, n.desc || (sk ? sk.desc : ''))), forgetBtn(n) || btn));
         }
         box.append(tree);
       }

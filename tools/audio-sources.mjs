@@ -134,6 +134,18 @@ v('chimes', ['fs:398496', 'mk:2014'], { ...W, max: 3, fade: 1.0, peak: -10 });
 v('creak', [{ src: 'mk:3076', start: 0.4, max: 3 }, 'fs:113361'], { ...W, max: 2.6, fade: 0.8, peak: -9, lowpass: 5000 });
 v('wings', ['fs:153277', { src: 'fs:701283', start: 2.3, max: 1.2 }], { ...W, max: 1.2, fade: 0.3, peak: -8 });
 
+// os 10 itens das subregiões (src/game/regiontools.js): o tiro de mosquete de verdade (pólvora negra, não pistola moderna), o estalo da
+// pederneira quando a pólvora molha, o vidro do espelho, o pano da mortalha, a areia da ampulheta voltando, a página do pergaminho e
+// do calendário, o tique da balança e a bolsa revirada no portão
+v('pistol_shot', [{ src: 'fs:234869', max: 1.6 }, { src: 'fs:538795', max: 1.6 }], { ...C, max: 1.6, fade: 0.6, peak: -3 });
+v('pistol_click', ['fs:539973', 'fs:725402'], { ...C, max: 0.6, fade: 0.12, peak: -8 });
+v('mirror_chime', ['fs:745014', 'mk:2936'], { ...C, max: 1.4, fade: 0.5, peak: -9 });
+v('cloth_tear', ['fs:565970', { src: 'fs:591527', max: 1.3 }], { ...W, max: 1.3, fade: 0.25, peak: -7 });
+v('hourglass', [{ src: 'fs:825859', start: 4, max: 2.6 }, { src: 'fs:825859', start: 16, max: 2.6 }, { src: 'mk:1494', max: 1.2 }], { ...W, max: 2.6, fade: 0.9, peak: -9 });
+v('page_turn', ['fs:397551', { src: 'mk:1101', max: 1.0 }, 'fs:726518'], { ...UI, max: 1.0, fade: 0.2, peak: -9 });
+v('scale_tick', ['mk:2857', 'mk:2858'], { ...UI, max: 0.5, fade: 0.12, peak: -11 });
+v('bag_rummage', [{ src: 'fs:574457', start: 0.4, max: 1.8 }, { src: 'fs:367232', start: 1, max: 1.8 }], { ...W, max: 1.8, fade: 0.4, peak: -8 });
+
 // ---------- ambiências (laços) ----------
 const A = { group: 'amb', loop: true, fade: 0, bitrate: '48k' };
 v('amb_crowd', [{ src: 'mk:364', max: 30 }], { ...A, peak: -12 });

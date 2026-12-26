@@ -42,7 +42,9 @@
   Game.MOON_LEN = MOON.length;
   Game.moonPhase = d => { const n = ((d % 8) + 8) % 8; return Object.assign({ n }, MOON[n]); };
   /** A lua desta noite: depois da meia-noite ainda é a noite de ontem (a mesma conta do vampiro, Game.nightKey). */
-  Game.moonNow = state => Game.moonPhase(Game.nightKey(state) !== null ? Game.nightKey(state) : day(state));
+  // Game.moonDay (src/game/regiontools.js): o Calendário da Anciã adianta ou atrasa a lua do mundo inteiro
+  const mday = (state, d) => (Game.moonDay ? Game.moonDay(state, d) : d);
+  Game.moonNow = state => Game.moonPhase(mday(state, Game.nightKey(state) !== null ? Game.nightKey(state) : day(state)));
   Game.wolfNight = state => night(state) && Game.moonNow(state).id === 'cheia';
   /** Quantos dias até a fase pedida (0 = hoje). */
   Game.daysToMoon = (d, id) => { for (let k = 0; k < 8; k++) if (Game.moonPhase(d + k).id === id) return k; return 8; };
@@ -108,7 +110,7 @@
   /** O que o Adivinho conta para um Corvo: as outras subregiões ficam mais fáceis de ler. */
   Game.oracle = function (state) {
     const d = day(state), out = [];
-    const ph = Game.moonPhase(d), toFull = Game.daysToMoon(d, 'cheia'), toNew = Game.daysToMoon(d, 'nova');
+    const md = mday(state, d), ph = Game.moonPhase(md), toFull = Game.daysToMoon(md, 'cheia'), toNew = Game.daysToMoon(md, 'nova');
     out.push({ icon: 'moon', text: `${ph.name} hoje. ${toFull ? `Cheia em ${toFull} dia${toFull > 1 ? 's' : ''}` : 'Hoje à noite os uivos começam'}; ${toNew ? `nova em ${toNew}` : 'a prata viaja hoje'}.` });
     const s0 = Game.tideStart(d); out.push({ icon: 'wave', text: `Maré baixa no Recife das ${s0}h às ${s0 + 3}h e das ${s0 + 12}h às ${s0 + 15}h.` });
     const sh = Game.shrooms(state).map(p => `${p.name}: ${D.fx[p.fx].good ? 'bom' : 'ruim'}`); out.push({ icon: 'shroom', text: `No Vale hoje — ${sh.join(', ')}.` });

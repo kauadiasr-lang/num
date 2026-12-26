@@ -98,7 +98,7 @@
   function throwLegal(B, f) {
     const T = f.d.thr; if (!T) return { ok: false, why: 'Sem arma de arremesso' };
     if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
-    if (!(f.throws > 0)) return { ok: false, why: 'Acabaram os arremessos desta luta' };
+    if (!(f.throws > 0)) return { ok: false, why: f.thrEmpty ? 'Pistola descarregada: recarrega dormindo num quarto de taverna' : T.wet ? 'O tiro desta luta já saiu' : 'Acabaram os arremessos desta luta' };
     if (dist(B) < T.range[0]) return { ok: false, why: 'Perto demais' };
     if (dist(B) > T.range[1]) return { ok: false, why: 'Fora de alcance' };
     if (veiled(B, f)) return { ok: false, why: 'Alvo no Véu' };
@@ -501,7 +501,10 @@
   function unveil(B, f) { if (f.flags.unveil) { f.flags.unveil = false; f.flags.veilStrike = false; removeStatus(B, f, 'veil'); } }
   function doThrow(B, f) {
     const T = f.d.thr, t = other(B, f); f.throws--;
-    emit(B, { t: 'attack', side: f.side, skill: 'throw', cls: 'throw', proj: T.kind, left: f.throws });
+    // pistola (src/game/regiontools.js): o tiro sai (ou falha) e só volta com uma noite na taverna; na chuva, a pólvora molha
+    const misfire = !!(T.wet && B.rain); if (T.wet) f.flags.fired = true;
+    emit(B, { t: 'attack', side: f.side, skill: 'throw', cls: 'throw', proj: T.kind, left: f.throws, misfire });
+    if (misfire) { emit(B, { t: 'text', side: f.side, text: 'Pólvora molhada!', icon: 'rain' }); unveil(B, f); return; }
     const sk = { id: 'throw', name: T.name, kind: 'attack', mult: 1, range: T.range, accBonus: T.acc, pierce: T.pierce, status: T.status, hits: 1 };
     resolveHit(B, f, t, sk, { atk: T.atk }); unveil(B, f);
   }
@@ -520,6 +523,7 @@
     const ch = f.charging; f.charging = null; if (!ch) return; const sk = D.skills[ch.skill];
     emit(B, { t: 'release', side: f.side, skill: sk.id });
     f.cd[sk.id] = sk.cd; castSkill(B, f, sk, { released: true });
+    { const t = other(B, f); if (!B.over) for (const r of t.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeSkill && !B.over) def.onFoeSkill({ B, f: t, a: f, sk, rt: r.rt }); } }   // o golpe avisado também volta no Espelho
     // segundo golpe telegrafado em seguida (fases de campeões)
     if (!B.over && f.flags.doubleTelegraph && !ch.second) { const nxt = ch.skill; f.charging = { skill: nxt, second: true }; emit(B, { t: 'telegraph', side: f.side, skill: nxt, tell: D.skills[nxt].tell, second: true }); }
   }
@@ -606,6 +610,8 @@
         if (sk.hpCost) { const n = Math.round(f.d.hpMax * sk.hpCost); f.hp = Math.max(1, f.hp - n); emit(B, { t: 'selfcost', side: f.side, n, hp: f.hp, skill: sk.id }); }
         if (sk.heavy && !a.released) { f.charging = { skill: sk.id }; emit(B, { t: 'telegraph', side: f.side, skill: sk.id, tell: sk.tell }); break; }
         f.cd[sk.id] = sk.cd; castSkill(B, f, sk);
+        // quem recebeu a técnica reage depois dela (Máscara do Espelho, src/game/regiontools.js: devolve a técnica)
+        if (!B.over) for (const r of t.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeSkill && !B.over) def.onFoeSkill({ B, f: t, a: f, sk, rt: r.rt }); }
         if (f.d.m.oath && isSpell(sk) && !B.over) { f.flags.oath = Math.min(3, (f.flags.oath || 0) + 1); emit(B, { t: 'ench', id: 'juramento', side: f.side, n: f.flags.oath }); }
         break;
       }
@@ -662,7 +668,7 @@
   function create(o) {
     const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
       extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, heavyTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
-      foeDef: o.foeDef || null, arena: o.arena || null, night: !!o.night, moon: o.moon || null };
+      foeDef: o.foeDef || null, arena: o.arena || null, night: !!o.night, moon: o.moon || null, rain: !!o.rain, indoor: !!o.indoor };   // rain/indoor: a pistola e o Espelho Solar
     // escada de ligas (src/game/arena.js): cada nível de diferença pesa no dano dos dois lados. Só na escada; o resto do jogo não muda
     const edge = Game.levelEdge ? Game.levelEdge(B.foeDef, B.p.level, B.e.level) : 0;
     if (edge) { B.edge = edge; B.e.dmgMul = +(B.e.dmgMul * (1 + edge)).toFixed(4); B.p.dmgMul = +(B.p.dmgMul * (1 - edge)).toFixed(4); }
@@ -671,6 +677,7 @@
     // usados pelos encantamentos e pelas linhagens (src/game/enchant.js, src/game/lineage.js)
     B.emit = e => emit(B, e); B.text = (side, text, icon) => emit(B, { t: 'text', side, text, icon }); B.removeStatus = (f, id) => removeStatus(B, f, id);
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
+    B.cast = (f, sk) => { if (!B.over) castSkill(B, f, sk); };          // a Máscara do Espelho lança a técnica copiada
     // quem começa: maior agilidade (empate: o jogador). A Marca da Caça (src/game/trials.js) faz começar sempre — se os dois têm, volta à agilidade.
     const fp = B.p.d.m.firstMove > 0, fe = B.e.d.m.firstMove > 0;
     B.turnOf = fp && !fe ? 'p' : fe && !fp ? 'e' : B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
@@ -683,7 +690,7 @@
     B.out = []; emit(B, { t: 'start' });
     if (B.charged) emit(B, { t: 'text', side: 'e', text: 'Investida!', icon: 'sword' });
     for (const f of [B.p, B.e]) {
-      f.throws = f.d.thr ? f.d.thr.uses : 0;                 // os arremessos voltam cheios a cada luta (nada de comprar munição)
+      f.throws = f.d.thr && !f.thrEmpty ? f.d.thr.uses : 0;  // os arremessos voltam cheios a cada luta (nada de comprar munição); a pistola só se carrega na taverna
       const pass = f.d.pass; if (pass.startBarrier) addBarrier(B, f, pass.startBarrier);
       for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onStart) def.onStart({ B, f, rt: r.rt }); }
     }

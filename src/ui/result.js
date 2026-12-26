@@ -240,6 +240,8 @@
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${R.name} cresceu: grau ${D.runeGrades[gr.g]}`), el('div', { class: 'item__meta' }, `${it ? it.name + ' · ' : ''}${R.desc(gr.g)}`)))); }
       for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro da Cidade.')))); }
       if (!win && r.foe && r.foe.grant) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('drop', 20) }), el('div', null, 'O rito falhou, mas as Essências continuam com você. Tente de novo quando quiser.')));
+      // Pistola de Pederneira (src/game/regiontools.js): o tiro saiu (ou a pólvora molhou) — só recarrega dormindo num quarto
+      if (rw.gunFired) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('pistol', 20) }), el('div', null, 'A pistola está vazia. Pólvora e bala nova só num quarto: durma na taverna (a rua não serve).')));
       if (!win) { const tip = defeatTip(B, state, foe, rw); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }
       if (r.assist) body.append(el('p', { class: 'faint', style: { fontSize: '.85rem', textAlign: 'center' } }, 'Modo assistido: o resultado vale para o recorde assistido, separado do normal.'));
 

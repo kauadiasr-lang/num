@@ -54,7 +54,8 @@
       if (Game.cavePrepare) Game.cavePrepare(hf, P.foe);                // covil (src/game/cave.js): a regra do lugar vale para os dois
       if (Game.regionPrepare) Game.regionPrepare(hf, P.foe);            // subregião (src/game/regions.js): o frio do Posto do Gelo vale para os dois
       hero = hf; foe = ff;
-      B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe, night: !!(Game.nightKey && Game.nightKey(state) !== null), moon: Game.moonNow ? Game.moonNow(state).id : null });
+      B = C().create({ hero: hf, foe: ff, seed: Game.nextFightSeed(state), assist: !!P.assist, foeDef: P.foe, night: !!(Game.nightKey && Game.nightKey(state) !== null), moon: Game.moonNow ? Game.moonNow(state).id : null,
+        rain: (state.world || {}).weather === 'rain' && !P.foe.cave, indoor: !!P.foe.cave });   // chuva molha a pólvora; covil é lugar fechado (Espelho Solar)
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
       // hora e tempo do mundo: lutar às 22h numa noite de chuva é lutar no escuro, com tochas, areia molhada e trovão
       const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;
@@ -173,6 +174,8 @@
     function skillSub(sk) { const bits = []; if (sk.cost && sk.cost.mp) bits.push(sk.cost.mp + ' PM'); if (sk.hpCost) bits.push(Math.round(sk.hpCost * 100) + '% vida'); if (sk.cost && sk.cost.res) bits.push(sk.cost.res + ' ' + (RES_NAME[(D.styles[hero.style] || { res: {} }).res.id] || 'rec.')); return bits.join(' · '); }
     function throwSub() { const T = B.p.d.thr; return `${B.p.throws}/${T.uses} · alc. ${T.range[0]}–${T.range[1]}`; }
     function throwTip(T) {
+      // a pistola (src/game/regiontools.js) não volta cheia: um tiro e só recarrega dormindo num quarto
+      if (T.wet) return `Um tiro: dano pelo seu nível, atravessa metade da armadura. Na chuva a pólvora molha e falha.<br><i>${B.p.throws ? 'Carregada.' : 'Descarregada: recarrega dormindo num quarto (taverna).'}</i>${B.rain ? '<br><b>Chovendo agora.</b>' : ''}`;
       const fx = { dardos: 'Atravessa parte da armadura.', facas: 'Pode abrir sangramento.', funda: 'Pode atordoar.', rede: 'Prende as pernas do rival: no próximo turno ele não anda nem dá investidas.' }[T.kind] || '';
       return `Arremessa sem trocar de arma. ${fx}<br><i>${T.uses} por luta; voltam cheios na próxima.</i>`;
     }
@@ -194,7 +197,7 @@
       const atk = group('Ataque', mk('strike', null, { icon: B.p.d.W.cls, label: 'Golpear', key: 'confirm', cls: 'act--hero', big: true, sub: `alcance ${wr[0] === wr[1] ? wr[0] : wr[0] + '–' + wr[1]}`, tip: 'Golpe básico com a arma. Só acerta se o rival estiver dentro do alcance.' }));
       // arremesso: botão próprio ao lado do golpe (a arma da mão continua a mesma); a linha de baixo conta o que resta nesta luta
       const T = B.p.d.thr;
-      if (T) { const it = D.item(T.id); atk.querySelector('.cb-grp__b').append(mk('throw', null, { icon: it.icon, label: 'Arremessar', key: 'throw', sub: throwSub(), tip: `<b>${T.name}</b><br>${throwTip(T)}` })); }
+      if (T) { const it = D.item(T.id); atk.querySelector('.cb-grp__b').append(mk('throw', null, { icon: it.icon, label: T.wet ? 'Atirar' : 'Arremessar', key: 'throw', sub: throwSub(), tip: `<b>${T.name}</b><br>${throwTip(T)}` })); }
       B.p.skills.forEach((id, i) => { const sk = D.skills[id]; if (!sk || sk.kind === 'passive' || i > 5) return; atk.querySelector('.cb-grp__b').append(mk('skill', id, { icon: sk.icon, label: sk.name, key: 'skill' + (i + 1), sub: skillSub(sk), tip: `<b>${sk.name}</b><br>${sk.desc}${sk.cd ? `<br><i>Recarga: ${sk.cd} turnos</i>` : ''}` })); });
       const oth = group('Defesa', mk('guard', null, { icon: 'guard', label: 'Guardar', key: 'down', tip: 'Reduz muito o dano do próximo golpe e impede críticos. É a resposta ao golpe pesado avisado.' }), actBtn({ action: { type: 'items' }, icon: 'bag', label: 'Itens', key: 'item', tip: 'Poções e itens de combate.' }), actBtn({ action: { type: 'yield' }, icon: 'flag', label: 'Render', cls: 'act--quiet', tip: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }));
       bar.append(move, atk, oth); hud.btns.push(...[...oth.querySelectorAll('.act')].filter(b => !hud.btns.includes(b)));
@@ -258,10 +261,25 @@
     /** Arremesso: o braço lança, o projétil voa até o peito do rival e só então o acerto é resolvido (o dano cai quando ele chega).
      *  As costas ficam vazias quando acabam os arremessos (puppet.thrLeft). */
     function throwEvent(ev, p, side) {
+      if (ev.proj === 'pistola') { gunEvent(ev, p, side); return; }
       impacted = false; const tgSide = side === 'p' ? 'e' : 'p', kind = ev.proj, life = kind === 'rede' ? 0.34 : kind === 'funda' ? 0.2 : 0.26;
       AoB.Audio.play(kind === 'funda' ? 'swing_light' : kind === 'rede' ? 'swing_heavy' : 'swing_light', { vol: 0.85, rate: kind === 'facas' ? 1.25 : kind === 'funda' ? 1.4 : 0.9, pan: side === 'p' ? -0.2 : 0.2 });
       let landAt = Infinity; const T = side === 'p' ? B.p.d.thr : B.e.d.thr, col = T ? (R.METAL ? R.METAL[Math.min(4, (D.item(T.id) || {}).tier | 0)] : '#c3cbd5') : '#c3cbd5';
       p.attack('throw', { onHit: () => { const c0 = p.anchor('chest', 1), h = { x: c0.x + p.facing * 34, y: c0.y - 24 }, tg = chestOf(tgSide); fx.projectile(kind, h.x, h.y, tg.x, tg.y, { life, arc: kind === 'funda' ? 18 : kind === 'rede' ? 60 : 36, color: col }); landAt = time + life; p.thrLeft = ev.left; } });
+      waitFor = () => time >= landAt; hitCount = 0;
+    }
+    /** Pistola de Pederneira: o braço aponta, o cão bate na pederneira e o tiro sai com clarão e fumaça; a bala chega quase na hora.
+     *  Na chuva (ev.misfire) só o estalo seco e um fio de fumaça: a pólvora molhou. */
+    function gunEvent(ev, p, side) {
+      impacted = false; const tgSide = side === 'p' ? 'e' : 'p', pan = side === 'p' ? -0.2 : 0.2; let landAt = Infinity;
+      p.attack('aim', { onHit: () => {                           // saca, mira, atira e guarda (render/gladiator.js 'aim', _pistol)
+        const h = p.anchor('tip', 1), tg = chestOf(tgSide); p.thrLeft = ev.left;          // o clarão sai da boca do cano
+        if (ev.misfire) { AoB.Audio.play('pistol_click', { vol: 0.9, pan }); fx.dust(h.x, h.y, 6, 'rgba(200,200,205,.5)'); landAt = time + 0.35; return; }
+        AoB.Audio.play('pistol_shot', { vol: 1, pan }); fx.glow(h.x, h.y, { r: 70, life: 0.14, color: '255,214,140' }); fx.spark(h.x, h.y, { n: 12, color: '#ffd38a', dir: p.facing > 0 ? 0 : Math.PI, spread: 0.7, speed: 420 });
+        for (let i = 0; i < 3; i++) fx.dust(h.x + p.facing * i * 18, h.y - i * 6, 12 - i * 2, 'rgba(215,215,220,.55)');
+        AoB.Engine.shake(0.32, -p.facing * 0.6, 0); AoB.Engine.punchZoom(0.45); arena.roar(0.5);
+        fx.projectile('pistola', h.x, h.y, tg.x, tg.y, { life: 0.08, arc: 0 }); landAt = time + 0.08;
+      } });
       waitFor = () => time >= landAt; hitCount = 0;
     }
     function swingKindFor(ev, f, p) {
@@ -587,6 +605,12 @@
         fx.ring(c0.x, c0.y, { r1: 80, color: '#b9a6d6', life: 0.45, width: 3 }); AoB.Audio.play('dodge', { vol: 0.8, rate: 0.6 }); AoB.Audio.play('gasp', { vol: 0.4, rate: 0.7 });
         puppetOf(ev.side).setState('dodge'); wait = Math.max(wait, 0.45); return;
       }
+      // Máscara do Espelho: anel de vidro em volta de quem devolve e o nome da técnica que voltou
+      if (ev.id === 'mascara_espelho') { const c0 = chestOf(ev.side), sk = D.skills[ev.skill]; fx.ring(c0.x, c0.y, { r1: 96, color: '#cfe8ff', life: 0.4, width: 4 }); fx.glow(c0.x, c0.y, { r: 110, life: 0.35, color: '200,230,255' });
+        fx.spark(c0.x, c0.y, { n: 14, color: '#eaf6ff', spread: 6.28, speed: 240 }); AoB.Audio.play('mirror_chime', { vol: 0.8 }); if (sk) fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, sk.name, { color: '#cfe8ff', size: 18 }); wait = Math.max(wait, 0.4); return; }
+      // Espelho Solar: um clarão branco-dourado na tela e o rival cobre os olhos
+      if (ev.id === 'espelho_solar') { const c0 = chestOf(ev.side), t0 = headOf(ev.dst); fx.flash('#fff6d0', 0.35, 260); fx.glow(c0.x, c0.y, { r: 140, life: 0.5, color: '255,236,170' });
+        fx.slash(c0.x, c0.y - 20, t0.x, t0.y, { color: '#fff3c4', life: 0.3 }); AoB.Audio.play('mirror_chime', { vol: 0.7, rate: 1.35 }); puppetOf(ev.dst).setState('hurt'); wait = Math.max(wait, 0.5); return; }
       if (LIN_FX[ev.id]) { LIN_FX[ev.id](ev); return; }
       const E = D.enchants[ev.id]; if (!E) return; const dst = ev.dst || (ev.side === 'p' ? 'e' : 'p'), c = chestOf(dst), [snd, rate] = ENCH_SND[ev.id] || ['cast', 1];
       if (ev.cost) { disp[ev.side].hp = ev.hp; syncSide(ev.side); const me = chestOf(ev.side); fx.text(headOf(ev.side).x, headOf(ev.side).y, '−' + ev.cost, { color: E.color, size: 18 }); fx.spark(me.x, me.y, { n: 6, color: E.color, speed: 120, gravity: -40 }); return; }
@@ -651,6 +675,25 @@
     }
     function toResult() {
       phase = 'over'; const state = P.state;
+      // Ampulheta de Esporos (src/game/regiontools.js): perdeu e ela está pronta — pergunta ANTES de gravar a bolsa e a derrota,
+      // assim "não aconteceu" vale de verdade (poções gastas, ouro, fadiga, carga: nada sai)
+      const hg = Game.hourglassReady ? Game.hourglassReady(state, P.foe, B.result) : null;
+      if (hg && hg.ok) { hourglassAsk(); return; }
+      commitResult();
+    }
+    async function hourglassAsk() {
+      const state = P.state;
+      const ok = await UI.confirm({ title: 'Virar a Ampulheta de Esporos?', icon: 'hourglass', yes: 'Virar a ampulheta', no: 'Aceitar a derrota',
+        text: 'A luta não aconteceu: nada de ouro perdido, fadiga, carga ou poção gasta. Em troca, o Vale fica com um dia inteiro seu (24 horas passam, sem descanso). Uma vez por semana.' });
+      if (!ok) { commitResult(); return; }
+      const r = Game.hourglassTurn(state, P.foe); AoB.Save.write(P.slot, state);
+      AoB.Audio.play('hourglass', { vol: 0.9 }); AoB.Music.stop(0.6);
+      fx.flash('#d8c8ff', 0.4, 700); AoB.Engine.punchZoom(0.6);
+      UI.banner('A areia volta', r.refund ? `A luta não aconteceu · a aposta de ${r.refund} voltou` : 'A luta não aconteceu · o Vale ficou com um dia', { kind: 'violet', ms: 2200 });
+      g.setTimeout(() => { if (P.ret) P.ret('rewind', false); else AoB.Engine.go('plaza', { state, slot: P.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); }, 1300);
+    }
+    function commitResult() {
+      const state = P.state;
       Game.commitBag(state.hero, hero);
       const rw = Game.applyFightResult(state, B, P.foe, B.result, !!P.assist);
       AoB.Save.write(P.slot, state);

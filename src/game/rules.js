@@ -111,8 +111,9 @@
     const d = {
       at, W, off, body, head, charm, hands, legs, feet, ring, rules, m, armor, range, stat,
       // arremesso: o dano é o da peça + Precisão (a mão que mira), não o da arma; alcance e quantidade crescem com as luvas certas
-      thr: thrown ? { id: thrown.id, kind: thrown.kind, name: thrown.name, range: [thrown.range[0], thrown.range[1] + m.throwRange], uses: thrown.uses + m.throwsBonus,
-        atk: (thrown.dmg + (at.pre || 0) * 1.3) * DMG_SCALE, pierce: thrown.pierce || 0, acc: thrown.acc || 0, status: thrown.status || [] } : null,
+      // a pistola (src/game/regiontools.js): um tiro só (luva nenhuma dá outro), dano pelo nível de quem atira, falha na chuva (wet)
+      thr: thrown ? { id: thrown.id, kind: thrown.kind, name: thrown.name, range: [thrown.range[0], thrown.range[1] + m.throwRange], uses: thrown.single ? 1 : thrown.uses + m.throwsBonus, wet: !!thrown.wet,
+        atk: ((thrown.gun && Game.gunBase ? Game.gunBase(f.level) : thrown.dmg) + (at.pre || 0) * 1.3) * DMG_SCALE, pierce: thrown.pierce || 0, acc: thrown.acc || 0, status: thrown.status || [] } : null,
       hpMax: Math.round(50 + 14 * f.level + at.def * 5 + at.for * 1.5 + (f.hpBonus || 0)),
       mpMax: Math.round(20 + at.int * 3 + f.level * 2 + ((off && off.mp) || 0)),
       mpRegen: 2 + at.int * 0.12,

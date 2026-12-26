@@ -99,11 +99,17 @@
     const hero = Run.state.hero, box = el('div', { class: 'stack' });
     if (!hero.bag.length) box.append(el('p', { class: 'prose muted' }, 'A bolsa está vazia. O que você comprar e o que cair das lutas aparece aqui.'));
     hero.bag.forEach(id => {
-      const it = D.item(id), row = el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(id, { compare: true })),
+      const it = D.item(id), hotX = Game.hotList ? Game.hotList(Run.state).find(x => x.id === id) : null;
+      const row = el('div', { class: 'card row' }, el('div', { class: 'grow' }, P.itemRow(id, { compare: true }), hotX ? UI.chip('flame', `Quente · ${hotX.d - Run.state.world.day + 1}d`, 'chip--danger', 'Roubada: vender numa cidade chama a guarda; com estrela no mural, o portão revista.') : ''),
         UI.btn('Equipar', { variant: 'ghost', cls: 'btn--sm', onClick: () => { if (Game.equip(hero, id)) { AoB.Audio.play('equip'); Run.save(); redraw(); } } }),
         it.relic ? UI.chip('lock', 'Relíquia: não se vende') : UI.btn('Vender ' + it.sell, { variant: 'quiet', cls: 'btn--sm', icon: 'coin', sfx: 'none', onClick: async () => {
-          if (it.rarity !== 'common' && it.rarity !== 'uncommon' && !(await UI.confirm({ title: 'Vender item raro?', text: `${it.name} vale ${it.sell} de ouro. Vender é definitivo.`, yes: 'Vender', danger: true }))) return;
-          Game.sell(hero, id); AoB.Audio.play('coin'); Run.save(); redraw(); } }));
+          // mercadoria quente (src/game/regiontools.js): o comerciante da cidade reconhece a peça roubada e chama a guarda
+          const hot = Game.isHot && Game.isHot(Run.state, id);
+          if (hot && !(await UI.confirm({ title: 'Mercadoria quente', icon: 'flame', text: `${it.name} saiu de uma banca dos Desterrados há pouco. O comerciante vai reconhecer e chamar a guarda: +1 estrela de procurado. (O Receptador, na vila, esfria a peça.)`, yes: `Vender mesmo assim (${it.sell})`, no: 'Guardar', danger: true }))) return;
+          if (!hot && it.rarity !== 'common' && it.rarity !== 'uncommon' && !(await UI.confirm({ title: 'Vender item raro?', text: `${it.name} vale ${it.sell} de ouro. Vender é definitivo.`, yes: 'Vender', danger: true }))) return;
+          const hs = hot ? Game.hotSell(Run.state, id) : null;
+          Game.sell(hero, id); AoB.Audio.play('coin'); Run.save(); redraw();
+          if (hs && hs.hot) { AoB.Audio.play('whistle', { vol: 0.6, delay: 0.2 }); UI.banner('A guarda foi chamada', `Procurado: ${'★'.repeat(hs.bounty)}`, { kind: 'crimson', ms: 2400 }); } } }));
       box.append(row);
     });
     return box;

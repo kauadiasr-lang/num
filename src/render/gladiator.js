@@ -120,6 +120,9 @@
       return { fx: lerp(lerp(15, 10, a), 30, s) * (1 - r) + 15 * r, fy: lerp(lerp(7, -26, a), -2, s) * (1 - r) + 7 * r, bx: lerp(9, 18, s), by: lerp(lerp(11, -28, a), -3, s) * (1 - r) + 11 * r, wa: lerp(-1.1, 0.2, s) * (1 - r) - 0.95 * r, glow: Math.sin(clamp(k / 0.7, 0, 1) * Math.PI), lean: lerp(lerp(0.05, -0.1, a), 0.25, s) * (1 - r) + 0.05 * r }; } },
     throw: { dur: 0.5, hitAt: 0.45, f: k => { const a = clamp(k / 0.35, 0, 1), s = clamp((k - 0.35) / 0.12, 0, 1), r = clamp((k - 0.5) / 0.5, 0, 1);
       return { fx: lerp(lerp(15, -6, a), 26, s) * (1 - r) + 15 * r, fy: lerp(lerp(7, -22, a), -6, s) * (1 - r) + 7 * r, wa: -0.95, lean: lerp(lerp(0.05, -0.2, a), 0.3, s) * (1 - r) + 0.05 * r }; } },
+    // pistola: saca do coldre, estica o braço na altura do ombro, o coice joga a mão para cima e o corpo para trás, e guarda
+    aim: { dur: 0.74, hitAt: 0.5, f: k => { const a = clamp(k / 0.3, 0, 1), kick = clamp((k - 0.5) / 0.05, 0, 1) * (1 - clamp((k - 0.55) / 0.2, 0, 1)), r = clamp((k - 0.8) / 0.2, 0, 1);
+      return { fx: (lerp(15, 30, a) - 5 * kick) * (1 - r) + 15 * r, fy: (lerp(7, -7, a) - 7 * kick) * (1 - r) + 7 * r, wa: (lerp(-0.95, 0, a) - 0.42 * kick) * (1 - r) - 0.95 * r, lean: (lerp(0.05, -0.03, a) - 0.12 * kick) * (1 - r) + 0.05 * r, stance: 10 * a * (1 - r) }; } },
     use: { dur: 0.55, hitAt: 0.4, f: k => { const s = Math.sin(clamp(k, 0, 1) * Math.PI); return { fx: 6, fy: -14 * s + 8, bx: 5, by: -16 * s + 10, wa: -0.4, lean: -0.08 * s, crouch: 2 * s, glow: s * 0.5 }; } },
     dash: { dur: 0.6, hitAt: 0.5, f: k => { const a = clamp(k / 0.4, 0, 1), s = clamp((k - 0.4) / 0.14, 0, 1), r = clamp((k - 0.54) / 0.46, 0, 1);
       return { fx: lerp(lerp(15, -2, a), 30, s) * (1 - r) + 15 * r, fy: 2, wa: lerp(lerp(-0.95, -0.2, a), 0.1, s) * (1 - r) - 0.95 * r, lean: lerp(lerp(0.05, 0.45, a), 0.5, s) * (1 - r) + 0.05 * r, crouch: 3 * a * (1 - r), phase: k * 14, stride: 12 * (1 - r) }; } },
@@ -263,6 +266,8 @@
       this.from = Object.assign({}, this.pose); this.state = 'swing'; this.stT = 0; this.mix = 0; this.swing = { K, dur: K.dur / sp, hit: false, kind, heavy: !!o.heavy, bi: 0 }; this.hitCb = o.onHit || null; this.doneCb = o.onDone || null; this.beatCb = o.onBeat || null;
     }
     kindFor() { return ATTACK_KIND[this.equip.cls] || 'slash'; }
+    /** A pistola está na mão enquanto dura o gesto de mirar (o tempo do gesto é o da cena, que pode ir mais devagar). */
+    gunInHand() { return this.equip.thr === 'pistola' && this.state === 'swing' && !!this.swing && this.swing.kind === 'aim'; }
     /** Próximo golpe comum da arma: alterna as duas variantes (nunca o mesmo gesto duas vezes seguidas). heavy: o golpe de força. */
     nextSwing(heavy) { const cls = this.equip.cls; if (heavy) return HEAVY_SWING[cls] || 'overhead'; this.combo = ((this.combo | 0) + 1) % 2; return (CLASS_SWINGS[cls] || CLASS_SWINGS.sword)[this.combo]; }
     die() { if (this.dead) return; this.from = Object.assign({}, this.pose); this.state = 'dead'; this.stT = 0; this.mix = 0; this.dead = true; this.swing = null; }
@@ -625,6 +630,7 @@
       c.restore();
     }
     _weapon(c, hx, hy, P, wm, wd, skin, bhx, bhy, shX, shY) {
+      if (this.gunInHand()) return this._pistol(c, hx, hy, P);
       const cls = this.equip.cls; c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(WS, WS);
       const blade = (len, wid, tipPt) => { c.fillStyle = INK; c.beginPath(); c.moveTo(-3, -wid - 1.4); c.lineTo(len + 2, 0); c.lineTo(-3, wid + 1.4); c.closePath(); c.fill(); const gr = c.createLinearGradient(0, -wid, 0, wid); gr.addColorStop(0, shade(wm, 0.35)); gr.addColorStop(0.5, wm); gr.addColorStop(1, wd); c.fillStyle = gr; c.beginPath(); c.moveTo(0, -wid); c.lineTo(len - (tipPt ? 0 : 3), -wid * (tipPt ? 0.35 : 0.8)); c.lineTo(len + 0.5, 0); c.lineTo(len - (tipPt ? 0 : 3), wid * (tipPt ? 0.35 : 0.8)); c.lineTo(0, wid); c.closePath(); c.fill(); };
       let tipX = 0;
@@ -655,6 +661,20 @@
       // guarda a ponta em coordenadas do puppet (antes do transform do corpo): rotação do braço + posição da mão
       this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS }; this._handLocal = { x: hx, y: hy };
       c.restore();
+    }
+    /** Pistola de pederneira na mão durante o tiro (a arma volta depois): cano de ferro para a frente, coronha curva para baixo,
+     *  o cão em cima. A boca do cano vira a "ponta" (_tipLocal), de onde a cena solta o clarão e a fumaça. */
+    _pistol(c, hx, hy, P) {
+      const tipX = 30, k = WS * 0.72; c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(k, k); c.lineJoin = 'round';   // do tamanho de uma faca
+      c.fillStyle = INK; c.beginPath(); c.roundRect(-4, -4.6, tipX + 3, 7.4, 2); c.fill();                       // contorno do cano
+      c.fillStyle = '#7d8088'; c.fillRect(-3, -3.4, tipX + 1, 5); c.fillStyle = '#b9bcc4'; c.fillRect(-3, -3.4, tipX + 1, 1.6);   // o ferro e o brilho de cima
+      c.fillStyle = INK; c.fillRect(tipX - 2, -5.4, 4, 9);                                                              // a boca
+      c.fillStyle = INK; c.beginPath(); c.moveTo(-6, -3); c.quadraticCurveTo(-14, 4, -12, 14); c.lineTo(-3, 15); c.quadraticCurveTo(-2, 6, 4, 2); c.closePath(); c.fill();
+      c.fillStyle = '#7a4d2b'; c.beginPath(); c.moveTo(-5, -1.6); c.quadraticCurveTo(-11.6, 4.4, -10, 12.6); c.lineTo(-4.4, 13.4); c.quadraticCurveTo(-3.6, 5.6, 2.6, 1.4); c.closePath(); c.fill();   // a coronha
+      c.fillStyle = INK; c.beginPath(); c.moveTo(1, -3.6); c.lineTo(5, -10); c.lineTo(8, -8.6); c.lineTo(6, -3.6); c.closePath(); c.fill();   // o cão da pederneira
+      c.fillStyle = '#3a3a42'; c.fillRect(2.4, -6.4, 2.4, 2.6);
+      c.restore();
+      this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * k, y: hy + Math.sin(P.wa) * tipX * k }; this._handLocal = { x: hx, y: hy };
     }
     /** Brilho do encantamento ao longo da arma: dois traços somados (sem gradiente por quadro), pulsando devagar, na cor do elemento. */
     _enchGlow(c, tipX) {

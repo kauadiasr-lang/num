@@ -129,11 +129,12 @@
       hud.clock.append(UI.chip(night() ? 'moon' : 'sun', `Dia ${wd.day} · ${AoB.pad(Math.floor(t), 2)}h`));
       hud.clock.append(UI.chip(Rd.rule.icon, Rd.rule.name, '', Rd.rule.text));
       // o que a regra do lugar quer que você saiba agora (sem frase: ícone e número)
-      if (id === 'uivos') { const m = Game.moonNow(state), n = Game.daysToMoon(wd.day, 'cheia'); hud.clock.append(UI.chip('moon', m.id === 'cheia' ? 'Lua cheia' : `Cheia em ${n}d`, Game.wolfNight(state) ? 'chip--danger' : '', m.name)); }
+      if (id === 'uivos') { const m = Game.moonNow(state), n = Game.daysToMoon(Game.moonDay(state, wd.day), 'cheia'); hud.clock.append(UI.chip('moon', m.id === 'cheia' ? 'Lua cheia' : `Cheia em ${n}d`, Game.wolfNight(state) ? 'chip--danger' : '', m.name)); }
       if (id === 'recife') { const td = Game.tide(state); hud.clock.append(UI.chip('wave', td.low ? `Baixa até ${td.until}h` : `Alta · baixa ${td.tomorrow ? 'amanhã ' : ''}${td.next}h`, td.low ? 'chip--gold' : '', td.low ? 'Maré baixa: o caminho de pedra está à mostra.' : `Maré alta: sair custa ${Game.boatFare(state)} de ouro ao barqueiro.`)); }
       if (id === 'mascaras') { const m = Game.maskOf(state); hud.clock.append(UI.chip('mask', m ? D.masks[m].name : 'Sem máscara', m ? 'chip--gold' : '')); }
       if (id === 'desterrados' && hr.bounty) hud.clock.append(UI.chip('scroll', '★'.repeat(hr.bounty), 'chip--danger', 'Procurado: caçadores de recompensa esperam nas estradas.'));
       if (id === 'necropole') hud.clock.append(UI.chip('skull', Game.regionDead(state) ? 'Morto' : 'Vivo', Game.regionDead(state) ? 'chip--gold' : 'chip--danger', Game.regionDead(state) ? 'Os mortos tratam você como um deles.' : 'Os mortos sentem o seu cheiro.'));
+      if (id === 'necropole' && Game.shroudOn(state)) hud.clock.append(UI.chip('shroud', 'Mortalha', 'chip--gold', 'Andando devagar, os mortos não acordam. Correr rasga.'));
     }
     function refreshMeter() {
       if (!hud.meter) return;
@@ -146,7 +147,9 @@
     // ---------- ações ----------
     function openSheet(tab) { if (UI.stack.length) return; hero.setState('idle'); target = null; const hd = P.sheet(tab); after(hd); }
     function after(hd) { if (!hd) return hd; const prev = hd.onClose; hd.onClose = () => { if (prev) prev(); if (AoB.Engine.sceneId !== 'region' || !hero) return; hero.equip = Object.assign(hero.equip, heroEquip()); hero.look = heroLook(); refreshHud(true); syncView(); }; return hd; }
-    function walkTo(x, what) { if (UI.stack.length) return; target = Object.assign({ x: clamp(x, 110, W - 110), run: !Rd.calm && Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 }); }
+    // clique longe corre sozinho — menos no Mosteiro (calmo) e de Mortalha (correr rasga: só a tecla de correr, de propósito)
+    const autoRun = () => !Rd.calm && !(id === 'necropole' && Game.shroudOn(state));
+    function walkTo(x, what) { if (UI.stack.length) return; target = Object.assign({ x: clamp(x, 110, W - 110), run: autoRun() && Math.abs(x - hero.x) > 700 }, what || {}); AoB.Audio.play('ui_click', { vol: 0.5 }); }
     function showSay(pup, name, text, sec = 4.4) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = sec; say.classList.add('is-on'); say._h = say.offsetHeight; }
     // sem herói (a cena já saiu, e uma janela pendente — o pedágio do Gelo — respondeu depois): nada a parar
     function stop(faceX) { if (!hero) return; target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
@@ -158,6 +161,8 @@
       const go = (f, first) => AoB.Engine.go('combat', { state, foe: first ? f : Object.assign({}, f, { charged: false, ambushed: false }), slot: Run.slot, assist: !!AoB.Settings.get('assist'),
         ret: (what, won) => {
           if (what === 'rematch') { go(f, false); return; }
+          // a Ampulheta virou: a luta não aconteceu — volta onde estava, sem ser posto para fora
+          if (what === 'rewind') { AoB.Engine.go('region', { state, slot: Run.slot, id, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); return; }
           if (!won && !o.stay) { Game.regionLeave(state, id); AoB.Engine.go('road', { state, slot: Run.slot, from: 'region', at: mouthX(), thrown: id }, { cx: 0.2, cy: 0.6 }); return; }
           AoB.Engine.go('region', { state, slot: Run.slot, id, from: 'combat', at, won, granted: !sub0 && state.hero.sub ? state.hero.sub : null, foeRole: f.role || null }, { cx: 0.5, cy: 0.6 });
         } }, { cx: 0.5, cy: 0.55 });
@@ -272,10 +277,12 @@
       if (params.from !== 'combat') g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') { UI.banner(Rd.name, Rd.rule.name, { kind: 'gold', ms: 2200 }); AoB.Audio.play('title_hit', { vol: 0.35, rate: 0.8 }); } }, 420);
       if (params.from !== 'combat') g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && AoB.Tips) AoB.Tips.first('region_' + id, { rule: Rd.rule.name }); }, 2700);
       // primeira coisa na Necrópole: quem respira e tem a Máscara de Osso pode vesti-la (ela racha ao sair)
+      // sem máscara (ou recusada), a Mortalha (src/game/regiontools.js) é a segunda chance de entrar sem acordar ninguém
       if (params.from !== 'combat' && id === 'necropole' && !Game.regionDead(state) && (state.hero.mats.mascara_osso || 0) > 0) g.setTimeout(() => AoB.RegionUI.boneMask(ctx()), 900);
+      else if (params.from !== 'combat' && id === 'necropole' && !Game.regionDead(state) && Game.toolN(state.hero, 'mortalha') > 0) g.setTimeout(() => AoB.RegionUI.shroud(ctx()), 900);
       if (params.from === 'combat') g.setTimeout(() => AoB.RegionUI.afterFight(ctx(), params), 450);
       Run.save();
-      if (AoB.qa) AoB.qaRegion = { id: () => id, x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, 110, W - 110); cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x: clamp(x, 110, W - 110), run: !Rd.calm }; },
+      if (AoB.qa) AoB.qaRegion = { id: () => id, x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, 110, W - 110); cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x: clamp(x, 110, W - 110), run: autoRun() }; },
         near: () => near && (near.kind === 'folk' ? 'folk' : near.p ? near.p.id : near.kind), use: () => use(near), keeper: () => keeper && { x: keeper.pup.x, mark, name: keeper.K.name }, meter: () => meter && meter.v, setMeter: v => { if (meter) meter.v = v; },
         folk: () => folk.map(f => ({ i: f.res.i, x: Math.round(f.pup.x), hostile: f.hostile, sleep: f.sleep, name: f.res.name })), state: () => JSON.parse(JSON.stringify(Game.regionState(state, id))), pick: () => pick && pick.t };
     };
@@ -355,26 +362,39 @@
         const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(Rd.land === 'serra' || id === 'desterrados' ? 'step_stone' : id === 'recife' ? 'step_wood' : 'step_dirt', { vol: running ? 0.28 : 0.18, rate: 0.92 + AoB.cosmetic.float(-0.08, 0.08) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
 
+      // Mortalha (src/game/regiontools.js): andando devagar, quem dorme não acorda e quem anda só nota de perto; correr rasga o pano
+      if (id === 'necropole' && running && Game.shroudOn(state)) {
+        Game.shroudTear(state, 'correu'); Run.save(); AoB.Audio.play('cloth_tear', { vol: 0.8 }); showSay(hero, state.hero.name, 'A mortalha rasgou!', 1.6); refreshHud(true);
+      }
+      const veiled = id === 'necropole' && Game.shroudOn(state);   // (correr já rasgou acima)
+      const wakeR = id === 'necropole' ? Game.shroudWake(state, running) : running ? REG.WAKE_RUN : REG.WAKE, seeR = id === 'necropole' ? Game.shroudSee(state, running) : REG.SEE;
       // ---------- moradores ----------
       for (const f of folk) {
         const pup = f.pup, dx = hero.x - pup.x, ad = Math.abs(dx);
         if (f.sleep) {
           // quem dorme na cova acorda com passos perto (correndo, de mais longe)
-          if (ad < (running ? REG.WAKE_RUN : REG.WAKE) && !UI.stack.length) { f.sleep = false; f.rising = true; AoB.Audio.play('rubble', { vol: 0.45, rate: 0.8 }); AoB.Audio.play('growl', { vol: 0.35, rate: 0.7 }); showSay(pup, f.def.name, 'Hhh... um vivo...', 1.6); }
+          if (ad < wakeR && !UI.stack.length) { f.sleep = false; f.rising = true; AoB.Audio.play('rubble', { vol: 0.45, rate: 0.8 }); AoB.Audio.play('growl', { vol: 0.35, rate: 0.7 }); showSay(pup, f.def.name, 'Hhh... um vivo...', 1.6); }
           continue;
         }
         if (f.rising) { f.rise = Math.min(1, f.rise + dt * 1.6); if (f.rise >= 1) f.rising = false; pup.update(dt); continue; }
         pup.update(dt);
         if (f.hostile && !f.locked) {
           const gate = safeX();
-          if (hero.x < gate) { if (pup.x < gate + 70) { pup.x = gate + 70; pup.tx = pup.x; } if (pup.state === 'walk') pup.setState('idle'); if (ad < REG.SEE) pup.facing = Math.sign(dx) || -1; continue; }
-          if (ad < REG.SEE) {
+          if (hero.x < gate) { if (pup.x < gate + 70) { pup.x = gate + 70; pup.tx = pup.x; } if (pup.state === 'walk') pup.setState('idle'); if (ad < seeR) pup.facing = Math.sign(dx) || -1; continue; }
+          if (ad < seeR) {
             pup.facing = Math.sign(dx) || 1;
             if (id === 'gelo' && ad < 230) { if (pup.state !== 'idle') pup.setState('idle'); toll(f); continue; }
+            // Mortalha: o morto de pé repara e desconfia ("Hm...?") em vez de atacar; quem segue andando passa, quem para perto é descoberto
+            if (veiled && !f.alarmed) {
+              if (pup.state !== 'idle') pup.setState('idle');
+              if (!f.hm) { f.hm = true; showSay(pup, f.def.name, 'Hm...?', 1.4); AoB.Audio.play('growl', { vol: 0.16, rate: 0.62 }); }
+              if ((f.sus = (f.sus || 0) + dt) < Game.SHROUD.SUSPECT) continue;
+              f.alarmed = true; showSay(pup, f.def.name, 'Cheiro de vivo!', 1.6);
+            }
             if (ad < 64) { if (pup.state !== 'idle') pup.setState('idle'); caught(f); continue; }
             pup.x += Math.sign(dx) * CHARGE_SPD * dt; pup.tx = pup.x; if (pup.state !== 'walk') pup.setState('walk', { dir: 1 }); pup.t += dt * (CHARGE_SPD / WALK_SPD - 1);
             if (!f.yelled) { f.yelled = true; showSay(pup, f.def.name, f.def.line, 2.2); AoB.Audio.play(id === 'uivos' ? 'growl' : 'telegraph', { vol: 0.45, rate: 0.8 }); }
-          } else if (pup.state === 'walk') pup.setState('idle');
+          } else { if (pup.state === 'walk') pup.setState('idle'); if (f.sus) f.sus = Math.max(0, f.sus - dt * 0.5); }   // longe, a desconfiança passa devagar
           continue;
         }
         // calmo: passeia perto de casa, para e olha para quem passa
@@ -443,11 +463,14 @@
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
       drawList.length = 0; for (const f of folk) if (!f.sleep) drawList.push(f.pup); if (keeper) drawList.push(keeper.pup); drawList.push(hero); drawList.sort((a, b) => a.y - b.y);
+      const shrouded = id === 'necropole' && Game.shroudOn(state);
       for (const p of drawList) {
         if (p.x < vl || p.x > vr) continue;
         const f = p === hero ? null : folk.find(x => x.pup === p);
         // quem sai da cova sobe do chão (recorte na linha do chão)
         if (f && f.rise < 1) { c.save(); c.beginPath(); c.rect(p.x - 80, 0, 160, p.y + 6); c.clip(); c.translate(0, (1 - f.rise) * (p.height || 150)); p.draw(c, alpha); c.restore(); continue; }
+        // envolto na mortalha: meio apagado, como um morto entre os mortos (o estado aparece no próprio herói)
+        if (p === hero && shrouded) { c.globalAlpha = 0.55; p.draw(c, alpha); c.globalAlpha = 1; continue; }
         p.draw(c, alpha);
       }
       // perto da figura o botão "Pedido/Entregar" toma o lugar do sinal (os dois na mesma cabeça se cobriam)

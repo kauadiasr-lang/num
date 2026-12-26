@@ -347,12 +347,12 @@
     let open = true, why = '';
     if (S.open === 'night' && !night(state)) { open = false; why = S.deny; }
     if (S.open === 'day' && night(state)) { open = false; why = 'A casa está fechada. Os caçadores saem de noite.'; }
-    if (S.moon && Game.moonPhase && Game.moonPhase(state.world.day).id !== S.moon) { open = false; why = S.deny; }
+    if (S.moon && Game.moonPhase && Game.moonPhase(Game.moonDay ? Game.moonDay(state, state.world.day) : state.world.day).id !== S.moon) { open = false; why = S.deny; }
     const gated = S.gate === 'zumbi' && hero.sub !== 'zumbi';
     // a Raposa paga menos (e é roubada); quem carrega a vertente da Máscara é da casa e paga 10% menos em toda banca da vila
     const inVila = shopId === 'mascareiro', disc = (inVila && Game.maskOf && Game.maskOf(state) === 'raposa' ? 0.8 : 1) * (inVila && hero.sub === 'mascara' ? 0.9 : 1);
     const rows = S.stock.map((e, k) => {
-      const it = e.id ? D.item(e.id) : null, name = it ? it.name : D.mats[e.mat].name;
+      const it = e.id ? D.item(e.id) : null, name = it ? it.name : e.tool ? D.tools[e.tool].name : D.mats[e.mat].name;      // tool: ferramenta (src/game/regiontools.js)
       const price = e.cost ? null : Math.round((e.price || (it && it.price) || 0) * disc);
       let can = open && !gated, w = gated ? S.deny : !open ? why : '';
       if (can && e.cost) for (const m in e.cost) if ((hero.mats[m] || 0) < e.cost[m]) { can = false; w = `Falta ${Game.matLabel(m, e.cost[m] - (hero.mats[m] || 0))}.`; }

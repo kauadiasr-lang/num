@@ -11,6 +11,9 @@
     boo: '[A multidão vaia]', gasp: '[A multidão perde o fôlego]', heartbeat: '[Batimentos: sua vida está baixa]',
     trap_trigger: '[Uma armadilha dispara]', wolf_howl: '[Um lobo uiva ao longe]', bell_toll: '[O sino do mosteiro badala]', rooster: '[Um galo canta: é de manhã]', stun: '[Atordoamento]', arrow_whizz: '[Uma flecha corta o ar]',
     levelup: '[Você subiu de nível]', fanfare_win: '[Fanfarra de vitória]', defeat: '[Derrota]', crit_accent: '[Golpe crítico]',
+    // os 10 itens das subregiões (src/game/regiontools.js)
+    pistol_shot: '[Tiro de pistola]', pistol_click: '[Estalo seco: a pólvora não pegou]', mirror_chime: '[Vidro tilinta: o espelho devolve]', cloth_tear: '[Pano rasgando]',
+    hourglass: '[Areia escorrendo de volta]', bag_rummage: '[Revirando a bolsa]',
   };
 
   const Audio = {

@@ -78,7 +78,9 @@
     const detail = el('div', { class: 'inv__detail' });
     const side = el('div', { class: 'inv__side' }, el('div', { class: 'row inv__bar' }, chips, count), grid);
     // o detalhe é filho direto: no computador fica embaixo da grade; no celular deitado vira uma terceira coluna (não cabe embaixo)
-    const root = el('div', { class: 'inv' + (touch ? ' inv--touch' : '') }, el('div', { class: 'inv__left' }, doll, sum), side, detail);
+    // ferramentas (src/game/regiontools.js): não ocupam espaço do corpo nem da bolsa; aparecem como selos embaixo dos números
+    const toolsEl = el('div', { class: 'inv__tools', 'aria-label': 'Ferramentas' });
+    const root = el('div', { class: 'inv' + (touch ? ' inv--touch' : '') }, el('div', { class: 'inv__left' }, doll, sum, toolsEl), side, detail);
     host.append(root);
 
     grid.addEventListener('pointerdown', e => { const c = e.target.closest('.inv-cell'); if (c && c.dataset.k) startPress(e, keyToSel(c.dataset.k), c); });
@@ -140,9 +142,12 @@
     }
     function renderDetail() {
       const it = selItem(sel); detail.innerHTML = '';
-      if (!it && !hero.bag.length) { detail.append(el('p', { class: 'inv__hint muted' }, svg('bag', 16), ' Nada na bolsa. Compre equipamento na ferraria e na armaria, ou ganhe peças dos campeões.')); return; }
+      // celular deitado: a coluna do boneco não tem altura para as ferramentas; sem nada selecionado, elas aparecem aqui (só lá, pelo CSS)
+      const toolsHere = () => { if (toolsEl.childElementCount) detail.append(el('div', { class: 'inv__tools inv__tools--detail' }, ...[...toolsEl.children].map(n => n.cloneNode(true)))); };
+      if (!it && !hero.bag.length) { detail.append(el('p', { class: 'inv__hint muted' }, svg('bag', 16), ' Nada na bolsa. Compre equipamento na ferraria e na armaria, ou ganhe peças dos campeões.')); toolsHere(); return; }
       if (!it) {
         detail.append(el('p', { class: 'inv__hint muted' }, svg('hand', 16), touch ? ' Toque numa peça para ver o que ela faz. Toque de novo para vestir.' : ' Clique numa peça para ver o que ela faz. Arraste para o boneco (ou clique duas vezes) para vestir.'));
+        toolsHere();
         return;
       }
       const id = sel.from === 'bag' ? hero.bag[sel.idx] : sel.from === 'cons' ? sel.id : hero.equipment[sel.slot];
@@ -172,7 +177,18 @@
       }
       detail.append(acts);
     }
-    function renderAll() { renderSlots(); renderGrid(); renderDetail(); }
+    function renderTools() {
+      toolsEl.innerHTML = ''; const st = Run.state, gun = Game.gunState ? Game.gunState(hero) : null;
+      if (gun) toolsEl.append(el('span', { class: 'inv-tool' + (gun === 'empty' ? ' is-spent' : ''), 'data-tip': gun === 'empty' ? 'Pistola descarregada: recarrega dormindo num quarto (taverna ou estalagem), não na rua.' : 'Pistola carregada: um tiro na próxima luta. Falha na chuva.' }, svg('pistol', 16)));   // vazia = apagada (como ferramenta já usada); o texto fica na dica
+      for (const id of Game.TOOL_ORDER || []) {
+        const n = Game.toolN(hero, id); if (!n) continue; const T = D.tools[id];
+        const wk = id === 'calendario' || id === 'ampulheta' ? Game.toolWeekly(st, id) : null;
+        const tipT = `${T.name}${T.max > 1 ? ` (${n}/${T.max})` : ''}: ${T.desc}${wk ? (wk.ready ? ' Pronta esta semana.' : ` Volta no dia ${wk.next}.`) : ''}`;
+        toolsEl.append(el('span', { class: 'inv-tool' + (wk && !wk.ready ? ' is-spent' : ''), style: { '--tc': T.color }, 'data-tip': tipT }, svg(T.icon, 16), T.max > 1 ? el('small', null, '×' + n) : ''));
+      }
+      toolsEl.hidden = !toolsEl.childElementCount;
+    }
+    function renderAll() { renderSlots(); renderGrid(); renderTools(); renderDetail(); }
 
     // ---------- ações ----------
     function pick(s) {

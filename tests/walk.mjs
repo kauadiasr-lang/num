@@ -822,6 +822,64 @@ const STEPS = [
       await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(200);
     }
   }],
+  ['ferramentas', async (p, t) => {
+    // Os 10 itens das subregiões (src/game/regiontools.js): cada tela onde um deles é comprado ou usado, a revista no portão e o tiro.
+    await newRun(p, { level: 22, time: 11, city: 'porto', mats: { presa: 2, seiva: 1, po_fada: 1 } });
+    const AoB_MOON = await p.evaluate(() => AoB.Game.MOON_LEN);
+    const click = re => p.evaluate(re => { const b = [...document.querySelectorAll('.panel button')].find(x => new RegExp(re).test(x.textContent.trim()) && !x.disabled); if (b) b.click(); return !!b; }, re);
+    const reg = async (id, x, prep) => {
+      await p.evaluate(([id, prep]) => { const st = window.__st, G = AoB.Game; st.hero.gold = 9000; st.world.time = 11; st.world.weather = 'clear'; G.startRoad(st, 'gorkhal'); new Function('st', 'G', prep || '')(st, G);
+        AoB.UI.closeAll(); AoB.Engine.go('region', { state: st, slot: 1, id }, { instant: true }); }, [id, prep]);
+      await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p); await p.evaluate(() => AoB.UI.closeAll());
+      await p.evaluate(x => AoB.qaRegion.tp(x), x); await p.waitForTimeout(700); await closeTips(p); await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(500);
+    };
+    // Feira: a Balança mostra a faixa do mínimo escondido
+    await reg('feira', 1400, `G.toolAdd(st.hero, 'balanca');`); await click('^Placa'); await p.waitForTimeout(400);
+    t.check('Feira: a pechincha tem o botão da Balança', await click('Balança no balcão')); await p.waitForTimeout(350);
+    t.check('Feira: com a Balança, a faixa e o "ponteiro treme entre X e Y" aparecem', await p.evaluate(() => { const b = document.querySelector('.haggle__band'), r = document.querySelector('.haggle__scale'); return !!b && !b.hidden && !!r && !r.hidden && /treme entre/.test(r.textContent); }));
+    await t.layout('feira/balança'); await t.shot('ferr_balanca');
+    // Vale dos Uivos: a Anciã vende o Calendário; ele gira a lua um dia
+    await reg('uivos', 800); await t.layout('uivos/anciã'); t.check('Uivos: a Anciã vende o Calendário (ouro + 2 presas)', await click('Presa'));
+    await p.waitForTimeout(600); const moon = () => p.evaluate(() => AoB.Run.state.world.moonShift | 0), m0 = await moon();
+    t.check('Uivos: "Adiantar" anda a lua um dia', await click('^Adiantar') && await moon() === (m0 + 1) % AoB_MOON); await p.waitForTimeout(500);
+    await t.layout('uivos/calendário'); await t.shot('ferr_calendario');
+    // Bosque dos Cogumelos: a fada troca a Ampulheta de Esporos por Pó de Fada
+    await reg('cogumelos', 3100); await t.layout('cogumelos/fada'); await t.shot('ferr_fada');
+    t.check('Cogumelos: a fada troca a Ampulheta por Pó de Fada', await click('Pós? de Fada$') && await p.evaluate(() => AoB.Game.toolN(AoB.Run.state.hero, 'ampulheta') === 1));
+    // Mosteiro: o copista do Salão do Silêncio (depois de meditar)
+    await reg('mosteiro', 1600, `G.regionKeep(st, 'mosteiro').med = 2;`); await t.layout('mosteiro/salão'); await t.shot('ferr_copista');
+    t.check('Mosteiro: o copista vende o Pergaminho do Abade', await p.locator('.panel :text("Pergaminho do Abade")').count() > 0);
+    // Desterrados: o Receptador esfria a mercadoria quente
+    await reg('desterrados', 2500, `st.hero.bag.push('w_axe_2', 'w_dagger_1'); st.hero.hot = [{ id: 'w_axe_2', d: st.world.day + 2 }, { id: 'w_dagger_1', d: st.world.day }];`);
+    await t.layout('desterrados/receptador'); await t.shot('ferr_receptador');
+    t.check('Receptador: esfriar tira a peça da lista quente', await p.evaluate(() => { const b = [...document.querySelectorAll('.panel button')].find(x => x.querySelector('svg') && /^[\d.]+$/.test(x.textContent.trim()) && x.closest('.item')); if (!b) return false; b.click(); return AoB.Game.hotList(AoB.Run.state).length === 1; }));
+    await p.evaluate(() => AoB.UI.closeAll());
+    // Inventário: as ferramentas aparecem (no celular, no painel de detalhe) e cabem na janela
+    await p.evaluate(() => { const st = AoB.Run.state, G = AoB.Game; for (const k of ['mortalha', 'caixa_gelo', 'pergaminho', 'saco']) G.toolAdd(st.hero, k); st.hero.equipment.ranged = 'xa_pederneira'; AoB.Panels.sheet('gear'); });
+    await p.waitForTimeout(700); await t.layout('inventário/ferramentas'); await t.shot('ferr_inventario');
+    t.check('Inventário: os ícones das ferramentas aparecem dentro da janela', await p.evaluate(() => { const ic = [...document.querySelectorAll('.inv-tool')].filter(e => e.getBoundingClientRect().width > 0), P = document.querySelector('.panel').getBoundingClientRect();
+      return ic.length >= 8 && ic.every(e => { const r = e.getBoundingClientRect(); return r.top >= P.top && r.bottom <= P.bottom && r.left >= P.left && r.right <= P.right; }); }));
+    await p.evaluate(() => AoB.UI.closeAll());
+    // Mestre de Estilos: "Esquecer" só na última técnica aprendida
+    await p.evaluate(() => { const h = AoB.Run.state.hero, G = AoB.Game, tr = AoB.Data.styles[h.styleId].tree; h.styleNodes = []; h.stylePoints = 10; G.learnNode(h, tr[0].id); G.learnNode(h, tr[1].id); AoB.Panels.school(); });
+    await p.waitForTimeout(600); await t.layout('mestre de estilos/esquecer');
+    t.check('Mestre de Estilos: um único "Esquecer" (na última técnica)', await p.locator('.panel button:has-text("Esquecer")').count() === 1);
+    await p.evaluate(() => AoB.UI.closeAll());
+    // Revista no portão: estrela no mural + peça quente; o Saco de Fundo Falso segura uma
+    await p.evaluate(() => { const st = AoB.Run.state; st.hero.bounty = 1; st.hero.hot = [{ id: 'w_axe_2', d: st.world.day + 2 }]; st.hero.bag.push('w_axe_2'); AoB.Engine.go('plaza', { state: st, slot: 1, arrive: true }, { instant: true }); });
+    await t.scene('plaza'); await p.waitForFunction(() => AoB.UI.stack.some(s => /Revista/.test((s.el || document).textContent || '')) || document.querySelector('.panel h2') && /Revista/.test(document.querySelector('.panel h2').textContent), null, { timeout: 6000 }).catch(() => {});
+    t.check('Portão: com estrela no mural, a revista acha a peça quente (o Saco segurou)', await p.evaluate(() => /Revista no portão/i.test(document.body.textContent) && /fundo falso segurou/i.test(document.body.textContent)));
+    await t.layout('portão/revista'); await t.shot('ferr_revista'); await p.evaluate(() => AoB.UI.closeAll());
+    // Tiro: a pistola sai do coldre só no gesto de mirar, e a luta segue
+    await p.evaluate(() => { const st = AoB.Run.state; st.hero.equipment.ranged = 'xa_pederneira'; st.hero.gunEmpty = 0; });
+    await go(p, 'combat', "Object.assign({}, AoB.Data.rivals[AoB.Data.rivalOrder[3]])"); await t.scene('combat');
+    for (let i = 0; i < 80 && await p.evaluate(() => window.__aob.combat.phase) !== 'input'; i++) { await closeTips(p); await p.waitForTimeout(150); }
+    await p.evaluate(() => { window.__gun = false; const pu = window.__aob.combat.pu.p, f = () => { if (pu.gunInHand()) window.__gun = true; if (!window.__gunDone) requestAnimationFrame(f); }; f(); });
+    t.check('Tiro: "Atirar" está entre as opções', await p.evaluate(() => { const c = window.__aob.combat; return AoB.Game.Combat.options(c.B, c.B.p).some(o => o.type === 'throw' && o.ok); }));
+    await p.evaluate(() => window.__aob.combat.act({ type: 'throw', id: 'throw' })); await p.waitForTimeout(1500); await p.evaluate(() => { window.__gunDone = true; });
+    t.check('Tiro: a pistola apareceu na mão durante o gesto e voltou ao coldre', await p.evaluate(() => window.__gun && !window.__aob.combat.pu.p.gunInHand()));
+    t.check('Tiro: a luta termina depois do tiro', await fightToEnd(p));
+  }],
 ];
 
 // ---------- execução ----------

@@ -177,6 +177,7 @@
   AoB.bus.on('cq-lost', list => {
     for (const x of list) { const Q = Game.cqDef(x.id); if (!Q) continue;
       if (x.lost) { UI.toast(`${Q.name}: a encomenda ficou para trás. Dá para aceitar de novo.`, { icon: 'close', kind: 'warn', ms: 5200 }); AoB.Audio.play('ui_deny', { vol: 0.5, delay: 0.3 }); }
+      else if (x.kept) { UI.toast(`${Q.name}: a Caixa de Gelo segurou a encomenda. O pedido continua.`, { icon: 'icebox', ms: 4600 }); AoB.Audio.play('ice', { vol: 0.35, delay: 0.3, rate: 1.3 }); }
       else UI.toast(`${Q.name}: a sequência zerou.`, { icon: 'refresh', kind: 'warn', ms: 3600 }); }
   });
 

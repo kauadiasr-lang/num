@@ -229,8 +229,26 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `creak_2.mp3` | Freesound | shipcreaks1.wav (deleted_user_1371021) — [página](https://freesound.org/people/deleted_user_1371021/sounds/113361/) (fs:113361; até 2,6 s; passa-baixa 5 kHz) | CC0 | 114,685 | 21,359 |
 | `wings_1.mp3` | Freesound | Beating wings of a pigeon (gerardcatala) — [página](https://freesound.org/people/gerardcatala/sounds/153277/) (fs:153277; até 1,2 s) | CC0 | 30,527 | 10,075 |
 | `wings_2.mp3` | Freesound | pigeons flying wings noise.wav (5ro4) — [página](https://freesound.org/people/5ro4/sounds/701283/) (fs:701283; a partir de 2,3 s; até 1,2 s) | CC0 | 89,223 | 10,075 |
+| `pistol_shot_1.mp3` | Freesound | Musket Shot.wav (mlsulli) — [página](https://freesound.org/people/mlsulli/sounds/234869/) (fs:234869; até 1,6 s) | CC0 | 56,304 | 13,418 |
+| `pistol_shot_2.mp3` | Freesound | old musket bang.wav (bruno.auzet) — [página](https://freesound.org/people/bruno.auzet/sounds/538795/) (fs:538795; até 1,6 s) | CC0 | 85,584 | 13,418 |
+| `pistol_click_1.mp3` | Freesound | Flint Strike (Za-Games) — [página](https://freesound.org/people/Za-Games/sounds/539973/) (fs:539973; até 0,6 s) | CC0 | 16,334 | 5,268 |
+| `pistol_click_2.mp3` | Freesound | A rifle being dry fired once (serøutōnin--deprivəd) — [página](https://freesound.org/people/serøutōnin--deprivəd/sounds/725402/) (fs:725402; até 0,6 s) | CC0 | 15,029 | 4,641 |
+| `mirror_chime_1.mp3` | Freesound | Glass Ping (tix99) — [página](https://freesound.org/people/tix99/sounds/745014/) (fs:745014; até 1,4 s) | CC0 | 12,195 | 11,328 |
+| `mirror_chime_2.mp3` | Mixkit | Wine glass clink — [página](https://mixkit.co/free-sound-effects/discover/clink/) (mk:2936; até 1,4 s) | Mixkit SFX Free | 18,987 | 10,075 |
+| `cloth_tear_1.mp3` | Freesound | Tearing fabric (melle_teich) — [página](https://freesound.org/people/melle_teich/sounds/565970/) (fs:565970; até 1,3 s) | CC0 | 27,552 | 7,985 |
+| `cloth_tear_2.mp3` | Freesound | Cloth Rip Even Long (Rudmer_Rotteveel) — [página](https://freesound.org/people/Rudmer_Rotteveel/sounds/591527/) (fs:591527; até 1,3 s) | CC0 | 84,325 | 10,910 |
+| `page_turn_1.mp3` | Freesound | Page Turn 04 (LilMati) — [página](https://freesound.org/people/LilMati/sounds/397551/) (fs:397551; até 1 s) | CC0 | 23,432 | 7,149 |
+| `page_turn_2.mp3` | Mixkit | Single book paging — [página](https://mixkit.co/free-sound-effects/page/) (mk:1101; até 1 s) | Mixkit SFX Free | 83,309 | 8,612 |
+| `page_turn_3.mp3` | Freesound | Page Turn, Big Book (supaluci) — [página](https://freesound.org/people/supaluci/sounds/726518/) (fs:726518; até 1 s) | CC0 | 30,476 | 8,612 |
+| `scale_tick_1.mp3` | Mixkit | Gear fast lock tap — [página](https://mixkit.co/free-sound-effects/metal/) (mk:2857; até 0,5 s) | Mixkit SFX Free | 35,813 | 4,641 |
+| `scale_tick_2.mp3` | Mixkit | Gear metallic lock sound — [página](https://mixkit.co/free-sound-effects/metal/) (mk:2858; até 0,5 s) | Mixkit SFX Free | 35,603 | 4,641 |
+| `bag_rummage_1.mp3` | Freesound | Backpack Shuffling.wav (VaderNinja) — [página](https://freesound.org/people/VaderNinja/sounds/574457/) (fs:574457; a partir de 0,4 s; até 1,8 s) | CC0 | 159,094 | 14,881 |
+| `bag_rummage_2.mp3` | Freesound | aggressive bag-rummage.WAV (rLess) — [página](https://freesound.org/people/rLess/sounds/367232/) (fs:367232; a partir de 1 s; até 1,8 s) | CC0 | 280,996 | 14,881 |
+| `hourglass_1.mp3` | Freesound | Hourglass - Sand flow light (Vrymaa) — [página](https://freesound.org/people/Vrymaa/sounds/825859/) (fs:825859; a partir de 4 s; até 2,6 s) | CC0 | 1,127,760 | 21,359 |
+| `hourglass_2.mp3` | Freesound | Hourglass - Sand flow light (Vrymaa) — [página](https://freesound.org/people/Vrymaa/sounds/825859/) (fs:825859; a partir de 16 s; até 2,6 s) | CC0 | 1,127,760 | 21,359 |
+| `hourglass_3.mp3` | Mixkit | Sand swish — [página](https://mixkit.co/free-sound-effects/discover/sand/) (mk:1494; até 1,2 s) | Mixkit SFX Free | 62,840 | 10,075 |
 
-**Total:** 30,817,971 → 3,635,156 bytes (88.2% menor).
+**Total:** 34,101,364 → 3,828,409 bytes (88.8% menor).
 
 ## Sons próprios das subregiões (`src/render/regionscape.js` CALLS, tocados por `src/scenes/region.js`)
 Antes, cada subregião tinha só o ambiente em laço (mar, vento, gente, pássaros, grilos). Agora cada uma tem um ou dois sons do que se vê
@@ -380,6 +398,15 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Fadiga: ganhou um nível, 3 noites em claro | `heartbeat` (0.35–0.45) | coração pesado |
 | Fundos das cidades: mar do Porto, vulcão de Gorkhal, braseiros | — (sem som próprio ainda) | **falta**: ondas e gaivotas no Porto, ronco do vulcão e estalo dos braseiros entram com a #26; as presas de vampiro e a troca de nomes não fazem som |
 | Poção bebida fora da luta | `potion` (0.7) + `heal` (0.5) 180 ms depois | os mesmos da luta |
+| Comprar uma ferramenta (Balança, Mortalha, Caixa de Gelo, Saco) | `buy` + `coin` + `reveal_uncommon` | a compra de sempre, com um brilho de "coisa rara" |
+| Calendário da Anciã: comprar / girar a lua | `coin_big` + `page_turn` (novo); girar: `page_turn` + `chimes` (0,35) | papel do calendário + o sino de vento do Vale |
+| Ampulheta de Esporos: trocar com a fada | `hourglass` (novo) + `reveal_rare` | areia correndo + a revelação rara |
+| Balança: pego no flagra | `scale_tick` (novo, tom 0.7) + `boo` (0,5) | o ponteiro, e a feira vaiando |
+| Receptador: esfriar a peça | `forge` (0,45) + `coin` | lixa e martelo no cabo + o pagamento |
+| Mortalha: vestir | `cloth_tear` (novo, tom 0.6, vol 0.25) + `equip` | pano grosso se assentando (o rasgo bem mais grave e baixo) |
+| Morto desconfiado ("Hm...?") | `growl` (tom 0.62, vol 0.16) | um rosnado baixinho de quem farejou alguma coisa |
+| Espelho Solar | `mirror_chime` (novo, tom 1.35) + clarão | o mesmo vidro do espelho, mais agudo (é luz, não reflexo) |
+| Revista no portão | `bag_rummage` (novo) | a bolsa virada de boca para baixo |
 
 **Músicas gravadas** (`assets/audio/music/`, lista por cena em `src/data/music-manifest.js`, tocador em `src/core/music.js`). Todas **CC0**
 (OpenGameArt, licença conferida na página de cada uma; páginas com CC-BY, OGA-BY ou NC ficaram de fora). Mixkit não entra: a licença de

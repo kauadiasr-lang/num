@@ -171,7 +171,7 @@
     const t = state.world.time;
     if (S.when === 'night' && !nightNow(state)) return { ok: false, why: 'Só de noite (20h–6h).' };
     if (S.when === 'day' && nightNow(state)) return { ok: false, why: 'Só de dia (6h–20h).' };
-    if (S.when === 'full' && !(Game.wolfNight && Game.wolfNight(state))) return { ok: false, why: `Só em noite de lua cheia (${Game.daysToMoon(state.world.day, 'cheia') ? `faltam ${Game.daysToMoon(state.world.day, 'cheia')} dia(s)` : 'hoje, depois das 20h'}).` };
+    if (S.when === 'full' && !(Game.wolfNight && Game.wolfNight(state))) return { ok: false, why: `Só em noite de lua cheia (${Game.daysToMoon(Game.moonDay ? Game.moonDay(state, state.world.day) : state.world.day, 'cheia') ? `faltam ${Game.daysToMoon(Game.moonDay ? Game.moonDay(state, state.world.day) : state.world.day, 'cheia')} dia(s)` : 'hoje, depois das 20h'}).` };
     if (S.when === 'noon' && !(t >= 12 && t < 14)) return { ok: false, why: 'Só do meio-dia às 14h.' };
     return { ok: true };
   };

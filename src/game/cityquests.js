@@ -54,7 +54,7 @@
     if (w === 'day') return !night(t);
     if (w === 'dawn') return t >= 5 && t < 7;
     if (w === 'noon') return t >= 12 && t < 14;
-    if (w === 'cheia' || w === 'nova') return !!Game.moonPhase && Game.moonPhase(state.world.day).id === w;
+    if (w === 'cheia' || w === 'nova') return !!Game.moonPhase && Game.moonPhase(Game.moonDay ? Game.moonDay(state, state.world.day) : state.world.day).id === w;   // a lua do mundo (o Calendário da Anciã a move)
     return true;
   }
   Game.cqWhenText = { night: 'de noite (20h–6h)', day: 'de dia (6h–20h)', dawn: 'na aurora (5h–7h)', noon: 'ao meio-dia (12h–14h)', cheia: 'em noite de lua cheia', nova: 'na lua nova' };
@@ -84,7 +84,8 @@
     const r = store(state)[id] = { s: 0, p: 0 }; enter(state, Game.cqDef(id), r); return true;
   };
   // começar uma etapa: prazo novo (se tiver)
-  function enter(state, Q, r) { delete r.dl; delete r.seen; r.p = 0; const S = Q.steps[r.s]; if (S && S.days != null) r.dl = state.world.day + S.days; }   // days 0 = até o fim de hoje
+  // days 0 = até o fim de hoje; a Caixa de Gelo (src/game/regiontools.js) dá um dia a mais a todo prazo que começa com ela na bolsa
+  function enter(state, Q, r) { delete r.dl; delete r.seen; r.p = 0; const S = Q.steps[r.s]; if (S && S.days != null) r.dl = state.world.day + S.days + (Game.cqDeadlineBonus ? Game.cqDeadlineBonus(state) : 0); }
   function advance(state, Q, r) { r.s++; enter(state, Q, r); }
   /** Prazo: virou o dia depois do último? O pedido cai (o cartão diz por quê e deixa aceitar de novo). → ids que caíram */
   Game.cqTick = function (state) {
@@ -164,7 +165,9 @@
     const st = state.world.cq, out = []; if (!st) return out; const arena = !!(Game.isArenaXp && Game.isArenaXp(foe));
     for (const id in st) {
       const r = st[id], Q = Game.cqDef(id); if (!Q || r.d || r.x) continue; const S = Q.steps[r.s]; if (!S || !S.fragile) continue;
-      if (S.fragile === 'fail' && !arena) { r.x = 1; r.why = 'carga'; out.push({ id, lost: true }); }
+      // a carga na Caixa de Gelo não se perde: o pedido continua (o resultado da luta avisa)
+      if (S.fragile === 'fail' && !arena && Game.cqKeepsCargo && Game.cqKeepsCargo(state)) out.push({ id, kept: true });
+      else if (S.fragile === 'fail' && !arena) { r.x = 1; r.why = 'carga'; out.push({ id, lost: true }); }
       else if (S.fragile === true && r.p) { r.p = 0; delete r.seen; out.push({ id, reset: true }); }
     }
     if (out.length && AoB.bus) AoB.bus.emit('cq-lost', out);

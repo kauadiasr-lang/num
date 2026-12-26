@@ -964,7 +964,8 @@
      *  Dardos = dois pilos cruzando as costas; facas = bainha com três cabos no cinto; funda = tira e bolsa penduradas; rede = rolo de corda.
      *  Só quando ainda há arremesso: na luta, quem gastou tudo fica com as costas vazias (this.thrLeft, posto pela cena). */
     _thrArt(c, J) {
-      if (this.thrLeft === 0) return;
+      if (this.thrLeft === 0 && this.equip.thr !== 'pistola') return;       // a pistola não some depois do tiro: fica no coldre, descarregada
+      if (this.gunInHand && this.gunInHand()) return;                       // na mão (o tiro): o coldre fica vazio
       const k = this.equip.thr, mt = METAL[clamp(this.equip.thrTier | 0, 0, 4)], pv = J.pelvis, sb = J.shB;
       c.save();
       if (k === 'dardos') {
@@ -983,6 +984,14 @@
         c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-14, 50, 4, 88); c.stroke();
         c.strokeStyle = '#8a6440'; c.lineWidth = 3.4; c.stroke();
         fs(c, smooth([[-10, 80], [16, 78], [20, 100], [-8, 104]]), '#6a4a2e', 3.4);           // a bolsa das pedras
+      } else if (k === 'pistola') {
+        // pistola de pederneira no coldre do quadril, cabo para trás: cano de ferro, coronha de madeira curva, o cão da pederneira em cima
+        // atrás do quadril e inclinada para trás: a coronha sai pela silhueta das costas, onde o oponente a vê (dentro do corpo, sumia)
+        c.translate(pv[0] - 62, pv[1] - 30); c.rotate(-0.55);
+        fs(c, poly([[-13, -6], [15, -6], [11, 50], [-9, 50]]), '#4a3220', 3.4);                 // coldre de couro
+        fs(c, poly([[-6, 44], [6, 44], [6, 82], [-6, 82]]), mt, 3);                              // o cano saindo por baixo
+        fs(c, smooth([[-8, -4], [8, -6], [20, -26], [14, -52], [0, -56], [-6, -30]]), '#7a4d2b', 3.6);   // a coronha
+        fs(c, poly([[8, -10], [18, -18], [15, -4]]), '#2b2b30', 2.6);                             // o cão
       } else if (k === 'rede') {
         // o rolo de rede são ~20 traços; pintado uma vez numa imagem e carimbado (medido: +37 beginPath por quadro ao vivo)
         c.translate(sb[0] - 6, sb[1] + 84); c.rotate(-0.2); c.drawImage(netRoll(), -50, -40);

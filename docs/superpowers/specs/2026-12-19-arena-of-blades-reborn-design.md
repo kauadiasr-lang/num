@@ -1187,6 +1187,46 @@ missões secundárias novas pra desbloquear estruturas fora da cidade inicial, e
   Missões, a jornada travada, o cadeado no mapa, a boca trancada, a luta pela senha com o cartão do resultado, a grade que abre, a
   armadilha, a sentinela, a pedra da floresta e a porta da Cripta.
 
+### 4.41 Os 10 itens das subregiões (um por subregião)
+
+Pedido do jogador: "Escolha os 10 melhores e faça" (das 30 ideias, 3 por subregião). Regras em `src/game/regiontools.js`
+(funções puras, testadas em Node); telas em `src/ui/regions.js`, `src/ui/inventory.js`, `src/ui/sheet.js`, `src/ui/rest.js`;
+luta em `src/game/combat.js` + `src/scenes/combat.js`. **Ferramentas** são uma bolsa à parte (`hero.tools`, no Inventário),
+não ocupam espaço de equipamento; as duas peças de "amuleto" e a pistola ocupam.
+
+| subregião | item | onde | o que muda |
+|---|---|---|---|
+| Baile das Máscaras | Máscara do Espelho (amuleto, 2.300) | mascareiro | 1× por luta, devolve ao rival a técnica que ele acabou de usar |
+| Recife dos Naufrágios | Pistola de Pederneira (arremesso, 2.400) | contrabando | 1 tiro por luta (×2,4 do ataque à distância, fura 50% da armadura); na chuva a pólvora molha e falha; recarrega só dormindo em quarto de taverna |
+| Feira dos Caminhos | Balança Viciada (650) | câmbio | na pechincha, mostra uma faixa de 2–10% que sempre contém o mínimo escondido; cada oferta com ela pode ser percebida (10%, 18%, 28%, 40%): pego, a banca fecha até amanhã |
+| Necrópole | Mortalha (80, vendida até a vivos) | os mortos | vestida na entrada: quem dorme não acorda; quem está de pé só desconfia (abaixo); correr ou lutar rasga |
+| Vale dos Uivos | Calendário da Anciã (1.200 + 2 presas) | a Anciã | 1× por semana, a lua anda ou volta um dia para o mundo todo (lobos, prateiro, Fera) |
+| Bosque dos Cogumelos | Ampulheta de Esporos (3 Pós de Fada) | a fada | 1× por semana, ao perder: a luta não aconteceu (nada de ouro, fadiga, carga ou poção perdidos), mas 24 h passam; não vale nas provas |
+| Posto do Gelo | Caixa de Gelo (2 presas + 1 ferro-estrela) | escambo | entregas dos pedidos ganham +1 dia e a carga não se perde numa derrota na estrada |
+| Mosteiro | Pergaminho do Abade (220 + 18/nível) | o copista, depois de meditar, 1× por dia | no Mestre de Estilos, esquece a última técnica de um estilo e devolve os pontos |
+| Vila dos Desterrados | Saco de Fundo Falso (700) + Mercadoria quente | Receptador | peça roubada fica "quente" 3 dias: vender chama a guarda; com estrela no mural, o portão revista e confisca; o Saco esconde uma; o Receptador esfria por 25% do preço |
+| Templo do Sol | Espelho Solar (amuleto, 2.100) | culto | de dia, ao ar livre e sem chuva, o rival perde a primeira ação (ofuscado) |
+
+- **Mortalha, por que a regra mudou.** A primeira versão fazia o morto acordado atacar ao ver o herói a 160 px. Como a
+  Necrópole é vista de lado, não há como contornar ninguém: medido no navegador, passar por um acordado dava luta sempre, e o
+  clique longe fazia o herói correr (o que rasga a mortalha). Agora, de mortalha, o acordado diz "Hm...?" e **desconfia** por
+  2,2 s antes de atacar; longe dele, a desconfiança cai pela metade do tempo. Andando a 210 px/s, atravessar a janela de 2×160 px
+  leva ~1,5 s: quem passa sem parar passa; quem para ao lado (ou volta) é descoberto. De mortalha, o clique longe não corre.
+  Medido: de dia e de noite (5 acordados), atravessar andando = 0 lutas; parar ao lado de um acordado = luta em 3,4 s; sem
+  mortalha, 1,9 s.
+- **Pistola, números** (30 lutas por linha, dano em % da vida do rival; o golpe comum para comparar): nv 8 contra Kael 33% (29/30
+  acertos) × 22%; nv 15 contra Selene 36% (27/30) × 20%; nv 22 contra Isolde 20% (29/30) × 10%; nv 30 contra Zara 22% (21/30) ×
+  10%. Um tiro forte por luta, sem tirar o papel da arma.
+- **Semana.** Calendário e Ampulheta usam `Game.weekOf` (semana 1 = dias 1–7); a tela diz o dia em que voltam.
+- **Save.** `sanitizeTools`: ferramentas desconhecidas somem, contagens são limitadas ao máximo de cada uma, a semana e a lista
+  quente são conferidas (peça que não existe mais sai da lista).
+- **Testes.** `verify.js` seção "os 10 itens das subregiões" (62): compra de cada um, a regra de cada um (30 sementes no
+  espelho), a pistola na chuva e no quarto × rua, a balança (faixa contém o mínimo, risco que não zera ao reabrir, banca fechada),
+  a mortalha (raios, rasgo, a janela de desconfiança), calendário e ampulheta semanais, caixa de gelo numa derrota na estrada,
+  pergaminho (só a última técnica), mercadoria quente (esfria em 3 dias, revista com e sem saco), sanitize, sons, legendas e
+  desenho. `walk.mjs` passo "ferramentas" (1280×720 e 844×390): cada tela onde se compra ou usa um item, a revista no portão, o
+  Inventário dentro da janela e o tiro com a pistola na mão.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
