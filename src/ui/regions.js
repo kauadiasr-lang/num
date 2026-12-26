@@ -453,8 +453,7 @@
     else {
       body.append(tip('crown', `Vencendo: a bênção — a árvore do Morto-Vivo abre inteira e +${K.BONUS} Pontos de Cova.` + (zumbi ? '' : ' Vivo, você fica vivo e leva o Pente de Costela dele.')));
       body.append(tip('lock', zumbi ? 'Perdendo: a meia árvore continua. Ele volta a abrir amanhã à noite.'
-        : turn ? 'Perdendo (ou desistindo): você vira Morto-Vivo agora, com a árvore pela metade até vencê-lo.'
-        : `Perdendo (ou desistindo): Mordida Real — toda cura que você recebe cai pela metade por ${K.BITE_DAYS} dias. (A Carne Morta só pega em ${D.subs.zumbi.from.map(l => D.lineages[l].name).join(' ou ')}, sem outra vertente.)`));
+        : `Perdendo (ou desistindo): você continua vivo, mas leva a Mordida Real — toda cura que você recebe cai pela metade por ${K.BITE_DAYS} dias. Ele volta a sair quando você derrubar ${K.CALL_KILLS} dos dele numa noite.`));
     }
     // a arma de osso: toda vitória deixa cair a cópia que ele usou (src/game/king.js, Game.boneDrop) — dizer qual, e o que ela fixa
     { const bid = K.BONE + foe.weapon, bi = D.item(bid), tag = foe.enchant && D.fixMarks[foe.enchant] ? foe.enchant : 'praga', M = D.fixMarks[tag];
@@ -517,7 +516,7 @@
     if (params.foeRole === 'king' && !params.won && Game.kingBitten(state.hero)) ctx.say('A mão ainda arde onde ele mordeu. Toda cura vai pela metade por uns dias.');
     if (params.granted && D.subs[params.granted]) {
       const S = D.subs[params.granted];
-      // vertente que chegou pela derrota para o Rei: é maldição, e pela metade
+      // vertente que chegou pelo Rei (só pelo joelho, hoje): é maldição, e pela metade
       UI.banner(`Vertente: ${S.name}`, params.foeRole === 'king' ? 'Meia árvore até vencer o Rei' : S.gift.name, { kind: 'gold', ms: 2600, sound: 'fanfare_boss' });
       if (params.granted === 'juramentado') g.setTimeout(() => { if (AoB.Engine.sceneId !== 'region') return; open(ctx, { id: 'rg-vow', title: 'O juramento', icon: 'bell', body: el('div', { class: 'stack' }, prose('O abade espera. Que ação você deixa para trás em toda luta? (Dá para trocar depois, aqui ou na Ficha.)'), vowPicker(ctx)), footer: [UI.btn('Jurar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] }); }, 2700);
     }

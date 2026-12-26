@@ -2749,6 +2749,11 @@ section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio 
   const s = mk({ lin: 'sombras' }); s.hero.mats.terra_cova = 3; kills(s, 3); const tc0 = s.hero.mats.terra_cova;      // 3 + 1 por morto vencido
   const kn2 = G.kingKneel(s), lockE = G.subNodeLock(s.hero, D.linNodes.zb_estouro), lockC = G.subNodeLock(s.hero, D.linNodes.zb_carne);
   ok('Ajoelhar (Sombras): vira Morto-Vivo sem rito e sem custo (as 3 Terras de Cova ficam)', kn2 && kn2.sub === 'zumbi' && s.hero.sub === 'zumbi' && s.hero.mats.terra_cova === tc0 && tc0 === 6, [kn2, s.hero.mats, tc0]);
+  // pedido do jogador: quem chega pela porta dos 3 mortos e PERDE não vira zumbi — nem quem poderia carregar a Carne Morta
+  { const sl = mk({ lin: 'sombras' }); kills(sl, 3); const r = G.kingAfter(sl, G.kingFight(sl), 'lose'), sy = mk({ lin: 'sangue' }); kills(sy, 3); const ry = G.kingAfter(sy, G.kingFight(sy), 'yield');
+    ok('Porta 1, derrota (Sombras, que poderia virar): continua vivo, sem vertente e sem meia árvore; leva a Mordida Real', !r.sub && !sl.hero.sub && !G.kingHalf(sl.hero) && r.bite === 3, r);
+    ok('Porta 1, desistência (Sangue): também continua vivo, com a Mordida Real', !ry.sub && !sy.hero.sub && ry.bite === 3, ry);
+    ok('Porta 1, depois da derrota: a tampa fecha nesta noite e o Rei espera mais 3 mortos', !G.kingWhy(sl).ok && !G.kingCalled(sl)); }
   ok('Meia árvore: colunas 3 e 4 fechadas (Estouro, coroas) com o motivo; colunas 0–2 seguem a regra de sempre', /Meia árvore/.test(lockE || '') && /Meia árvore/.test(lockC || '') && G.subNodeLock(s.hero, D.linNodes.zb_fingir) === null && G.linNodeState(s.hero, 'zb_1') === 'available', [lockE, lockC]);
   ok('Meia árvore: nó da coluna 3 não se aprende', !G.learnLinNode(Object.assign(s.hero, { linNodes: ['zb_1', 'zb_braco', 'zb_fingir'] }), 'zb_semdor') && !s.hero.linNodes.includes('zb_semdor'));
   // um Morto-Vivo de antes desta versão, com nó da coluna 3: o nó fica aprendido (só não compra o que falta)
@@ -2780,7 +2785,7 @@ section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio 
   const RB = C.create({ hero: G.fighterFromHero(r.hero), foe: G.fighterFromFoe(def), seed: 9, foeDef: def }); C.begin(RB); RB.p.hp = 1;
   let guard = 0; while (!RB.over && guard++ < 400) { if (RB.waiting && RB.turnOf === 'p') C.step(RB, { type: 'hold' }); else C.advance(RB); }
   const rw = G.applyFightResult(r, RB, def, RB.result);
-  ok('Fim de luta (derrota, Sombras): rewards.king + rewards.sub = zumbi, sem multa de ouro', RB.result === 'lose' && rw.king && rw.king.sub === 'zumbi' && rw.sub === 'zumbi' && r.hero.sub === 'zumbi' && !rw.penalty, [RB.result, rw.king, rw.penalty]);
+  ok('Fim de luta (derrota, Sombras): continua vivo (sem rewards.sub), Mordida Real, sem multa de ouro', RB.result === 'lose' && rw.king && rw.king.bite === 3 && !rw.king.sub && !rw.sub && !r.hero.sub && !rw.penalty, [RB.result, rw.king, rw.penalty]);
   // save: só números; lixo some; volta igual pelo Game.sanitize
   const out = {}; G.sanitizeKing(out, { king: { kn: 'x', kc: 99, beaten: 'sim', wk: 3.4, bite: -5, junk: 1 } });
   ok('Save: lixo some (texto, negativo, campo inventado), números arredondados e limitados', JSON.stringify(out.king) === JSON.stringify({ wk: 3, kc: 9 }), out);

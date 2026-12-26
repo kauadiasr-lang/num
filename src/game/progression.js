@@ -527,7 +527,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // estudo do rival (src/game/arena.js): a derrota na escada deixa uma marca para a revanche; a vitória apaga
     if (ladder && Game.studyAfter) { const n0 = Game.studyOf(state, foeDef.id), n = Game.studyAfter(state, foeDef, result); if (n > n0) rewards.study = n; }
     if (result !== 'win' && foeDef.journey && Game.journeyLose) Game.journeyLose(state, foeDef);   // a emboscada perdida não se repete na mesma viagem
-    // o Rei da Cova decide aqui, vencido ou não: a bênção, ou o vivo que perde vira Morto-Vivo pela metade (ou leva a Mordida Real)
+    // o Rei da Cova decide aqui, vencido ou não: a bênção e a arma de osso, ou a Mordida Real do vivo que perde (perder não transforma)
     if (foeDef.king && Game.kingAfter) { const kv = Game.kingAfter(state, foeDef, result); if (kv) { rewards.king = kv; if (kv.sub) rewards.sub = kv.sub; } }
     // com o pedaço do selo no bolso, perder fora da arena devolve o selo aos desertores (src/game/unlocks.js)
     if (result !== 'win' && Game.unlockLose) { const ul = Game.unlockLose(state, foeDef); if (ul) rewards.unlockLost = ul; }

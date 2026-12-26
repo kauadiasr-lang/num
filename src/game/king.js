@@ -111,7 +111,7 @@
   // hero.king guarda só números: kn/kc = a noite (Game.nightKey) e quantos mortos o herói VIVO derrubou nela; call = a noite em que
   // o Rei foi chamado (porta 1); last = a última noite em que houve luta ou joelho (uma por noite); wk = a semana dessa luta (a
   // revanche, depois da bênção, é semanal); beaten = venceu (a bênção: árvore inteira); bite = Mordida Real até o fim deste dia.
-  // Porta 1: vivo derruba 3 mortos numa noite → Lutar / Ajoelhar / Fugir. Porta 2: quem já é Morto-Vivo (pelo rito da Rainha, ou
+  // Porta 1: vivo derruba 3 mortos numa noite → Lutar / Ajoelhar / Fugir (perder a luta não transforma: só o joelho põe na cova). Porta 2: quem já é Morto-Vivo (pelo rito da Rainha, ou
   // pelo joelho) e não venceu o Rei tem a árvore pela metade, e a tampa da cripta abre para ele toda noite.
   // Regra única: a árvore só abre inteira com a bênção. A meia árvore fecha da coluna 3 em diante (Estouro, Sem Dor, Devorar e as
   // 3 coroas); os nós já aprendidos ficam — o Morto-Vivo de antes desta versão não perde nada, só não compra o que falta.
@@ -119,7 +119,7 @@
   D.subs.zumbi.points.halfFrom = K.HALF_FROM;
   const kst = hero => (hero.king = hero.king || {});
   const night = state => Game.nightKey(state);
-  /** Quem pode carregar a Carne Morta (a linhagem certa e nenhuma outra vertente): perder para o Rei vira Morto-Vivo; senão, Mordida Real. */
+  /** Quem pode carregar a Carne Morta (a linhagem certa e nenhuma outra vertente): só esse pode se ajoelhar e virar Morto-Vivo. */
   Game.kingCanTurn = hero => !hero.sub && !!hero.lineage && D.subs.zumbi.from.includes(hero.lineage);
   /** Meia árvore: Morto-Vivo sem a bênção do Rei. */
   Game.kingHalf = hero => hero.sub === 'zumbi' && !(hero.king && hero.king.beaten);
@@ -148,16 +148,12 @@
   };
   /** O oponente pronto para a porta que está aberta (null se fechada). */
   Game.kingFight = function (state) { const w = Game.kingWhy(state); return w.ok ? Game.kingFoe(state, { door: w.door, rematch: w.door === 'rematch' }) : null; };
-  // a maldição: vira Morto-Vivo pela metade (sem rito, sem custo) ou, quem não pode carregar a vertente, Mordida Real por 3 dias
-  function curse(state) {
-    const h = state.hero;
-    if (Game.kingCanTurn(h) && Game.grantSub(state, 'zumbi', { free: true })) return { sub: 'zumbi', half: true };
-    kst(h).bite = state.world.day + K.BITE_DAYS; return { bite: K.BITE_DAYS };
-  }
-  /** Ajoelhar (porta 1, só quem pode carregar a vertente): vira Morto-Vivo com a meia árvore, sem luta. */
+  /** Ajoelhar (porta 1, só quem pode carregar a vertente): vira Morto-Vivo com a meia árvore, sem luta, sem rito e sem custo.
+   *  É o ÚNICO jeito de o Rei pôr um vivo na cova: perder a luta não transforma ninguém (Game.kingAfter). */
   Game.kingKneel = function (state) {
     const h = state.hero, ks = kst(h); if (!Game.kingCalled(state) || !Game.kingCanTurn(h)) return null;
-    ks.last = night(state); delete ks.call; return curse(state);
+    if (!Game.grantSub(state, 'zumbi', { free: true })) return null;
+    ks.last = night(state); delete ks.call; return { sub: 'zumbi', half: true };
   };
   /** Depois da luta (Game.applyFightResult). → o que a tela de resultado conta. */
   Game.kingAfter = function (state, def, result) {
@@ -173,8 +169,11 @@
       const b = Game.boneDrop(state, def); if (b) out.bone = b;
       return out;
     }
-    // o vivo que perde (ou desiste) vira dele; o morto que perde continua pela metade; a revanche perdida não custa nada
-    if ((result === 'lose' || result === 'yield') && h.sub !== 'zumbi' && !ks.beaten) Object.assign(out, curse(state));
+    // Pedido do jogador: "se você matar três zumbis e lutar contra o Zumberlênio, você não deve virar zumbi". O vivo que perde (ou
+    // desiste) na porta 1 continua vivo e leva a Mordida Real (a cura cai pela metade por 3 dias), além do preço de toda derrota; o
+    // Rei volta a sair na noite em que ele derrubar mais 3 dos mortos. O morto que perde (porta 2) continua pela metade; a revanche
+    // perdida não custa nada.
+    if ((result === 'lose' || result === 'yield') && h.sub !== 'zumbi' && !ks.beaten) { ks.bite = state.world.day + K.BITE_DAYS; out.bite = K.BITE_DAYS; }
     return out;
   };
   // dar um prêmio sem perder: bolsa (até 60), senão o cofre do banco (src/game/bank.js); sem espaço nenhum, null (quem chama paga em ouro)

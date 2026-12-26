@@ -274,7 +274,7 @@
   };
   /** Vencer o guardião: paga o custo, desperta a vertente e muda o olhar. A de 3 nós ganha +2 pontos de linhagem para eles; a de
    *  árvore própria (Morto-Vivo) já nasce com os seus Pontos de Cova. */
-  // o.free: a vertente chega sem rito e sem custo (a maldição do Rei da Cova, src/game/king.js: quem perde para ele ou se ajoelha)
+  // o.free: a vertente chega sem rito e sem custo (o joelho diante do Rei da Cova, src/game/king.js: perder a luta não transforma)
   Game.grantSub = function (state, id, o = {}) {
     const S = D.subs[id], hero = state.hero; if (!S || hero.sub || !S.from.includes(hero.lineage)) return false;
     if (!o.free) for (const m in S.cost) hero.mats[m] = Math.max(0, (hero.mats[m] || 0) - S.cost[m]);
