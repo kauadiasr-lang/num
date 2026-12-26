@@ -60,6 +60,10 @@
         if (sk.needsFoe) { const n = (o.status[sk.needsFoe] || {}).stacks || 0; push(op, (n >= 2 ? 46 + 14 * n : 24) * atkMul); continue; }
         if (sk.sureCrit) { if (!f.flags.sureCrit && !f.status.evade && (o.charging || d <= 2)) push(op, 56); continue; }
         if (sk.self && sk.self.some(s => s.id === 'mirror')) { if (!f.status.mirror && (o.charging || d <= 2)) push(op, 58); continue; }
+        // limpar a si mesmo (Pente de Costela do Rei, Santuário, Rosto Trocado) vale mais quanto mais coisa ruim houver para tirar
+        if (sk.kind === 'buff' && sk.cleanse) { const n = Object.keys(f.status).filter(id => D.statuses[id] && D.statuses[id].kind === 'bad' && !D.statuses[id].sticky).length; if (n >= 2 || (n && hpr < 0.6)) { push(op, 46 + 14 * n); continue; } }
+        // calar (Bafo Real): a resposta à cura do herói — vale mais se ele tem técnica de cura pronta e mana para ela
+        if (sk.silences && !o.status.silence) { const cure = o.skills.some(id => { const x = D.skills[id]; return x && x.kind === 'heal' && !(o.cd[id] > 0) && o.mp >= (x.cost.mp || 0); }); if (cure) { push(op, (66 + (o.hp / o.d.hpMax < 0.6 ? 14 : 0)) * atkMul); continue; } }
         if (sk.kind === 'buff' && sk.barrier) { if (!f.status.barrier) push(op, 38 * (f.ai === 'mago' || f.ai === 'cauteloso' ? 1.4 : 0.8)); continue; }
         if (sk.kind === 'buff') { if (!f.status.fury && d <= 5) push(op, 36); continue; }
         if (sk.kind === 'move') { if (hpr < 0.55 || d <= 1 && W.kite > 0.5) push(op, 34 * W.evade); continue; }

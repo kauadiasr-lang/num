@@ -2652,5 +2652,72 @@ section('árvores sorteadas dos inimigos (zumbis e vampiros)', () => {
   ok('cartão, legenda e guia mostram a árvore do inimigo', /foeTreeBox\(d\)/.test(rd('src/scenes/plaza.js')) && /foeTreeLine\(P\.foe\)/.test(rd('src/scenes/combat.js')) && /Inimigos com árvore/.test(rd('src/ui/lineage.js')) && /o\.extra/.test(rd('src/core/ui.js')));
 });
 
+section('Rei da Cova (Zumberlênio): súditos, Luz da Vida e a cabeça que cai', () => {
+  const hero = (lv, o = {}) => { const st = bots.heroAt('danca', lv, 11); st.world.time = 22; if (o.weapon) st.hero.equipment.weapon = o.weapon; if (o.ench) st.hero.enchants[st.hero.equipment.weapon] = o.ench;
+    if (o.vamp) st.hero.lineage = 'sangue'; if (o.zumbi) { st.hero.lineage = 'sombras'; st.hero.sub = 'zumbi'; st.hero.linNodes = []; } if (o.bag) st.hero.inventory = Object.assign({}, o.bag); return st; };
+  const duel = (lv, o = {}) => { const st = hero(lv, o), def = G.kingFoe(st), B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(def), seed: o.seed || 5, foeDef: def });
+    const ev = C.begin(B); B.ev0 = ev; return B; };
+  const myTurn = (B, pos) => { if (pos) { B.p.pos = pos[0]; B.e.pos = pos[1]; } B.p.mp = 999; B.p.cd = {}; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; };
+  const kTurn = B => { B.turnOf = 'e'; B.turnStarted = false; B.waiting = false; return C.advance(B); };
+  // o oponente: nível 30 fixo, a árvore inteira (13 nós, as 3 coroas), as 8 técnicas do Morto-Vivo + as 3 dele
+  const st0 = hero(40), K = G.kingFoe(st0);
+  ok('Rei: nível 30, árvore inteira do Morto-Vivo e 11 técnicas (8 da árvore + Pente, Bafo, Coroa)', K.level === 30 && K.linNodes.length === D.subs.zumbi.nodes.length && ['zb_peste', 'zb_carne', 'zb_rei'].every(x => K.linNodes.includes(x)) && K.skills.length === 11 && ['k_comb', 'k_breath', 'k_crown'].every(x => K.skills.includes(x)), K.skills);
+  ok('Súditos: 1 a cada 8 níveis acima do 30, até 3', [20, 30, 37, 38, 45, 46, 54, 90].map(G.kingMinions).join() === '0,0,0,1,1,2,3,3', [20, 30, 37, 38, 45, 46, 54, 90].map(G.kingMinions));
+  // a arma dele é a do herói (a peça, o encantamento e a runa); mão nua vira soqueira de osso
+  const sw = hero(40, { weapon: 'w_sword_2', ench: 'fogo' }); sw.hero.runes.w_sword_2 = { id: Object.keys(D.runes).find(r => D.runeCultures[D.runes[r].culture].slots.includes('weapon')), g: 1, w: 0 };
+  const KW = G.kingFoe(sw), bare = hero(40); bare.hero.equipment.weapon = null;
+  ok('Arma de osso: a mesma peça, o mesmo encantamento e a mesma runa da arma atual; mão nua vira soqueira de osso', KW.weapon === 'w_sword_2' && KW.enchant === 'fogo' && KW.runes.length === 1 && KW.runes[0].id === sw.hero.runes.w_sword_2.id && G.kingFoe(bare).weapon === 'w_fist_' + G.tierOf(30), [KW.weapon, KW.enchant, KW.runes]);
+  // súdito: sai no começo (herói 54 → 3 na conta, um de cada vez), apanha o golpe de perto, deixa passar arremesso/feitiço/flecha
+  let B = duel(54);
+  ok('Súdito sai da terra no começo da luta (nível 54: 1 de pé, 3 na conta)', B.e.minion && B.e.minion.hp > 0 && B.ev0.some(e => e.t === 'minion' && e.what === 'rise') && B.e.minionCfg.n === 3);
+  myTurn(B, [4, 5]); B.p.d.acc = 999; let kh = B.e.hp, mh = B.e.minion.hp; C.act(B, { type: 'strike', id: 'strike' });
+  ok('Golpe de perto bate no súdito, não no Rei', B.e.hp === kh && (!B.e.minion || B.e.minion.hp < mh), [kh, B.e.hp, mh, B.e.minion && B.e.minion.hp]);
+  B = duel(54); myTurn(B, [3, 5]); B.p.d.acc = 999; if (!B.p.skills.includes('fireball')) B.p.skills.push('fireball'); kh = B.e.hp; mh = B.e.minion.hp; C.act(B, { type: 'skill', id: 'fireball' });
+  ok('Feitiço (a 2 casas, onde o golpe pararia no súdito) passa por cima e acerta o Rei', B.e.hp < kh && B.e.minion.hp === mh, [kh, B.e.hp]);
+  B = duel(54); B.e.minion.hp = 1; myTurn(B, [4, 5]); B.p.d.acc = 999; let ev = C.act(B, { type: 'strike', id: 'strike' });
+  ok('Súdito cai (evento)', !B.e.minion && ev.some(e => e.t === 'minion' && e.what === 'fall'));
+  // a janela: no turno do Rei logo depois da queda nada sai (o herói ganha um turno com o Rei descoberto); no seguinte, sai o próximo
+  B.e.d.acc = -999; ev = kTurn(B); const none = !ev.some(e => e.t === 'minion' && e.what === 'rise');
+  myTurn(B, [4, 5]); C.act(B, { type: 'guard', id: 'guard' }); ev = kTurn(B);
+  ok('…o próximo não sai no mesmo turno (janela de um turno com o Rei descoberto) e sai no seguinte (1 de cada vez)', none && ev.some(e => e.t === 'minion' && e.what === 'rise') && B.e.flags.minions === 2, [none, B.e.flags.minions]);
+  B = duel(54); B.p.pos = 4; B.e.pos = 5; B.e.d.acc = -999; ev = kTurn(B);
+  ok('Súdito morde no fim do turno do Rei', ev.some(e => e.t === 'minion' && e.what === 'bite') && ev.some(e => e.t === 'hit' && e.skill === 'sudito' || e.t === 'miss'));
+  // Luz da Vida: beber poção (ou técnica de cura) acende; o próximo golpe do Rei volta para ele; some no fim do turno dele
+  B = duel(30, { bag: { pot_hp_m: 3 } }); myTurn(B, [4, 5]); B.p.hp = Math.round(B.p.d.hpMax * 0.5); B.addStatus(B.p, 'plague', 4, { src: B.e }); C.act(B, { type: 'item', id: 'pot_hp_m' });
+  ok('Luz da Vida: a poção acende a Luz e queima a Praga de quem bebeu', B.p.status.luz && !B.p.status.plague);
+  let ph = B.p.hp; kh = B.e.hp; B.e.d.acc = 999; B.p.pos = 4; B.e.pos = 5; ev = kTurn(B);
+  ok('…o dano que o Rei tenta causar volta para ele (o herói não perde vida) e a Luz some no fim do turno dele', B.p.hp >= ph && B.e.hp < kh && ev.some(e => e.t === 'ench' && e.id === 'luz_volta') && !B.p.status.luz, [ph, B.p.hp, kh, B.e.hp]);
+  const sm = Object.assign({}, D.skills.mend); B = duel(30); myTurn(B, [2, 7]); B.p.skills.push('mend'); B.p.hp = Math.round(B.p.d.hpMax * 0.5); C.act(B, { type: 'skill', id: 'mend' });
+  ok('…a técnica de cura também acende; roubo de vida (Sede) não', B.p.status.luz && (B.removeStatus(B.p, 'luz'), B.heal(B.p, 10, 'sede'), !B.p.status.luz) && sm.kind === 'heal');
+  B = duel(30, { vamp: true, bag: { pot_hp_m: 3 } }); myTurn(B, [2, 7]); B.p.hp = Math.round(B.p.d.hpMax * 0.5);
+  const potOpt = C.options(B, B.p).find(x => x.type === 'item' && x.id === 'pot_hp_m');
+  ok('Vampiro não bebe poção na frente do Rei (e diz por quê)', potOpt && !potOpt.ok && /vampiro/i.test(potOpt.why), potOpt);
+  // Bafo Real: +2 camadas de Praga e Silêncio que ainda pega no próximo turno do herói
+  B = duel(30); B.p.pos = 4; B.e.pos = 5; B.e.mp = 99; B.e.cd = {}; B.e.d.acc = 999; B.e.skills = ['k_breath']; B.e.ai = 'bruto'; B.p.status = {}; ev = kTurn(B);
+  ok('Bafo Real: +2 camadas de Praga e Silêncio que vale no próximo turno do herói', B.p.status.plague && B.p.status.plague.stacks === 2 && B.p.status.silence && ev.some(e => e.t === 'attack' && e.skill === 'k_breath'), [B.p.status.plague, B.p.status.silence, ev.filter(e => e.t === 'attack').map(e => e.skill)]);
+  // a Praga dele pega no Morto-Vivo (imune), com metade da força
+  B = duel(30, { zumbi: true }); const pz = B.addStatus(B.p, 'plague', 4, { src: B.e }), pw = B.p.status.plague && B.p.status.plague.power;
+  const other = G.fighterFromFoe(G.regionFoe(st0, 'necropole', 1, 'morto')); const B2 = C.create({ hero: G.fighterFromHero(hero(30, { zumbi: true }).hero), foe: other, seed: 3 }); C.begin(B2);
+  ok('Praga do Rei atravessa a imunidade do Morto-Vivo com metade da força (a de um morto comum não pega)', pz && pw === 0.01 && !B2.addStatus(B2.p, 'plague', 4, { src: B2.e }), [pz, pw]);
+  // Perdeu a Cabeça (50%): sem cabeça (imune a Atordoar/Medo/Cegueira/Silêncio), Fúria, sem Bafo e sem Coroa, e mais um súdito
+  B = duel(30); B.e.hp = Math.round(B.e.d.hpMax * 0.45); B.out = []; C.checkPhases(B); ev = B.out; B.out = null;
+  ok('Perdeu a Cabeça: Sem Cabeça + Fúria, larga Bafo e Coroa e chama um súdito (mesmo no nível 30)', B.e.status.headless && B.e.status.fury && !B.e.skills.includes('k_breath') && !B.e.skills.includes('k_crown') && B.e.minion && B.e.flags.minionBonus === 1 && ev.some(e => e.t === 'phase'), B.e.skills);
+  ok('…sem cabeça não é Atordoado nem Silenciado (Lento ainda pega)', !B.addStatus(B.e, 'stun', 1, { src: B.p }) && !B.addStatus(B.e, 'silence', 2, { src: B.p }) && B.addStatus(B.e, 'slow', 2, { src: B.p }));
+  // Coroa Bumerangue: 2 golpes (ida e volta) e fica Exposto
+  ok('Coroa Bumerangue: 2 a 6 casas, ida e volta, e deixa o Rei Exposto', D.skills.k_crown.hits === 2 && D.skills.k_crown.range.join() === '2,6' && D.skills.k_crown.selfAfter[0].id === 'exposed');
+  ok('Pente de Costela limpa e dá Fúria; a IA penteia quando está cheio de coisa ruim', D.skills.k_comb.cleanse && D.skills.k_comb.self[0].id === 'fury' && (() => { const b = duel(30); b.e.cd = {}; b.e.mp = 99; b.e.skills = ['k_comb']; b.p.pos = 4; b.e.pos = 5; b.addStatus(b.e, 'slow', 3, { src: b.p }); b.addStatus(b.e, 'blind', 3, { src: b.p }); b.turnOf = 'e'; return G.AI.choose(b, b.e).id === 'k_comb'; })());
+  ok('Técnicas do Rei são só dele (o herói não aprende)', ['k_comb', 'k_breath', 'k_crown'].every(x => D.skills[x].enemyOnly));
+  // a bot (rei/sim.js no scratchpad): com cura (3 poções + Bênção) o herói nível 30 vence bem mais que sem — a cura é a arma
+  const rate = (cure) => { let w = 0, n = 0; for (const style of ['danca', 'colosso', 'muralha']) for (let s = 1; s <= 8; s++) {
+    const st = bots.heroAt(style, 30, s * 13 + 5); for (const k in st.hero.inventory) if (D.consumables[k] && D.consumables[k].use.heal) delete st.hero.inventory[k];
+    st.hero.loadout = st.hero.loadout.filter(x => !(D.skills[x] && D.skills[x].kind === 'heal'));
+    if (cure) { st.hero.inventory.pot_hp_m = 3; if (!st.hero.skills.includes('mend')) st.hero.skills.push('mend'); st.hero.loadout = ['mend'].concat(st.hero.loadout).slice(0, 6); }
+    const def = G.kingFoe(st), hf = G.fighterFromHero(st.hero); hf.ai = 'duelista'; hf.hp = hf.d.hpMax; const b = C.create({ hero: hf, foe: G.fighterFromFoe(def), seed: s * 97 + 30, foeDef: def }); C.begin(b); C.advance(b);
+    let g = 0; while (!b.over && g++ < 500) C.step(b, G.AI.choose(b, b.p)); n++; if (b.result === 'win') w++; } return w / n; };
+  const rc = rate(true), rn = rate(false);
+  // faixas: com cura 35–90% (medido 67% com 14 sementes); sem cura abaixo de 20% (medido 0%) — o Rei é feito para ser vencido com cura
+  ok('Bot nível 30: com cura vence 35–90%, sem cura abaixo de 20%', rc >= 0.35 && rc <= 0.9 && rn < 0.2 && rc > rn, [rc, rn]);
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

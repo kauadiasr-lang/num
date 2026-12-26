@@ -91,6 +91,8 @@
     for (const id of f.marks || []) if (Game.ITEM_RULES['mk_' + id]) rules.push({ id: 'mk_' + id, rt: 0 });
     // runas (src/game/runes.js): rt é o grau (0..2). Sem `item`: valem também no arremesso (o Olho Fino é justamente do arremesso)
     for (const r of f.runes || []) if (Game.ITEM_RULES['ru_' + r.id]) rules.push({ id: 'ru_' + r.id, rt: r.g | 0, rune: true });
+    // regras próprias de um oponente único (o Rei da Cova: src/game/king.js) — vêm do def, não de peça, linhagem ou criatura
+    for (const id of f.xrules || []) if (Game.ITEM_RULES[id]) rules.push({ id, rt: 0 });
     const origin = D.origins[f.origin] || {};
     const m = { dodge: 0, acc: 0, crit: 0, pierce: 0, rangeMax: 0, rangeMaxLong: 0, extraAct: 0, goldMul: 0, xpMul: 0, guardBonus: 0, critDmg: 0, critTakenMul: 0, moveRet: 0, moveAdv: 0, magicMul: 0, stunOnce: 0,
       // das peças novas (src/game/itemrules.js): quebra de guarda, aparo, arremessos, crítico preparado, guarda ao segurar, impulso,
@@ -175,6 +177,7 @@
     // linhagem do rival (o druida da Clareira é da Natureza, a xamã do Fosso das Sombras): só o dom da linhagem (a regra ln_*), sem nós
     f.lineage = def.lineage || null; f.linNodes = (def.linNodes || []).slice();
     f.sub = def.sub || null;          // guardião de rito de vertente (src/game/sublineages.js): a regra sl_* vem com ele
+    f.xrules = (def.rules || []).slice(); f.minionCfg = def.minions || null;   // o Rei da Cova: regra própria e os súditos (src/game/king.js)
     return Game.finalize(f);
   };
 

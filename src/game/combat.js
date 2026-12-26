@@ -138,7 +138,14 @@
     // Chão Firme (botas cravadas): Lento não pega; o que prende os pés dura um turno a menos
     if (id === 'slow' && f.d.m.slowImmune) { emit(B, { t: 'ench', id: 'chao_firme', side: f.side }); return false; }
     if (def.pin && f.d.m.pinShort) turns = Math.max(1, turns - f.d.m.pinShort);
-    for (const r of f.d.rules) { const rd = Game.ITEM_RULES[r.id]; if (rd && rd.immune && rd.immune.includes(id)) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; } }
+    // a marca do osso (src/game/king.js) é o estado de base com outro nome: quem não sangra não guarda marca de sangue
+    const immId = def.base && o.tag && def.base[o.tag] ? def.base[o.tag] : id;
+    const immune = f.d.rules.some(r => { const rd = Game.ITEM_RULES[r.id]; return rd && rd.immune && (rd.immune.includes(id) || rd.immune.includes(immId)); });
+    // pierce: quem causa o estado passa por cima da imunidade, com metade da força (a Praga do Rei da Cova pega até no Morto-Vivo:
+    // foi ele quem a criou). Inteira, o morto que vem cobrar a árvore vencia 2–29%; sem pegar nada, 98–100% (bot, rei/sim.js)
+    const pierced = immune && o.src && o.src !== f && o.src.d && o.src.d.rules.some(r => { const rd = Game.ITEM_RULES[r.id]; return rd && rd.pierce && rd.pierce.includes(id); });
+    if (immune && !pierced) { emit(B, { t: 'text', side: f.side, text: 'Imune', icon: 'check' }); return false; }
+    if (pierced) o = Object.assign({}, o, { power: (o.power || def.basePower || 0.02) * 0.5 });
     // regras que desviam um estado antes de ele pegar (Runa do Crisol: devolve sangramento/queimadura/veneno a quem causou)
     for (const r of f.d.rules) { const rd = Game.ITEM_RULES[r.id]; if (rd && rd.onStatusIn && rd.onStatusIn({ B, f, id, turns, o, rt: r.rt })) return false; }
     // regras de quem CAUSA o estado que mudam a duração (Peste Andante: a Praga do morto dura mais)
@@ -150,11 +157,14 @@
       if (f.charging) { f.charging = null; emit(B, { t: 'charge_broken', side: f.side }); if (f.side === 'e') B.stats.counters++; }
     }
     let cur = f.status[id];
-    if (cur) { cur.turns = Math.max(cur.turns, turns); if (def.stack > 1 && cur.stacks < def.stack) cur.stacks = Math.min(def.stack, Math.max(cur.stacks + 1, o.stacks || 0)); if (o.power) cur.power = Math.max(cur.power || 0, o.power); }
-    else cur = f.status[id] = { turns, stacks: Math.min(Math.max(1, def.stack || 1), o.stacks || 1), power: o.power || 0, amount: o.amount || 0, src: o.src ? o.src.side : null };
-    emit(B, { t: 'status', side: f.side, id, on: true, turns: cur.turns, stacks: cur.stacks });
+    if (cur) { cur.turns = Math.max(cur.turns, turns); if (def.stack > 1 && cur.stacks < def.stack) cur.stacks = Math.min(def.stack, Math.max(cur.stacks + (o.add || 1), o.stacks || 0)); if (o.power) cur.power = Math.max(cur.power || 0, o.power); }
+    else cur = f.status[id] = { turns, stacks: Math.min(Math.max(1, def.stack || 1), o.stacks || o.add || 1), power: o.power || 0, amount: o.amount || 0, src: o.src ? o.src.side : null, tag: o.tag || null };
+    emit(B, { t: 'status', side: f.side, id, on: true, turns: cur.turns, stacks: cur.stacks, tag: cur.tag || undefined });
     return true;
   }
+  // estados que não saem com limpeza (sticky: a marca do osso) e o que devolve o dano a quem bateu (reflect: Luz da Vida)
+  const cleansable = id => D.statuses[id] && D.statuses[id].kind === 'bad' && !D.statuses[id].sticky;
+  const reflectOf = f => { for (const id in f.status) { const d = D.statuses[id]; if (d && d.reflect) return id; } return null; };
   function removeStatus(B, f, id) { if (!f.status[id]) return; delete f.status[id]; emit(B, { t: 'status', side: f.side, id, on: false }); }
   function addBarrier(B, f, frac) {
     const amt = Math.round(f.d.hpMax * frac); const cur = f.status.barrier;
@@ -163,10 +173,13 @@
   }
   function heal(B, f, n, src) {
     if (f.status.poison) n = Math.floor(n * 0.5);            // veneno (Peçonha): toda cura cai pela metade
+    if (f.status.fixmark && f.status.fixmark.tag === 'veneno') n = Math.floor(n * 0.5);    // veneno fixo (arma de osso): a luta inteira
     if (f.d.m.healMul) n = Math.round(n * (1 + f.d.m.healMul));
     n = Math.min(n, f.d.hpMax - f.hp); if (n <= 0 || f.hp <= 0) return 0; f.hp += n;
     emit(B, { t: 'heal', side: f.side, amount: n, src, hp: f.hp });
     for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onHeal && !B.over) def.onHeal({ B, f, t: other(B, f), n, src, rt: r.rt }); }
+    // o oponente reage à cura de quem está na frente dele (o Rei da Cova: Luz da Vida, src/game/king.js)
+    const o = other(B, f); if (o && o.d) for (const r of o.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeHeal && !B.over) def.onFoeHeal({ B, f: o, t: f, n, src, rt: r.rt }); }
     return n;
   }
 
@@ -218,6 +231,12 @@
   const HIT_CAP = 0.4; Game.HIT_CAP = HIT_CAP;
   function dealDamage(B, a, d, dmg, o = {}) {
     if (!o.dot && dmg > d.d.hpMax * HIT_CAP) dmg = Math.round(d.d.hpMax * HIT_CAP);
+    // Luz da Vida (src/game/king.js): o dano que o oponente tenta causar volta inteiro para quem bateu — no súdito, se foi a mordida dele
+    if (dmg > 0 && a && a !== d && a.side !== d.side && a.hp > 0 && !o.reflected && reflectOf(d)) {
+      emit(B, { t: 'ench', id: 'luz_volta', side: d.side, dst: a.side, n: dmg, minion: !!o.minion });
+      if (o.minion && a.minion) hurtMinion(B, d, a, dmg, {}); else dealDamage(B, d, a, dmg, { dot: true, kind: 'luz', reflected: true });
+      return null;
+    }
     let absorbed = 0; const bar = d.status.barrier;
     if (bar && dmg > 0) { absorbed = Math.min(bar.amount, dmg); bar.amount -= absorbed; dmg -= absorbed; if (bar.amount <= 0) removeStatus(B, d, 'barrier'); else emit(B, { t: 'status', side: d.side, id: 'barrier', on: true, turns: 99, amount: bar.amount }); }
     // regras de quem apanha que mexem no golpe antes da vida (Runa da Mente de Pedra paga com mana; Runa do Fardo adia parte do pesado).
@@ -313,7 +332,7 @@
     dmg *= bon;
     const mc = { B, f: a, t: d, skill: sk, rt: 0, ignoreGuard: false, pierce: 0 };
     // o arremesso é outra peça: a regra e o encantamento da arma que ficou na mão não vão junto (o pilo não sangra porque a espada sangra)
-    const notMine = r => sk.id === 'throw' && (r.ench || r.item === A.W.id);
+    const notMine = r => (sk.id === 'throw' && (r.ench || r.item === A.W.id)) || !!o.minion;     // a mordida do súdito não carrega a arma do Rei
     for (const r of A.rules) { if (notMine(r)) continue; const def = Game.ITEM_RULES[r.id]; if (def && def.modDamage) { mc.rt = r.rt; dmg *= def.modDamage(mc); } }
     dmg *= B.rng.float(0.9, 1.1);
     const sure = !!a.flags.sureCrit;                    // Emboscada (Sombras): o primeiro golpe que acerta é crítico e passa pela guarda
@@ -351,8 +370,17 @@
     if (B.assist && d.side === 'p') dmg *= 0.8;
     dmg = Math.max(1, Math.round(dmg * a.dmgMul));
     if (guarded) d.stored = Math.min(d.d.hpMax * 0.6, d.stored + blockedAmt);
+    // o Súdito Erguido fica na frente do Rei (src/game/king.js): o golpe de perto bate nele; arremesso, bomba, feitiço e o que vem
+    // de 3 casas ou mais (flecha) passam por cima. O súdito não guarda estado nenhum: o resto do golpe (Praga, sangue...) se perde
+    if (shielded(B, a, d, sk, o)) {
+      hurtMinion(B, a, d, dmg, { crit, skill: sk });
+      if (a.side === 'p') { B.stats.hits++; if (crit) B.stats.crits++; }
+      resEvent(B, a, 'hit', { crit, skill: sk }); return { hit: true, dmg, crit, minion: true };
+    }
     // ---- aplicação ----
-    dealDamage(B, a, d, dmg, { crit, guarded, skill: sk, i: o.i, kind: o.kind, heavy: !!o.heavy });
+    const lit = !!reflectOf(d) && a.side !== d.side;
+    dealDamage(B, a, d, dmg, { crit, guarded, skill: sk, i: o.i, kind: o.kind, heavy: !!o.heavy, minion: !!o.minion });
+    if (lit) return { hit: true, dmg: 0, reflected: true };          // a Luz devolveu: nada do golpe (Praga, roubo de vida...) chega
     if (B.over && B.result === 'win' && a.side === 'p') { /* golpe final: a interface escolhe o efeito */ }
     if (a.side === 'p') { B.stats.hits++; if (crit) B.stats.crits++; if (dist(B) >= 3) B.stats.ranged++; } else if (crit) B.stats.critsTaken++;
     if (!B.over || d.hp > 0) {
@@ -384,7 +412,7 @@
         const amt = Math.max(1, Math.round(Math.max(A.atk, A.spellBase * (1 + A.m.magicMul)) * sk.seed * Game.armorK(a.level) / (Game.armorK(a.level) + d.d.def * d.defMul * 0.5) * a.dmgMul));
         addStatus(B, d, 'seed', 3, { amount: amt, src: a });
       }
-      if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a });
+      if (!B.over) for (const s of sk.status) if (B.rng.chance((s.ch || 100) / 100)) addStatus(B, d, s.id, s.turns, { power: s.power, src: a, add: s.add });
       if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a, power: a.onHitStatus.power });
       resEvent(B, a, 'hit', { crit, skill: sk }); resEvent(B, d, 'hurt');
       if (guarded) { resEvent(B, d, 'blocked'); if (d.side === 'p') B.stats.blocks++; } else { resEvent(B, d, 'unblockedHit'); if (o.heavy && d.side === 'p') B.stats.heavyTaken++; }
@@ -399,6 +427,30 @@
     if (B.over || t.hp <= 0) return;
     emit(B, { t: 'counter', side: f.side, src });
     resolveHit(B, f, t, { id: 'strike', mult, status: [], kind: 'attack', accBonus: 0 }, { free: true, noReact: true });
+  }
+  // ---------- Súdito Erguido (o Rei da Cova, src/game/king.js) ----------
+  // Um corpo na frente do dono: não tem casa própria nem estados; tem vida, apanha no lugar do dono e morde no fim do turno dele.
+  function shielded(B, a, d, sk, o) {
+    const m = d.minion; if (!m || m.hp <= 0 || o.trap || o.minion) return false;
+    if (sk.id === 'throw' || sk.id === 'bomb' || isSpell(sk) || sk.kind === 'cast') return false;
+    return dist(B) <= 2;
+  }
+  function raiseMinion(B, f, hpFrac) {
+    const hpMax = Math.max(1, Math.round(f.d.hpMax / (f.hpMul || 1) * (hpFrac || 1)));
+    f.minion = { hp: hpMax, hpMax, n: (f.flags.minions || 0) + 1 }; f.flags.minions = f.minion.n;
+    emit(B, { t: 'minion', what: 'rise', side: f.side, hp: hpMax, hpMax, n: f.minion.n });
+  }
+  function hurtMinion(B, a, d, n, x) {
+    const m = d.minion; if (!m) return; m.hp = Math.max(0, m.hp - n);
+    emit(B, { t: 'minion', what: 'hit', side: d.side, src: a.side, dmg: n, hp: m.hp, hpMax: m.hpMax, crit: !!(x && x.crit) });
+    if (a.side === 'p') B.stats.damageDealt += n;
+    if (m.hp <= 0) { d.minion = null; d.flags.minionFell = B.round; emit(B, { t: 'minion', what: 'fall', side: d.side }); }
+  }
+  function minionBite(B, f) {
+    const t = other(B, f), M = f.minionCfg || {};
+    if (B.over || t.hp <= 0 || dist(B) > 2) return;
+    emit(B, { t: 'minion', what: 'bite', side: f.side, dst: t.side });
+    resolveHit(B, f, t, { id: 'sudito', name: 'Súdito', kind: 'attack', mult: M.bite || 0.5, range: [1, 2], hits: 1, status: [{ id: 'plague', ch: 35, turns: 4 }] }, { minion: true, noReact: true });
   }
   function reflect(B, f, a, n) { if (B.over || a.hp <= 0) return; a.hp = Math.max(0, a.hp - n); emit(B, { t: 'thorns', src: f.side, dst: a.side, dmg: n, hp: a.hp }); if (a.hp <= 0) endFight(B, a.side === 'p' ? 'lose' : 'win'); }
 
@@ -421,6 +473,9 @@
       }
       if (ap.ai) f.ai = ap.ai;                                                                // muda o jeito de ocupar a pista
       if (ap.skills) for (const id of ap.skills) if (D.skills[id] && !f.skills.includes(id)) f.skills.push(id);   // golpes que só aparecem agora
+      if (ap.dropSkills) f.skills = f.skills.filter(id => !ap.dropSkills.includes(id));                              // e os que vão embora (a cabeça caiu com a coroa)
+      // um súdito a mais na conta do dono; se não há nenhum de pé, sai agora (senão, quando o da frente cair)
+      if (ap.minion) { f.flags.minionBonus = (f.flags.minionBonus || 0) + 1; if (!(f.minion && f.minion.hp > 0)) raiseMinion(B, f, (f.minionCfg && f.minionCfg.hp) || 1); }
       if (ap.heal) { const n = Math.round(f.d.hpMax * ap.heal); f.hp = Math.min(f.d.hpMax, f.hp + n); emit(B, { t: 'heal', side: f.side, amount: n, hp: f.hp }); }
       if (ap.foe) { const o = f.side === 'e' ? B.p : B.e; for (const s of ap.foe) addStatus(B, o, s.id, s.turns, { src: f, power: s.power }); }   // o herói sente a virada
       if (ap.traps) { for (let i = 0; i < ap.traps; i++) { const lo = Math.min(B.p.pos, B.e.pos) + 1, hi = Math.max(B.p.pos, B.e.pos) - 1; if (hi >= lo) { const cell = B.rng.int(lo, hi); if (!B.traps.some(t => t.cell === cell)) { B.traps.push({ cell, owner: 'e', skill: 'set_trap' }); emit(B, { t: 'trap_set', side: 'e', cell }); } } } }
@@ -445,7 +500,15 @@
     }
     const plague = f.status.plague;
     if (plague) {             // Praga (mortos da Necrópole, vertente Morto-Vivo): 2% da vida por camada, até 3 — fraca sozinha, cruel acumulada
-      const n = Math.max(1, Math.round(f.d.hpMax * 0.02 * plague.stacks * dotMul(B, plague))); dealDamage(B, other(B, f), f, n, { dot: true, kind: 'plague' }); if (B.over) return 'dead';
+      const n = Math.max(1, Math.round(f.d.hpMax * (plague.power || 0.02) * plague.stacks * dotMul(B, plague))); dealDamage(B, other(B, f), f, n, { dot: true, kind: 'plague' }); if (B.over) return 'dead';
+    }
+    const fm = f.status.fixmark;
+    if (fm) {                 // Encantamento Fixo (arma de osso, src/game/king.js): cada marca tira um pouco; nunca mais de 50% num turno
+      const src = (fm.src && B[fm.src]) || other(B, f), dbl = fm.tag === 'sagrado' && f.d.weak && f.d.weak.includes('sagrado') ? 2 : 1;
+      const n = Math.max(1, Math.round(Math.min(f.d.hpMax * 0.5, f.d.hpMax * fm.stacks * (fm.power || 0.02) * dbl * dotMul(B, fm))));
+      dealDamage(B, src, f, n, { dot: true, kind: 'fixmark', tag: fm.tag }); if (B.over) return 'dead';
+      if (fm.tag === 'profano' && src.hp > 0) heal(B, src, Math.max(1, Math.round(n * 0.5)), 'marca');      // a marca suga para quem a deixou
+      if (fm.tag === 'gelo') addStatus(B, f, 'slow', 2, { src });                                           // o frio não sai das juntas
     }
     // estados com tick (D.statuses[id].tick): dano por turno que traz outro estado junto (Horda do Morto-Vivo: morde e passa Praga)
     for (const id of Object.keys(f.status)) {
@@ -490,6 +553,9 @@
     return 'act';
   }
   function endTurn(B, f) {
+    if (f.minion && f.minion.hp > 0 && !B.over) { minionBite(B, f); if (B.over) return; }
+    // estados do outro lado que valem "até o fim do próximo turno deste" (Luz da Vida): saem aqui
+    { const o = other(B, f); for (const id of Object.keys(o.status)) if (D.statuses[id] && D.statuses[id].untilFoeEnd) removeStatus(B, o, id); }
     B.turnStarted = false; B.turnOf = f.side === 'p' ? 'e' : 'p';
     if (f.side === 'e') {
       B.round++; B.extraUsed = { p: false, e: false };
@@ -561,7 +627,7 @@
     } else if (sk.id !== 'strike' && sk.kind !== 'heal') { f.flags.lastSkill = sk.id; f.flags.lastSkillRound = B.round; if (Game.subOnFoeSkill) Game.subOnFoeSkill(B, t); }
     if (sk.id !== 'strike') f.flags.casts = (f.flags.casts || 0) + 1;      // o voto "Sem técnica" quebra com qualquer habilidade
     if (sk.kind === 'heal') { const n = Math.round(f.d.hpMax * sk.heal * (1 + f.d.m.magicMul) + f.d.at.int * 0.8); emit(B, { t: 'cast', side: f.side, skill: sk.id }); heal(B, f, n, sk.id); return; }
-    if (sk.kind === 'buff' && sk.cleanse) for (const id of Object.keys(f.status)) if (D.statuses[id] && D.statuses[id].kind === 'bad') removeStatus(B, f, id);
+    if (sk.kind === 'buff' && sk.cleanse) for (const id of Object.keys(f.status)) if (cleansable(id)) removeStatus(B, f, id);
     if (sk.kind === 'buff' && sk.mpGain) { f.mp = Math.min(f.d.mpMax, f.mp + sk.mpGain); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
     if (sk.blink) {                                   // Lampejo: de longe aparece colado no oponente; de perto, na ponta da pista (teleporte: não pisa em armadilha)
       const far = dist(B) >= 3, from = f.pos, to = far ? t.pos - dirTo(B, f) : (f.side === 'p' ? 0 : LANE - 1);
@@ -608,7 +674,7 @@
     else if (sk.special === 'retained_fury') { flat = f.stored * 0.7; f.stored = 0; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'stance', value: 0, max: 8 }); }
     else if (sk.special === 'patience_shot') { mulMul = 1 + 0.3 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'tension', value: 0, max: 8 }); }
     if (sk.special && f.side === 'p') B.stats.signature++;
-    const eaten = sk.consume ? Object.keys(t.status).filter(id => D.statuses[id] && D.statuses[id].kind === 'bad') : null;
+    const eaten = sk.consume ? Object.keys(t.status).filter(cleansable) : null;
     if (eaten) mulMul *= 1 + sk.consume * eaten.length;
     for (let i = 0; i < (sk.hits || 1) && !B.over; i++) {
       const rr = resolveHit(B, f, t, sk, { i, mulMul, flat, heavy: !!sk.heavy });
@@ -707,6 +773,7 @@
     B.emit = e => emit(B, e); B.text = (side, text, icon) => emit(B, { t: 'text', side, text, icon }); B.removeStatus = (f, id) => removeStatus(B, f, id);
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
     B.cast = (f, sk) => { if (!B.over) castSkill(B, f, sk); };          // a Máscara do Espelho lança a técnica copiada
+    B.raiseMinion = (f, frac) => raiseMinion(B, f, frac);              // o Rei da Cova chama os súditos (src/game/king.js)
     // quem começa: maior agilidade (empate: o jogador). A Marca da Caça (src/game/trials.js) faz começar sempre — se os dois têm, volta à agilidade.
     const fp = B.p.d.m.firstMove > 0, fe = B.e.d.m.firstMove > 0;
     B.turnOf = fp && !fe ? 'p' : fe && !fp ? 'e' : B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
