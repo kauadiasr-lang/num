@@ -2754,6 +2754,22 @@ section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio 
     ok('Porta 1, derrota (Sombras, que poderia virar): continua vivo, sem vertente e sem meia árvore; leva a Mordida Real', !r.sub && !sl.hero.sub && !G.kingHalf(sl.hero) && r.bite === 3, r);
     ok('Porta 1, desistência (Sangue): também continua vivo, com a Mordida Real', !ry.sub && !sy.hero.sub && ry.bite === 3, ry);
     ok('Porta 1, depois da derrota: a tampa fecha nesta noite e o Rei espera mais 3 mortos', !G.kingWhy(sl).ok && !G.kingCalled(sl)); }
+  // pedido do jogador: venceu vivo, não quis a cova, quis depois → não luta de novo (a cova vem de graça, com a árvore inteira)
+  { const g = mk({ lin: 'sombras' }); kills(g, 3); const r = G.kingAfter(g, G.kingFight(g), 'win');
+    ok('Vitória vivo: continua vivo (a cova não é empurrada) e a oferta fica aberta', r.won && !g.hero.sub && G.kingGiftWhy(g).ok);
+    g.world.day += 2; g.world.time = 21;
+    g.hero.king.wk = G.weekOf(g.world.day);                                            // a revanche desta semana já foi usada
+    ok('Noites depois: a oferta continua sem luta, mesmo com a revanche da semana gasta', G.kingGiftWhy(g).ok && !G.kingWhy(g).ok);
+    const last0 = g.hero.king.last, wk0 = g.hero.king.wk;
+    const k0 = Object.assign({}, g.hero.mats), gift = G.kingGift(g);
+    ok('Receber a cova: Morto-Vivo de graça, com a árvore inteira (coroas sem a trava da meia árvore)', gift && gift.full && g.hero.sub === 'zumbi' && !G.kingHalf(g.hero) && !/Meia árvore/.test(G.subNodeLock(g.hero, D.linNodes.zb_estouro) || '') && JSON.stringify(g.hero.mats) === JSON.stringify(k0), gift);
+    ok('Receber a cova não mexe na luta da noite nem na revanche da semana', g.hero.king.last === last0 && g.hero.king.wk === wk0);
+    const day = mk({ lin: 'sombras', time: 13 }); day.hero.king = { beaten: 1 };
+    ok('De dia: a cova é sua, mas o Rei dorme (pede de noite)', !G.kingGiftWhy(day).ok && /dorme/.test(G.kingGiftWhy(day).why) && G.kingGift(day) === null);
+    const nol = mk({}); nol.hero.king = { beaten: 1 };
+    ok('Sem Sangue nem Sombras: a oferta espera (diz em que linhagem a Carne pega)', !G.kingGiftWhy(nol).ok && /só pega/.test(G.kingGiftWhy(nol).why));
+    const nb = mk({ lin: 'sombras' });
+    ok('Quem não venceu: não há cova de presente', !G.kingGiftWhy(nb).ok && G.kingGift(nb) === null); }
   ok('Meia árvore: colunas 3 e 4 fechadas (Estouro, coroas) com o motivo; colunas 0–2 seguem a regra de sempre', /Meia árvore/.test(lockE || '') && /Meia árvore/.test(lockC || '') && G.subNodeLock(s.hero, D.linNodes.zb_fingir) === null && G.linNodeState(s.hero, 'zb_1') === 'available', [lockE, lockC]);
   ok('Meia árvore: nó da coluna 3 não se aprende', !G.learnLinNode(Object.assign(s.hero, { linNodes: ['zb_1', 'zb_braco', 'zb_fingir'] }), 'zb_semdor') && !s.hero.linNodes.includes('zb_semdor'));
   // um Morto-Vivo de antes desta versão, com nó da coluna 3: o nó fica aprendido (só não compra o que falta)

@@ -229,7 +229,7 @@
       // o Rei da Cova (src/game/king.js): a bênção, o pente do vivo, a Mordida Real, a revanche
       if (rw.king) { const kv = rw.king, K = AoB.Game.KING;
         if (kv.won && kv.first) body.append(el('div', { class: 'res__drop rar--legend' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('crown', 30) }), el('div', { class: 'grow' },
-          el('div', { class: 'item__name' }, 'A bênção do Rei da Cova'), el('div', { class: 'item__meta' }, `A árvore do Morto-Vivo abre inteira e +${kv.bonus} Pontos de Cova${hero.sub === 'zumbi' ? '.' : ' (esperando, se um dia a Rainha beijar você).'}`))));
+          el('div', { class: 'item__name' }, 'A bênção do Rei da Cova'), el('div', { class: 'item__meta' }, `A árvore do Morto-Vivo abre inteira e +${kv.bonus} Pontos de Cova${hero.sub === 'zumbi' ? '.' : '. A cova é sua quando quiser: peça a ele na cripta, qualquer noite, sem lutar de novo.'}`))));
         if (kv.item && D.items[kv.item]) { const it = D.items[kv.item], ru = it.rule && AoB.Game.ITEM_RULES[it.rule];
           body.append(el('div', { class: `res__drop rar--${it.rarity}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, ru ? ru.desc() : it.blurb)))); }
         // a arma de osso (Encantamento Fixo): a peça nova, ou o ouro quando ela já é sua (ou não coube em lugar nenhum)

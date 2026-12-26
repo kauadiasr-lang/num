@@ -430,12 +430,38 @@
     kills: '"TRÊS DOS MEUS! Numa noite só!" A tampa arrasta sozinha e sai um rei verde, de crista amarela, rindo. "Ou luta comigo, ou se ajoelha e vira meu."',
     rite: '"A Rainha te deu a cova sem me perguntar?" A tampa arrasta e o rei verde sai rindo. "A árvore fica pela metade até você me derrubar."',
     rematch: '"De novo? HAHAHA! Uma vez por semana eu deixo." A tampa arrasta e o rei verde sai ajeitando a crista.' };
-  function kingCard(ctx) {
+  /** O vencedor vivo na cripta: a cova de presente (sem luta, árvore inteira) e, se a semana deixar, a revanche. */
+  function kingGiftCard(ctx, o = {}) {
+    const { state } = ctx, hero = state.hero, K = Game.KING, w = Game.kingWhy(state), S = D.subs.zumbi, body = el('div', { class: 'stack' });
+    AoB.Audio.play('growl', { vol: 0.3, rate: 0.8 });
+    body.append(prose(o.justWon ? '"HAHA… ai. Você me derrubou." O rei verde levanta, catando os ossos do chão. "Vivo e teimoso. A cova é sua, se quiser — inteira. Se não quiser agora, bata na tampa qualquer noite: não precisa me derrubar de novo."'
+      : '"O vencedor voltou!" O rei verde sai ajeitando a crista. "Veio buscar a cova? É sua. Inteira — você já me derrubou uma vez."'));
+    body.append(tip('crown', `Morto-Vivo com a árvore inteira, sem rito e sem Terra de Cova (e os +${K.BONUS} Pontos de Cova da bênção).`));
+    body.append(tip('skull', S.gift.text));
+    body.append(tip('lock', 'Recusar não fecha nada: a oferta fica de pé toda noite, sem luta.'));
+    let h;
+    const take = UI.btn('Receber a cova', { variant: 'primary', icon: 'skull', onClick: async () => {
+      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Receber a cova', icon: 'skull', yes: 'Receber', no: 'Voltar', text: 'Você vira Morto-Vivo agora, com a árvore inteira: imune a Sangramento, Veneno e Praga, os mortos viram seus, mas toda cura cai pela metade.' });
+      if (!ok || AoB.Engine.sceneId !== 'region') return;
+      const r = Game.kingGift(state); if (!r) return; h.close();
+      save(); ctx.setLook(); ctx.remake(); ctx.refresh();
+      UI.banner('Vertente: Morto-Vivo', 'Árvore inteira: a bênção do Rei', { kind: 'gold', ms: 2600, sound: 'fanfare_boss' });
+      ctx.say('"HAHAHA! Bem-vindo à cova — pela porta da frente."', 'Zumberlênio');
+    } });
+    const foot = [take];
+    if (!o.justWon) foot.push(UI.btn('Revanche', { icon: 'sword', disabled: !(w.ok && w.door === 'rematch'), why: w.ok ? '' : w.why, onClick: () => { h.close(); kingCard(ctx, { fight: true }); } }));
+    foot.push(UI.btn(o.justWon ? 'Agora não' : 'Sair', { variant: 'ghost', onClick: () => { h.close(); if (o.justWon) ctx.say('"Quando quiser, bata na tampa." Ele volta para a cripta, rindo.', 'Zumberlênio'); } }));
+    h = open(ctx, { id: 'rg-king', title: 'Zumberlênio, o Rei da Cova', icon: 'crown', body, footer: foot });
+  }
+  function kingCard(ctx, o = {}) {
     const { state } = ctx, hero = state.hero, K = Game.KING, w = Game.kingWhy(state), body = el('div', { class: 'stack' });
+    // o vencedor vivo que ainda não pegou a cova: a oferta vem primeiro (a revanche fica num botão dela)
+    if (!o.fight && Game.kingGiftWhy && Game.kingGiftWhy(state).ok) { kingGiftCard(ctx); return; }
     if (!w.ok) {
       body.append(prose('Uma cripta baixa e torta. No frontão, uma coroa de ossos entalhada; na tampa, uma fresta de luz verde.'));
       body.append(tip('lock', w.why));
-      if (hero.king && hero.king.beaten) body.append(tip('crown', 'Você tem a bênção do Rei: a árvore do Morto-Vivo abre inteira.'));
+      if (hero.king && hero.king.beaten) { body.append(tip('crown', 'Você tem a bênção do Rei: a árvore do Morto-Vivo abre inteira.'));
+        const gw = Game.kingGiftWhy(state); if (hero.sub !== 'zumbi' && gw.why) body.append(tip('skull', `A cova é sua sem luta. ${gw.why}`)); }
       else if (Game.kingHalf(hero)) body.append(tip('skull', 'Sua árvore do Morto-Vivo está pela metade (Estouro, Sem Dor, Devorar e as coroas fechados) até vencê-lo.'));
       AoB.Audio.play('ui_deny', { vol: 0.4 });
       open(ctx, { id: 'rg-king', title: 'Cripta do Rei', icon: 'crown', body, footer: [UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
@@ -514,6 +540,8 @@
       if (nk !== null && ks.kn === nk && ks.kc > 0 && state.hero.sub !== 'zumbi' && !ks.beaten && ks.last !== nk) ctx.say(`Embaixo da terra, alguém conta os seus: ${ks.kc} de ${Game.KING.CALL_KILLS}.`);
     }
     if (params.foeRole === 'king' && !params.won && Game.kingBitten(state.hero)) ctx.say('A mão ainda arde onde ele mordeu. Toda cura vai pela metade por uns dias.');
+    // venceu o Rei vivo: ele oferece a cova na hora (recusar não fecha: a oferta fica de pé toda noite, sem luta)
+    if (params.foeRole === 'king' && params.won && Game.kingGiftWhy && Game.kingGiftWhy(state).ok) g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && !UI.stack.length) kingGiftCard(ctx, { justWon: true }); }, 1200);
     if (params.granted && D.subs[params.granted]) {
       const S = D.subs[params.granted];
       // vertente que chegou pelo Rei (só pelo joelho, hoje): é maldição, e pela metade

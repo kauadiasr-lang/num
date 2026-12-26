@@ -155,6 +155,24 @@
     if (!Game.grantSub(state, 'zumbi', { free: true })) return null;
     ks.last = night(state); delete ks.call; return { sub: 'zumbi', half: true };
   };
+  /** A cova de presente: o vivo que venceu o Rei pode pedi-la a qualquer noite, sem lutar de novo, e ela já vem com a árvore
+   *  inteira (a bênção é dele, para sempre). Pedido do jogador: "se você derrotar ele, não quiser pegar a linhagem e depois
+   *  quiser, você não vai lutar com ele de novo". Logo depois da vitória ele oferece (U.afterFight); recusar não fecha a porta.
+   *  → { ok, why } */
+  Game.kingGiftWhy = function (state) {
+    const h = state.hero, ks = kst(h), from = D.subs.zumbi.from.map(l => D.lineages[l].name).join(' ou ');
+    if (!ks.beaten) return { ok: false, why: 'Só quem venceu o Rei recebe a cova dele sem lutar.' };
+    if (h.sub === 'zumbi') return { ok: false, why: 'Você já é Morto-Vivo.' };
+    if (h.sub) return { ok: false, why: `Você já carrega outra vertente (${D.subs[h.sub].name}): largue-a antes de pedir a cova.` };
+    if (!Game.kingCanTurn(h)) return { ok: false, why: `A Carne Morta só pega em ${from}. Com uma delas, a cova é sua quando quiser.` };
+    if (night(state) === null) return { ok: false, why: 'O Rei dorme de dia: a cova é sua, mas peça depois que o sol se puser (20h).' };
+    return { ok: true };
+  };
+  /** Receber a cova (o vencedor vivo): Morto-Vivo de graça, sem rito e sem custo, com a árvore inteira. Não gasta a luta da noite. */
+  Game.kingGift = function (state) {
+    if (!Game.kingGiftWhy(state).ok || !Game.grantSub(state, 'zumbi', { free: true })) return null;
+    return { sub: 'zumbi', full: true };
+  };
   /** Depois da luta (Game.applyFightResult). → o que a tela de resultado conta. */
   Game.kingAfter = function (state, def, result) {
     const h = state.hero, ks = kst(h), nk = night(state), out = { door: def.door || null, won: result === 'win' };

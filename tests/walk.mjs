@@ -989,6 +989,34 @@ const STEPS = [
     t.check('Lutar: a luta com Zumberlênio começa (súdito de pé no nível 30? não: só acima do 37)', await p.evaluate(() => { const c = window.__aob && window.__aob.combat, B = c && c.B; return !!(B && B.e && B.e.name === 'Zumberlênio' && !B.e.minion); }));
     await t.shot('rei_luta');
   }],
+  ['reicova', async (p, t) => {
+    // Venceu o Rei vivo (src/game/king.js, Game.kingGift): ele oferece a cova na volta da luta; "Agora não" não fecha a porta — numa
+    // noite seguinte, a cripta oferece de novo, sem luta, e a cova vem com a árvore inteira
+    await newRun(p, { level: 30, time: 22, city: 'porto' });
+    const enter = (at, extra) => p.evaluate(([at, extra]) => { const st = window.__st, G = AoB.Game; st.hero.lineage = 'sombras'; G.startRoad(st, 'gorkhal');
+      G.regionState(st, 'necropole').v.bone = 1; AoB.UI.closeAll(); AoB.Engine.go('region', Object.assign({ state: st, slot: 1, id: 'necropole', at }, extra || {}), { instant: true }); }, [at, extra]);
+    const btns = () => p.evaluate(() => [...document.querySelectorAll('.panel button')].map(b => b.textContent.trim()));
+    const click = label => p.evaluate(l => [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === l).pop().click(), label);
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    // a vitória pelo caminho de verdade (Game.applyFightResult), depois a volta para a Necrópole como a cena de luta faz
+    await p.evaluate(() => { const st = window.__st, G = AoB.Game; st.hero.lineage = 'sombras'; for (let i = 0; i < 3; i++) G.regionWin(st, { region: 'necropole', role: 'morto', ri: i });
+      const def = G.kingFight(st), B = G.Combat.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(def), seed: 4, foeDef: def }); G.Combat.begin(B); B.over = true; B.result = 'win'; G.applyFightResult(st, B, def, 'win'); });
+    await enter(2790, { from: 'combat', won: true, foeRole: 'king' }); await t.scene('region', 8000);
+    await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'rg-king'), null, { timeout: 8000 }).catch(() => {});
+    const b1 = await btns(); t.check('venceu vivo: o Rei oferece a cova na hora (Receber a cova / Agora não), sem empurrar', b1.includes('Receber a cova') && b1.includes('Agora não') && await p.evaluate(() => !AoB.Run.state.hero.sub), b1);
+    await t.layout('necrópole/oferta do Rei'); await t.shot('reicova_oferta');
+    await click('Agora não'); await p.waitForTimeout(500);
+    t.check('"Agora não": continua vivo', await p.evaluate(() => !AoB.Run.state.hero.sub));
+    // noite seguinte: a cripta oferece de novo, sem luta
+    await p.evaluate(() => { const st = window.__st; st.world.day += 1; st.world.time = 22; });
+    await enter(2790); await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p); await p.evaluate(() => AoB.UI.closeAll());
+    await p.evaluate(() => AoB.qaRegion.tp(2790)); await p.waitForTimeout(600); await closeTips(p); await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(500);
+    const b2 = await btns(); t.check('noite seguinte: a cripta oferece a cova sem luta (e a revanche num botão à parte)', b2.includes('Receber a cova') && b2.includes('Revanche') && !b2.includes('Lutar'), b2);
+    await t.layout('necrópole/a cova de presente'); await t.shot('reicova_cripta');
+    await click('Receber a cova'); await p.waitForTimeout(450); await click('Receber'); await p.waitForTimeout(900);
+    t.check('Receber a cova: Morto-Vivo com a árvore inteira, sem luta', await p.evaluate(() => { const h = AoB.Run.state.hero; return h.sub === 'zumbi' && !AoB.Game.kingHalf(h) && !AoB.Game.subNodeLock(h, AoB.Data.linNodes.zb_estouro); }));
+    await t.shot('reicova_recebeu');
+  }],
   ['osso', async (p, t) => {
     // A arma de osso do Rei (src/game/king.js, Encantamento Fixo): a linha da peça no inventário, o arcanista recusando, a luta
     // com marcas e o cartão de resultado de uma vitória sobre o Rei (pelo caminho de verdade: Game.applyFightResult).
