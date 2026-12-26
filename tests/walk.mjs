@@ -420,6 +420,34 @@ const STEPS = [
     t.check('as conversas dos encontros abrem', opened >= 1, list.map(e => e.t + ':' + e.kind));
     t.check('sem pop-up: nenhum painel aberto ao andar entre eles', await p.evaluate(() => AoB.UI.stack.length) === 0);
   }],
+  ['carroca', async (p, t) => {
+    // Carroça tombada (src/scenes/encounters.js): consertar a roda, ou devolver a roda que rolou, deixa a carroça EM PÉ — o desenho
+    // muda na hora da martelada e continua consertado quando o herói volta a passar por ali
+    await newRun(p, { level: 6, time: 10, city: 'porto' });
+    await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.startRoad(st, 'gorkhal'); const ev = st.world.road.ev, E = AoB.Game.ENC;
+      Object.assign(ev[1], { t: 'carroca', v: 0, s: E.NEW, k: [], n: 0, m: 0, r: 0 });
+      Object.assign(ev[2], { t: 'carroca', v: 1, s: E.ACTIVE, k: [ev[2].x - 3000], n: 1, m: 1, r: 0 });
+      AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('road', 8000); await p.waitForTimeout(1200); await closeTips(p);
+    const fixed = i => p.evaluate(i => { const g = AoB.qaRoad.enc().groups.find(g => g.i === i), EP = AoB.Render.EncProps; return { s: g.e.s, up: g.prop() === EP.P.cartFixed(g.e.b), down: g.prop() === EP.P.cart(g.e.b, g.e.v === 1) }; }, i);
+    const x1 = await p.evaluate(() => AoB.Run.state.world.road.ev[1].x);
+    await p.evaluate(x => AoB.qaRoad.tp(x + 60), x1); await p.waitForTimeout(900);
+    t.check('antes: a carroça está tombada', (await fixed(1)).down);
+    await t.shot('carroca_tombada');
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(500);
+    await p.locator('.btn:has-text("Consertar a roda")').first().click(); await p.waitForTimeout(1300);
+    const f1 = await fixed(1); t.check('consertar a roda põe a carroça em pé', f1.up && f1.s === await p.evaluate(() => AoB.Game.ENC.DONE), f1);
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(400); await t.shot('carroca_consertada');
+    // a roda que rolou: devolver também levanta a carroça
+    const x2 = await p.evaluate(() => AoB.Run.state.world.road.ev[2].x);
+    await p.evaluate(x => AoB.qaRoad.tp(x + 60), x2); await p.waitForTimeout(900);
+    t.check('a da roda perdida está tombada e sem a roda', (await fixed(2)).down);
+    await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(1300);
+    t.check('devolver a roda põe a carroça em pé', (await fixed(2)).up);
+    // salvar, voltar e passar de novo: continua consertada
+    await p.evaluate(() => { AoB.Run.save(); AoB.Engine.go('road', { state: AoB.Run.state, slot: 1 }, { instant: true }); }); await p.waitForTimeout(1500);
+    t.check('passando de novo, as duas continuam em pé', (await fixed(1)).up && (await fixed(2)).up);
+  }],
   ['investida', async (p, t) => {
     // Luta obrigatória: o salteador vem andando pela estrada, vê o herói, grita e corre mais que ele; fugir não adianta (nem o
     // portão nem a boca do covil deixam passar) e, quando ele chega, a luta começa colada e com o golpe DELE, seja qual for a agilidade.

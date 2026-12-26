@@ -47,6 +47,19 @@
         crate(c, -150, 0, 14, '#9a7a4e'); sack(c, -118, 0, 12, '#c8b48a'); sack(c, 150, 0, 11, '#b8a47a');
       });
     },
+    // carroça consertada: em pé sobre as duas rodas, caixa nivelada, lona reta e o varal pronto para o boi. A roda da frente é a nova
+    // (madeira clara, ainda sem a poeira da estrada): é o que o herói fez, à vista de quem passa de novo por ali
+    cartFixed(b) {
+      return sprite('cartF' + b, 360, 200, 170, 186, c => {
+        const B = bio(b); shadow(c, -10, 150);
+        lines(c, [70, -42, 150, -10], 4, 1, '#4a3624'); lines(c, [150, -10, 156, 0], 3, 1, '#4a3624');                     // varal apoiado no chão
+        poly(c, [-120, -36, 70, -36, 70, -84, -120, -84]); ink(c, '#8a6a44', 3); lines(c, [-120, -60, 70, -60, -70, -84, -70, -36, -10, -84, -10, -36], 2, 0.3);
+        c.beginPath(); c.moveTo(-116, -84); c.bezierCurveTo(-110, -158, 60, -154, 66, -84); c.closePath(); ink(c, shade(B.accent, -0.1), 3);
+        c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(20, -170, 60, 90); lines(c, [-80, -84, -76, -146, -30, -84, -30, -152, 14, -84, 12, -148], 2, 0.22); c.restore();
+        wheel(c, -78, -24, 24, 0.4, '#7a5a3c'); wheel(c, 36, -24, 24, 0.1, '#c49a64');
+        crate(c, -150, 0, 14, '#9a7a4e'); sack(c, 104, 0, 11, '#b8a47a');                                                   // a carga que falta subir
+      });
+    },
     // a roda que rolou para longe, deitada no capim
     wheelLost() { return sprite('wheelLost', 90, 60, 45, 52, c => { shadow(c, 0, 34); c.save(); c.scale(1, 0.42); wheel(c, 0, -26, 26, 0, '#7a5a3c'); c.restore(); }); },
     // banca do mercador: carrinho de mão com toldo listrado na cor da terra, caixotes, panelas penduradas, uma placa

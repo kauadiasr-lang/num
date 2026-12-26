@@ -88,7 +88,8 @@
       const e = list()[i], gr = { i, e, t: e.t, npc: null, npc2: null, band: null, follow: null, animal: null, picks: [], greeted: false, sus: 0, mode: 'calm', cool: 0, turnT: C.float(2, 5), actT: C.float(1, 4), seen: false, blocked: false };
       const s = e.s, x = e.x, night = o.isNight();
       switch (e.t) {
-        case 'carroca': gr.prop = () => EP.P.cart(e.b, e.v === 1 && !(s === E.DONE)); gr.npc = civ(i, x + 150, -1);
+        // consertada (roda posta ou devolvida): a carroça fica em pé — antes o desenho era sempre o da tombada, e o conserto não aparecia
+        case 'carroca': gr.prop = () => (s === E.DONE ? EP.P.cartFixed(e.b) : EP.P.cart(e.b, e.v === 1)); gr.npc = civ(i, x + 150, -1);
           if (e.v === 1 && s === E.ACTIVE && !(e.m & 1)) gr.picks.push({ j: 0, x: e.k[0], kind: 'wheel' }); break;
         case 'mercador': gr.prop = () => EP.P.stall(e.b); gr.npc = civ(i, x + 160, -1); break;
         case 'altar': gr.prop = () => EP.P.altar(e.b); break;
@@ -116,7 +117,8 @@
       for (const b of [gr.band, gr.sub]) if (b) for (const f of b) f.pup.setState(b.sleep ? 'stun' : 'idle');
       return gr;
     }
-    function rebuild(i) { const k = groups.findIndex(g2 => g2.i === i); const gr = build(i); if (k >= 0) groups[k] = gr; else groups.push(gr); o.changed && o.changed(); }
+    // flash = a peça acabou de mudar na frente do herói (a carroça que levanta): um clarão curto marca a troca do desenho
+    function rebuild(i, flash) { const k = groups.findIndex(g2 => g2.i === i); const gr = build(i); if (flash) gr.flashT = t; if (k >= 0) groups[k] = gr; else groups.push(gr); o.changed && o.changed(); }
     function buildAll() { groups = list().map((e, i) => build(i)); }
     buildAll();
 
@@ -324,14 +326,15 @@
             const ch = await ask({ title: 'Carroça tombada', icon: 'anvil', who, text: 'A roda saiu do eixo e sozinho eu não levanto. Me ajuda? Pago com o que tenho.', options: [{ id: 'fix', label: 'Consertar a roda', icon: 'anvil', primary: true, sub: `Meia hora de trabalho · ~${rw.gold} ouro, ${rw.xp} XP e uma poção.` }, { id: 'no', label: 'Seguir viagem', icon: 'advance', quiet: true }] });
             if (ch !== 'fix') return;
             hero.attack('overhead', {}); AoB.Audio.play('forge', { vol: 0.5 }); AoB.Audio.play('step_wood', { vol: 0.5, delay: 0.35 }); AoB.Audio.play('knock', { vol: 0.45, delay: 0.6 });
-            const p = Game.encFixCart(state, i); o.save(); setTimeout(() => { pay(p, 'Roda consertada'); back(pick(LINES.carroca.done)); }, 650); rebuild(i); return;
+            const p = Game.encFixCart(state, i); o.save(); setTimeout(() => { rebuild(i, true); pay(p, 'Roda consertada'); back(pick(LINES.carroca.done)); }, 650); return;
           }
           if (e.s === E.NEW) {
             const ch = await ask({ title: 'Carroça tombada', icon: 'anvil', who, text: 'A carroça virou e a roda reserva rolou ladeira abaixo, lá para trás. Sem ela eu não chego à feira. Traz pra mim?', options: [{ id: 'yes', label: 'Procurar a roda', icon: 'search', primary: true, sub: 'Pedido: achar e devolver. Paga bem.' }, { id: 'no', label: 'Agora não', icon: 'advance', quiet: true }] });
             if (ch === 'yes' && Game.encAccept(state, place, i)) { o.save(); AoB.Audio.play('unlock', { vol: 0.5 }); UI.toast('Pedido: a roda está lá para trás (veja o mapa)', { icon: 'search' }); rebuild(i); }
             return;
           }
-          if (e.n >= 1) { const p = Game.encTurnIn(state, place, i); o.save(); pay(p, 'Roda devolvida'); back(pick(LINES.carroca.done)); rebuild(i); return; }
+          if (e.n >= 1) { const p = Game.encTurnIn(state, place, i); o.save(); hero.attack('overhead', {}); AoB.Audio.play('knock', { vol: 0.45, delay: 0.3 });
+            setTimeout(() => { rebuild(i, true); pay(p, 'Roda devolvida'); back(pick(LINES.carroca.done)); }, 650); return; }
           return back(LINES.carroca.wait[0]);
         }
         case 'mercador': return shop(gr);
@@ -458,7 +461,8 @@
           if (e.t === 'ruinas' && e.s === E.DONE && e.v !== 2) EP.stamp(c, EP.P.chest(true), x + 70, G.PROP + 6);
           if (e.t === 'ruinas' && e.s === E.NEW) EP.sparkle(c, x - 20, G.PROP - 24, t, '#fff1b0', 0.8);
           if (e.t === 'tesouro' && e.s === E.NEW) EP.sparkle(c, x + 10, G.PROP - 46, t);
-          if (e.t === 'carroca' && e.s === E.DONE) EP.sparkle(c, x + 120, G.PROP - 20, t * 0.5, '#fff1b0', 0.01);
+          if (e.t === 'carroca' && e.s === E.DONE) EP.sparkle(c, x + 36, G.PROP - 30, t * 0.5, '#fff1b0', 0.01);          // a roda nova
+          if (gr.flashT != null && t - gr.flashT < 0.7) EP.halo(c, x, G.PROP - 70, 190, 'rgba(255,236,170,.9)', 0.55 * (1 - (t - gr.flashT) / 0.7));
         }
         for (const p of gr.picks) if (p.x > vl - 80 && p.x < vr + 80) {
           if (p.kind === 'wheel') EP.stamp(c, EP.P.wheelLost(), p.x, G.WALK + 10);
