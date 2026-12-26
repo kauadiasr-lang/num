@@ -99,6 +99,7 @@
   Game.canRune = function (state, itemId, runeId) {
     const hero = state.hero, it = Game.item(itemId), R = D.runes[runeId];
     if (!R) return { ok: false, why: 'Runa desconhecida.' };
+    if (it && it.bone) return { ok: false, why: 'Arma de osso do Rei: a runa dela veio do osso e não sai — nada se grava por cima.' };
     const C = D.runeCultures[R.culture];
     if (state.world.city !== C.city) return { ok: false, why: `Só ${C.place === 'Forja de Kharzum' ? 'a' : 'o'} ${C.place} grava esta runa.` };
     if (!it || itemId === 'bare' || !C.slots.includes(it.slot)) return { ok: false, why: R.culture === 'anao' ? 'Runas anãs vão em armaduras: corpo, cabeça, escudo, luvas, pernas ou botas.' : 'Runas élficas vão em arma, arremesso, anel ou amuleto.' };

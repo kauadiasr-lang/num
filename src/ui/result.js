@@ -232,7 +232,14 @@
           el('div', { class: 'item__name' }, 'A bênção do Rei da Cova'), el('div', { class: 'item__meta' }, `A árvore do Morto-Vivo abre inteira e +${kv.bonus} Pontos de Cova${hero.sub === 'zumbi' ? '.' : ' (esperando, se um dia a Rainha beijar você).'}`))));
         if (kv.item && D.items[kv.item]) { const it = D.items[kv.item], ru = it.rule && AoB.Game.ITEM_RULES[it.rule];
           body.append(el('div', { class: `res__drop rar--${it.rarity}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, ru ? ru.desc() : it.blurb)))); }
-        if (kv.won && !kv.first) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('crown', 20) }), el('div', null, 'Revanche vencida. A tampa da cripta abre de novo na semana que vem.')));
+        // a arma de osso (Encantamento Fixo): a peça nova, ou o ouro quando ela já é sua (ou não coube em lugar nenhum)
+        if (kv.bone) { const bi = D.item(kv.bone.id), fx = AoB.Game.fixText && AoB.Game.fixText(hero, kv.bone.id);
+          if (bi && kv.bone.at) body.append(el('div', { class: 'res__drop rar--legend' }, el('span', { class: 'item__ico', html: AoB.Icons.item(bi, 28) }), el('div', { class: 'grow' },
+            el('div', { class: 'item__name' }, bi.name), el('div', { class: 'item__meta' }, `Cópia de osso de ${D.item(bi.boneOf).name}${kv.bone.at === 'vault' ? ' — a bolsa estava cheia: foi para o cofre do banco' : ''}.`),
+            fx ? el('div', { class: 'item__meta', style: { color: '#c9e3a8' } }, `Encantamento Fixo (${fx.name}): ${fx.text}`) : null)));
+          else if (bi) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('coin', 20) }), el('div', null,
+            kv.bone.dup ? `${bi.name} igual a esta você já tem: o Rei pagou ${kv.bone.gold} de ouro por ela.` : `Sem espaço na bolsa nem no cofre: ${bi.name} virou ${kv.bone.gold} de ouro.`))); }
+        if (kv.won && !kv.first) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('crown', 20) }), el('div', null, 'Revanche vencida. A tampa da cripta abre de novo na semana que vem — venha com outra arma e leve outra cópia.')));
         if (kv.bite) body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('fang', 26) }), el('div', { class: 'grow' },
           el('div', { class: 'item__name' }, 'Mordida Real'), el('div', { class: 'item__meta' }, `Toda cura que você recebe cai pela metade por ${kv.bite} dias. O Rei volta a sair quando você derrubar ${K.CALL_KILLS} dos dele numa noite.`))));
         if (!kv.won && kv.door === 'rite') body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('skull', 20) }), el('div', null, 'A meia árvore continua. A tampa abre de novo amanhã à noite.'))); }

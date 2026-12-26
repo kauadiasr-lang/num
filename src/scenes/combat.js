@@ -614,6 +614,7 @@
         say(ev.side, O ? O.name : 'Presságio', col[0], 60); AoB.Audio.play('buff', { vol: 0.6 }); wait = Math.max(wait, 0.35);
       },
     });
+    const FIX_COL = { sangue: '#e8594e', veneno: '#8be070', fogo: '#ff9a3a', gelo: '#9fd8ff', raio: '#ffe46a', sagrado: '#ffe9a8', profano: '#b78cff', praga: '#a8d06a' };
     function enchEvent(ev) {
       if (ev.id === 'nevoa') {        // vampiro vira névoa: fumaça cinza-arroxeada subindo do corpo e o som de esquiva, mais grave
         const c0 = chestOf(ev.side); for (let i = 0; i < 3; i++) fx.dust(c0.x + (i - 1) * 22, c0.y + 30 - i * 26, 10, 'rgba(170,150,190,.55)');
@@ -627,6 +628,10 @@
       if (ev.id === 'espelho_solar') { const c0 = chestOf(ev.side), t0 = headOf(ev.dst); fx.flash('#fff6d0', 0.35, 260); fx.glow(c0.x, c0.y, { r: 140, life: 0.5, color: '255,236,170' });
         fx.slash(c0.x, c0.y - 20, t0.x, t0.y, { color: '#fff3c4', life: 0.3 }); AoB.Audio.play('mirror_chime', { vol: 0.7, rate: 1.35 }); puppetOf(ev.dst).setState('hurt'); wait = Math.max(wait, 0.5); return; }
       if (LIN_FX[ev.id]) { LIN_FX[ev.id](ev); return; }
+      // Encantamento Fixo: o disparo deixou mais uma Marca do Osso — anel cor de osso e a contagem acima da cabeça
+      if (ev.id === 'fixo') { const t0 = headOf(ev.dst), c0 = chestOf(ev.dst), col = FIX_COL[ev.tag] || '#e6dcc2';
+        fx.ring(c0.x, c0.y, { r1: 70, color: '#e6dcc2', life: 0.35, width: 3 }); fx.text(t0.x + 30, t0.y - 34, `Marca ×${ev.n || 1}`, { color: col, size: 16 });
+        AoB.Audio.play('rubble', { vol: 0.35, rate: 1.5 }); return; }     // estalo de osso: o cascalho, agudo (som próprio na #122)
       const E = D.enchants[ev.id]; if (!E) return; const dst = ev.dst || (ev.side === 'p' ? 'e' : 'p'), c = chestOf(dst), [snd, rate] = ENCH_SND[ev.id] || ['cast', 1];
       if (ev.cost) { disp[ev.side].hp = ev.hp; syncSide(ev.side); const me = chestOf(ev.side); fx.text(headOf(ev.side).x, headOf(ev.side).y, '−' + ev.cost, { color: E.color, size: 18 }); fx.spark(me.x, me.y, { n: 6, color: E.color, speed: 120, gravity: -40 }); return; }
       AoB.Audio.play(snd, { vol: ev.burst ? 0.85 : 0.55, rate });
@@ -660,6 +665,12 @@
         if (ev.kind === 'horde') fx.dust(c.x, L.gy, 6, 'rgba(120,110,90,.5)'); else fx.spark(c.x, c.y, { n: 5, color: '#a8d06a', spread: 6.28, speed: 90, gravity: 300 });
         if (ev.kind !== 'estouro') AoB.Audio.play('debuff', { vol: 0.35, rate: ev.kind === 'horde' ? 0.6 : 0.85 });
         d.setState('hurt'); wait = Math.max(wait, ev.kind === 'estouro' ? 0.3 : 0.2); return;
+      }
+      // Marca do Osso (arma de osso do Rei da Cova): número cor de osso com a cor do encantamento preso, poeira de osso, sem tranco
+      if (ev.kind === 'fixmark') {
+        const col = FIX_COL[ev.tag] || '#e6dcc2';
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: col, size: 20 }); fx.spark(c.x, c.y, { n: 6, color: '#e6dcc2', spread: 6.28, speed: 110, gravity: 320 });
+        AoB.Audio.play('debuff', { vol: 0.35, rate: 0.7 }); d.setState('hurt'); wait = Math.max(wait, 0.2); return;
       }
       if (ev.kind === 'bleed' || ev.kind === 'burn') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'burn' ? '#ff9a3a' : '#e8594e', size: 20 }); AoB.Audio.play(ev.kind, { vol: 0.6 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.guarded) {

@@ -8,6 +8,9 @@
   const weakTo = (t, el) => !!(t.d.weak && t.d.weak.includes(el));
   // fraqueza (vampiro × sagrado, fera × fogo...): +25%, mostrada no número para o jogador aprender a tabela jogando
   const weakMul = (c, el) => { if (!weakTo(c.t, el)) return 1; if (!c.f.flags['weakShown_' + el]) { c.f.flags['weakShown_' + el] = true; c.B.text(c.t.side, 'Fraqueza!', 'bolt'); } return 1.25; };
+  // Encantamento Fixo (arma de osso do Rei da Cova, src/game/king.js): cada vez que o encantamento DISPARA, uma marca a mais no alvo.
+  // Com arma comum não faz nada (nem gasta sorteio: as outras lutas continuam iguais, semente por semente)
+  const fix = (c, tag, ch) => Game.fixMark && Game.fixMark(c, tag, ch);
 
   RULES.en_fogo = { name: 'Brasa Viva', ench: 'fogo', desc: () => D.enchants.fogo.desc,
     modDamage(c) { return weakMul(c, 'fogo'); },
@@ -15,7 +18,7 @@
       if (c.dmg <= 0 || c.t.hp <= 0) return;
       c.B.addStatus(c.t, 'ember', 3, { src: c.f });
       const st = c.t.status.ember; if (!st || st.stacks < 3) return;
-      c.B.removeStatus(c.t, 'ember'); ev(c, 'fogo', { burst: true });
+      c.B.removeStatus(c.t, 'ember'); ev(c, 'fogo', { burst: true }); fix(c, 'fogo');
       const n = Math.max(1, Math.round((8 + 6 * c.rt + c.f.level * 1.5) * Game.DMG_SCALE * (weakTo(c.t, 'fogo') ? 1.25 : 1) * c.f.dmgMul));
       c.B.dealDamage(c.f, c.t, n, { kind: 'burn' }); if (!c.B.over) c.B.addStatus(c.t, 'burn', 2, { power: 0.06, src: c.f });
     } };
@@ -25,31 +28,32 @@
       c.B.addStatus(c.t, 'frost', 3, { src: c.f });
       const st = c.t.status.frost; if (!st || st.stacks < 3) return;
       c.B.removeStatus(c.t, 'frost'); ev(c, 'gelo', { burst: true });
-      c.B.addStatus(c.t, 'stun', 1, { src: c.f });
+      c.B.addStatus(c.t, 'stun', 1, { src: c.f }); fix(c, 'gelo');
     } };
   RULES.en_raio = { name: 'Faísca Rúnica', ench: 'raio', desc: () => D.enchants.raio.desc,
     onHit(c) {
       if (c.t.hp <= 0) return;
       if (c.guarded) {          // a guarda vira condutor: o choque devolve parte do que foi bloqueado e quebra a defesa
         ev(c, 'raio', { burst: true }); c.B.dealDamage(c.f, c.t, Math.max(1, Math.round(c.dmg * 0.5 + 2 + c.rt * 2)), { kind: 'shock' });
-        if (!c.B.over) c.B.addStatus(c.t, 'weaken', 2, { src: c.f });
-      } else if (c.crit) { ev(c, 'raio', { arc: true }); c.B.dealDamage(c.f, c.t, Math.max(1, Math.round(c.dmg * 0.4)), { kind: 'shock' }); }
+        if (!c.B.over) c.B.addStatus(c.t, 'weaken', 2, { src: c.f }); fix(c, 'raio');
+      } else if (c.crit) { ev(c, 'raio', { arc: true }); c.B.dealDamage(c.f, c.t, Math.max(1, Math.round(c.dmg * 0.4)), { kind: 'shock' }); fix(c, 'raio'); }
     } };
   RULES.en_veneno = { name: 'Peçonha', ench: 'veneno', desc: () => D.enchants.veneno.desc,
-    onHit(c) { if (c.dmg > 0 && c.t.hp > 0 && c.B.rng.chance(0.35)) { if (c.B.addStatus(c.t, 'poison', 3, { power: 0.035, src: c.f })) ev(c, 'veneno'); } } };
+    onHit(c) { if (c.dmg > 0 && c.t.hp > 0 && c.B.rng.chance(0.35)) { if (c.B.addStatus(c.t, 'poison', 3, { power: 0.035, src: c.f })) { ev(c, 'veneno'); fix(c, 'veneno'); } } } };
   RULES.en_sangue = { name: 'Lâmina Sedenta', ench: 'sangue', desc: () => D.enchants.sangue.desc,
     onHit(c) {
       if (c.dmg <= 0 || c.t.hp <= 0) return;
       const b = c.t.status.bleed;
       if (b) {                  // reabre: o que ainda ia sangrar sai num golpe só (e o sangramento acaba)
         const n = Math.max(1, Math.round(c.t.d.hpMax * b.power * b.stacks * Math.max(1, b.turns) * 0.8));
-        c.B.removeStatus(c.t, 'bleed'); ev(c, 'sangue', { burst: true }); c.B.dealDamage(c.f, c.t, n, { kind: 'bleed' });
-      } else if (c.B.rng.chance(0.2)) c.B.addStatus(c.t, 'bleed', 3, { power: 0.06, src: c.f });
+        c.B.removeStatus(c.t, 'bleed'); ev(c, 'sangue', { burst: true }); c.B.dealDamage(c.f, c.t, n, { kind: 'bleed' }); fix(c, 'sangue');
+      } else if (c.B.rng.chance(0.2) && c.B.addStatus(c.t, 'bleed', 3, { power: 0.06, src: c.f })) fix(c, 'sangue');
     } };
   RULES.en_sagrado = { name: 'Bênção Solar', ench: 'sagrado', desc: () => D.enchants.sagrado.desc,
     modDamage(c) { return weakMul(c, 'sagrado'); },
     onHit(c) {
       if (c.t.hp <= 0 || !c.B.rng.chance(0.35)) return;
+      fix(c, 'sagrado');
       const k = ['barrier', 'fury', 'evade'].find(id => c.t.status[id]); if (!k) return;
       c.B.removeStatus(c.t, k); ev(c, 'sagrado', { dispel: k }); c.B.text(c.t.side, 'Dissipado', 'sun');
     } };
@@ -57,6 +61,7 @@
     modDamage(c) { return 1.3 * weakMul(c, 'profano'); },
     onHit(c) {
       if (c.dmg <= 0) return;
+      fix(c, 'profano', 0.3);             // o pacto vale em todo golpe: a marca, só em 30% deles
       const f = c.f, low = f.hp / f.d.hpMax < 0.3;
       if (low) { c.B.heal(f, Math.max(1, Math.round(c.dmg * 0.2)), 'profano'); ev(c, 'profano', { feed: true }); }
       else { const cost = Math.min(f.hp - 1, Math.round(f.d.hpMax * 0.03)); if (cost > 0) { f.hp -= cost; ev(c, 'profano', { cost, hp: f.hp }); } }   // nunca mata quem paga
@@ -70,6 +75,7 @@
     const hero = state.hero, it = Game.item(itemId), E = D.enchants[enchId];
     if (!it || it.slot !== 'weapon' || itemId === 'bare') return { ok: false, why: 'Só armas podem ser encantadas.' };
     if (!E) return { ok: false, why: 'Encantamento desconhecido.' };
+    if (it.bone) return { ok: false, why: 'Arma de osso do Rei: o encantamento dela é fixo — nem o arcanista mexe.' };
     if (Game.openTier(state) < E.league) { const dv = Game.tierDiv(E.league); return { ok: false, why: `O arcanista só faz este depois que você chegar à divisão ${dv.name} (${D.cityLeagues[dv.city].name}).` }; }
     if (Game.enchantOf(hero, itemId) === enchId) return { ok: false, why: 'Esta arma já tem este encantamento.' };
     const price = Game.enchantPrice(it); if (hero.gold < price) return { ok: false, why: `Faltam ${price - hero.gold} de ouro.` };

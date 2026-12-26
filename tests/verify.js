@@ -2792,5 +2792,72 @@ section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio 
   ok('Lugar: Cripta do Rei na Necrópole, entre a última cova e o trono, longe o bastante dos dois', kp && kp.art === 'crypt_king' && pl.every(p => p === kp || Math.abs(p.x - kp.x) >= 300), kp);
 });
 
+section('Arma de osso do Rei: a cópia, a queda e o Encantamento Fixo', () => {
+  // a peça: montada pelo D.item a partir do molde, fora da tabela (lojas e saques não a veem)
+  const bi = G.item('ob_w_sword_2'), base = D.items.w_sword_2;
+  ok('Peça: ob_w_sword_2 existe — arma, osso, lendária, mesmo dano e alcance do molde, nome "Espada de Osso do Rei"', bi && bi.slot === 'weapon' && bi.bone && bi.boneOf === 'w_sword_2' && bi.rarity === 'legend' && bi.dmg === base.dmg && bi.cls === base.cls && bi.name === 'Espada de Osso do Rei', bi);
+  ok('Peça: fora de D.items; osso de osso, de amuleto ou de lixo não existe', !D.items.ob_w_sword_2 && G.item('ob_ob_w_sword_2') === null && G.item('ob_xc_pente') === null && G.item('ob_nada') === null);
+  const shop = bots.heroAt('colosso', 40, 5); const stock = ['smith', 'armorer', 'arcane'].flatMap(k => G.shopStock(shop, k));
+  ok('Peça: nenhuma loja vende osso', stock.length > 0 && stock.every(id => !String(id.id || id).startsWith('ob_')), stock.slice(0, 4));
+  // a queda: a cópia da arma que o Rei usou, com o encantamento e a runa dela; repetida vira ouro; bolsa cheia vai ao cofre
+  const mk = () => { const st = bots.heroAt('danca', 30, 21); st.world.time = 22; st.hero.lineage = 'sombras'; const h = st.hero;
+    h.equipment.weapon = 'w_sword_2'; h.enchants.w_sword_2 = 'sangue'; h.runes = h.runes || {}; h.runes.w_sword_2 = { id: 'canto', g: 1, w: 7 }; return st; };
+  const a = mk(), def = G.kingFoe(a), r1 = G.kingAfter(a, def, 'win');
+  ok('Queda: vencer deixa a Espada de Osso na bolsa, com Lâmina Sedenta e a runa élfica (crescimento junto)', r1.bone && r1.bone.at === 'bag' && a.hero.bag.includes('ob_w_sword_2') && a.hero.enchants.ob_w_sword_2 === 'sangue' && a.hero.runes.ob_w_sword_2 && a.hero.runes.ob_w_sword_2.id === 'canto' && a.hero.runes.ob_w_sword_2.w === 7, [r1, a.hero.runes.ob_w_sword_2]);
+  const g0 = a.hero.gold, r2 = G.kingAfter(a, def, 'win');
+  ok('Queda: a mesma cópia de novo vira ouro (sem segunda peça)', r2.bone && r2.bone.dup && a.hero.gold === g0 + bi.sell && a.hero.bag.filter(x => x === 'ob_w_sword_2').length === 1, r2.bone);
+  a.hero.equipment.weapon = 'ob_w_sword_2'; const kw = G.kingWeapon(a.hero);
+  ok('Revanche com a arma de osso: o Rei copia o molde (espada comum), com o mesmo encantamento', kw.weapon === 'w_sword_2' && kw.enchant === 'sangue' && !G.item(G.kingFoe(a).weapon).bone, kw);
+  const full = mk(); while (full.hero.bag.length < 60) full.hero.bag.push('w_axe_1'); const rv = G.kingAfter(full, G.kingFoe(full), 'win');
+  ok('Queda: bolsa cheia → a peça vai para o cofre do banco (e o pente também)', rv.bone.at === 'vault' && G.inVault(full.hero, 'ob_w_sword_2') && rv.itemAt === 'vault', [rv.bone, rv.itemAt]);
+  const bare = mk(); bare.hero.equipment.weapon = null; const rb = G.kingAfter(bare, G.kingFoe(bare), 'win');
+  ok('Queda: de mãos nuas, o Rei luta e deixa cair punhos de osso (Praga do Rei)', rb.bone && /^ob_w_fist_/.test(rb.bone.id) && !rb.bone.ench && G.fixText(bare.hero, rb.bone.id).tag === 'praga', rb.bone);
+  // travada: nem arcanista nem forja
+  ok('Travada: o arcanista recusa encantar a arma de osso (com o motivo)', !G.canEnchant(a, 'ob_w_sword_2', 'fogo').ok && /osso/i.test(G.canEnchant(a, 'ob_w_sword_2', 'fogo').why));
+  a.world.city = D.runeCultures.elfo.city;
+  ok('Travada: o ateliê élfico recusa gravar runa nela (com o motivo)', !G.canRune(a, 'ob_w_sword_2', 'olho').ok && /osso/i.test(G.canRune(a, 'ob_w_sword_2', 'olho').why));
+  // o save: as ids de osso passam pela limpeza em todos os lugares onde uma arma pode estar
+  a.hero.bank = a.hero.bank || { gold: 0, low: 0, vault: [], log: [], news: 0, earned: 0 }; a.hero.bank.vault.push('ob_w_axe_1');
+  const rt = G.sanitize(JSON.parse(JSON.stringify(a))).hero;
+  ok('Save: a arma de osso volta vestida, com encantamento e runa; a do cofre também', rt.equipment.weapon === 'ob_w_sword_2' && rt.enchants.ob_w_sword_2 === 'sangue' && rt.runes.ob_w_sword_2 && rt.bank.vault.includes('ob_w_axe_1'), [rt.equipment.weapon, rt.enchants, rt.runes]);
+  // a luta: cada encantamento marca quando DISPARA (não a cada golpe); a marca não sai, acumula, e o teto é 50% por turno
+  const battle = (weapon, ench) => { const st = mk(), h = st.hero; h.equipment.weapon = weapon; delete h.runes[weapon]; if (ench) h.enchants[weapon] = ench; else delete h.enchants[weapon];
+    const foe = G.quickDuels(st)[1]; const B = C.create({ hero: G.fighterFromHero(h), foe: G.foeFighter(st, foe), seed: 77, foeDef: foe }); C.begin(B); return B; };
+  const hitWith = (B, rule, o = {}) => G.ITEM_RULES[rule].onHit(Object.assign({ B, f: B.p, t: B.e, dmg: 20, crit: false, guarded: false, rt: 2 }, o));
+  const marks = B => (B.e.status.fixmark ? B.e.status.fixmark.stacks : 0);
+  const Bf = battle('ob_w_sword_2', 'fogo'); hitWith(Bf, 'en_fogo'); hitWith(Bf, 'en_fogo'); const m2 = marks(Bf); hitWith(Bf, 'en_fogo');
+  ok('Fogo fixo: 2 brasas não marcam; o estouro (3ª) marca uma vez', m2 === 0 && marks(Bf) === 1 && Bf.e.status.fixmark.tag === 'fogo', [m2, marks(Bf)]);
+  const Bg = battle('ob_w_sword_2', 'gelo'); for (let i = 0; i < 3; i++) hitWith(Bg, 'en_gelo');
+  ok('Gelo fixo: o congelamento (3ª geada) marca', marks(Bg) === 1 && Bg.e.status.fixmark.tag === 'gelo');
+  const Br = battle('ob_w_sword_2', 'raio'); hitWith(Br, 'en_raio'); const r0 = marks(Br); hitWith(Br, 'en_raio', { crit: true }); hitWith(Br, 'en_raio', { guarded: true });
+  ok('Raio fixo: golpe comum não marca; crítico e golpe na guarda marcam', r0 === 0 && marks(Br) === 2, [r0, marks(Br)]);
+  for (const [en, rule] of [['sangue', 'en_sangue'], ['veneno', 'en_veneno'], ['sagrado', 'en_sagrado'], ['profano', 'en_profano'], [null, 'osso_praga']]) {
+    const B = battle('ob_w_sword_2', en); let i = 0; while (!marks(B) && i++ < 80) { hitWith(B, rule); if (B.e.hp <= 0) B.e.hp = B.e.d.hpMax; if (B.p.hp <= 1) B.p.hp = B.p.d.hpMax; }
+    ok(`${en || 'Sem encantamento'} fixo: o disparo marca (tag ${en || 'praga'})`, marks(B) >= 1 && B.e.status.fixmark.tag === (en || 'praga') && B.e.status.fixmark.turns >= 90, B.e.status.fixmark);
+  }
+  const Bn = battle('ob_w_sword_2', null);
+  ok('Sem encantamento: a arma de osso carrega a Praga do Rei no lugar do en_*', Bn.p.d.rules.some(r => r.id === 'osso_praga') && !battle('w_sword_2', null).p.d.rules.some(r => r.id === 'osso_praga'));
+  const Bc = battle('w_sword_2', 'fogo'); for (let i = 0; i < 6; i++) hitWith(Bc, 'en_fogo');
+  ok('Arma comum: o mesmo encantamento nunca marca', marks(Bc) === 0);
+  // o sorteio da marca só acontece com a arma de osso: a semente de uma luta comum segue igual (os bots e as provas não mudam)
+  const Bx = battle('w_sword_2', 'profano'), y0 = Bx.rng.next(), Bz = battle('w_sword_2', 'profano'); hitWith(Bz, 'en_profano'); const y1 = Bz.rng.next();
+  ok('Arma comum: o profano não gasta sorteio de marca (a luta comum fica igual, semente por semente)', y0 === y1, [y0, y1]);
+  // não sai: limpeza e Pente ignoram; Carne Morta segura a de sangue, não a de raio
+  const Bs = battle('ob_w_sword_2', 'raio'); hitWith(Bs, 'en_raio', { crit: true }); Bs.e.status.bleed = { turns: 3, stacks: 1, power: 0.06, src: 'p' };
+  const cleaned = Object.keys(Bs.e.status).filter(id => D.statuses[id] && D.statuses[id].kind === 'bad' && !D.statuses[id].sticky);
+  ok('Marca do Osso: sticky — a limpeza não a enxerga (o sangramento comum, sim)', D.statuses.fixmark.sticky && !cleaned.includes('fixmark') && cleaned.includes('bleed'));
+  const Bi = battle('ob_w_sword_2', 'sangue'); Bi.e.d.rules.push({ id: 'sl_zumbi', rt: 0 });
+  ok('Imunidade: quem não sangra (Carne Morta) não guarda marca de sangue; a de raio pega', !G.fixMark({ B: Bi, f: Bi.p, t: Bi.e }, 'sangue') && G.fixMark({ B: Bi, f: Bi.p, t: Bi.e }, 'raio'));
+  const Bt = battle('ob_w_sword_2', 'sangue'); C.advance(Bt); G.fixMark({ B: Bt, f: Bt.p, t: Bt.e }, 'sangue'); Bt.e.status.fixmark.stacks = 50; Bt.e.status.fixmark.power = 0.05;
+  Bt.e.hp = Bt.e.d.hpMax; const outT = C.step(Bt, { type: 'hold' }) || [], tick = outT.filter(e => e.t === 'hit' && e.kind === 'fixmark');
+  ok('Teto: 50 marcas a 5% (250%) tiram no máximo 50% da vida num turno', tick.length >= 1 && tick.every(e => e.dmg <= Math.ceil(Bt.e.d.hpMax * 0.5)), [tick.map(e => e.dmg), Bt.e.d.hpMax]);
+  // a linha da peça
+  const ft = G.fixText(a.hero, 'ob_w_sword_2');
+  ok('Texto: a peça diz o encantamento preso e o que cada marca faz', ft && ft.tag === 'sangue' && /Marca do Osso/.test(ft.text) && /50%/.test(ft.text), ft);
+  // vender a última cópia leva o encantamento junto (comprar de novo… não dá: osso não se vende em loja)
+  const sv = mk(); G.kingAfter(sv, G.kingFoe(sv), 'win'); sv.hero.bag.splice(sv.hero.bag.indexOf('ob_w_sword_2'), 1); G.forgetItem(sv.hero, 'ob_w_sword_2');
+  ok('Venda: sem a peça, o encantamento e a runa dela somem', !sv.hero.enchants.ob_w_sword_2 && !sv.hero.runes.ob_w_sword_2);
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

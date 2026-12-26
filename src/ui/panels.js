@@ -74,6 +74,7 @@
     const main = el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name, ' ', badge), el('div', { class: 'item__meta' }, stats),
       rule ? el('div', { class: 'item__meta', style: { color: 'var(--bronze-4)' } }, `${rule.name}: ${rule.text}`) : null,
       en ? el('div', { class: 'item__meta ench-line', style: { color: en.color } }, el('span', { html: I().svg(en.icon, 13) }), ` ${en.name}: ${en.verb.toLowerCase()}`) : null,
+      it.bone && Game.fixText ? (fx => el('div', { class: 'item__meta ench-line', style: { color: '#c9e3a8' } }, el('span', { html: I().svg('skull', 13) }), ` Encantamento Fixo (${fx.name}): ${fx.text}`))(Game.fixText(Run.state.hero, id)) : null,
       P.runeLine ? P.runeLine(id) : null);
     const ico = el('span', { class: 'item__ico', html: I().item(it, 24) });
     const row = el('div', { class: `item rar rar--${rar}${rar === 'legend' ? ' item--legend' : ''}` }, ico, main);
@@ -177,6 +178,8 @@
     }
     box.append(pick);
     const it = D.item(enchSel), cur = Game.enchantOf(hero, enchSel), price = Game.enchantPrice(it);
+    // arma de osso do Rei (src/game/king.js): os botões ficam travados; o motivo vem escrito antes deles, não só na dica do botão
+    if (it && it.bone) box.append(el('p', { class: 'item__meta', style: { color: '#c9e3a8' } }, el('span', { html: I().svg('skull', 13) }), ' ' + Game.canEnchant(Run.state, enchSel, D.enchantOrder[0]).why));
     for (const eid of D.enchantOrder) {
       const E = D.enchants[eid], ck = Game.canEnchant(state, enchSel, eid), mats = Object.keys(E.mats || {});
       const card = el('div', { class: 'card row ench-card' + (cur === eid ? ' is-cur' : ''), style: { '--ench': E.color } },

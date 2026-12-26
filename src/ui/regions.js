@@ -456,6 +456,11 @@
         : turn ? 'Perdendo (ou desistindo): você vira Morto-Vivo agora, com a árvore pela metade até vencê-lo.'
         : `Perdendo (ou desistindo): Mordida Real — toda cura que você recebe cai pela metade por ${K.BITE_DAYS} dias. (A Carne Morta só pega em ${D.subs.zumbi.from.map(l => D.lineages[l].name).join(' ou ')}, sem outra vertente.)`));
     }
+    // a arma de osso: toda vitória deixa cair a cópia que ele usou (src/game/king.js, Game.boneDrop) — dizer qual, e o que ela fixa
+    { const bid = K.BONE + foe.weapon, bi = D.item(bid), tag = foe.enchant && D.fixMarks[foe.enchant] ? foe.enchant : 'praga', M = D.fixMarks[tag];
+      const own = hero.bag.includes(bid) || Object.values(hero.equipment).includes(bid) || (Game.inVault && Game.inVault(hero, bid));
+      if (bi) body.append(tip('skull', own ? `${bi.name} desta arma você já tem: vencendo, ele paga ${bi.sell} de ouro por ela. Venha com outra arma para levar outra cópia.`
+        : `Vencendo, ele deixa cair a ${bi.name}: igual à sua, com Encantamento Fixo (${foe.enchant ? D.enchants[foe.enchant].name : 'Praga do Rei'}) — ${M.when} deixa uma marca que nunca sai.`)); }
     let h;
     const fightBtn = UI.btn('Lutar', { variant: 'primary', icon: 'sword', onClick: () => { h.close(); AoB.Audio.play('drum_deep', { vol: 0.6 }); ctx.fight(foe, { stay: true }); } });
     const foot = [fightBtn];

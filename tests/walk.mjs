@@ -781,6 +781,7 @@ const STEPS = [
     // árvore própria do Morto-Vivo (Ficha → Linhagem): Pontos de Cova, rede 5 × 3, coroa fechada com o motivo, aprender e Reenterrar
     await newRun(p, { level: 40, time: 22, mats: { terra_cova: 6 } });    // o rito gasta 3; sobram 3 para Reenterrar (custa 2)
     await p.evaluate(() => { const G = AoB.Game, st = window.__st, h = st.hero; h.lineage = 'sangue'; h.linPoints = 3; G.grantSub(st, 'zumbi');
+      h.king = Object.assign(h.king || {}, { beaten: true });    // árvore inteira (a meia árvore sem a bênção do Rei tem o passo 'rei')
       for (const id of ['zb_1', 'zb_gemido', 'zb_3', 'zb_braco', 'zb_fingir']) G.learnLinNode(h, id); AoB.Save.write(1, st); AoB.Run.set(st, 1); });
     await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
     await p.evaluate(() => AoB.Panels.sheet('lin')); await p.waitForTimeout(500);
@@ -959,6 +960,44 @@ const STEPS = [
     await t.scene('combat', 10000); await p.waitForTimeout(2500);
     t.check('Lutar: a luta com Zumberlênio começa (súdito de pé no nível 30? não: só acima do 37)', await p.evaluate(() => { const c = window.__aob && window.__aob.combat, B = c && c.B; return !!(B && B.e && B.e.name === 'Zumberlênio' && !B.e.minion); }));
     await t.shot('rei_luta');
+  }],
+  ['osso', async (p, t) => {
+    // A arma de osso do Rei (src/game/king.js, Encantamento Fixo): a linha da peça no inventário, o arcanista recusando, a luta
+    // com marcas e o cartão de resultado de uma vitória sobre o Rei (pelo caminho de verdade: Game.applyFightResult).
+    await newRun(p, { level: 30, time: 14, city: 'porto' });
+    await p.evaluate(() => { const st = window.__st, h = st.hero; h.lineage = 'sombras'; h.equipment.weapon = 'ob_w_sword_2'; h.enchants.ob_w_sword_2 = 'sangue'; AoB.Save.write(1, st); });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    await p.evaluate(() => AoB.Panels.sheet('gear')); await p.waitForTimeout(500);
+    await p.click('.inv-slot[data-slot="weapon"]'); await p.waitForTimeout(350);
+    t.check('Inventário: a Espada de Osso do Rei mostra o Encantamento Fixo', await p.locator('.panel :text("Encantamento Fixo")').count() > 0 && await p.locator('.panel :text("Espada de Osso do Rei")').count() > 0);
+    await t.layout('inventário/arma de osso'); await t.shot('osso_inventario'); await p.evaluate(() => AoB.UI.closeAll());
+    await p.evaluate(() => AoB.Panels.shop('arcane')); await p.waitForTimeout(450); await p.click('.panel .tab:has-text("Encantar")'); await p.waitForTimeout(400);
+    t.check('Arcanista: com a arma de osso, nenhum encantamento se compra', await p.evaluate(() => { const bs = [...document.querySelectorAll('.panel .ench-card .btn, .panel .ench-card button')]; return bs.length > 0 && bs.every(b => b.disabled || b.getAttribute('aria-disabled') === 'true'); }));
+    await t.layout('arcanista/arma de osso'); await t.shot('osso_arcanista'); await p.evaluate(() => AoB.UI.closeAll());
+    // luta com a arma de osso: as marcas aparecem e a luta termina sem erro. Brasa Viva marca sem sorteio (o estouro da 3ª brasa),
+    // então a prova não depende da semente do rival do dia; a Lâmina Sedenta (20%) ficou só nas fotos acima
+    await p.evaluate(() => { const h = window.__st.hero; h.enchants.ob_w_sword_2 = 'fogo'; AoB.Save.write(1, window.__st); });
+    await go(p, 'combat', 'G.quickDuels(window.__st)[0]'); await t.scene('combat', 8000); await p.waitForTimeout(1200); await closeTips(p);
+    let marked = false;
+    for (let i = 0; i < 400 && !marked; i++) {
+      const s = await p.evaluate(() => { const c = window.__aob && __aob.combat; return c ? { phase: c.phase, over: c.B.over, mk: !!(c.B.e.status.fixmark) } : { gone: true }; });
+      if (s.gone || s.over) break; if (s.mk) { marked = true; break; }
+      if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
+      if (i % 15 === 14) await closeTips(p);
+      const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
+      await p.keyboard.press(opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyS'); await p.waitForTimeout(90);
+    }
+    t.check('Luta: a arma de osso deixa Marca do Osso no rival', marked);
+    await p.waitForTimeout(500); await t.shot('osso_luta_marca');
+    t.check('Luta: termina com a arma de osso', await fightToEnd(p));
+    // vitória sobre o Rei: o cartão mostra a bênção, o pente e a arma de osso nova
+    await p.evaluate(() => { AoB.UI.closeAll(); const st = window.__st, G = AoB.Game, h = st.hero; h.equipment.weapon = 'w_axe_2'; h.enchants.w_axe_2 = 'fogo'; st.world.time = 22;
+      const def = G.kingFoe(st, { door: 'kills' }), B = G.Combat.create({ hero: G.fighterFromHero(h), foe: G.fighterFromFoe(def), seed: 5, foeDef: def }); G.Combat.begin(B);
+      B.over = true; B.result = 'win'; B.e.hp = 0; const rw = G.applyFightResult(st, B, def, 'win');
+      AoB.ResultUI.show({ state: st, foe: def, B, rewards: rw, slot: 1, result: 'win', ret: () => {} }); });
+    await p.waitForTimeout(2500);
+    t.check('Resultado: a vitória sobre o Rei mostra o Machado de Osso do Rei com Encantamento Fixo', await p.locator(':text("Machado de Osso do Rei")').count() > 0 && await p.locator(':text("Encantamento Fixo")').count() > 0);
+    await t.layout('resultado/rei vencido'); await t.shot('osso_resultado');
   }],
 ];
 

@@ -75,12 +75,15 @@
   /** Quantos súditos o Rei tira do chão contra um herói deste nível (1 a cada 8 níveis acima do dele, até 3). */
   Game.kingMinions = heroLevel => Math.max(0, Math.min(K.MINION_MAX, Math.floor((heroLevel - K.MINION_FROM) / K.MINION_EVERY)));
 
-  /** A arma do Rei: cópia de osso da arma ATUAL do herói (mesma peça, encantamento e runa). Mão nua vira soqueira de osso. */
+  /** A arma do Rei: cópia de osso da arma ATUAL do herói (mesma peça, encantamento e runa). Mão nua vira soqueira de osso.
+   *  Quem traz uma arma de osso dele (a revanche) ganha de volta uma cópia simples: o Rei não fixa encantamento contra si mesmo,
+   *  e a peça de origem é a do molde (a queda seria a mesma arma que o herói já tem). runeFull guarda a runa inteira (a élfica cresce). */
   Game.kingWeapon = function (hero) {
     const id = hero.equipment && hero.equipment.weapon, it = id && Game.item(id);
-    if (!it || it.slot !== 'weapon') return { weapon: `w_fist_${Game.tierOf(K.LEVEL)}`, enchant: null, rune: null, from: null };
+    if (!it || it.slot !== 'weapon') return { weapon: `w_fist_${Game.tierOf(K.LEVEL)}`, enchant: null, rune: null, runeFull: null, from: null };
     const r = Game.runeOf ? Game.runeOf(hero, id) : null;
-    return { weapon: id, enchant: Game.enchantOf ? Game.enchantOf(hero, id) : null, rune: r ? { id: r.id, g: Game.runeGrade(r) } : null, from: id };
+    return { weapon: it.bone ? it.boneOf : id, enchant: Game.enchantOf ? Game.enchantOf(hero, id) : null, rune: r ? { id: r.id, g: Game.runeGrade(r) } : null,
+      runeFull: r ? { id: r.id, g: r.g | 0, w: r.w | 0 } : null, from: id };
   };
 
   /** Zumberlênio como oponente (o def que a cena de luta recebe). o: { door: 'zumbis' | 'rito', rematch }. */
@@ -91,7 +94,7 @@
     const def = { id: 'rei_cova', role: 'king', quick: true, champion: true, king: true, name: 'Zumberlênio', title: 'O Rei da Cova', level: K.LEVEL, league: tier,
       origin: 'humano', creature: 'morto', sub: 'zumbi', linNodes: Z.nodes.map(x => x.id), treeKind: 'zumbi', treePts: Z.nodes.reduce((a, x) => a + (x.cost || 1), 0), treeRow: 'Coroa',
       rules: ['rei_cova'], minions: { n, hp: K.MINION_HP, bite: K.BITE },
-      weapon: W.weapon, enchant: W.enchant, runes: W.rune ? [W.rune] : [], boneWeapon: W.from || 'fist', body: `b_medium_${tier}`, offhand: null, head: null,
+      weapon: W.weapon, enchant: W.enchant, runes: W.rune ? [W.rune] : [], boneWeapon: W.from || 'fist', boneRune: W.runeFull, body: `b_medium_${tier}`, offhand: null, head: null,
       // o perfil da arma copiada (o Rei luta com a arma do herói como um morador lutaria), com mais corpo: é o dono da Necrópole
       profile: Object.assign({}, kit.PROFILE[cls], { def: (kit.PROFILE[cls].def || 2) + 1 }), ai: kit.AI_OF[cls] === 'mago' ? 'mago' : kit.AI_OF[cls] === 'cacador' ? 'cacador' : 'bruto',
       skills: tech.concat(['k_comb', 'k_breath', 'k_crown']), hpMul: K.HP_MUL, dmgMul: K.DMG_MUL,
@@ -164,14 +167,25 @@
       if (!ks.beaten) {
         ks.beaten = 1; out.first = true; out.bonus = K.BONUS; h.subBonus = Math.min(9, (h.subBonus || 0) + K.BONUS);
         // vivo: fica vivo, com o pente dele no bolso (a árvore inteira espera, se um dia a Rainha o beijar)
-        if (h.sub !== 'zumbi' && !h.bag.includes('xc_pente') && h.equipment.charm !== 'xc_pente') { h.bag.push('xc_pente'); out.item = 'xc_pente'; if (!state.codex.items.includes('xc_pente')) state.codex.items.push('xc_pente'); }
+        if (h.sub !== 'zumbi' && !owns(h, 'xc_pente')) { const at = give(state, 'xc_pente'); if (at) { out.item = 'xc_pente'; out.itemAt = at; } }
       }
+      // toda vitória: a cópia de osso da arma que ele usou cai no chão (a revanche semanal traz outra, se o herói vier com outra arma)
+      const b = Game.boneDrop(state, def); if (b) out.bone = b;
       return out;
     }
     // o vivo que perde (ou desiste) vira dele; o morto que perde continua pela metade; a revanche perdida não custa nada
     if ((result === 'lose' || result === 'yield') && h.sub !== 'zumbi' && !ks.beaten) Object.assign(out, curse(state));
     return out;
   };
+  // dar um prêmio sem perder: bolsa (até 60), senão o cofre do banco (src/game/bank.js); sem espaço nenhum, null (quem chama paga em ouro)
+  const owns = (h, id) => h.bag.includes(id) || Object.values(h.equipment).includes(id) || !!(Game.inVault && Game.inVault(h, id));
+  function give(state, id) {
+    const h = state.hero; let at = null;
+    if (h.bag.length < 60) { h.bag.push(id); at = 'bag'; }
+    else if (Game.bankOf && Game.BANK && Game.bankOf(h).vault.length < Game.BANK.VAULT) { Game.bankOf(h).vault.push(id); at = 'vault'; }
+    if (at && state.codex && !state.codex.items.includes(id)) state.codex.items.push(id);
+    return at;
+  }
   /** A Mordida Real acaba quando o dia passa do último dela (Game.refreshWorld). */
   Game.kingRefresh = function (state) { const ks = state.hero.king; if (ks && ks.bite && state.world.day > ks.bite) delete ks.bite; };
   Game.kingBitten = hero => !!(hero.king && hero.king.bite);
@@ -199,4 +213,80 @@
       for (const id of bad) c.B.removeStatus(f, id);
       c.B.addStatus(f, 'fury', 3, { src: f }); c.B.text(f.side, 'Pente de Costela!', 'sparkle');
     } };
+
+  // ---------- a arma de osso: a queda com Encantamento Fixo (#121) ----------
+  // Pedido: "ao ser derrotado ele vai dropar a arma principal que é igual à do jogador, seja em encantamentos, runas, etc, porém com
+  // um bônus de fixar encantamento (essa arma não pode ser encantada ou ter encantamentos modificados)… o efeito nunca vai embora,
+  // apenas acumula, com um limite de até 50% da vida por turno". Escolha do jogador: "encantamento recomendado" — a marca só cresce
+  // quando o encantamento DISPARA (o sangramento que pega, a brasa que estoura…), não a cada golpe: quem escolhe bem o encantamento
+  // e luta do jeito dele colhe mais.
+  // Id 'ob_' + a peça de origem. Ela não mora em D.items (lojas, saques e listas que percorrem a tabela não a veem): D.item monta a
+  // peça na hora, do molde. O encantamento e a runa ficam onde todo encantamento fica (hero.enchants / hero.runes, pela id dela),
+  // copiados na queda; o arcanista e as forjas recusam mexer (Game.canEnchant, Game.canRune). O save não precisa de campo novo.
+  Object.assign(K, { BONE: 'ob_', FIX_CAP: 0.5 });
+  // força de cada marca (fração da vida máxima, por turno) e o que a faz crescer. Como a marca nunca sai, ela cresce com a luta: no
+  // Difícil, que passa de 30 rodadas, 2% por marca (o primeiro rascunho) levava o herói de ~55–70% para 90–100% em todo encantamento,
+  // e a luta acabava em um terço do tempo (bot, rei/bonesim.js). Com ~0,4–1,2% por marca, o osso vale +10–25 pontos no Difícil e
+  // quase nada no Normal: um prêmio forte, não um botão de vencer. O que dispara pouco (fogo e gelo: um estouro a cada 3 acertos)
+  // pesa mais por marca; o que poderia disparar em todo golpe (profano, a Praga) é sorteado. Sem encantamento, a Praga do Rei — a
+  // mais fraca de propósito ("encantamento recomendado": quem encanta antes de ir à cripta leva uma arma melhor).
+  D.fixMarks = {
+    sangue: { power: 0.008, when: 'cada sangramento que pega ou reabre' },
+    veneno: { power: 0.006, when: 'cada veneno que pega', extra: 'a cura do alvo cai pela metade enquanto ela durar' },
+    fogo: { power: 0.012, when: 'cada estouro das brasas (3 acertos)' },
+    gelo: { power: 0.006, when: 'cada congelamento (3 acertos)', extra: 'o alvo fica Lento enquanto ela durar' },
+    raio: { power: 0.008, when: 'cada crítico ou golpe na guarda' },
+    sagrado: { power: 0.006, when: '35% dos acertos', extra: 'em dobro em quem teme o sagrado (vampiros, mortos)' },
+    profano: { power: 0.005, when: '30% dos acertos', extra: 'metade do que ela tira volta para você' },
+    praga: { power: 0.004, when: '25% dos acertos', ch: 0.25, extra: 'a Praga do Rei: a dos mortos, sem o teto de 3 camadas' } };
+  // a marca: o motor (src/game/combat.js) já sabe tirar vida dela com teto de 50% por turno, sugar (profano) e esfriar (gelo); aqui
+  // ficam o estado, quem a deixa e a peça. base: o estado de verdade por trás de cada marca (quem não sangra não guarda marca de sangue)
+  D.statuses.fixmark = { name: 'Marca do Osso', icon: 'skull', kind: 'bad', stack: 50, sticky: true, basePower: 0.02,
+    base: { sangue: 'bleed', veneno: 'poison', fogo: 'burn', gelo: 'frost', praga: 'plague' },
+    desc: 'Encantamento Fixo (arma de osso do Rei da Cova): cada marca tira um pouco de vida por turno e nunca sai nesta luta — nem com limpeza. Teto: 50% da vida num turno.' };
+  /** Uma marca a mais, se quem bate segura uma arma de osso (ch: sorteio, só gasto com a arma de osso — as outras lutas não mudam). */
+  Game.fixMark = function (c, tag, ch) {
+    const W = c.f.d && c.f.d.W, M = D.fixMarks[tag];
+    if (!W || !W.bone || !M || !c.t || c.t.hp <= 0 || c.B.over) return false;
+    if (ch != null && !c.B.rng.chance(ch)) return false;
+    const ok = c.B.addStatus(c.t, 'fixmark', 99, { src: c.f, tag, power: M.power });
+    if (ok) c.B.emit({ t: 'ench', side: c.f.side, dst: c.t.side, id: 'fixo', tag, n: c.t.status.fixmark ? c.t.status.fixmark.stacks : 1 });
+    return ok;
+  };
+  // sem encantamento, a arma de osso semeia a Praga do Rei (Game.derive põe esta regra no lugar do en_*)
+  RULES.osso_praga = { name: 'Praga do Rei', desc: () => `Encantamento Fixo: em ${D.fixMarks.praga.when}, uma Marca do Osso de Praga (${Math.round(D.fixMarks.praga.power * 100)}% da vida por turno cada, nunca sai, teto de 50% por turno).`,
+    onHit(c) { if (c.dmg > 0) Game.fixMark(c, 'praga', D.fixMarks.praga.ch); } };
+
+  const BONE_BLURB = 'Zumberlênio a tirou do chão igual à sua e a deixou cair ao perder. Encantamento Fixo: o que o encantamento dela deixa no alvo vira Marca do Osso e não sai mais na luta, só acumula (teto de 50% da vida por turno). Não aceita encantamento nem runa nova.';
+  const boneCache = {};
+  /** A peça de osso de uma id 'ob_…' (montada uma vez e guardada), ou null. */
+  Game.boneItem = function (id) {
+    if (typeof id !== 'string' || !id.startsWith(K.BONE)) return null;
+    if (boneCache[id]) return boneCache[id];
+    const base = baseItem(id.slice(K.BONE.length));
+    if (!base || base.slot !== 'weapon' || base.bone) return null;
+    const cls = D.weaponClasses[base.cls];
+    return (boneCache[id] = Object.assign({}, base, { id, name: `${cls ? cls.name : 'Arma'} de Osso do Rei`, bone: true, boneOf: base.id, rarity: 'legend', excl: true, prize: 'rei_cova',
+      price: base.price * 2, sell: Math.round(base.sell * 1.5), blurb: `Cópia de osso de ${base.name}. ${BONE_BLURB}` }));
+  };
+  const baseItem = D.item;
+  D.item = id => baseItem(id) || Game.boneItem(id);
+  /** A linha da peça: o encantamento que ficou preso e o que cada marca faz (inventário, loja, resultado). */
+  Game.fixText = function (hero, id) {
+    const it = Game.item(id); if (!it || !it.bone) return null;
+    const en = Game.enchantOf(hero, id), tag = en && D.fixMarks[en] ? en : 'praga', M = D.fixMarks[tag];
+    return { tag, name: en ? D.enchants[en].name : 'Praga do Rei',
+      text: `Em ${M.when}, uma Marca do Osso de ${String(Math.round(M.power * 1000) / 10).replace('.', ',')}% da vida por turno, que nunca sai${M.extra ? ' — ' + M.extra : ''}. Teto: 50% por turno.` };
+  };
+  /** A queda: a cópia de osso da arma que o Rei usou, com o encantamento e a runa que ele copiou. Já tem esta? Vira ouro.
+   *  → { id, at: 'bag'|'vault', ench, rune } | { id, dup|full, gold } | null */
+  Game.boneDrop = function (state, def) {
+    const h = state.hero, id = K.BONE + def.weapon, it = Game.item(id); if (!it) return null;
+    if (owns(h, id)) { h.gold += it.sell; return { id, dup: true, gold: it.sell }; }
+    const at = give(state, id); if (!at) { h.gold += it.sell; return { id, full: true, gold: it.sell }; }
+    if (def.enchant && D.enchants[def.enchant]) h.enchants[id] = def.enchant; else delete h.enchants[id];
+    if (!h.runes) h.runes = {};
+    if (def.boneRune && D.runes && D.runes[def.boneRune.id]) h.runes[id] = { id: def.boneRune.id, g: def.boneRune.g | 0, w: def.boneRune.w | 0 }; else delete h.runes[id];
+    return { id, at, ench: h.enchants[id] || null, rune: h.runes[id] ? h.runes[id].id : null };
+  };
 })(typeof window !== 'undefined' ? window : globalThis);
