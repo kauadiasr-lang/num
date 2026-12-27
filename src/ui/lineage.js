@@ -75,7 +75,7 @@
   /** O cartão do nó escolhido: o que faz, o que pede e o botão. pts = { left, name, hint } diz de onde sai o custo. */
   function nodeCard(redraw, hero, n, pts, banner) {
     const st = Game.linNodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
-    const lock = st === 'locked' && Game.subNodeLock ? Game.subNodeLock(hero, n) : null;
+    const lock = st === 'locked' ? Game.ownNodeLock(hero, n) : null;
     const reqTxt = n.req.length ? 'Pede um destes: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : 'Começo da rede.';
     const meta = sk ? [sk.cost && sk.cost.mp ? sk.cost.mp + ' PM' : '', sk.hpCost ? Math.round(sk.hpCost * 100) + '% da vida' : '', sk.cd ? 'recarga ' + sk.cd : '', Array.isArray(sk.range) ? `alcance ${sk.range[0]}–${sk.range[1]}` : ''].filter(Boolean).join(' · ') : n.crown ? 'Coroa (passiva)' : 'Passiva';
     const act = st === 'learned' ? UI.chip('check', 'Aprendido', 'chip--gold')
@@ -88,14 +88,20 @@
   }
   function webBox(redraw) {
     const hero = Run.state.hero, L = D.lineages[hero.lineage], box = el('div', { class: 'stack lin-web-box', style: { '--lin': L.color } });
-    box.append(el('div', { class: 'row wrap' }, UI.chip(L.icon, L.name, 'chip--gold'), UI.chip('star', `${hero.linPoints} ponto(s) de linhagem`), el('span', { class: 'grow' }),
-      UI.btn('Renunciar', { variant: 'ghost', cls: 'btn--sm', icon: 'close', sfx: 'none', tip: 'Abandonar a linhagem (os pontos voltam).', onClick: async () => {
-        if (!(await UI.confirm({ title: `Renunciar a ${L.name}?`, text: 'O dom, a fraqueza e as técnicas somem. Os pontos gastos voltam para uma linhagem futura, mas as Essências do rito não.' + (hero.sub ? ` A vertente ${D.subs[hero.sub].name} cai junto.` : ''), yes: 'Renunciar', no: 'Manter', danger: true }))) return;
+    box.append(el('div', { class: 'row wrap' }, UI.chip(L.icon, L.name, 'chip--gold'), L.points ? null : UI.chip('star', `${hero.linPoints} ponto(s) de linhagem`), el('span', { class: 'grow' }),
+      UI.btn('Renunciar', { variant: 'ghost', cls: 'btn--sm', icon: 'close', sfx: 'none', tip: L.points ? 'Abandonar a linhagem.' : 'Abandonar a linhagem (os pontos voltam).', onClick: async () => {
+        if (!(await UI.confirm({ title: `Renunciar a ${L.name}?`, text: 'O dom, a fraqueza e as técnicas somem. ' + (L.points ? `Os ${L.points.name} são da ${L.name} e se apagam com ela; as Essências do rito não voltam.` : 'Os pontos gastos voltam para uma linhagem futura, mas as Essências do rito não.') + (hero.sub ? ` A vertente ${D.subs[hero.sub].name} cai junto.` : ''), yes: 'Renunciar', no: 'Manter', danger: true }))) return;
         Game.renounceLineage(hero); AoB.Audio.play('debuff', { vol: 0.6 }); AoB.bus.emit('look-changed'); Run.save(); redraw(); } })));
     box.append(el('div', { class: 'lin-line' }, el('span', { html: I().svg(L.gift.icon, 16) }), el('span', null, el('b', null, L.gift.name + ': '), L.gift.text)),
       el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)));
-    box.append(netView({ hero, nodes: L.nodes, cols: 4, key: hero.lineage, label: 'Rede de ' + L.name, redraw }));
-    box.append(nodeCard(redraw, hero, D.linNodes[linSel[hero.lineage]], { left: hero.linPoints, name: 'ponto(s) de linhagem', hint: 'Cada nível dá 1.' }, L.name));
+    if (L.points) box.append(...ownTree(redraw, hero, {      // árvore com pontos próprios (a Vigília)
+      T: L, key: hero.lineage, icon: L.icon, banner: L.name, total: Game.treePoints(hero, L), left: Game.treeLeft(hero, L), label: 'Árvore da ' + L.name,
+      reset: { name: L.points.respecName, icon: 'sun', cost: L.points.respec, ck: Game.canRespec(hero, L), run: () => Game.respec(hero, L),
+        text: `Todos os nós da ${L.name} se apagam e as técnicas saem da barra. Os ${L.points.name} voltam inteiros para escolher de novo.`, done: 'Vigília reacesa' } }));
+    else {
+      box.append(netView({ hero, nodes: L.nodes, cols: 4, key: hero.lineage, label: 'Rede de ' + L.name, redraw }));
+      box.append(nodeCard(redraw, hero, D.linNodes[linSel[hero.lineage]], { left: hero.linPoints, name: 'ponto(s) de linhagem', hint: 'Cada nível dá 1.' }, L.name));
+    }
     if (D.subs) box.append(subBox(redraw));
     return box;
   }
@@ -113,10 +119,15 @@
       return box;
     }
     const box = el('div', { class: 'card stack lin-sub', style: { '--lin': S.color } },
-      el('div', { class: 'row', style: { gap: '.5rem', alignItems: 'center' } }, el('span', { class: 'lin-ico', html: I().svg(S.icon, 24), style: { color: S.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Vertente: ${S.name}`), el('div', { class: 'item__meta' }, S.oath))),
+      el('div', { class: 'row', style: { gap: '.5rem', alignItems: 'center' } }, el('span', { class: 'lin-ico', html: I().svg(S.icon, 24), style: { color: S.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Vertente: ${S.name}`), el('div', { class: 'item__meta' }, S.oath)),
+        // a linhagem com árvore própria não mostra os pontos de linhagem no alto: eles aparecem aqui, onde são gastos
+        !S.points && D.lineages[hero.lineage].points ? UI.chip('star', `${hero.linPoints} ponto(s) de linhagem`) : null),
       el('div', { class: 'lin-line' }, el('span', { html: I().svg(S.gift.icon, 16) }), el('span', null, el('b', null, S.gift.name + ': '), S.gift.text)),
       el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, S.flaw)));
-    if (S.points) box.append(...ownTree(redraw, hero, S));
+    if (S.points) box.append(...ownTree(redraw, hero, {
+      T: S, key: 'sub:' + S.id, icon: 'skull', banner: S.name, total: Game.subPoints(hero), left: Game.subLeft(hero), label: 'Árvore do ' + S.name,
+      reset: { name: 'Reenterrar', icon: 'refresh', cost: S.points.rebury, ck: Game.canRebury(hero), run: () => Game.rebury(hero),
+        text: `Todos os nós do ${S.name} voltam para a terra e as técnicas saem da barra. Os ${S.points.name} voltam inteiros para escolher de novo.`, done: 'Árvore reenterrada' } }));
     else for (const n of S.nodes) {
       const st = Game.linNodeState(hero, n.id), sk = n.skill && D.skills[n.skill];
       const act = st === 'learned' ? UI.chip('check', 'Aprendido', 'chip--gold') : UI.btn(st === 'available' ? `Aprender (${n.cost})` : st === 'poor' ? `${n.cost} pontos` : 'Bloqueado', { variant: st === 'available' ? 'primary' : 'ghost', cls: 'btn--sm', icon: st === 'locked' ? 'lock' : 'plus', sfx: 'none',
@@ -133,20 +144,20 @@
     }
     return box;
   }
-  // a árvore própria (Morto-Vivo): os Pontos de Cova, Reenterrar, a rede 5 × 3 e o cartão do nó
-  function ownTree(redraw, hero, S) {
-    const P = S.points, total = Game.subPoints(hero), left = Game.subLeft(hero), lv = hero.level;
-    const next = lv < P.from ? P.from : P.from + P.every * (Math.floor((lv - P.from) / P.every) + 1), ck = Game.canRebury(hero);
-    const cost = Object.keys(P.rebury).map(m => Game.matLabel(m, P.rebury[m])).join(', ');
-    const head = el('div', { class: 'row wrap lin-own' }, UI.chip('skull', `${Math.max(0, left)} de ${total} ${P.name}`, left > 0 ? 'chip--gold' : ''),
+  // a árvore própria (Vigília e Morto-Vivo): os pontos dela, o botão de desfazer, a rede 5 × 3 e o cartão do nó.
+  // o = { T (linhagem ou vertente), key, icon, banner, total, left, label, reset: { name, icon, cost, ck, run, text, done } }
+  function ownTree(redraw, hero, o) {
+    const T = o.T, P = T.points, R = o.reset, next = P.from + P.every * (Math.floor(Math.max(0, hero.level - P.from) / P.every) + 1);
+    const cost = Object.keys(R.cost).map(m => Game.matLabel(m, R.cost[m])).join(', ');
+    const head = el('div', { class: 'row wrap lin-own' }, UI.chip(o.icon, `${Math.max(0, o.left)} de ${o.total} ${P.name}`, o.left > 0 ? 'chip--gold' : ''),
       next <= Game.MAX_LEVEL ? el('span', { class: 'item__meta' }, `+1 no nível ${next}`) : null, el('span', { class: 'grow' }),
-      UI.btn('Reenterrar', { variant: 'ghost', cls: 'btn--sm', icon: 'refresh', sfx: 'none', disabled: !ck.ok, why: ck.why || '', tip: `Desaprende a árvore inteira (os pontos voltam) por ${cost}.`, onClick: async () => {
-        if (!(await UI.confirm({ title: 'Reenterrar?', icon: 'skull', text: `Todos os nós do ${S.name} voltam para a terra e as técnicas saem da barra. Os ${P.name} voltam inteiros para escolher de novo. Custa ${cost}.`, yes: 'Reenterrar', no: 'Manter' }))) return;
-        if (!Game.rebury(hero)) return; AoB.Audio.play('debuff', { vol: 0.5 }); AoB.Audio.play('ui_back', { delay: 0.15, vol: 0.4 }); UI.toast(`Árvore reenterrada: ${total} ${P.name} livres.`, { icon: 'skull' }); Run.save(); redraw(); } }));
+      UI.btn(R.name, { variant: 'ghost', cls: 'btn--sm', icon: R.icon, sfx: 'none', disabled: !R.ck.ok, why: R.ck.why || '', tip: `Desaprende a árvore inteira (os pontos voltam) por ${cost}.`, onClick: async () => {
+        if (!(await UI.confirm({ title: `${R.name}?`, icon: o.icon, text: `${R.text} Custa ${cost}.`, yes: R.name, no: 'Manter' }))) return;
+        if (!R.run()) return; AoB.Audio.play('debuff', { vol: 0.5 }); AoB.Audio.play('ui_back', { delay: 0.15, vol: 0.4 }); UI.toast(`${R.done}: ${o.total} ${P.name} livres.`, { icon: o.icon }); Run.save(); redraw(); } }));
     // a fileira diz o caminho; a coluna da direita, a coroa (texto, não só cor: cada leitura tem palavra)
-    const legend = el('div', { class: 'item__meta lin-rows' }, (S.rows || []).map((r, i) => `${['Em cima', 'No meio', 'Embaixo'][i]}: ${r}`).join(' · ') + ` · À direita, as coroas: uma só, com ${P.crownAt} pontos gastos.`);
-    const key = 'sub:' + S.id, web = netView({ hero, nodes: S.nodes, cols: 5, key, label: 'Árvore do ' + S.name, redraw });
-    const card = nodeCard(redraw, hero, D.linNodes[linSel[key]], { left, name: P.name, hint: `+1 a cada ${P.every} níveis.` }, S.name);
+    const legend = el('div', { class: 'item__meta lin-rows' }, (T.rows || []).map((r, i) => `${['Em cima', 'No meio', 'Embaixo'][i]}: ${r}`).join(' · ') + ` · À direita, as coroas: uma só, com ${P.crownAt} pontos gastos.`);
+    const web = netView({ hero, nodes: T.nodes, cols: 5, key: o.key, label: o.label, redraw });
+    const card = nodeCard(redraw, hero, D.linNodes[linSel[o.key]], { left: o.left, name: P.name, hint: `+1 a cada ${P.every} níveis.` }, o.banner);
     // meia árvore (src/game/king.js): diz em uma linha o que está fechado e onde se abre, antes da rede (o cadeado do nó repete o motivo)
     const half = P.halfFrom != null && Game.kingHalf && Game.kingHalf(hero) ? el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('crown', 20) }),
       el('div', null, `Meia árvore: da coluna ${P.halfFrom + 1} em diante (Estouro, Sem Dor, Devorar e as coroas) só abre com a bênção do Rei da Cova — vença Zumberlênio na cripta da Necrópole, à noite. O que já foi aprendido fica.`)) : null;
@@ -165,26 +176,41 @@
   P.lineageBox = (redraw, where) => (Run.state.hero.lineage ? webBox(redraw) : choiceBox(redraw, where));
 
   // ---------- guia ----------
+  /** A página de uma árvore com pontos próprios (Vigília, Morto-Vivo): os números saem dos dados, para o guia nunca mentir
+   *  depois de um ajuste. reset = o nome do botão que desfaz; cost = o que ele cobra. */
+  function treeGuide(T, title, lead, reset, costOf) {
+    const P = T.points, cost = Object.keys(costOf).map(m => Game.matLabel(m, costOf[m])).join(', '), all = T.nodes.reduce((a, n) => a + n.cost, 0);
+    return { title, intro: `${lead} Árvore própria, paga com ${P.name} (os pontos de linhagem não entram). ${P.base} ao despertar, +1 a cada ${P.every} níveis a partir do ${P.from}. São ${T.nodes.length} nós em três caminhos (${(T.rows || []).join(', ')}), cada nó pede um dos ligados antes dele. As coroas, na ponta de cada caminho, são uma só por herói e pedem ${P.crownAt} pontos já gastos na árvore. A árvore inteira custa ${all}: não dá para tudo, então o caminho é a escolha. ${reset} desaprende tudo e devolve os pontos por ${cost}.`,
+      entries: T.nodes.slice().sort((a, b) => a.row - b.row || a.col - b.col).map(n => { const sk = n.skill && D.skills[n.skill];
+        return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [n.crown ? 'crown' : sk ? 'bolt' : 'check', n.crown ? 'coroa' : sk ? 'técnica' : 'passiva'], ['flag', n.req.length ? (T.rows || [])[n.row] || '' : 'começo']],
+          text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) };
+  }
   AoB.guidePage({ id: 'linhagens', label: 'Linhagens', icon: 'bat', order: 64, build() {
     const sec = [{ title: 'Como despertar', intro: 'Uma linhagem por herói. Sangue e Luz: rito no Mercado Arcano (aba Linhagens). Natureza e Sombras: o Coração da Floresta Ancestral.', steps: [
       { icon: 'drop', name: 'Junte o material', text: 'Essências Vampíricas (8) dos vampiros da praça à noite; Seivas Ancestrais (6) das árvores e dos vultos da Floresta.' },
       { icon: 'star', name: `Chegue ao nível ${Game.RITE_LEVEL}`, text: 'O guardião luta um nível acima de você.' },
       { icon: 'moon', name: 'Na hora certa', text: 'O Ritual de Sangue só funciona à noite; a Vigília, só de dia. O Corrompido espera a qualquer hora.' },
-      { icon: 'trophy', name: 'Vença o guardião', text: 'O material só é gasto se você vencer. Ganha o dom e 2 pontos; depois, +1 por nível. Na Floresta, você escolhe: o coração volta à terra (Natureza) ou fica com você (Sombras).' }] }];
+      { icon: 'trophy', name: 'Vença o guardião', text: 'O material só é gasto se você vencer. Ganha o dom e 2 pontos de linhagem; depois, +1 por nível (a Vigília tem árvore própria, com Pontos de Vigília). Na Floresta, você escolhe: o coração volta à terra (Natureza) ou fica com você (Sombras).' }] }];
     for (const id of D.lineageOrder) {
       const L = D.lineages[id];
+      if (L.points) {
+        sec.push(treeGuide(L, L.name, `${L.oath} ${L.gift.name}: ${L.gift.text} ${L.flaw}`, L.points.respecName, L.points.respec));
+        sec.push({ title: 'A Chama e a noite', entries: [
+          { icon: 'flame', name: 'Chama', text: 'Você começa a luta com 1. Guardar acende mais uma; apanhar acende uma por rodada. No máximo 5, e cada uma dá +3% no seu dano e −3% no que você leva. A Lança Solar queima todas; o Amanhecer pede 4.' },
+          { icon: 'eye', name: 'Alumiado', text: D.statuses.lit.desc },
+          { icon: 'flame', name: 'Velas', text: 'A vela fica na casa onde foi acesa por 4 turnos seus: cura quem a acendeu, a até 1 casa, e queima criatura sombria que chegue perto. Só uma por vez.' },
+          { icon: 'moon', name: 'Criaturas sombrias', text: 'Vampiros, mortos-vivos, seres das sombras, lobisomens e quem carrega a linhagem do Sangue ou das Sombras. A vela queima e o Amanhecer atordoa.' },
+          { icon: 'sun', name: 'Amanhecer', text: 'O dia nasce dentro da luta: a noite e a lua param de fortalecer o rival, o que o escondia se desfaz e você causa 20% a mais até o fim.' }] });
+        continue;
+      }
       sec.push({ title: L.name, intro: `${L.oath} ${L.gift.name}: ${L.gift.text} ${L.flaw}`,
         entries: L.nodes.map(n => { const sk = n.skill && D.skills[n.skill]; return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [sk ? 'bolt' : 'check', sk ? 'técnica' : 'passiva']], text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
     }
     sec.push({ title: 'A rede', intro: 'Cada nó pede UM dos nós ligados antes dele: há dois caminhos até o último. Os pontos não dão para tudo cedo, então a ordem é a escolha. Renunciar devolve os pontos gastos.' });
-    // vertentes com árvore própria (hoje, o Morto-Vivo): os números saem dos dados, para o guia nunca mentir depois de um ajuste
+    // vertentes com árvore própria (hoje, o Morto-Vivo)
     for (const id of D.subOrder || []) {
       const S = D.subs[id], P = S.points; if (!P) continue;
-      const cost = Object.keys(P.rebury).map(m => Game.matLabel(m, P.rebury[m])).join(', '), all = S.nodes.reduce((a, n) => a + n.cost, 0);
-      sec.push({ title: `Árvore do ${S.name}`, intro: `A vertente tem árvore própria, paga com ${P.name} (os pontos de linhagem ficam para a linhagem). ${P.base} ao despertar, +1 a cada ${P.every} níveis a partir do ${P.from}. São ${S.nodes.length} nós em três caminhos (${(S.rows || []).join(', ')}), cada nó pede um dos ligados antes dele. As coroas, na ponta de cada caminho, são uma só por herói e pedem ${P.crownAt} pontos já gastos na árvore. A árvore inteira custa ${all}: não dá para tudo, então o caminho é a escolha. Reenterrar desaprende tudo e devolve os pontos por ${cost}.`,
-        entries: S.nodes.slice().sort((a, b) => a.row - b.row || a.col - b.col).map(n => { const sk = n.skill && D.skills[n.skill];
-          return { icon: n.icon, name: n.name, tags: [['star', n.cost + ' ponto(s)'], [n.crown ? 'crown' : sk ? 'bolt' : 'check', n.crown ? 'coroa' : sk ? 'técnica' : 'passiva'], ['flag', n.req.length ? (S.rows || [])[n.row] || '' : 'começo']],
-            text: (sk ? sk.desc : n.desc) + (n.req.length ? ' Pede: ' + n.req.map(r => D.linNodes[r].name).join(' ou ') + '.' : '') }; }) });
+      sec.push(treeGuide(S, `Árvore do ${S.name}`, 'A vertente tem árvore própria.', 'Reenterrar', P.rebury));
       if (P.halfFrom != null && Game.KING) { const K = Game.KING;
         sec.push({ title: 'O Rei da Cova', intro: `Zumberlênio, o rei dos mortos, mora numa cripta da Necrópole, ao lado do trono da Rainha. A Rainha dá a cova, mas a árvore inteira é dele: sem a bênção, da coluna ${P.halfFrom + 1} em diante fica fechada (o que já foi aprendido fica).`, entries: [
           { icon: 'skull', name: `Porta 1: ${K.CALL_KILLS} mortos da Necrópole`, text: `Um vivo que derruba ${K.CALL_KILLS} mortos da Necrópole (somados, de dia ou de noite) chama o Rei: a terra treme e ele sai da cova batendo na hora, mesmo com sol (uma luta com ele por dia; se ele já saiu hoje, vem assim que você voltar) — a luta é obrigatória e o primeiro golpe é dele. Não dá para fugir nem se ajoelhar. Perder não transforma: você continua vivo, com a Mordida Real.` },
@@ -204,7 +230,7 @@
           { icon: 'moon', name: 'Vampiros', text: 'A Sede é de todos; a Névoa, que antes salvava todo vampiro com pouca vida, agora só vem com o nó Névoa.' },
           { icon: 'flag', name: 'Sempre o mesmo', text: 'O mesmo morador da Necrópole tem sempre a mesma árvore (só cresce com o nível). Recarregar o jogo não sorteia de novo.' }] });
     }
-    sec.push({ title: 'Estados novos', entries: ['blind', 'ward', 'root', 'seed', 'regen', 'firm', 'fear', 'silence', 'veil', 'horde', 'armless'].filter(k => D.statuses[k]).map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
+    sec.push({ title: 'Estados novos', entries: ['lit', 'blind', 'ward', 'root', 'seed', 'regen', 'firm', 'fear', 'silence', 'veil', 'horde', 'armless'].filter(k => D.statuses[k]).map(k => ({ icon: D.statuses[k].icon, name: D.statuses[k].name, text: D.statuses[k].desc })) });
     return sec;
   } });
 })(typeof window !== 'undefined' ? window : globalThis);

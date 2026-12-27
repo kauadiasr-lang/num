@@ -332,6 +332,13 @@
         if (AoB.Engine.sceneId !== 'plaza' || !AoB.Tips || params.first) return;
         const hr = state.hero, T = AoB.Tips;
         if (params.arrive) T.first('city_' + city.id, { weapons: (city.specialty || []).map(k => (D.weaponClasses[k] ? D.weaponClasses[k].name : 'Escudo').toLowerCase() + 's').join(' e ') });
+        // a árvore da Vigília foi refeita (src/game/lineage.js, save v5): quem já era vigia fica sabendo uma vez e pode abrir a nova
+        if (hr.vigilNews && hr.lineage === 'luz' && !UI.stack.length) {
+          delete hr.vigilNews; Run.save(); const L = D.lineages.luz, n = Game.treeLeft(hr, L);
+          UI.confirm({ title: 'A Vigília mudou', text: `A árvore antiga deu lugar a uma nova, movida pela Chama: Aurora (ataque), Vela (defesa) e Lanterna (controle). Os pontos de linhagem que você tinha gastado voltaram, e você tem ${n} Ponto(s) de Vigília para a árvore nova.`, yes: 'Ver a árvore', no: 'Depois' })
+            .then(ok => { if (ok && AoB.Engine.sceneId === 'plaza') openSheet('lin'); });
+          return;          // os outros avisos esperam a próxima praça
+        }
         if (hr.unspent > 0) T.first('points', { n: hr.unspent });
         if (Game.fatigue && Game.fatigue(hr) > 0) T.first('fatigue', { n: Game.fatigue(hr) });
         if (Game.hpf && Game.hpf(hr) < 0.5) T.first('wounded');

@@ -300,26 +300,11 @@
   // ---------- a árvore própria (Pontos de Cova) ----------
   const ownPts = sub => (D.subs[sub] && D.subs[sub].points) || null;
   Game.subOwnPoints = ownPts;
-  /** Pontos da árvore própria: os do nível (S.points) mais os bônus de feitos (hero.subBonus: a bênção do Rei). 0 sem árvore própria. */
-  Game.subPoints = function (hero) {
-    const P = hero && hero.sub && ownPts(hero.sub); if (!P) return 0;
-    return P.base + Math.max(0, Math.floor((hero.level - P.from) / P.every)) + (hero.subBonus || 0);
-  };
-  Game.subSpent = hero => (hero.linNodes || []).reduce((n, id) => { const x = D.linNodes[id]; return n + (x && x.sub && x.sub === hero.sub ? x.cost : 0); }, 0);
-  /** O que sobra para gastar. Pode ser negativo num Morto-Vivo antigo (nós aprendidos com o preço de antes): os nós ficam, só não
-   *  entra nó novo até o nível alcançar (src/game/sublineages.js, Game.refundCova devolveu os pontos de linhagem deles). */
+  // as contas de pontos, coroa e meia árvore são as mesmas de qualquer árvore própria (src/game/lineage.js)
+  Game.subPoints = hero => { const S = hero && hero.sub && D.subs[hero.sub]; return S && S.points ? Game.treePoints(hero, S) : 0; };
+  Game.subSpent = hero => { const S = hero.sub && D.subs[hero.sub]; return S ? (hero.linNodes || []).reduce((n, id) => { const x = D.linNodes[id]; return n + (x && x.sub === hero.sub ? x.cost : 0); }, 0) : 0; };
   Game.subLeft = hero => Game.subPoints(hero) - Game.subSpent(hero);
-  /** Por que um nó da árvore própria está fechado além do nó ligado: a coroa (uma só, e só com S.points.crownAt gastos). null = livre. */
-  Game.subNodeLock = function (hero, n) {
-    const P = n && n.sub && ownPts(n.sub); if (!P) return null;
-    // meia árvore (o Rei da Cova não deu a bênção): da coluna P.halfFrom em diante fica fechada; o que já foi aprendido fica
-    if (P.halfFrom != null && n.col >= P.halfFrom && Game.subHalfWhy) { const why = Game.subHalfWhy(hero, n); if (why) return why; }
-    if (!n.crown) return null;
-    const other = (hero.linNodes || []).find(id => id !== n.id && D.linNodes[id] && D.linNodes[id].sub === n.sub && D.linNodes[id].crown);
-    if (other) return `Uma coroa só: você já tem ${D.linNodes[other].name}`;
-    const spent = Game.subSpent(hero); if (spent < P.crownAt) return `A coroa pede ${P.crownAt} pontos gastos na árvore (${spent}/${P.crownAt})`;
-    return null;
-  };
+  Game.subNodeLock = (hero, n) => (n && n.sub ? Game.ownNodeLock(hero, n) : null);
   /** Reenterrar: a árvore própria volta inteira (as técnicas saem da barra) por S.points.rebury (2 Terras de Cova). { ok, why } */
   Game.canRebury = function (hero) {
     const P = hero.sub && ownPts(hero.sub); if (!P) return { ok: false, why: 'Esta vertente não tem árvore própria.' };

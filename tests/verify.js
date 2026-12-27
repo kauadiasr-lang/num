@@ -2649,7 +2649,7 @@ section('árvore do Morto-Vivo (Pontos de Cova)', () => {
   // a tela: rede 5 × 3 com coroas, Pontos de Cova, Reenterrar e o motivo da coroa; guia com os números dos dados; a cena da luta desenha o que é do zumbi
   const rdz = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), lui = rdz('src/ui/lineage.js'), csc = rdz('src/scenes/combat.js');
   ok('tela e guia da árvore: rede larga, coroa com motivo, Reenterrar, guia "Árvore do"; luta com Gemido, Estouro e dano de Praga/Horda próprios',
-    /function ownTree/.test(lui) && /lin-web--wide/.test(lui) && /Game\.subNodeLock\(hero, n\)/.test(lui) && /Game\.rebury\(hero\)/.test(lui) && /Árvore do \$\{S\.name\}/.test(lui)
+    /function ownTree/.test(lui) && /lin-web--wide/.test(lui) && /Game\.ownNodeLock\(hero, n\)/.test(lui) && /Game\.rebury\(hero\)/.test(lui) && /Árvore do \$\{S\.name\}/.test(lui)
     && /gemido\(ev\)/.test(csc) && /estouro\(ev\)/.test(csc) && /ev\.kind === 'plague' \|\| ev\.kind === 'horde'/.test(csc) && /\.lin-node\.is-crown/.test(rdz('css/game.css')));
   // a IA (inimigos zumbis da etapa seguinte): Devorar é a prioridade quando abre; o Estouro sobe com as camadas
   ok('IA: técnicas do Morto-Vivo têm vez (Devorar abaixo de 25%, Estouro com Praga, Fingir de perto)', /sk\.below/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/ai.js'), 'utf8')) && /sk\.needsFoe/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/ai.js'), 'utf8')));
@@ -3178,6 +3178,86 @@ section('jogos de tempo (bicos, armadilha, roubo)', () => {
     const src = read(`src/ui/${f}.js`);
     ok(`${f}: o minijogo lê o dedo que DESCE (onPress e pressKeys), não o clique que sai ao soltar`, /UI\.onPress\((btn|go),/.test(src) && /UI\.pressKeys\(/.test(src) && /trail\.seen\(ts\)/.test(src) && !/UI\.btn\('(Agora!|Travar!)'[^)]*onClick/.test(src));
   }
+});
+
+section('Vigília: a árvore da Chama, velas, amanhecer e anjo', () => {
+  const L = D.lineages.luz, node = id => D.linNodes[id];
+  const mk = (lv = 30, nodes = [], o = {}) => { const st = G.newHero({ name: 'Ana', origin: 'humano', styleId: 'muralha', seed: 61 }); st.hero.level = lv; st.hero.lineage = 'luz'; st.hero.linNodes = nodes.slice(); st.hero.linPoints = 0; st.world.time = o.time == null ? 22 : o.time; return st; };
+  const learn = (h, ids) => ids.map(id => G.learnLinNode(h, id));
+  // ---- a árvore ----
+  ok('13 nós: a raiz e três fileiras de 4, cada uma com a sua coroa', L.nodes.length === 13 && [0, 1, 2].every(r => L.nodes.filter(n => n.row === r && n.crown).length === 1));
+  ok('todo nó com técnica aponta para uma que existe, e todo requisito para um nó que existe', L.nodes.every(n => (!n.skill || D.skills[n.skill]) && n.req.every(r => node(r))));
+  ok('pontos próprios: 3 no nível 8, 5 no 20, 16 no 75', [8, 20, 75].map(lv => G.treePoints(mk(lv).hero, L)).join() === '3,5,16');
+  const whole = L.nodes.reduce((a, n) => a + (n.crown && n.id !== 'lz_ac' ? 0 : n.cost), 0);
+  ok('no nível máximo não cabe a árvore inteira (cerca de dois caminhos)', whole > G.treePoints(mk(75).hero, L), [whole, 16]);
+  let h = mk(20).hero;
+  ok('aprender gasta Pontos de Vigília, não os de linhagem', learn(h, ['lz_1', 'lz_a1', 'lz_a2']).every(Boolean) && G.treeLeft(h, L) === 1 && h.linPoints === 0);
+  ok('com 1 ponto: entra o que custa 1; o de 2 fica fechado', G.linNodeState(h, 'lz_v1') === 'available' && G.linNodeState(h, 'lz_v2') === 'locked');
+  h = mk(75).hero;
+  ok('a coroa pede 6 pontos gastos', /6 pontos/.test(G.ownNodeLock(h, node('lz_ac')) || ''));
+  learn(h, ['lz_1', 'lz_a1', 'lz_a2', 'lz_a3', 'lz_ac', 'lz_v1', 'lz_v2', 'lz_v3']);
+  ok('uma coroa só', h.linNodes.includes('lz_ac') && /Uma coroa só/.test(G.ownNodeLock(h, node('lz_vc')) || '') && !G.learnLinNode(h, 'lz_vc'));
+  h.mats.lagrima = 2; h.loadout = ['l_mark', 'l_lance'];
+  ok('reacender pede 3 Lágrimas (e diz quantas faltam)', !G.canRespec(h, L).ok && /Falta/.test(G.canRespec(h, L).why));
+  h.mats.lagrima = 3;
+  ok('reacender devolve todos os pontos e tira as técnicas da barra', G.respec(h, L) && !h.linNodes.length && !h.loadout.length && !h.mats.lagrima && G.treeLeft(h, L) === 16);
+  // ---- save v4 → v5 ----
+  const old = mk(30); old.v = 4; old.hero.linNodes = ['lz_1', 'lz_2', 'lz_4']; old.hero.linPoints = 1; old.hero.loadout = ['l_smite', 'l_ward'].concat(old.hero.loadout).slice(0, 6);
+  const viaSan = G.sanitize(JSON.parse(JSON.stringify(old)));
+  ok('save v4 → v5: os pontos pagos voltam (1 + 4), o Castigo fica e os nós antigos saem', viaSan.v === 5 && viaSan.hero.linPoints === 5 && viaSan.hero.linNodes.join() === 'lz_1' && !viaSan.hero.loadout.includes('l_ward') && viaSan.hero.vigilNews === true);
+  const viaMig = G.sanitize(G.migrateVigil(JSON.parse(JSON.stringify(old))));
+  ok('pela migração do Save também, sem pagar duas vezes', viaMig.hero.linPoints === 5 && G.sanitize(JSON.parse(JSON.stringify(viaMig))).hero.linPoints === 5 && /MIGRATIONS\[4\] = Game\.migrateVigil/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/lineage.js'), 'utf8')));
+  const sg = mk(30); sg.v = 4; sg.hero.lineage = 'sangue'; sg.hero.linNodes = ['sg_1']; sg.hero.linPoints = 2;
+  ok('save v4 de outra linhagem: nada muda', (s2 => s2.hero.linPoints === 2 && !s2.hero.vigilNews)(G.sanitize(sg)));
+  // ---- criaturas sombrias ----
+  ok('criaturas sombrias: vampiro, zumbi e quem carrega Sombras; gente comum não', G.isDark({ creature: 'vampiro' }) && G.isDark({ sub: 'zumbi' }) && G.isDark({ lineage: 'sombras' }) && !G.isDark({}) && !G.isDark({ lineage: 'natureza' }));
+  // ---- em luta ----
+  const fight = (nodes, o = {}) => {
+    const st = mk(o.lv || 40, nodes); st.hero.loadout = o.loadout || [];
+    const foe = Object.assign({}, D.rivals.thalion, o.foe || {}, { id: 'tl_' + nodes.join(''), bag: {} });
+    const B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(foe), seed: o.seed || 9, foeDef: foe, night: o.night !== false, moon: o.moon || null });
+    B.out = []; C.begin(B); C.advance(B); B.p.hp = B.p.d.hpMax = 1000; B.e.hp = B.e.d.hpMax = 5000; return B;
+  };
+  const R = G.ITEM_RULES.ln_luz, ctx = (B, extra) => Object.assign({ B, f: B.p, t: B.e }, extra);
+  let B = fight(['lz_1']);
+  ok('a luta começa com 1 de Chama, de 5', B.p.flame === 1 && B.p.flameMax === 5 && !B.e.flameMax);
+  ok('cada Chama: +3% no dano e −3% no que leva', Math.abs(R.modDamage(ctx(B)) - 1.03) < 1e-9 && Math.abs(R.onTakeHit({ B, f: B.p, dmg: 100 }) - 97) < 1e-9);
+  R.onGuard(ctx(B)); ok('Guardar acende mais uma', B.p.flame === 2);
+  B.round = 3; R.onHurt(ctx(B)); R.onHurt(ctx(B)); ok('apanhar acende uma por rodada, não uma por golpe', B.p.flame === 3);
+  B = fight(['lz_1', 'lz_v1']); B.p.hp = 500; R.onGuard(ctx(B)); ok('nó Vigília: guardar cura 3% e acende 2', B.p.flame === 3 && B.p.hp === 530);
+  B = fight(['lz_1', 'lz_a1', 'lz_a2'], { loadout: ['l_mark', 'l_lance'] }); B.p.mp = 99; B.p.cd = {}; B.p.pos = 3; B.e.pos = 4;
+  ok('Lança Solar: pede 2 de Chama', !C.skillLegal(B, B.p, 'l_lance').ok); B.p.flame = 4; let ev = act(B, 'l_lance');
+  ok('Lança Solar queima a Chama inteira', ev.some(e => e.t === 'flame' && e.value === 0 && e.d === -4));
+  B = fight(['lz_1', 'lz_a1', 'lz_a2', 'lz_a3', 'lz_ac'], { loadout: ['l_dawn'], moon: 'cheia' }); B.p.flame = 3; B.p.mp = 99; B.p.cd = {};
+  ok('Amanhecer: pede 4 de Chama', !C.skillLegal(B, B.p, 'l_dawn').ok); B.p.flame = 5; ev = act(B, 'l_dawn', { p: 2, e: 6 });
+  ok('Amanhecer: a noite e a lua acabam, o dia fica marcado e o oponente cega', B.night === false && B.moon === null && B.dawnSide === 'p' && !!B.e.status.blind && ev.some(e => e.t === 'dawn'));
+  ok('depois do Amanhecer o vigia causa 20% a mais', Math.abs(R.modDamage(ctx(B)) - (1 + 0.03 * B.p.flame) * 1.2) < 1e-9);
+  B = fight(['lz_1', 'lz_a1', 'lz_a2', 'lz_a3', 'lz_ac'], { loadout: ['l_dawn'], foe: { creature: 'vampiro' } }); B.p.flame = 5; B.e.flags.stunOnceUsed = true; ev = act(B, 'l_dawn', { p: 2, e: 6 });      // já gastou o "Firme!" do primeiro atordoamento
+  ok('Amanhecer atordoa criatura sombria (quando acerta)', !!B.e.status.stun || ev.some(e => (e.t === 'miss' || e.t === 'dodge') && e.src === 'p'), ev.map(e => e.t));
+  // velas
+  B = fight(['lz_1', 'lz_v1', 'lz_v2'], { loadout: ['l_candle'], foe: { creature: 'vampiro' } }); B.p.hp = 500; B.p.flame = 2; ev = act(B, 'l_candle', { p: 3, e: 4 });
+  ok('Acender Vela: gasta 1 de Chama e deixa a vela na casa', B.candles.length === 1 && B.candles[0].cell === 3 && ev.some(e => e.t === 'candle' && e.what === 'lit'));
+  B.out = []; B.p.pos = 3; B.e.pos = 4; const hp0 = B.p.hp, e0 = B.e.hp; R.onTurn(ctx(B));
+  ok('ao lado da vela: cura 4% e a criatura sombria perde 5%', B.p.hp - hp0 === 40 && e0 - B.e.hp > 0 && B.out.some(e => e.t === 'hit' && e.kind === 'vela'), [B.p.hp - hp0, e0 - B.e.hp]);
+  B.p.pos = 8; B.e.pos = 9; const hp1 = B.p.hp; for (let i = 0; i < 4; i++) R.onTurn(ctx(B));
+  ok('longe da vela não cura, e ela apaga depois de 4 turnos', B.p.hp === hp1 && B.candles.length === 0 && B.out.some(e => e.t === 'candle' && e.what === 'out'));
+  // coroas
+  B = fight(['lz_1', 'lz_v1', 'lz_v2', 'lz_v3', 'lz_vc']); B.p.hp = 50; B.out = []; B.dealDamage(B.e, B.p, 9999, {});
+  ok('Último Vigia: o golpe mortal deixa de pé com 10% (mais o 1 que sobrou) e a Chama cheia', B.p.hp === 101 && B.p.flame === 5, [B.p.hp, B.p.flame]);
+  B.dealDamage(B.e, B.p, 9999, {}); ok('uma vez por luta', B.p.hp === 0);
+  B = fight(['lz_1', 'lz_l1', 'lz_l2', 'lz_l3', 'lz_lc']); B.out = []; B.p.pos = 0; B.e.pos = 9; for (let i = 0; i < 6; i++) R.onTurn(ctx(B));
+  ok('Anjo Guardião: golpeia a cada 3 turnos, de qualquer distância', B.out.filter(e => e.t === 'ench' && e.id === 'anjo').length === 2);
+  // Lanterna: ver o plano e calar
+  B = fight(['lz_1', 'lz_l1', 'lz_l2'], { loadout: [] }); ev = C.step(B, { type: 'guard', id: 'guard' });
+  ok('Olhos da Vigília: o plano do oponente é anunciado antes de ele agir', ev.some(e => e.t === 'intent' && e.type));
+  ok('quem não tem os Olhos não vê plano nenhum', !C.step(fight(['lz_1']), { type: 'guard', id: 'guard' }).some(e => e.t === 'intent'));
+  B = fight(['lz_1', 'lz_l1', 'lz_l2', 'lz_l3'], { loadout: ['l_beacon'] }); B.p.flame = 3; ev = act(B, 'l_beacon', { p: 2, e: 6 });
+  ok('Farol: cala o oponente (quando acerta) e gasta 2 de Chama', ev.some(e => e.t === 'flame' && e.d === -2) && (!!B.e.status.silence || ev.some(e => (e.t === 'miss' || e.t === 'dodge') && e.src === 'p')));
+  // ---- as telas (conferem o código) ----
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), csc = rd('src/scenes/combat.js'), pz = rd('src/scenes/plaza.js'), ar = rd('src/render/arena.js'), css = rd('css/game.css');
+  ok('a luta mostra a Chama, as velas, o amanhecer e o plano do oponente', ["case 'flame'", "case 'candle'", "case 'dawn'", "case 'intent'", 'drawCandles(c)', "ev.kind === 'vela'"].every(k => csc.includes(k)) && /dawnTo\(time = 8\)/.test(ar) && /\.cb-flame__p\.on/.test(css) && /\.cb-intent/.test(css));
+  ok('as cinco técnicas novas têm som, gesto, cor e palavra próprios', ['l_mark', 'l_lance', 'l_dawn', 'l_candle', 'l_beacon'].every(id => (csc.match(new RegExp(id + ':', 'g')) || []).length >= 3));
+  ok('quem já era vigia é avisado uma vez na praça', /hr\.vigilNews/.test(pz) && /delete hr\.vigilNews/.test(pz) && /openSheet\('lin'\)/.test(pz));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

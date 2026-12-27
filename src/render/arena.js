@@ -427,7 +427,17 @@
     /** Quanto a vela i está acesa: apagadas na abertura, reacendem uma a uma (de fora para dentro) em ~1,6 s. */
     _candleOn(i) { const order = [0, 7, 1, 6, 2, 5, 3, 4].indexOf(i); return clamp((this.t - 0.5 - order * 0.14) / 0.25, 0, 1); }
 
-    update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); }
+    update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); if (this._old && (this._old.a -= dt / 2.2) <= 0) this._old = null; }
+    /** O Amanhecer da Vigília: o dia nasce no meio da luta. O cenário é repintado na hora da manhã e a noite antiga se apaga por
+     *  cima, em pouco mais de dois segundos. Debaixo da terra (cripta, covil) não há céu: fica só o clarão da cena. */
+    dawnTo(time = 8) {
+      if (!this.static_ || !this.w || this.place === 'crypt' || this.place === 'cave') return false;
+      const L = this.L; if (L.night < 0.15 && L.dusk < 0.3) return false;               // já é dia claro
+      const copy = src => { if (!src) return null; const cv = AoB.canvas(src.width, src.height); cv.getContext('2d').drawImage(src, 0, 0); return cv; };
+      const old = { bg: copy(this.static_), fore: copy(this.fore_), L, a: 1 };
+      this.time = time; this.L = R.Sky.light(time); this.wx.set(time, this.weather, true);
+      this.static_ = null; this.fore_ = null; this.resize(this.w, this.h, this.dpr); this._old = old; return true;
+    }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
     draw(c, torchScale = 1) {
@@ -435,6 +445,7 @@
       const t = this.t, w = this.w, h = this.h, gy = this.groundY, P = this.pal;
       // arena e rua: céu, depois as nuvens andando, depois o cenário por cima delas
       if (this.fore_) { this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.drawImage(this.fore_, 0, 0, w, h); }
+      if (this._old) { c.globalAlpha = this._old.a; c.drawImage(this._old.bg, 0, 0, w, h); if (this._old.fore) c.drawImage(this._old.fore, 0, 0, w, h); c.globalAlpha = 1; }
       if (this.place === 'crypt') {     // cripta: as velas (reacendendo na abertura) e brasas subindo devagar; sem céu nem clima
         if (this._candles) for (const cd of this._candles) this._candle(c, cd.x, cd.y, this._candleOn(cd.i));
         c.fillStyle = 'rgba(255,90,70,.35)'; for (const d of this.dust) { const x = d.x * w, y = gy - ((d.y + t * d.v * 0.4) % 1) * h * 0.55; c.fillRect(x, y, d.s * 0.8, d.s * 0.8); }
@@ -491,7 +502,9 @@
      *  vinheta das bordas — tudo numa camada só. cam = { toS(x,y)→[sx,sy], z } converte da arena para a tela; lights = [{x,y}];
      *  strip = faixa da pista { y, h } (informação de jogo: nunca some no escuro). */
     drawFront(c, cam, lights, strip, vignette = 0.45) {
-      const L = this.L, w = this.w, h = this.h, gy = this.groundY, D = this.dark, lit = this.torchLit, z = cam.z || 1;
+      const o = this._old, mix = (a, b) => a + (b - a) * o.a;          // no amanhecer a luz também troca aos poucos
+      const L = o ? { night: mix(this.L.night, o.L.night), day: mix(this.L.day, o.L.day), dusk: mix(this.L.dusk, o.L.dusk), dawn: mix(this.L.dawn, o.L.dawn) } : this.L;
+      const w = this.w, h = this.h, gy = this.groundY, D = this.dark, lit = this.torchLit, z = cam.z || 1;
       const alpha = ((this.place === 'crypt' || this.place === 'cave' ? 0.6 : this.place === 'forest' ? 0.1 + L.night * 0.62 : L.night * 0.6) + (this.weather === 'rain' ? 0.08 + L.day * 0.06 : 0)) * (1 - this.wx.flash * 0.85);   // a mata é mais escura que a arena
       if (D.begin(w, h, this.pal.night, alpha, vignette)) {
         if (alpha > 0.01) {

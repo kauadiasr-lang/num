@@ -137,6 +137,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // save v3 chamado direto (testes, importação): a árvore própria do Morto-Vivo devolve os pontos de linhagem antes da leitura
     // deles. Só mexe no herói (a versão fica para as checagens de v1/v2 lá embaixo); pelo Save, a MIGRATIONS[3] já fez e s.v é 4
     if ((+s.v || 1) < 4 && Game.refundCova) Game.refundCova(s.hero);
+    if ((+s.v || 1) < 5 && Game.refundVigil) Game.refundVigil(s.hero);       // idem para a árvore nova da Vigília
     const h = s.hero, origin = cleanId(h.origin, valid.origin, 'humano'), O = D.origins[origin];
     const out = { v: AoB.SAVE_VERSION, seed: num(s.seed, 1, 1, 4294967295) | 0 || 1, rngState: num(s.rngState, 1, 1, 4294967295) | 0 || 1, createdAt: num(s.createdAt, Date.now()), savedAt: num(s.savedAt, Date.now()), playSeconds: num(s.playSeconds, 0, 0, 1e9) };
     const attrs = {}; for (const k of D.attrs) attrs[k] = Math.round(num(h.attrs && h.attrs[k], 4, 1, 99));
@@ -179,6 +180,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     if (Game.sanitizeSub) Game.sanitizeSub(out.hero, h); else out.hero.sub = null;
     out.hero.linNodes = out.hero.lineage && Array.isArray(h.linNodes) ? h.linNodes.filter((n, i, a) => D.linNodes[n] && (D.linNodes[n].sub ? D.linNodes[n].sub === out.hero.sub : D.linNodes[n].lineage === out.hero.lineage) && a.indexOf(n) === i) : [];
     if (Game.lineageLook) Game.lineageLook(out.hero);
+    if (h.vigilNews && out.hero.lineage === 'luz') out.hero.vigilNews = true;
+    out.hero.vigilBonus = Math.round(num(h.vigilBonus, 0, 0, 4));
     // Floresta (src/game/forest.js): bênção restante e o coração vencido à espera da escolha
     out.hero.blessed = Math.round(num(h.blessed, 0, 0, 3)); out.hero.heartWon = !!h.heartWon && !out.hero.lineage;
     // cultura (humanos), renome e provas de Gorkhal: saves de antes chegam sem eles — humano vira Portuário (o humano de sempre)

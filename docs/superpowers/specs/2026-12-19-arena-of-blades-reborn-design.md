@@ -1511,6 +1511,47 @@ quadro por lutador encantado.
 A elipse translúcida atrás de cada lutador (a "aura do estilo de luta", dourada nos campeões) foi retirada: ficava sempre visível e
 lia como um símbolo sem sentido. O estilo continua na barra de recurso, e os campeões continuam com a capa e a corrente.
 
+### 4.55 Vigília, parte 1: a árvore da Chama
+
+A árvore de 6 nós da Vigília saía dos pontos de linhagem e só somava bônus. A nova tem pontos próprios, um recurso próprio e três
+caminhos que se jogam de jeitos diferentes. (Partes 2 e 3, o rito noturno com o anjo e a Ordem, ficam para depois.)
+
+**Chama** (0 a 5, começa em 1). Guardar acende uma; apanhar acende no máximo uma por rodada. Cada Chama dá +3% no dano e −3% no
+que se leva. As técnicas gastam Chama, então há a escolha entre segurar o bônus e usar a técnica.
+
+**Pontos de Vigília:** 3 no nível 8 e +1 a cada 5 níveis (16 no 75). Raiz (Castigo) e 12 nós em três fileiras; uma coroa só, com 6
+pontos gastos. No nível máximo cabem cerca de dois caminhos, nunca a árvore toda. "Reacender" desaprende tudo por 3 Lágrimas.
+
+| Caminho | Nós | Coroa |
+| --- | --- | --- |
+| Aurora (ataque) | Marca da Aurora (Alumiado: +15% de dano e ele não se esconde), Lança Solar (queima a Chama), Meio-Dia | **Amanhecer:** pede 4 de Chama; o dia nasce na arena, a noite e a lua perdem a força, +20% de dano até o fim |
+| Vela (defesa) | Vigília (guardar cura), Acender Vela (cura quem acendeu, queima criatura sombria), Santuário | **Último Vigia:** uma vez, o golpe mortal deixa de pé com 10% e a Chama cheia |
+| Lanterna (controle) | Luz Cegante, Olhos da Vigília (vê o plano do rival), Farol (cala) | **Anjo Guardião:** a cada 3 turnos golpeia de qualquer distância |
+
+**Ver o próximo golpe** só vale porque o rival decide antes e mantém o plano se ainda puder (`src/game/combat.js`, `peekFoe`): quem
+lê pode sair do alcance, guardar ou calar. **Criaturas sombrias** (`Game.isDark`): vampiros, mortos, seres das sombras,
+lobisomens e quem carrega o Sangue ou as Sombras.
+
+**Na tela:** cinco labaredas sob as barras (cheia ou apagada muda a forma e a cor), a vela no chão derretendo a cada turno, o
+amanhecer repintando o céu com um esmaecimento de 2 s (`R.Arena.dawnTo`), o plano do rival num selo sob a vida dele, e som, gesto,
+cor e palavra para cada técnica. No celular, a barra de ações passa a caber em uma fileira a partir de 844 px de largura (antes
+quebrava em duas ou três e tapava as pernas dos lutadores e a vela).
+
+**Save v5:** quem já era da Vigília recebe de volta os pontos de linhagem gastos, mantém o Castigo e é avisado uma vez na praça.
+
+**Equilíbrio** (bots, árvore de um caminho, mesmo herói e estilo, contra as outras três linhagens, 1440 lutas por linha):
+
+| | nível 30 | nível 60 |
+| --- | --- | --- |
+| Vigília antiga | 76,2% | 75,7% |
+| Aurora | 77,4% | 73,8% |
+| Vela | 79,6% | 73,5% |
+| Lanterna | 70,3% | 76,4% |
+| Natureza, para comparar | 79,0% | 76,9% |
+
+A meta era dar identidade sem passar do topo anterior. Os bots não jogam os Olhos da Vigília como uma pessoa jogaria (não mudam a
+jogada ao ler o plano), então a Lanterna na mão de um jogador atento tende a render mais que o medido.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

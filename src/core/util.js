@@ -48,7 +48,7 @@
       },
     };
   };
-  AoB.SAVE_VERSION = 4;          // 2: ligas por cidade (Game.migrateLeagues, src/game/progression.js); 3: covis trancados (Game.migrateUnlocks, src/game/unlocks.js); 4: árvore própria do Morto-Vivo (Game.migrateCova, src/game/sublineages.js)
+  AoB.SAVE_VERSION = 5;          // 2: ligas por cidade (Game.migrateLeagues, src/game/progression.js); 3: covis trancados (Game.migrateUnlocks, src/game/unlocks.js); 4: árvore própria do Morto-Vivo (Game.migrateCova, src/game/sublineages.js); 5: árvore nova da Vigília (Game.migrateVigil, src/game/lineage.js)
 
   // ---------- matemática ----------
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

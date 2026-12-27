@@ -102,6 +102,12 @@
         if (sk.kind === 'buff') { if (!f.status.fury && d <= 5) push(op, 36); continue; }
         if (sk.kind === 'move') { if (hpr < 0.55 || d <= 1 && W.kite > 0.5) push(op, 34 * W.evade); continue; }
         if (sk.kind === 'trap') { if (!hasTrapOwn && d >= 3) push(op, 46 * W.trap); continue; }
+        // Vigília (src/game/lineage.js): a vela quando vai ficar perto dela, a marca uma vez, a Lança com a Chama que valer
+        if (sk.kind === 'candle') { if (!B.candles.some(k => k.owner === f.side)) push(op, (hpr < 0.75 ? 62 : 34) + (Game.isDark(o) ? 14 : 0)); continue; }
+        if (sk.dawn) { push(op, 98 * atkMul); continue; }
+        // guarda a Chama para o Amanhecer, se ele ainda não saiu
+        if (sk.flameAll) { const hold = f.flame < 4 && f.skills.includes('l_dawn') && !(f.cd.l_dawn > 0); push(op, (34 + 13 * (f.flame || 0)) * (hold ? 0.5 : 1) * atkMul); continue; }
+        if (sk.status && sk.status.some(s => s.id === 'lit')) { push(op, (o.status.lit ? 18 : 66) * atkMul); continue; }
         // ataque comum com habilidade: custa recurso, então vale um pouco mais que o golpe simples
         const m = sk.mult * (sk.hits || 1); push(op, (48 + 14 * m) * aggr * atkMul);
       }

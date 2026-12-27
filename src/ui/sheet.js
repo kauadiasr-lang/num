@@ -53,6 +53,13 @@
   const edgeText = (hero, def) => { const e = Game.levelEdge(def, hero.level, def.level); return e ? ` · ${e > 0 ? 'ele' : 'você'} +${Math.round(Math.abs(e) * 100)}% de dano` : ''; };
 
   // ---------- ficha ----------
+  /** Os pontos que o herói tem para gastar na linhagem: os da árvore própria (Vigília) e os de linhagem, quando há onde gastar. */
+  function linChips(hero) {
+    const L = hero.lineage && D.lineages[hero.lineage], S = hero.sub && D.subs && D.subs[hero.sub], out = []; if (!L) return out;
+    if (L.points) { const left = Game.treeLeft(hero, L); if (left > 0) out.push(UI.chip(L.icon, left + ' de Vigília', 'chip--gold')); }
+    if (hero.linPoints > 0 && (!L.points || (S && !S.points))) out.push(UI.chip(L.points ? 'star' : L.icon, hero.linPoints + ' de linhagem', 'chip--gold'));
+    return out;
+  }
   P.sheet = function (tab) {
     const state = Run.state, hero = state.hero, h = UI.open({ id: 'sheet', title: hero.name, icon: 'crown', width: '46rem', body: el('div'), cls: 'panel--tall' });
     const head = () => {
@@ -61,7 +68,7 @@
       const C = D.cultureOf(hero.origin, hero.culture), rn = Game.renownTier(hero.renown || 0);
       return el('div', { class: 'stack sheet-head' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), C ? UI.chip(C.icon, `${C.name}`, '', `${C.passive.name}: ${C.passive.desc}`) : UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
         UI.chip(rn.tier.icon, `${rn.tier.name} · ${hero.renown || 0}`, rn.i >= 3 ? 'chip--gold' : '', 'Renome (aba Fama)'),
-        hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, hero.lineage && hero.linPoints > 0 ? UI.chip(D.lineages[hero.lineage].icon, hero.linPoints + ' de linhagem', 'chip--gold') : null, hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
+        hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, ...linChips(hero), hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
     };
     const draw = () => {
       const tabs = UI.tabs([

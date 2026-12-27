@@ -10,6 +10,15 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .bar--lg { height: 1.55rem; } .bar--sm { height: 1rem; min-width: 5rem; } .bar--sm .bar__text { font-size: .72rem; }
 .cb-res { display: flex; align-items: center; gap: .45rem; } .cb-res .bar { flex: 1; } .cb-reslabel { font: 600 .72rem var(--font-title); letter-spacing: .1em; text-transform: uppercase; color: var(--violet); min-width: 4.2rem; }
 .cb-status { display: flex; flex-wrap: wrap; gap: .25rem; min-height: 1.35rem; }
+/* Chama da Vigília: cinco labaredas (cheia ou apagada: forma e brilho, não só cor) e o plano anunciado do rival */
+.cb-flame { display: flex; align-items: center; gap: .18rem; } .cb-flame__l { font: 600 .72rem var(--font-title); letter-spacing: .1em; text-transform: uppercase; color: #ffd257; min-width: 4.2rem; }
+.cb-flame__p { display: inline-flex; color: rgba(214,190,140,.3); } .cb-flame__p.on { color: #ffd257; filter: drop-shadow(0 0 3px #ff9a2e); } .cb-flame__p.on svg { fill: #ffb13a; }
+.cb-flame__p.pop { animation: flamepop .35s ease-out; }
+@keyframes flamepop { 40% { transform: translateY(-3px) scale(1.55); } }
+.cb-intent { display: inline-flex; align-self: flex-end; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 99px; font-size: .82rem; color: #ffe9b0; background: rgba(40,30,8,.8); border: 1px solid rgba(255,214,120,.55); }
+.cb-intent[hidden] { display: none; } .cb-intent b { color: #fff4cf; } .cb-intent.is-in { animation: intentin .25s ease-out; }
+@keyframes intentin { from { transform: translateY(-5px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cb-flame__p.pop, .cb-intent.is-in { animation: none; } }
 .cb-plate--e .cb-status { justify-content: flex-end; }
 .cb-mid { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .25rem 1.8rem .55rem; justify-self: center;
   background: radial-gradient(closest-side, rgba(10,7,5,.78), rgba(10,7,5,.5) 60%, rgba(10,7,5,0)); }   /* véu esfumado: a rodada se lê também sobre fundo claro (mármore do templo, céu de meio-dia) */
@@ -54,8 +63,10 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 @media (max-height: 460px) {
   body[data-scene='combat'] #caption { top: 8.3rem; font-size: .8rem; padding: .15rem .6rem; }
   .cb-top { grid-template-columns: minmax(0, 13rem) 1fr minmax(0, 13rem); gap: .4rem; top: 6px; } .plate { padding: .3rem .45rem; gap: .18rem; } .plate__name { font-size: .78rem; }
-  .bar--lg { height: 1.15rem; } .bar--sm { height: .8rem; } .cb-reslabel { display: none; } .cb-tell { max-width: 15rem; padding: .3rem .5rem; } .cb-tell__t span { display: none; }
+  .bar--lg { height: 1.15rem; } .bar--sm { height: .8rem; } .cb-reslabel { display: none; } .cb-flame__l { display: none; } .cb-intent { font-size: .72rem; } .cb-tell { max-width: 15rem; padding: .3rem .5rem; } .cb-tell__t span { display: none; }
   .cb-bar { bottom: 4px; padding: .3rem .4rem .35rem; gap: .3rem; } .cb-grp__t { display: none; } .act { min-width: 3.3rem; min-height: 3rem; padding: .25rem .3rem .2rem; font-size: .68rem; } .act__n { display: block; } .act__s { display: none; } .act--hero { min-width: 4.4rem; min-height: 3.4rem; }
+  /* com 5 ou 6 técnicas a barra quebrava em duas fileiras e tapava as pernas dos lutadores: nomes em duas linhas e menos vão */
+  .act { padding-left: .2rem; padding-right: .2rem; } .act__t { max-width: 3.9rem; min-width: min-content; } .cb-grp__b { gap: .18rem; flex-wrap: nowrap; } .cb-bar { padding-left: .25rem; padding-right: .25rem; }
 }
 
 /* ---------- Resultado ---------- */

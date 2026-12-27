@@ -54,6 +54,7 @@
     if ((f.cd[id] || 0) > 0) return { ok: false, why: `Recarga: ${f.cd[id]} turno(s)` };
     if (sk.cost.mp && f.mp < sk.cost.mp && !spellCover(f, sk)) return { ok: false, why: 'Mana insuficiente' };
     if (sk.hpCost && f.hp <= Math.ceil(f.d.hpMax * sk.hpCost)) return { ok: false, why: 'Vida insuficiente' };
+    if (sk.flame && (f.flame || 0) < sk.flame) return { ok: false, why: `Precisa de ${sk.flame} de Chama` };
     if (sk.cost.res && f.res < sk.cost.res) return { ok: false, why: `Precisa de ${sk.cost.res} de ${(D.styles[f.style] || {}).res ? D.styles[f.style].res.name : 'recurso'}` };
     if (sk.needs === 'shield' && !f.d.isShield) return { ok: false, why: 'Exige escudo' };
     if (sk.needs === 'bow' && !f.d.isBow) return { ok: false, why: 'Exige arco' };
@@ -65,7 +66,7 @@
       const r = skillRange(f, sk), lo = sk.dash || sk.range === 'weapon' ? 1 : r[0];            // com investida (ou arma), estar perto também serve
       if (dist(B) < lo) return { ok: false, why: 'Perto demais' };
       if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance' };
-      if (veiled(B, f)) return { ok: false, why: 'Alvo no Véu' };
+      if (veiled(B, f) && !litBy(tg, f)) return { ok: false, why: 'Alvo no Véu' };
       if (sk.dash && dist(B) > r[0] && pinOf(f)) return { ok: false, why: pinOf(f).name };
     }
     if (sk.kind === 'move' && (sk.move || sk.blink) && pinOf(f)) return { ok: false, why: pinOf(f).name };
@@ -102,7 +103,7 @@
     if (mc && f.mp < mc) return { ok: false, why: `Sem fôlego: o tiro do Sopro pede ${mc} de mana` };
     const r = weaponRange(f);
     if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance — avance' };
-    if (veiled(B, f)) return { ok: false, why: 'Alvo no Véu — chegue perto' };
+    if (veiled(B, f) && !litBy(other(B, f), f)) return { ok: false, why: 'Alvo no Véu — chegue perto' };
     return { ok: true, close: dist(B) < r[0] };            // colado numa arma de longe: vale, mas com dano e precisão reduzidos
   }
 
@@ -113,7 +114,7 @@
     if (!(f.throws > 0)) return { ok: false, why: f.thrEmpty ? 'Pistola descarregada: recarrega dormindo num quarto de taverna' : T.wet ? 'O tiro desta luta já saiu' : 'Acabaram os arremessos desta luta' };
     if (dist(B) < T.range[0]) return { ok: false, why: 'Perto demais' };
     if (dist(B) > T.range[1]) return { ok: false, why: 'Fora de alcance' };
-    if (veiled(B, f)) return { ok: false, why: 'Alvo no Véu' };
+    if (veiled(B, f) && !litBy(other(B, f), f)) return { ok: false, why: 'Alvo no Véu' };
     return { ok: true };
   }
   /** Trocar de arma (#116): a da mão vai para as costas e a secundária vem para a mão. Gasta o turno, como no jogo antigo, mas aqui a
@@ -139,7 +140,7 @@
     const sh = shoveLegal(B, f), wall = !canRetreat(B, f);      // na borda e colado, o mesmo botão empurra (shove: a interface troca nome e ícone)
     out.push({ type: 'retreat', id: 'retreat', shove: wall && dist(B) <= 1, ok: (wall ? sh.ok : true) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? `${tr.label || 'Prova'}: sem recuar` : rooted ? rooted.name : sh.why });
     out.push({ type: 'hold', id: 'hold', ok: true });
-    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = `${tr.label || 'Prova'}: sem itens`; } else if (it.use.heal && f.status.feral) { ok = false; why = 'A fera não bebe poção'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.heal && potionBan(B, f)) { ok = false; why = potionBan(B, f); } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
+    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = `${tr.label || 'Prova'}: sem itens`; } else if (it.use.heal && f.status.feral) { ok = false; why = 'A fera não bebe poção'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.heal && potionBan(B, f)) { ok = false; why = potionBan(B, f); } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f) && !litBy(other(B, f), f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
     return out;
   }
 
@@ -194,6 +195,13 @@
     const o = other(B, f); if (o && o.d) for (const r of o.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeHeal && !B.over) def.onFoeHeal({ B, f: o, t: f, n, src, rt: r.rt }); }
     return n;
   }
+
+  // ---------- Chama (Vigília, src/game/lineage.js) e a marca da aurora ----------
+  function addFlame(B, f, n) {
+    if (!f.flameMax) return; const v = clamp(f.flame + n, 0, f.flameMax); if (v === f.flame) return;
+    const d = v - f.flame; f.flame = v; emit(B, { t: 'flame', side: f.side, value: v, max: f.flameMax, d });
+  }
+  const litBy = (t, a) => !!(t && t.status.lit && t.status.lit.src === a.side);      // Alumiado por quem bate: não se esconde dele
 
   // ---------- recurso do estilo (Combo, Fluxo, Postura, Tensão) ----------
   function resEvent(B, f, ev, x = {}) {
@@ -301,8 +309,8 @@
     const forced = breach || o.noMiss || sk.special === 'quake' || (sk.special === 'void_rush' && a.res >= 5) || (sk.special === 'patience_shot' && a.res >= 4) || o.free;
     let hit;
     if (forced) hit = true;
-    else if (has(d, 'evade')) hit = false;
-    else if (has(d, 'veil') && B.rng.chance(0.5)) hit = false;      // Véu (Sombras): de perto, metade dos golpes acerta só a sombra
+    else if (has(d, 'evade') && !litBy(d, a)) hit = false;
+    else if (has(d, 'veil') && !litBy(d, a) && B.rng.chance(0.5)) hit = false;      // Véu (Sombras): de perto, metade dos golpes acerta só a sombra
     else hit = B.rng.float(0, 100) < clamp(accOf(B, a, sk) - dodgeOf(B, d), 25, 99);
     if (!hit) {
       emit(B, { t: 'miss', src: a.side, dst: d.side, skill: sk.id, evaded: has(d, 'evade'), i: o.i });
@@ -314,7 +322,7 @@
     }
     // Imagem Espelhada: o golpe que acertaria pode acertar uma imagem, que se desfaz — com 2 imagens a chance é 2/3, com 1 é 1/2
     // (o atacante não sabe qual é a verdadeira). Armadilhas e sangramentos não passam por aqui.
-    if (has(d, 'mirror') && !o.trap && B.rng.chance(d.status.mirror.stacks / (d.status.mirror.stacks + 1))) {
+    if (has(d, 'mirror') && !o.trap && !litBy(d, a) && B.rng.chance(d.status.mirror.stacks / (d.status.mirror.stacks + 1))) {
       const m = d.status.mirror; m.stacks--;
       if (m.stacks <= 0) removeStatus(B, d, 'mirror'); else emit(B, { t: 'status', side: d.side, id: 'mirror', on: true, turns: m.turns, stacks: m.stacks });
       emit(B, { t: 'ench', id: 'espelho', side: d.side, src: a.side, left: Math.max(0, m.stacks) });
@@ -330,7 +338,7 @@
     if (a.style === 'colosso') bon += a.res * (0.04 + (P.comboDmg || 0));
     if (a.style === 'predador' && dist(B) >= 3) bon += a.res * (0.03 + (P.tensionDmg || 0));
     if (a.origin === 'orc' && a.hp / A.hpMax < 0.5) bon += 0.10;
-    if (has(d, 'marked')) bon += 0.15; if (has(d, 'exposed')) bon += 0.25;
+    if (has(d, 'marked')) bon += 0.15; if (litBy(d, a)) bon += 0.15; if (has(d, 'exposed')) bon += 0.25;
     if (has(a, 'fear')) bon -= 0.2;
     if (has(a, 'tired')) bon -= a.status.tired.stacks * (a.status.tired.power || 0.06);      // Runa do Cerco: o braço cansou na guarda
     // peças novas que carregam o próximo golpe da arma: Impulso (avançou antes), Juramento (feitiços antes). Gastam-se no golpe.
@@ -669,6 +677,12 @@
       emit(B, { t: 'ench', id: 'sl_mimic', side: f.side, skill: m.id }); sk = m; f.flags.mimicRound = B.round;
     } else if (sk.id !== 'strike' && sk.kind !== 'heal') { f.flags.lastSkill = sk.id; f.flags.lastSkillRound = B.round; if (Game.subOnFoeSkill) Game.subOnFoeSkill(B, t); }
     if (sk.id !== 'strike') f.flags.casts = (f.flags.casts || 0) + 1;      // o voto "Sem técnica" quebra com qualquer habilidade
+    // Chama: paga antes de sair (a Lança queima a que houver e cresce com ela)
+    let burnt = 0; if (sk.flame && f.flameMax) { burnt = sk.flameAll ? f.flame : Math.min(sk.flame, f.flame); addFlame(B, f, -burnt); }
+    if (sk.kind === 'candle') {
+      emit(B, { t: 'cast', side: f.side, skill: sk.id });
+      B.candles = B.candles.filter(k => k.owner !== f.side); B.candles.push({ owner: f.side, cell: f.pos, turns: 4 }); emit(B, { t: 'candle', what: 'lit', side: f.side, cell: f.pos }); return;
+    }
     if (sk.kind === 'heal') { const n = Math.round(f.d.hpMax * sk.heal * (1 + f.d.m.magicMul) + f.d.at.int * 0.8); emit(B, { t: 'cast', side: f.side, skill: sk.id }); heal(B, f, n, sk.id); return; }
     if (sk.kind === 'buff' && sk.cleanse) for (const id of Object.keys(f.status)) if (cleansable(id)) removeStatus(B, f, id);
     if (sk.kind === 'buff' && sk.mpGain) { f.mp = Math.min(f.d.mpMax, f.mp + sk.mpGain); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
@@ -712,6 +726,9 @@
     // tem pesados, avisava um a cada 2 turnos e o herói passava metade da luta guardando (46 turnos com o Predador hábil)
     if (sk.heavy && t.guard) f.flags.whiffRound = B.round;
     let mulMul = 1, flat = 0; const spent = f.res;
+    if (sk.flameAll) mulMul *= (sk.mult + sk.flameAll * burnt) / sk.mult;
+    // Amanhecer: o dia nasce na arena antes do golpe — quem vivia da noite e da lua perde o bônus pelo resto da luta
+    if (sk.dawn) { B.night = false; B.moon = null; B.dawned = true; B.dawnSide = f.side; emit(B, { t: 'dawn', side: f.side }); if (t.status.veil) removeStatus(B, t, 'veil'); }
     if (sk.special === 'quake') { mulMul = 1 + 0.25 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'combo', value: 0, max: 10 }); }
     else if (sk.special === 'void_rush') { mulMul = 1 + 0.2 * spent; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'flow', value: 0, max: 8 }); }
     else if (sk.special === 'retained_fury') { flat = f.stored * 0.7; f.stored = 0; f.res = 0; emit(B, { t: 'res', side: f.side, id: 'stance', value: 0, max: 8 }); }
@@ -722,6 +739,7 @@
     for (let i = 0; i < (sk.hits || 1) && !B.over; i++) {
       const rr = resolveHit(B, f, t, sk, { i, mulMul, flat, heavy: !!sk.heavy });
       if (rr.hit && i === 0 && eaten && eaten.length && !B.over) { emit(B, { t: 'ench', id: 'tempestade', side: f.side, dst: t.side, n: eaten.length }); for (const id of eaten) removeStatus(B, t, id); }
+      if (rr.hit && i === 0 && sk.dawn && !B.over && Game.isDark && Game.isDark(t)) addStatus(B, t, 'stun', 1, { src: f });
       if (rr.hit && i === 0) { flat = 0; if (sk.special === 'quake' && spent >= 5) addStatus(B, t, 'stun', 1, { src: f }); if (sk.special === 'patience_shot' && spent >= 4 && f.d.pass.markOnPatience) addStatus(B, t, 'marked', 3, { src: f }); }
       if (t.hp <= 0) break;
     }
@@ -818,6 +836,7 @@
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
     B.cast = (f, sk) => { if (!B.over) castSkill(B, f, sk); };          // a Máscara do Espelho lança a técnica copiada
     B.raiseMinion = (f, frac) => raiseMinion(B, f, frac);              // o Rei da Cova chama os súditos (src/game/king.js)
+    B.candles = []; B.addFlame = (f, n) => addFlame(B, f, n);          // Vigília: velas no chão e a Chama
     // quem começa: maior agilidade (empate: o jogador). A Marca da Caça (src/game/trials.js) faz começar sempre — se os dois têm, volta à agilidade.
     const fp = B.p.d.m.firstMove > 0, fe = B.e.d.m.firstMove > 0;
     B.turnOf = fp && !fe ? 'p' : fe && !fp ? 'e' : B.e.d.at.agi > B.p.d.at.agi + 4 ? 'e' : 'p';
@@ -839,6 +858,34 @@
     if (Game.torchCheck) Game.torchCheck(B);          // quem já entra com a Tocha na mão apaga a regra da criatura desde o começo
     const o = B.out; B.out = null; return o;
   }
+  // ---------- ver o próximo golpe (Olhos da Vigília) ----------
+  // A IA decide na vez do jogador e o oponente mantém o plano se ainda puder: é isso que torna a informação útil (dá para sair do
+  // alcance, guardar, calar). A conta é feita como se o turno dele já tivesse começado (mana e recargas) e não deixa rastro nele.
+  function peekFoe(B) {
+    const e = B.e; B.intent = null;
+    if (!B.p.flags.foresee || e.hp <= 0) return;
+    let a;
+    if (e.charging) a = { type: 'skill', id: e.charging.skill, charging: true };
+    else if (has(e, 'stun')) a = { type: 'stunned' };
+    else {
+      const flags = e.flags, mp = e.mp, cd = e.cd;
+      e.flags = Object.assign({}, flags); e.cd = Object.assign({}, cd); e.mp = Math.min(e.d.mpMax, mp + e.d.mpRegen);
+      for (const k in e.cd) if (e.cd[k] > 0) e.cd[k]--;
+      a = Game.AI.choose(B, e); e.flags = flags; e.mp = mp; e.cd = cd; B.intent = a;
+    }
+    emit(B, { t: 'intent', type: a.type, id: a.id, charging: !!a.charging });
+  }
+  /** O plano anunciado, se ainda vale; senão ele escolhe de novo (e a tela diz que mudou). */
+  function foeChoice(B, f) {
+    const plan = B.intent; B.intent = null;
+    if (!plan) return Game.AI.choose(B, f);
+    if (options(B, f).some(o => o.type === plan.type && o.id === plan.id && o.ok)) {
+      f.flags.lastGuard = plan.type === 'guard'; if (plan.type === 'skill' && D.skills[plan.id].heavy) f.flags.lastHeavyRound = B.round;
+      return plan;
+    }
+    const a = Game.AI.choose(B, f); if (a.type !== plan.type || a.id !== plan.id) emit(B, { t: 'text', side: f.side, text: 'Mudou de ideia', icon: 'eye' });
+    return a;
+  }
   function advance(B) {
     const out = B.out = [];
     let guardN = 0;
@@ -850,9 +897,9 @@
         if (r === 'skip') { endTurn(B, f); continue; }
         if (r === 'release') { releaseCharge(B, f); if (B.over) break; afterAction(B, f, true); continue; }
       }
-      if (f.side === 'p') { B.waiting = true; break; }
+      if (f.side === 'p') { peekFoe(B); B.waiting = true; break; }
       // a investida: a primeira ação de quem veio para cima é o golpe (a IA poderia guardar ou beber antes)
-      const a = B.charged === 1 && f.side === 'e' && strikeLegal(B, f).ok ? { type: 'strike', id: 'strike' } : Game.AI.choose(B, f);
+      const a = B.charged === 1 && f.side === 'e' && strikeLegal(B, f).ok ? { type: 'strike', id: 'strike' } : f.side === 'e' ? foeChoice(B, f) : Game.AI.choose(B, f);
       if (f.side === 'e') B.charged = B.charged && 2; perform(B, f, a); if (B.over) break;
       afterAction(B, f, !!ENDS_TURN[a.type], a.type);
     }
