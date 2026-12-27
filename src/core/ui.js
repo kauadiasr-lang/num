@@ -23,13 +23,16 @@
       });
       doc.addEventListener('pointerout', e => { if (lastHover && !lastHover.contains(e.relatedTarget)) lastHover = null; });
       doc.addEventListener('click', e => {
+        if (this._held && this._held.contains(e.target)) { this._held = null; e.preventDefault(); e.stopImmediatePropagation(); return; }   // segurou para ler: soltar não age
         const b = e.target.closest && e.target.closest('.btn,[data-sfx]'); if (!b) return;
         if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); e.stopImmediatePropagation(); AoB.Audio.play('ui_deny'); this.shake(b); const why = b.dataset.why; if (why) this.toast(why, { icon: 'lock', kind: 'warn' }); return; }
         const sfx = b.dataset.sfx; if (sfx === 'none') return;
         AoB.Audio.play(sfx ? 'ui_' + sfx : 'ui_click', { vol: 0.9 });
       }, true);
-      doc.addEventListener('focusin', e => { if (!this._quiet) this._tipFor(e.target); }); doc.addEventListener('focusout', () => this.hideTip());
-      doc.addEventListener('pointerover', e => this._tipFor(e.target)); doc.addEventListener('pointerout', e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('[data-tip]')) this.hideTip(); });
+      doc.addEventListener('focusin', e => { if (!this._quiet && !(doc.body.dataset.input === 'touch' && this._inFightBar(e.target))) this._tipFor(e.target); }); doc.addEventListener('focusout', () => this.hideTip());
+      doc.addEventListener('pointerover', e => { if (e.pointerType !== 'touch' || !this._inFightBar(e.target)) this._tipFor(e.target); });
+      doc.addEventListener('pointerout', e => { if (!(e.pointerType === 'touch' && this._tipStays(e.target)) && (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('[data-tip]'))) this.hideTip(); });
+      this._touchTips();
       AoB.bus.on('caption', t => this.caption(t));
       // gravação recusada pelo navegador (as duas casas do save): o aviso fica bastante tempo e diz o que fazer
       AoB.bus.on('storage-fail', () => { if (!this._warnedStorage) { this._warnedStorage = true; this.toast('O navegador recusou gravar o jogo: o progresso desta sessão pode se perder. Use "Baixar cópia" em Seus heróis (título) para guardar o herói num arquivo.', { icon: 'info', kind: 'bad', ms: 14000 }); } });
@@ -238,7 +241,30 @@
       let x = r.left + r.width / 2 - tr.width / 2, y = r.top - tr.height - 10; if (y < 6) y = r.bottom + 10;
       x = AoB.clamp(x, 6, g.innerWidth - tr.width - 6); tip.style.transform = `translate(${x}px, ${y}px)`;
     },
-    hideTip() { this._tipEl.classList.remove('is-on'); },
+    hideTip() { g.clearTimeout(this._tipOff); this._tipEl.classList.remove('is-on'); },
+    _inFightBar(t) { return !!(t && t.closest && t.closest('.cb-bar button')); },
+    /** Dica que continua depois que o dedo sai: a de quem só informa (ícone de estado, selo) e a da barra de luta. Nos outros botões
+     *  vale o de sempre. */
+    _tipStays(t) { const n = t && t.closest && t.closest('[data-tip]'); return !!n && (!n.closest('button') || this._inFightBar(n)); },
+    /** No dedo não existe "passar por cima". Tocar num botão da luta AGE, e a dica que abria junto ficava tapando o golpe: agora ali
+     *  tocar age calado e SEGURAR lê sem agir. Num ícone de estado, num selo ou num botão travado da luta, o toque mostra a dica e
+     *  ela fica até o próximo toque (antes, no ícone, sumia no instante em que o dedo saía). */
+    _touchTips() {
+      doc.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'touch') return;
+        g.clearTimeout(this._holdT); g.clearTimeout(this._tipOff); this._held = null;
+        const n = e.target.closest && e.target.closest('[data-tip]'); if (!n || !n.dataset.tip) { this.hideTip(); return; }
+        if (!this._tipStays(n)) return;
+        if (this._inFightBar(n) && n.getAttribute('aria-disabled') !== 'true') { this.hideTip(); this._holdT = g.setTimeout(() => { this._held = n; this._tipFor(n); }, 420); return; }
+        this._tipFor(n); this._tipOff = g.setTimeout(() => this.hideTip(), 6000);
+      }, true);
+      doc.addEventListener('pointerup', () => {
+        g.clearTimeout(this._holdT); if (!this._held) return;
+        const n = this._held; this.hideTip(); g.setTimeout(() => { if (this._held === n) this._held = null; }, 350);   // sem 'click' depois, a trava se desfaz sozinha
+      }, true);
+      doc.addEventListener('pointercancel', () => { g.clearTimeout(this._holdT); this._held = null; this.hideTip(); }, true);   // o dedo virou rolagem
+      doc.addEventListener('contextmenu', e => { if (this._inFightBar(e.target)) e.preventDefault(); });   // segurar não abre o menu do navegador
+    },
     /** Foco dado pelo jogo (não pelo jogador) não deve abrir dica: ela cobriria a tela sem ninguém ter pedido. */
     focusQuiet(node) { this._quiet = true; try { node.focus({ preventScroll: true }); } finally { this._quiet = false; } },
     tipHtml(node, html) { node.dataset.tip = html; return node; },

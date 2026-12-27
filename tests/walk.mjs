@@ -1163,6 +1163,39 @@ const STEPS = [
     await t.layout('luta com o Rei'); 
     await fightToEnd(p);
   }],
+  ['dedo', async (p, t) => {
+    // A dica na barra da luta (src/core/ui.js, _touchTips): no dedo, tocar age sem abrir nada, segurar lê sem agir e ícone de
+    // estado mostra o efeito. No computador, passar o mouse e o teclado continuam abrindo. E os números das barras finas cabem.
+    await newRun(p, { level: 12, time: 14, city: 'porto' });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(500); await closeTips(p);
+    await go(p, 'combat', 'G.quickDuels(window.__st)[0]'); await t.scene('combat', 8000);
+    const myTurn = async () => { await p.waitForFunction(() => __aob.combat.phase === 'input', null, { timeout: 30000 }); await p.waitForTimeout(350); await closeTips(p); await p.waitForTimeout(150); };
+    await myTurn(); await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = B.e.d.hpMax = 4000; B.p.hp = B.p.d.hpMax = 4000; });   // a prova é da dica: ninguém pode cair no meio
+    const open = () => p.evaluate(() => document.getElementById('tooltip').classList.contains('is-on'));
+    const round = () => p.evaluate(() => __aob.combat.B.round);
+    const guard = p.locator('.cb-bar .act:has-text("Guardar")'), mid = async () => { const r = await guard.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+    t.check('o texto das barras finas cabe dentro da barra', await p.evaluate(() => [...document.querySelectorAll('.plate .bar--sm')].every(b => b.clientHeight >= parseFloat(getComputedStyle(b.querySelector('.bar__text')).fontSize))));
+    if (await p.evaluate(() => navigator.maxTouchPoints > 0)) {
+      const cdp = await p.context().newCDPSession(p), [x, y] = await mid(), r0 = await round();
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await p.waitForTimeout(800);
+      t.check('segurar o dedo mostra a explicação', await open()); await t.shot('segurando');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await p.waitForTimeout(600);
+      t.check('e soltar não gasta o turno', await round() === r0 && await p.evaluate(() => __aob.combat.phase) === 'input' && !await open(), await round());
+      await p.touchscreen.tap(...await mid()); await p.waitForTimeout(500);
+      // agiu = a vez saiu de mim (ou já voltou, numa rodada nova); o número da rodada sozinho só muda depois do golpe do rival
+      const after = await p.evaluate(() => ({ phase: __aob.combat.phase, round: __aob.combat.B.round }));
+      t.check('tocar age, sem abrir explicação por cima da luta', !await open() && (after.phase !== 'input' || after.round > r0), after); await t.shot('tocou');
+      await myTurn(); await p.evaluate(() => __aob.combat.play([{ t: 'status', side: 'p', id: 'bleed', on: true, turns: 3, stacks: 1 }])); await p.waitForTimeout(700); await myTurn();
+      await p.locator('.plate .status').first().tap(); await p.waitForTimeout(500);
+      t.check('tocar num ícone de estado explica o efeito', await open()); await t.shot('icone');
+      await p.touchscreen.tap(Math.round(p.viewportSize().width / 2), Math.round(p.viewportSize().height * 0.45)); await p.waitForTimeout(300);
+      t.check('tocar fora fecha', !await open());
+    } else {
+      await guard.hover(); await p.waitForTimeout(300); t.check('passar o mouse ainda mostra a explicação', await open()); await t.shot('mouse');
+      await p.mouse.move(5, 300); await p.waitForTimeout(300); t.check('e tirar o mouse fecha', !await open());
+      await p.keyboard.press('Shift'); await guard.focus(); await p.waitForTimeout(200); t.check('o foco pelo teclado também explica', await open());
+    }
+  }],
   ['osso', async (p, t) => {
     // A arma de osso do Rei (src/game/king.js, Encantamento Fixo): a linha da peça no inventário, o arcanista recusando, a luta
     // com marcas e o cartão de resultado de uma vitória sobre o Rei (pelo caminho de verdade: Game.applyFightResult).

@@ -43,7 +43,7 @@
           { icon: 'sword', name: 'Arena', text: 'A Escada da liga com os campeões, os duelos rápidos e o torneio da semana. Contratos, cartaz de procurado e bicos ficam no Quadro da Cidade.' },
           { icon: 'coin', name: 'Recompensa', text: 'Vencer dá ouro e experiência. Contratos cumpridos pagam a mais. Campeões deixam peças raras.' },
           { icon: 'star', name: 'Evolução', text: 'Cada nível dá 3 pontos de atributo e 1 de estilo. Vença o campeão da liga para subir.' }] },
-      { title: 'Controles', intro: touch ? 'No toque: o direcional anda, o botão Usar entra e conversa, e cada ação da luta tem o seu botão.' : 'Todas as teclas podem ser trocadas em Configurações → Controles.',
+      { title: 'Controles', intro: touch ? 'No toque: o direcional anda, o botão Usar entra e conversa, e cada ação da luta tem o seu botão. Segure um botão da luta para ler o que ele faz, sem agir; toque num ícone de estado para ver o efeito.' : 'Todas as teclas podem ser trocadas em Configurações → Controles.',
         entries: touch ? [] : [
           ctl('left', 'Andar / Recuar', 'Na praça, anda. Na luta, recua.'), ctl('right', 'Andar / Avançar', 'Na praça, anda. Na luta, avança.'),
           ctl('run', 'Correr', 'Segure para correr pela praça.'), ctl('interact', 'Usar', 'Entra num lugar ou conversa com quem está perto.'),

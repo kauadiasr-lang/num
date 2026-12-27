@@ -1645,6 +1645,16 @@ Desenho: `src/render/body.js` (`drawBoneCrown`, em duas camadas; `_lostHeadArt`)
 
 Teste: `tests/walk.mjs`, passo `reiluta`: sobe de mãos nuas, a arma sobe do chão e chega à mão ainda na abertura, a coroa e a crista estão lá, o súdito não tem focinho nem coroa e leva os golpes, a coroa voa e volta, e a cabeça para no chão perto do corpo.
 
+### 4.59 Dicas no toque e barras finas
+
+No celular não existe "passar por cima". Tocar num botão da luta abria a explicação junto com a ação e ela tapava o golpe; num ícone de estado, a explicação sumia quando o dedo saía. Regra atual (`src/core/ui.js`, `_touchTips`):
+
+- **Botão da luta:** tocar age, sem abrir nada. Segurar (0,4 s) mostra a explicação, e soltar **não** age.
+- **Botão travado, ícone de estado e selo:** tocar mostra a explicação; ela fecha no próximo toque (ou em 6 s).
+- **Botões fora da luta, mouse e teclado:** como antes.
+
+A barra fina (mana e recurso de estilo) no celular deitado passou de 0,8 para 0,95 rem: o número era cortado. Teste: `tests/walk.mjs`, passo `dedo` (toque de verdade no celular; mouse e teclado no computador).
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
@@ -1666,7 +1676,7 @@ Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para
 |---|---|---|
 | `node tests/verify.js` | 1685 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
 | `node tests/bots.js` | campanha inteira jogada por bots (cuidadoso, médio, descuidado) nos 4 estilos | ~11 s |
-| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área). São 33 passos; `--part 1/2` e `--part 2/2` com `--sizes` rodam em processos separados ao mesmo tempo | ~21 min em um processo |
+| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área). São 34 passos; `--part 1/2` e `--part 2/2` com `--sizes` rodam em processos separados ao mesmo tempo | ~21 min em um processo |
 
 `verify.js` foi conferido quebrando o motor de propósito: sem a ação livre do Lampejo, sem o puxão do Poço, sem o bônus da
 Tempestade e sem a absorção da Imagem, cada um faz o teste falhar. A checagem de layout do `walk.mjs` achou, na primeira rodada,
