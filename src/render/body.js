@@ -618,13 +618,17 @@
         if (n === 'torso' && this._hairBack) this._hairBack(c, ctx);
         if (n === 'armB_lo') {                                   // a arma passa POR BAIXO da mão que a segura (o punho cobre o cabo)
           const h = rig.hand; c.save(); c.scale(1 / wx, 1);
-          if (eq.cls === 'fist') this._tipLocal = { x: h.x * wx + 6, y: h.y };   // o punho do desenho já está lá: só guardamos a ponta para faíscas e rastros
+          if (eq.cls === 'fist') { this._tipLocal = { x: h.x * wx + 6, y: h.y }; this._auraW = null; }   // o punho do desenho já está lá: só guardamos a ponta para faíscas e rastros
           else this._weapon(c, h.x * wx, h.y, P, wmt, shade(wmt, -0.4), skin, rig.bhand.x * wx, rig.bhand.y, rig.sh.x * wx, rig.sh.y);
           c.restore();
         }
         part(c, S, atlas, lvl, T, n);
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
-        if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons) R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo');
+        if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons) {
+          const E = eq.ench && AoB.Data.enchants && AoB.Data.enchants[eq.ench];
+          const w = R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo', E ? { glow: E.glow, id: E.id, t: this.t } : null);
+          if (w && n === 'armB_lo') { w.x *= wx; this._auraW = w; }
+        }
         if (n === 'torso') this._torsoGear(c, ctx);
         else if (n === 'head') { this._faceArt(c, ctx, 'faces'); if (this.look.mask) this._mask(c, ctx); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (this.look.leaf) this._leafCrown(c, ctx); if (this.look.shade) this._wisps(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
         else if (n === 'armB_up') this._armGear(c, ctx);

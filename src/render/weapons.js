@@ -661,6 +661,145 @@
   /** A arma parada em osso, no quadro dela (o transformado): o desenho, os tons, as marcas e o que volta por cima. */
   function boneArt(o, d, cls, tier, tag, k) { d.draw(o, k); boneTone(o, tag); boneMarks(o, cls, d, tier); if (d.boneTop) d.boneTop(o); }
 
+  // ---------- aura do encantamento ----------
+  // Antes era um traço reto no eixo da arma: no machado corria pelo cabo e deixava a lâmina de fora, no arco ficava solto no ar.
+  // Agora a aura sai do desenho de cada peça: a silhueta da lâmina ou da cabeça vira (1) um halo no formato exato dela, atrás, e
+  // (2) um contorno em volta, por onde a energia corre e de onde saem as partículas. Tudo é calculado uma vez por arma e cor;
+  // por quadro é um carimbo e poucos traços.
+  const AURA_FROM = { sword: 3.5, dagger: 2.5, axe: 17, hammer: 20, spear: 36, staff: 33, whip: 1, torch: 14 };   // onde começa: a lâmina, não o cabo na mão (sem entrada: a peça toda)
+  const AURA_Q = 4, AURA_PAD = 9, AURA = new Map();
+  const rgbOf = g => { const m = /(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(g || ''); return m ? `${m[1]},${m[2]},${m[3]}` : '255,220,140'; };
+  /** Contorno de fora (lista de pixels, em ordem) da maior mancha da máscara. */
+  function traceLoop(mask, W0, H0) {
+    const lab = new Int32Array(W0 * H0), stack = []; let best = 0, bestN = 0, id = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i] || lab[i]) continue; let n = 0; lab[i] = ++id; stack.push(i);
+      while (stack.length) { const p = stack.pop(); n++; for (const q of [p - 1, p + 1, p - W0, p + W0]) if (q >= 0 && q < mask.length && mask[q] && !lab[q]) { lab[q] = id; stack.push(q); } }
+      if (n > bestN) { bestN = n; best = id; }
+    }
+    if (!best) return [];
+    let s = 0; while (lab[s] !== best) s++;
+    const D8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]], at = (x, y) => x >= 0 && y >= 0 && x < W0 && y < H0 && lab[y * W0 + x] === best;
+    const sx = s % W0, sy = (s / W0) | 0, out = [[sx, sy]]; let x = sx, y = sy, back = 4;
+    for (let step = 0; step < 8000; step++) {
+      let found = -1; for (let i = 1; i <= 8; i++) { const d = (back + i) % 8; if (at(x + D8[d][0], y + D8[d][1])) { found = d; break; } }
+      if (found < 0) break; x += D8[found][0]; y += D8[found][1]; back = (found + 4) % 8;
+      if (x === sx && y === sy) break; out.push([x, y]);
+    }
+    return out;
+  }
+  /** { halo, x, y, w, h, pts: [{x, y, nx, ny}], bow } em unidades do quadro da arma, ou null (peça sem desenho).
+   *  glow: a cor do encantamento ('rgba(r,g,b,'); bone: a cópia de osso do Rei (o contorno é o do osso). */
+  function aura(cls, tier, glow, bone) {
+    const t = Math.max(0, Math.min(4, tier | 0)), isFist = cls === 'fist', d = isFist ? null : W[`${cls}_${t}`], b = BB[cls];
+    if (!useStamp || !b || (isFist ? !FISTS[t] : !d)) return null;
+    const rgb = rgbOf(glow), key = `${cls}_${t}:${bone || ''}:${rgb}`; if (AURA.has(key)) return AURA.get(key);
+    const x0 = b[0] - AURA_PAD, y0 = b[1] - AURA_PAD, x1 = (d && !d.bow ? d.tip + b[2] : b[2]) + AURA_PAD, y1 = b[3] + AURA_PAD, Wd = Math.ceil((x1 - x0) * AURA_Q), Ht = Math.ceil((y1 - y0) * AURA_Q);
+    const art = AoB.canvas(Wd, Ht), o = art.getContext('2d', { willReadFrequently: true });
+    o.scale(AURA_Q, AURA_Q); o.translate(-x0, -y0);
+    if (isFist) FISTS[t](o, x => x); else if (bone) boneArt(o, d, cls, t, bone, K0); else d.draw(o, K0);
+    const img = o.getImageData(0, 0, Wd, Ht), px = img.data, from = AURA_FROM[cls];
+    if (from !== undefined) for (let y = 0; y < Ht; y++) for (let x = 0; x < Wd; x++) {      // o brilho entra aos poucos a partir da guarda
+      const i = (y * Wd + x) * 4 + 3, u = x / AURA_Q + x0; if (px[i]) px[i] = u < from ? 0 : u < from + 5 ? Math.round(px[i] * (u - from) / 5) : px[i];
+    }
+    o.setTransform(1, 0, 0, 1, 0, 0); o.putImageData(img, 0, 0);
+    // o contorno: a silhueta engordada um tiquinho (junta as frestas e a energia corre por fora do traço)
+    const R0 = Math.round(1.3 * AURA_Q), disk = []; for (let y = -R0; y <= R0; y++) for (let x = -R0; x <= R0; x++) if (x * x + y * y <= R0 * R0) disk.push([x, y]);
+    const solid = new Uint8Array(Wd * Ht), mask = new Uint8Array(Wd * Ht);
+    for (let i = 0; i < solid.length; i++) solid[i] = px[i * 4 + 3] > 90 ? 1 : 0;
+    for (let y = 1; y < Ht - 1; y++) for (let x = 1; x < Wd - 1; x++) {
+      const i = y * Wd + x; if (!solid[i]) continue; mask[i] = 1;
+      if (solid[i - 1] && solid[i + 1] && solid[i - Wd] && solid[i + Wd]) continue;
+      for (const [dx, dy] of disk) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < Wd && Y < Ht) mask[Y * Wd + X] = 1; }
+    }
+    const loop = traceLoop(mask, Wd, Ht); if (loop.length < 12) return null;
+    // um ponto a cada ~1,4 unidade, alisado
+    const raw = []; let acc = 0, last = loop[0]; raw.push(last);
+    for (const p of loop) { acc += Math.hypot(p[0] - last[0], p[1] - last[1]); last = p; if (acc >= 1.4 * AURA_Q) { raw.push(p); acc = 0; } }
+    let q = raw.map(p => [x0 + (p[0] + 0.5) / AURA_Q, y0 + (p[1] + 0.5) / AURA_Q]);
+    for (let k = 0; k < 2; k++) q = q.map((p, i) => { const a = q[(i - 1 + q.length) % q.length], z = q[(i + 1) % q.length]; return [(a[0] + p[0] * 2 + z[0]) / 4, (a[1] + p[1] * 2 + z[1]) / 4]; });
+    let area = 0; q.forEach((p, i) => { const z = q[(i + 1) % q.length]; area += p[0] * z[1] - z[0] * p[1]; });
+    const sg = area >= 0 ? 1 : -1;
+    const pts = q.map((p, i) => { const a = q[(i - 2 + q.length) % q.length], z = q[(i + 2) % q.length], tx = z[0] - a[0], ty = z[1] - a[1], L = Math.hypot(tx, ty) || 1; return { x: p[0], y: p[1], nx: sg * ty / L, ny: -sg * tx / L }; });
+    // o halo: só a sombra borrada da silhueta (desenhada fora da tela, a sombra volta para o lugar); uma passada larga e duas
+    // justas. Em meia resolução (é borrado mesmo) e recortado: cada pixel transparente também custa no carimbo de cada quadro
+    const hw = Math.ceil(Wd / 2), hh = Math.ceil(Ht / 2), full = AoB.canvas(hw, hh), h = full.getContext('2d', { willReadFrequently: true }); h.shadowColor = `rgb(${rgb})`; h.shadowOffsetX = hw * 2;
+    h.shadowBlur = 12; h.drawImage(art, -hw * 2, 0, hw, hh); h.drawImage(art, -hw * 2, 0, hw, hh); h.shadowBlur = 4; h.drawImage(art, -hw * 2, 0, hw, hh); h.drawImage(art, -hw * 2, 0, hw, hh);
+    const hd = h.getImageData(0, 0, hw, hh).data; let l = hw, tp = hh, r = 0, bt = 0;
+    for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) if (hd[(y * hw + x) * 4 + 3] > 7) { if (x < l) l = x; if (x > r) r = x; if (y < tp) tp = y; if (y > bt) bt = y; }
+    if (r < l) return null;
+    const halo = AoB.canvas(r - l + 1, bt - tp + 1); halo.getContext('2d').drawImage(full, -l, -tp);
+    // o fio fixo em volta da peça vai junto no halo: traçá-lo a cada quadro custava mais que o halo inteiro
+    const hk = AURA_Q / 2, o2 = halo.getContext('2d'); o2.setTransform(hk, 0, 0, hk, -x0 * hk - l, -y0 * hk - tp); o2.strokeStyle = `rgba(${rgb},0.5)`; o2.lineWidth = 1.1; o2.lineJoin = 'round';
+    o2.beginPath(); for (const p of pts) o2.lineTo(p.x, p.y); o2.closePath(); o2.stroke();
+    const A = { halo, x: x0 + l / hk, y: y0 + tp / hk, w: halo.width / hk, h: halo.height / hk, pts, rgb, bow: !!(d && d.bow) };
+    AURA.set(key, A); if (AURA.size > 40) AURA.delete(AURA.keys().next().value);
+    return A;
+  }
+  /** O halo, atrás da arma (no quadro dela; wa = o ângulo do braço, que o arco desfaz para ficar em pé). */
+  function auraBack(c, A, t, wa) {
+    c.save(); if (A.bow) c.rotate(-wa - 0.02);
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.68 + 0.22 * Math.sin(t * 4.2); c.drawImage(A.halo, A.x, A.y, A.w, A.h); c.restore();
+  }
+  const hash = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+  /** Um cometa que dá a volta na arma: a cauda em três trechos, cada vez mais forte, e a cabeça clara. */
+  function comet(c, pts, head, len, rgb, wid) {
+    const n = pts.length, i0 = Math.floor(head) - len;
+    for (let part = 0; part < 3; part++) {
+      c.strokeStyle = `rgba(${rgb},${[0.18, 0.4, 0.75][part]})`; c.lineWidth = wid * [0.45, 0.65, 0.9][part]; c.beginPath();
+      for (let k = Math.floor(len * part / 3); k <= Math.floor(len * (part + 1) / 3); k++) { const p = pts[((i0 + k) % n + n) % n]; c.lineTo(p.x, p.y); }
+      c.stroke();
+    }
+    const h = pts[((i0 + len) % n + n) % n]; c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.arc(h.x, h.y, wid * 0.4, 0, TAU); c.fill();
+  }
+  let FLAME = null;
+  /** A labareda, pintada uma vez (laranja por fora, amarela por dentro), com a base embaixo no meio. */
+  function flameSprite() {
+    if (FLAME) return FLAME; const cv = AoB.canvas(20, 40), o = cv.getContext('2d');
+    for (const [col, k] of [['rgba(255,110,30,0.62)', 1], ['rgba(255,214,110,0.78)', 0.55]]) {
+      const w = 10 * k, h = 40 * k; o.fillStyle = col; o.beginPath(); o.moveTo(10 - w, 40); o.quadraticCurveTo(10 - w, 40 - h * 0.45, 10, 40 - h); o.quadraticCurveTo(10 + w, 40 - h * 0.3, 10 + w, 40); o.quadraticCurveTo(10, 40 + w * 0.2, 10 - w, 40); o.fill();
+    }
+    return (FLAME = cv);
+  }
+  /** A energia em volta da arma, por cima do desenho. id: o encantamento (cada um se mexe do seu jeito); wa: o ângulo do braço. */
+  function auraFront(c, A, t, id, wa) {
+    const pts = A.pts, n = pts.length, rgb = A.rgb, rot = A.bow ? -0.02 : wa;
+    c.save(); if (A.bow) c.rotate(-wa - 0.02);
+    c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
+    const len = Math.min(24, Math.max(7, Math.round(n * 0.24)));
+    if (id === 'raio') {                              // arcos quebrados que saltam de um trecho a outro do contorno
+      const beat = Math.floor(t * 14);
+      for (let k = 0; k < 3; k++) {
+        const s = Math.floor(hash(beat + k * 17.3) * n), L = 7 + Math.floor(hash(beat * 3 + k) * 7), path = [];
+        for (let i = 0; i <= L; i += 2) { const p = pts[(s + i) % n], j = (hash(beat + i * 5.7 + k * 31) - 0.35) * 4.6; path.push([p.x + p.nx * j, p.y + p.ny * j]); }
+        for (const [col, wid] of [[`rgba(${rgb},0.9)`, 1.5], ['rgba(255,255,255,0.9)', 0.6]]) { c.strokeStyle = col; c.lineWidth = wid; c.beginPath(); for (const q of path) c.lineTo(q[0], q[1]); c.stroke(); }
+      }
+    } else if (id === 'fogo') {                       // labaredas que sobem do contorno (para cima na tela, seja qual for o ângulo)
+      const up = -rot, ca = Math.cos(up), sa = Math.sin(up), N = Math.max(6, Math.round(n / 8)), img = flameSprite();
+      c.save(); c.rotate(up);
+      for (let k = 0; k < N; k++) {
+        const p = pts[Math.floor((k / N + t * 0.09) * n) % n], H = 3.6 + 5.2 * Math.abs(Math.sin(t * 9 + k * 2.3)) * (0.6 + 0.4 * hash(k));
+        const x = p.x * ca + p.y * sa + Math.sin(t * 7 + k) * 0.7, y = -p.x * sa + p.y * ca;             // o ponto no quadro "em pé"
+        c.drawImage(img, x - 2, y - H + 0.4, 4, H);
+      }
+      c.restore();
+      comet(c, pts, t * 30, len, rgb, 1.8);
+    } else if (id === 'gelo') {                       // agulhas de geada presas em volta, e um brilho frio que passa devagar
+      const N = Math.max(7, Math.round(n / 6));
+      c.fillStyle = `rgba(215,244,255,${(0.6 + 0.2 * Math.sin(t * 3)).toFixed(3)})`; c.beginPath();
+      for (let k = 0; k < N; k++) {
+        const p = pts[Math.floor(k * n / N)], H = 1.8 + 3 * hash(k + 3);
+        c.moveTo(p.x - p.ny * 0.9, p.y + p.nx * 0.9); c.lineTo(p.x + p.nx * H, p.y + p.ny * H); c.lineTo(p.x + p.ny * 0.9, p.y - p.nx * 0.9);
+      }
+      c.fill();
+      comet(c, pts, t * 16, len, rgb, 2.2);
+    } else {                                          // os outros: duas correntes dando a volta na peça
+      const sp = id === 'veneno' || id === 'sangue' ? 15 : id === 'profano' ? 20 : 28;
+      for (let k = 0; k < 2; k++) comet(c, pts, t * sp + k * n / 2, len, rgb, id === 'sagrado' ? 2.4 : 2.1);
+    }
+    c.restore();
+  }
+
   // ---------- interface ----------
   const has = (cls, tier) => !!W[`${cls}_${tier | 0}`];
   const K0 = { t: 0, glow: 0, draw: 0, wa: 0 };
@@ -683,12 +822,15 @@
   }
   /** Peças das armas de punho por cima da mão do desenho (as duas mãos; a de longe mais escura). Chamado por render/body.js
    *  logo depois de pintar o antebraço; h = a mão (rig.hand ou rig.bhand, com kx/ky do cotovelo). */
-  function fist(c, tier, h, far) {
-    const t = Math.max(0, Math.min(4, tier | 0)), f = FISTS[t]; if (!f || !h) return;
-    const a = Math.atan2(h.y - h.ky, h.x - h.kx), dk = far ? col => shade(col, -0.22) : col => col;
+  function fist(c, tier, h, far, ench) {
+    const t = Math.max(0, Math.min(4, tier | 0)), f = FISTS[t]; if (!f || !h) return null;
+    const a = Math.atan2(h.y - h.ky, h.x - h.kx), dk = far ? col => shade(col, -0.22) : col => col, A = ench ? aura('fist', t, ench.glow) : null;
     c.save(); c.translate(h.x, h.y); c.rotate(a);
+    if (A) auraBack(c, A, ench.t, a);
     if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}`, BB.fist, o => f(o, dk)); else f(c, dk);
+    if (A) auraFront(c, A, ench.t + (far ? 0.37 : 0), ench.id, a);
     c.restore();
+    return A ? { pts: A.pts, x: h.x, y: h.y, a, k: 1 } : null;
   }
 
   // ---------- ícones (loja, inventário, espólio): a própria arma, na diagonal ----------
@@ -733,5 +875,5 @@
     ICONS.set(key, url); return url;
   }
 
-  R.Weapons = { has, draw, fist, iconURL, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
+  R.Weapons = { has, draw, fist, iconURL, aura, auraBack, auraFront, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
 })(typeof window !== 'undefined' ? window : globalThis);

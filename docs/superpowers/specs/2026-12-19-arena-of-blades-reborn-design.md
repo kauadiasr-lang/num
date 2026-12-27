@@ -1499,6 +1499,18 @@ Medido com toques reais (CDP, 844×390, dedo 110 ms na tela), tocando no meio da
 Tocando fora da faixa: 0 acertos nos três. Jogador simulado (mira o meio, erro de mão de 50 ms): 1ª rodada dos Bicos 96%,
 5ª 61%; a armadilha mais difícil 50%. O jogo continua pedindo mira nas rodadas rápidas.
 
+### 4.54 A aura do encantamento segue o formato da arma; sai a elipse dos lutadores
+
+Antes, o brilho do encantamento era um tubo reto no eixo da arma: no machado corria pelo cabo e deixava a lâmina de fora; no arco
+flutuava em diagonal. Agora sai do desenho de cada peça (`R.Weapons.aura`, `src/render/weapons.js`): a silhueta da lâmina ou da
+cabeça vira um halo no formato exato dela, atrás, e um contorno por onde a energia corre, na frente (cada encantamento do seu jeito:
+labaredas, geada, arcos, correntes). As partículas nascem desse contorno e o cabo, na mão, fica de fora. Vale também para os punhos.
+A aura é calculada uma vez, quando o boneco é criado. Custo medido (celular simulado, CPU 4×, sem GPU): cerca de 1 ms a mais por
+quadro por lutador encantado.
+
+A elipse translúcida atrás de cada lutador (a "aura do estilo de luta", dourada nos campeões) foi retirada: ficava sempre visível e
+lia como um símbolo sem sentido. O estilo continua na barra de recurso, e os campeões continuam com a capa e a corrente.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

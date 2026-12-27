@@ -12,7 +12,6 @@
   const BODY = { humano: { h: 1.0, w: 1.0, head: 1.0 }, orc: { h: 1.07, w: 1.3, head: 0.95 }, elfo: { h: 1.1, w: 0.84, head: 0.98 }, anao: { h: 0.9, w: 1.28, head: 1.1 } };
   // Corpo masculino/feminino: largura do tronco, ombros, quadril e espessura dos membros (o feminino tem ombro e cintura estreitos e quadril largo)
   const SEXB = { m: { tw: 0.8, sh: 1, hip: 1, lm: 1 }, f: { tw: 0.72, sh: 0.86, hip: 1.18, lm: 0.9 } };
-  const FLAIR = { colosso: '#d6483f', danca: '#7fc6ff', muralha: '#e0b45c', predador: '#6dbb8a' };
   const L1 = 21, L2 = 21, T1 = 31, T2 = 31, TS = 1.12, PS = 1.18, WS = 1.28, LS = 1.0;     // ficha de proporções do rascunho: pernas quase metade da altura, tronco enxuto, membros esguios (antes: pernas curtas e grossas = visual 'compacto')
   const SKIN0 = { humano: '#e0bd9b', orc: '#6a8a4a', elfo: '#f0d2b0', anao: '#c99a73' };
   // perfil do rosto (x para a frente, y para baixo): testa, sobrancelha, nariz, boca, queixo, mandíbula. Cada origem tem o seu.
@@ -256,9 +255,11 @@
       this.equip = { cls: 'fist', body: 'light', bodyTier: 0, head: -1, shield: false, wTier: 0, ...(o.equip || {}) };
       this.x = this.px = o.x || 0; this.tx = this.x; this.y = o.y || 0; this.state = 'idle'; this.t = Math.random() * 5; this.stT = 0; this.prev = null; this.mix = 1;
       this.swing = null; this.pose = Object.assign({}, BASE); this.from = Object.assign({}, BASE); this.hitCb = null; this.doneCb = null; this.tip = { x: 0, y: 0, a: 0 };
-      this.walkDir = 1; this.dead = false; this.blink = 0; this.champion = !!o.champion; this.auraT = 0; this.statusFx = {};
+      this.walkDir = 1; this.dead = false; this.blink = 0; this.champion = !!o.champion; this.statusFx = {};
       this.fight = !!o.fight; this.emb = []; this.embT = 0; this.spell = null;   // emb: partículas do encantamento da arma; spell: cor do feitiço sendo proferido
       if (R.Body && R.Body.ready) R.Body.warm(this);                                  // pinta o corpo agora (≈6 ms), não no primeiro quadro da luta
+      const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench];   // e a aura da arma encantada, pelo mesmo motivo
+      if (E && R.Weapons && R.Weapons.aura) R.Weapons.aura(this.equip.cls === 'fist' ? 'fist' : this.equip.wArt || this.equip.cls, this.equip.wTier, E.glow, this.equip.bone ? this.equip.ench : null);
     }
     setState(s, o = {}) { if (this.dead || this.state === s) return; this.from = Object.assign({}, this.pose); this.state = s; this.stT = 0; this.mix = 0; this.walkDir = o.dir || 1; this.swing = null; }
     /** Ataque com janela de impacto: onHit dispara no quadro em que a arma chega, onDone quando volta à guarda. */
@@ -274,7 +275,7 @@
     die() { if (this.dead) return; this.from = Object.assign({}, this.pose); this.state = 'dead'; this.stT = 0; this.mix = 0; this.dead = true; this.swing = null; }
     moveTo(x) { this.tx = x; }
     update(dt) {
-      this.px = this.x; this.t += dt; this.stT += dt; this.auraT += dt;
+      this.px = this.x; this.t += dt; this.stT += dt;
       if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / 0.11);
       // driven = quem move é a cena (a praça anda em velocidade constante); sem isso o boneco desliza até tx e volta sozinho ao repouso
       if (!this.driven) {
@@ -314,7 +315,6 @@
       this._shadow(c, P);
       c.translate(P.ox, P.oy);
       if (P.rot) { c.translate(0, -4); c.rotate(P.rot); c.translate(0, 4); }
-      this._aura(c);
       this._body(c, P, B);
       if (this.emb.length) this._embDraw(c);
       if (this.spell && P.glow > 0.04) this._spellCircle(c, P);
@@ -323,11 +323,6 @@
     }
     _shadow(c, P) {
       const k = clamp(1 + P.oy / 40, 0.5, 1); c.fillStyle = 'rgba(8,5,3,.42)'; c.beginPath(); c.ellipse(0, 1, 40 * k, 6.8 * k, 0, 0, 6.283); c.fill();
-    }
-    _aura(c) {
-      const col = this.style && FLAIR[this.style]; if (!col && !this.champion) return;
-      const a = 0.12 + Math.sin(this.auraT * 2.4) * 0.04; c.save(); c.globalAlpha = a; c.fillStyle = this.champion ? '#e6bf5a' : col;
-      c.beginPath(); c.ellipse(0, -68, 40, 78, 0, 0, 6.283); c.fill(); c.restore();
     }
     // Desenho no estilo "Swords and Sandals" visto de perfil: contorno grosso, cores chapadas com uma sombra só, torso em V,
     // membros grossos e afunilados, sandálias com tiras, rosto com expressão. Cada peça de equipamento muda a silhueta.
@@ -641,6 +636,11 @@
       // as 40 armas desenhadas uma a uma (src/render/weapons.js); o desenho simples abaixo fica de reserva (e para os punhos do boneco por código)
       const RW = R.Weapons, wt = this.equip.wTier | 0;
       const art = this.equip.wArt || cls;                 // peça única com desenho próprio (o Arco do Sopro é arco nas regras, não no desenho)
+      // a aura sai do desenho da peça: halo atrás, energia em volta pelo contorno (src/render/weapons.js)
+      const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench];
+      const A = E && RW && RW.aura ? RW.aura(art, wt, E.glow, this.equip.bone ? this.equip.ench : null) : null;
+      this._auraW = A ? { pts: A.pts, x: hx, y: hy, a: A.bow ? -0.02 : P.wa, k: WS } : null;
+      if (A) RW.auraBack(c, A, this.t, P.wa);
       if (RW && RW.has(art, wt)) tipX = RW.draw(c, art, wt, this, P);
       else if (cls === 'sword') { blade(40, 2.6, true); c.fillStyle = INK; c.fillRect(-2, -6, 5, 12); c.fillStyle = '#c9a24a'; c.fillRect(-1, -5, 3, 10); c.fillStyle = '#4a3320'; c.fillRect(-9, -1.6, 8, 3.2); tipX = 42; }
       else if (cls === 'dagger') { blade(21, 2.2, true); c.fillStyle = INK; c.fillRect(-1, -4.4, 4, 8.8); c.fillStyle = '#c9a24a'; c.fillRect(0, -3.6, 2.2, 7.2); c.fillStyle = '#4a3320'; c.fillRect(-7, -1.5, 6, 3); tipX = 23; }
@@ -660,8 +660,9 @@
         tipX = 30;
       }
       else if (cls === 'fist') { c.fillStyle = INK; c.beginPath(); c.arc(1, 0, 6.8, 0, 6.283); c.fill(); c.fillStyle = shade(wm, -0.1); c.beginPath(); c.arc(1, 0, 5.4, 0, 6.283); c.fill(); c.fillStyle = shade(wm, 0.4); for (let i = -1; i <= 1; i++) c.fillRect(5, i * 3 - 0.8, 2.6, 1.8); tipX = 8; }
-      if (this.equip.ench && tipX) this._enchGlow(c, tipX);
-      if (this.equip.runes && this.equip.runes.elfo && tipX) this._runeGlint(c, tipX);
+      if (A) RW.auraFront(c, A, this.t, E.id, P.wa);
+      else if (E && tipX) this._enchGlow(c, tipX);        // reserva: peça sem desenho próprio
+      if (this.equip.runes && this.equip.runes.elfo && tipX) this._runeGlint(c, tipX, A || (RW && RW.aura ? RW.aura(art, wt, 'rgba(140,240,170,') : null), P.wa);
       if (P.glow > 0.05) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(P.glow, 0, 1) * 0.55; const gr = c.createRadialGradient(tipX * 0.7, 0, 1, tipX * 0.7, 0, 22); gr.addColorStop(0, 'rgba(255,200,110,.9)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = gr; c.fillRect(tipX * 0.7 - 22, -22, 44, 44); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
       // guarda a ponta em coordenadas do puppet (antes do transform do corpo): rotação do braço + posição da mão
       this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS }; this._handLocal = { x: hx, y: hy };
@@ -670,6 +671,7 @@
     /** Pistola de pederneira na mão durante o tiro (a arma volta depois): cano de ferro para a frente, coronha curva para baixo,
      *  o cão em cima. A boca do cano vira a "ponta" (_tipLocal), de onde a cena solta o clarão e a fumaça. */
     _pistol(c, hx, hy, P) {
+      this._auraW = null;
       const tipX = 30, k = WS * 0.72; c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(k, k); c.lineJoin = 'round';   // do tamanho de uma faca
       c.fillStyle = INK; c.beginPath(); c.roundRect(-4, -4.6, tipX + 3, 7.4, 2); c.fill();                       // contorno do cano
       c.fillStyle = '#7d8088'; c.fillRect(-3, -3.4, tipX + 1, 5); c.fillStyle = '#b9bcc4'; c.fillRect(-3, -3.4, tipX + 1, 1.6);   // o ferro e o brilho de cima
@@ -681,7 +683,7 @@
       c.restore();
       this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * k, y: hy + Math.sin(P.wa) * tipX * k }; this._handLocal = { x: hx, y: hy };
     }
-    /** Brilho do encantamento ao longo da arma: dois traços somados (sem gradiente por quadro), pulsando devagar, na cor do elemento. */
+    /** Reserva (peça sem desenho próprio; as outras usam a aura no contorno): dois traços somados (sem gradiente por quadro), pulsando devagar, na cor do elemento. */
     _enchGlow(c, tipX) {
       const E = AoB.Data.enchants && AoB.Data.enchants[this.equip.ench]; if (!E) return;
       const pul = 0.75 + Math.sin(this.t * 5 + tipX) * 0.25, x0 = this.equip.cls === 'fist' ? -4 : tipX * 0.3;
@@ -690,8 +692,13 @@
       c.strokeStyle = E.glow + (0.5 * pul).toFixed(3) + ')'; c.lineWidth = 3.5; c.beginPath(); c.moveTo(x0, 0); c.lineTo(tipX, 0); c.stroke();
       c.restore();
     }
-    /** Runa élfica: um brilho verde que corre do cabo à ponta, devagar (um traço por quadro). */
-    _runeGlint(c, tipX) {
+    /** Runa élfica: um brilho verde que dá a volta na arma, devagar (A: o contorno dela; sem ele, um traço do cabo à ponta). */
+    _runeGlint(c, tipX, A, wa) {
+      if (A) {
+        const n = A.pts.length, head = Math.floor(this.t * 0.4 * n);
+        c.save(); if (A.bow) c.rotate(-wa - 0.02); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.lineJoin = 'round';
+        c.strokeStyle = 'rgba(140,240,170,0.75)'; c.lineWidth = 1.6; c.beginPath(); for (let k = 0; k < 7; k++) { const p = A.pts[(head + k) % n]; c.lineTo(p.x, p.y); } c.stroke(); c.restore(); return;
+      }
       const ph = (this.t * 0.45) % 1, x0 = this.equip.cls === 'fist' ? -4 : tipX * 0.25, x = x0 + (tipX - x0) * ph, a = Math.sin(ph * Math.PI);
       c.save(); c.globalCompositeOperation = 'lighter'; c.lineCap = 'round'; c.strokeStyle = 'rgba(140,240,170,' + (0.55 * a).toFixed(3) + ')'; c.lineWidth = 4;
       c.beginPath(); c.moveTo(x - 5, 0); c.lineTo(x + 5, 0); c.stroke(); c.restore();
@@ -708,12 +715,20 @@
       this.embT += dt * rate;
       while (this.embT >= 1) {
         this.embT -= 1; if (arr.length >= 26) arr.shift();
-        const h = this._handLocal || this._tipLocal, t = this._tipLocal, u = this.equip.cls === 'fist' ? Math.random() : 0.35 + Math.random() * 0.65, P = this.pose;
-        const x = h.x + (t.x - h.x) * u + P.ox, y = h.y + (t.y - h.y) * u + P.oy, r = () => Math.random() - 0.5, id = E.id;
+        const P = this.pose, r = () => Math.random() - 0.5, id = E.id, W = this._auraW;
+        let x, y, edge = null;
+        if (W) {        // nascem do contorno da arma; o que pinga sai da parte de baixo
+          const ca = Math.cos(W.a), sa = Math.sin(W.a), drip = id === 'veneno' || id === 'sangue';
+          let p; for (let k = 0; k < 4; k++) { p = W.pts[(Math.random() * W.pts.length) | 0]; if (!drip || p.nx * sa + p.ny * ca > 0.2) break; }
+          x = W.x + (p.x * ca - p.y * sa) * W.k + P.ox; y = W.y + (p.x * sa + p.y * ca) * W.k + P.oy; edge = Math.atan2(p.nx, -p.ny) + W.a;
+        } else {
+          const h = this._handLocal || this._tipLocal, t = this._tipLocal, u = this.equip.cls === 'fist' ? Math.random() : 0.35 + Math.random() * 0.65;
+          x = h.x + (t.x - h.x) * u + P.ox; y = h.y + (t.y - h.y) * u + P.oy;
+        }
         const q = { x, y, vx: r() * 14, vy: 0, g: 0, life: 0, max: 0.7 + Math.random() * 0.5, s: 1.6 + Math.random() * 1.6, id, c: E.color };
         if (id === 'fogo') { q.vy = -26 - Math.random() * 30; q.vx = r() * 22; q.g = -14; q.c = Math.random() < 0.4 ? '#ffd27a' : E.color; }
         else if (id === 'gelo') { q.vy = 6 + Math.random() * 10; q.g = 10; q.max += 0.3; q.c = Math.random() < 0.5 ? '#ffffff' : E.color; }
-        else if (id === 'raio') { q.max = 0.12 + Math.random() * 0.1; q.s = 5 + Math.random() * 7; q.a = Math.random() * 6.28; }
+        else if (id === 'raio') { q.max = 0.12 + Math.random() * 0.1; q.s = 5 + Math.random() * 7; q.a = edge === null ? Math.random() * 6.28 : edge + r() * 0.9; }
         else if (id === 'veneno' || id === 'sangue') { q.vy = 4; q.vx = r() * 4; q.g = 160; q.max = 0.55 + Math.random() * 0.3; q.s = 1.8 + Math.random() * 1.2; if (Math.random() < 0.55) continue; }
         else if (id === 'sagrado') { q.vy = -10 - Math.random() * 10; q.vx = r() * 16; q.g = -4; q.max += 0.5; }
         else if (id === 'profano') { q.vy = -12 - Math.random() * 10; q.vx = r() * 10; q.g = -6; q.s = 3 + Math.random() * 3; q.c = Math.random() < 0.5 ? '#7a4ad0' : '#2a1640'; }
@@ -779,7 +794,7 @@
     get height() { return this._bodyH() * this.scale * (this.look.scale || 1) * this.bodyB().h; }
   }
 
-  R.Puppet = Puppet; R.shade = shade; R.METAL = METAL; R.FLAIR = FLAIR; R.INK = INK;
+  R.Puppet = Puppet; R.shade = shade; R.METAL = METAL; R.INK = INK;
   // usados por render/body.js (corpo montado a partir do desenho do usuário): mesma matemática de IK, mesmas proporções de mira e de arma
   R.ik = ik; R.METAL_D = METAL_D; R.PS = PS; R.WS = WS; R.BODY = BODY; R.SKIN0 = SKIN0; R.POSE = POSE;
   /** Converte o equipamento do herói/rival (ids de item) no que o Puppet precisa desenhar. */
