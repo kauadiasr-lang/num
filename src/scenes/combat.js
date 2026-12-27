@@ -49,6 +49,9 @@
     const bodyX = (side, i) => cellX(i) + (side === 'p' ? -1 : 1) * 27 * L.sc;
     const pos = side => (side === 'p' ? B.p.pos : B.e.pos);
     const puppetOf = side => (side === 'p' ? pu.p : pu.e);
+    // o Rei da Cova luta com a cópia de osso da arma do herói: as regras usam a peça de molde (src/game/king.js, kingWeapon),
+    // e o desenho marca o osso aqui, para a arma dele sair em osso (o Trovão de osso com o raio roxo) e não igual à do herói
+    const lookOf = (f, isHero) => { const e = R.equipLook(f.equip, null, f.runes); if (!isHero && P.foe.king && e.wId) e.bone = true; return e; };
 
     S.enter = function (params) {
       P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.foeFighter(state, P.foe);
@@ -68,7 +71,7 @@
       arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, biome: P.foe.biome || null, room: P.foe.cave ? P.foe.cave.room : 0, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
-      const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
+      const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(lookOf(f, isHero), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
@@ -455,7 +458,7 @@
         // arma secundária (#116): a mão de trás busca a peça nas costas (ou no chão, depois do chicote) e o nome dela sobe curto
         case 'ammo': { const am = ev.max; if (ev.left === 0) p.equip.dry = true; if (ev.left > 0 && (am <= 3 || ev.left <= 3)) fx.text(headOf(ev.side).x + p.facing * 34, headOf(ev.side).y - 14, `${ev.left} ${ev.cls === 'xbow' ? (ev.left > 1 ? 'virotes' : 'virote') : (ev.left > 1 ? 'flechas' : 'flecha')}`, { color: '#e6d9b8', size: 15, life: 0.8 }); break; }
         case 'swap': if (ev.alt !== undefined || ev.pickup) {
-          const f = ev.side === 'p' ? hero : foe; p.equip = Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null, dry: !!f.dry });
+          const f = ev.side === 'p' ? hero : foe; p.equip = Object.assign(lookOf(f, ev.side === 'p'), { ench: f.enchant || null, dry: !!f.dry });
           p.attack('use', {}); const c0 = chestOf(side), w = D.item(f.equip.weapon);
           fx.spark(c0.x + p.facing * 20, c0.y - 10, { n: 10, color: '#e8eef6', speed: 140, gravity: 220, life: 0.45, spread: 2.6, dir: -1.57 });
           if (ev.pickup) { fx.dust(p.anchor('feet', 1).x + p.facing * 18, p.y, 6); AoB.Audio.play('pickup', { vol: 0.8 }); AoB.Audio.play('equip', { vol: 0.9, delay: 0.12 }); }
@@ -466,7 +469,7 @@
           wait = 0.5; break;
         } // sem alt/pickup: a troca de fase de chefe (abaixo), que já existia
         // falls through
-        case 'swap_phase': { const f = ev.side === 'p' ? hero : foe, ench = p.equip.ench; p.equip = Object.assign(R.equipLook(f.equip, null, f.runes), { ench });
+        case 'swap_phase': { const f = ev.side === 'p' ? hero : foe, ench = p.equip.ench; p.equip = Object.assign(lookOf(f, ev.side === 'p'), { ench });
           p.attack('use', {}); const c0 = chestOf(side); fx.spark(c0.x + p.facing * 26, c0.y, { n: 16, color: '#e8eef6', speed: 160, gravity: 220, life: 0.5, spread: 3.2, dir: -1.57 }); fx.glow(c0.x + p.facing * 26, c0.y, { r: 60, life: 0.4, color: '230,236,246' });
           AoB.Audio.play('equip', { vol: 1 }); AoB.Audio.play('swing_light', { vol: 0.5, rate: 0.85 }); wait = 0.55; break; }
         case 'phase': { setTelegraph(false); UI.banner(ev.banner, ev.sub, { kind: 'crimson', ms: 2400, sound: 'drum_deep' }); fx.flash('#ff3a2a', 0.2, 260); AoB.Engine.shake(0.6); AoB.Engine.punchZoom(1); arena.roar(1); AoB.Audio.play('gasp', { vol: 0.8 }); wait = 1.1; break; }
@@ -681,7 +684,7 @@
       if (LIN_FX[ev.id]) { LIN_FX[ev.id](ev); return; }
       // Chicote (#116): a arma do rival voa da mão; ele luta de punhos até gastar uma vez para pegar do chão
       if (ev.id === 'desarme') { const pt = puppetOf(ev.foe), c0 = chestOf(ev.foe), h0 = headOf(ev.foe), w = D.item(ev.weapon);
-        pt.equip = Object.assign({}, pt.equip, { cls: 'fist', wArt: 'fist', wId: null, wTier: 0, ench: null }); pt.setState('hurt');
+        pt.equip = Object.assign({}, pt.equip, { cls: 'fist', wArt: 'fist', wId: null, wTier: 0, ench: null, bone: false }); pt.setState('hurt');
         fx.spark(c0.x, c0.y - 10, { n: 14, color: '#e8eef6', speed: 300, gravity: 420, life: 0.55, spread: 1.4, dir: -1.57 - pt.facing * 0.6 });
         fx.dust(pt.anchor('feet', 1).x - pt.facing * 46, pt.y, 8);
         fx.text(h0.x, h0.y - 30, 'Desarmado!', { color: '#ffb36a', size: 24 }); AoB.Audio.play('clash', { vol: 0.8, rate: 1.2 }); AoB.Audio.play('whiff', { vol: 0.6, delay: 0.05 });

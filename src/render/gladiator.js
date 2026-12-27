@@ -794,7 +794,8 @@
     return { cls: w ? w.cls : 'fist', wArt: w ? w.art || w.cls : 'fist', wTier: w ? w.tier : 0, wId: w ? w.id : null, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
       hands: pc(equip.hands), legs: pc(equip.legs), feet: pc(equip.feet), thr: th ? th.kind : null, thrTier: th ? th.tier : 0,     // peças dos espaços novos: aparecem no corpo
       ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes),
-      alt: a ? { art: a.art || a.cls, t: a.tier | 0 } : null };     // secundária (#116): pendurada nas costas, o rival vê o que vem
+      alt: a ? { art: a.art || a.cls, t: a.tier | 0 } : null,      // secundária (#116): pendurada nas costas, o rival vê o que vem
+      bone: !!(w && w.bone) };     // cópia de osso do Rei da Cova: src/render/weapons.js pinta em osso (raio roxo no Trovão)
   };
   /** runes: hero.runes (peça → runa) ou a lista de um rival ([{ id, g }]). Vira só "tem runa anã / élfica": a anã brilha na placa do
    *  cinto, a élfica na arma (o desenho não muda por runa: o que importa na luta é o efeito, com cor e som próprios). */

@@ -1964,6 +1964,22 @@ section('armas desenhadas', () => {
   const sp = W.filter(i => i.cls === 'spear');
   ok('lança: a peça mais à frente começa depois de x=45 (a ponta de metal no fim da haste, não na mão)', sp.every(i => tips[i.id + ':ponta'].x0 > 45), sp.map(i => tips[i.id + ':ponta']));
   ok('lança: o ponto mais à frente bate com a ponta registrada (brilho e rastro no lugar)', sp.every(i => Math.abs(tips[i.id + ':ponta'].x1 - tips[i.id]) < 1.5), sp.map(i => [tips[i.id + ':ponta'].x1, tips[i.id]]));
+  // a cópia de osso do Rei (pedido do jogador: "os raios devem ficar roxos"): no Trovão de Kharzum de osso, o raio gravado volta roxo
+  // por cima do osso, e as faíscas e o brilho também; o original continua com raio amarelo e faíscas azuladas
+  { const fo = fake(), fb = fake(); RW.draw(fo.c, 'hammer', 4, { t: 1.3 }, { glow: 0 }); RW.draw(fb.c, 'hammer', 4, { t: 1.3, equip: { bone: true, ench: null } }, { glow: 0 });
+    const top = fake(); RW._W.hammer_4.boneTop(top.c);
+    ok('Trovão de osso: faíscas roxo fundo com contorno preto e brilho roxo (o original segue azulado e amarelo)', fb.log.some(l => l === 'strokeStyle=#8a3cff') && fb.log.some(l => l === 'strokeStyle=#0b0412')
+      && fb.log.some(l => /fillStyle=rgb\(110,30,230\)/.test(l)) && fo.log.some(l => /strokeStyle=rgba\(190,225,255/.test(l)) && !fo.log.some(l => /8a3cff|110,30,230/.test(l)));
+    // "o roxo deve ser mais forte pro escuro … faça uns detalhes pretos": raio roxo fundo, placa, faces e anéis pretos por cima do osso
+    ok('Trovão de osso: raio roxo fundo sobre placa preta, faces e anéis pretos (boneTop)', top.log.some(l => l === 'fillStyle=#6e22d6') && top.log.filter(l => l === 'fillStyle=#17121c').length >= 1 && top.fills.length >= 8, top.fills.length);
+    // a troca de tons: ouro vira osso claro, pedra vermelha vira a cor do encantamento preso, o contorno continua tinta
+    const px = new Uint8ClampedArray([232, 194, 90, 255, 200, 56, 58, 255, 20, 16, 13, 255, 0, 0, 0, 0]); let put = null;
+    RW._boneTone({ canvas: { width: 4, height: 1 }, getImageData: () => ({ data: px }), putImageData: im => { put = im; } }, 'sangue');
+    const G = RW._boneGem('sangue'), Pr = RW._boneGem(null), at = i => [px[i], px[i + 1], px[i + 2]].join(',');
+    ok('osso: ouro → osso claro, pedra vermelha → cor do encantamento (Sangue), tinta fica tinta, transparente não muda',
+      !!put && at(0) === '239,230,204' && at(4) === G.dk.join(',') && at(8) === '20,16,13' && px[15] === 0 && Pr.rgb === '166,224,90', [at(0), at(4), at(8), G, Pr.rgb]); }
+  { const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    ok('equipLook marca a cópia de osso (bone) e o desarme a tira (punho)', /bone: !!\(w && w\.bone\)/.test(rd('src/render/gladiator.js')) && /wTier: 0, ench: null, bone: false/.test(rd('src/scenes/combat.js'))); }
   if (had) globalThis.Path2D = oldP; else delete globalThis.Path2D;
   ok('ponta: lança > cajado > espada > adaga (alcance que se vê)', Math.min(...sp.map(i => tips[i.id])) > Math.max(...[0, 1, 2, 3, 4].map(t => tips['w_staff_' + t])) && Math.min(...[0, 1, 2, 3, 4].map(t => tips['w_sword_' + t])) > Math.max(...[0, 1, 2, 3, 4].map(t => tips['w_dagger_' + t])));
   ok('espadas crescem com o nível (gládio de treino o menor)', [0, 1, 2, 3].every(t => tips['w_sword_' + t] <= tips['w_sword_' + (t + 1)]));

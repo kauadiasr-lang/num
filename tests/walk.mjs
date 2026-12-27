@@ -984,7 +984,7 @@ const STEPS = [
     // O Rei da Cova (src/game/king.js): a cripta fechada (conta 0/3), os 3 mortos da noite chamando o Rei — a volta da luta traz o
     // Rei batendo, direto para a luta (pedido do jogador: não dá para recusar), com o primeiro golpe dele; depois, o Morto-Vivo pelo
     // rito da Rainha (meia árvore), a porta 2 na noite seguinte e a luta começando.
-    await newRun(p, { level: 30, time: 22, city: 'porto' });              // a estrada sai do Porto para Gorkhal (a mesma cidade nas duas pontas não abre estrada)
+    await newRun(p, { level: 30, time: 22, city: 'porto', equip: { weapon: 'w_hammer_4' } });   // a estrada sai do Porto para Gorkhal; o Trovão: o Rei luta com a cópia de osso dele
     const enter = (at, extra) => p.evaluate(([at, extra]) => { const st = window.__st, G = AoB.Game; st.hero.lineage = 'sombras'; G.startRoad(st, 'gorkhal');
       G.regionState(st, 'necropole').v.bone = 1;                         // a máscara: os mortos não atacam enquanto a câmera olha a cripta
       AoB.UI.closeAll(); AoB.Engine.go('region', Object.assign({ state: st, slot: 1, id: 'necropole', at }, extra || {}), { instant: true }); }, [at, extra]);
@@ -1002,6 +1002,8 @@ const STEPS = [
     t.check('3º morto da noite: nenhuma janela com Ajoelhar ou Fugir', await p.evaluate(() => ![...document.querySelectorAll('.panel button')].some(b => ['Ajoelhar', 'Fugir'].includes(b.textContent.trim()))));
     await t.scene('combat', 12000); await p.waitForTimeout(1200);
     t.check('3º morto da noite: o Rei vem batendo — luta com Zumberlênio, primeiro golpe dele', await p.evaluate(() => { const c = window.__aob && window.__aob.combat, B = c && c.B; return !!(B && B.e && B.e.name === 'Zumberlênio' && B.foeDef && B.foeDef.charged); }));
+    // a arma do Rei é a cópia de osso da arma do herói: as regras usam a peça de molde, o boneco dele sai em osso (raio roxo no Trovão)
+    t.check('Rei segura o Trovão em osso; o herói, o Trovão de ouro', await p.evaluate(() => { const c = window.__aob.combat; return c.pu.e.equip.wId === 'w_hammer_4' && c.pu.e.equip.bone === true && c.pu.p.equip.wId === 'w_hammer_4' && !c.pu.p.equip.bone; }));
     await t.shot('rei_vem_batendo');
     // sai da luta (render) e vira Morto-Vivo pelo rito da Rainha (meia árvore) para ver a faixa e a porta 2
     await p.evaluate(() => { const st = window.__st; AoB.Game.grantSub(st, 'zumbi', { free: true }); st.hero.king.last = AoB.Game.nightKey(st); AoB.Engine.go('plaza', { state: st, slot: 1 }, { instant: true }); });

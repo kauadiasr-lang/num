@@ -87,9 +87,11 @@
     cel(c, pc(`gem${x},${y},${r}`, () => circ(x, y, r)), col, { sh: pc(`gems${x},${y},${r}`, () => circ(x + r * 0.45, y + r * 0.45, r * 0.85)), lw: LW * 0.8 });
     c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, TAU); c.fill();
   }
-  /** Luz somada (cristal, runa, brasa): dois círculos, sem gradiente. a = 0..1. */
-  function glow(c, x, y, r, rgb, a) {
-    if (a <= 0.01) return;
+  /** Luz somada (cristal, runa, brasa): dois círculos, sem gradiente. a = 0..1. fixed: a cor vale mesmo na cópia de osso
+   *  (o raio roxo do Trovão de osso); sem ela, na cópia de osso a luz sai na cor do encantamento preso (liveRGB, abaixo). */
+  let liveRGB = null;
+  function glow(c, x, y, r, rgb, a, fixed) {
+    if (a <= 0.01) return; if (liveRGB && !fixed) rgb = liveRGB;
     c.save(); c.globalCompositeOperation = 'lighter';
     c.globalAlpha = Math.min(1, a) * 0.22; c.fillStyle = `rgb(${rgb})`; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
     c.globalAlpha = Math.min(1, a) * 0.45; c.beginPath(); c.arc(x, y, r * 0.5, 0, TAU); c.fill();
@@ -285,13 +287,34 @@
     for (const s of [-1, 1]) cel(c, pc('h4f' + s, () => rr(29.4, s > 0 ? 10 : -13.4, 16.8, 3.4, 1)), '#5a5866', { sh: pc('h4fs' + s, () => rect(38, -14, 8, 28)) });
     const bolt = pc('h4z', () => poly([[39.4, -8], [34.4, 0.6], [37.6, 0.6], [35.4, 8], [40.8, -1.2], [37.6, -1.2]]));
     c.fillStyle = '#fff2b0'; c.fill(bolt); c.strokeStyle = shade(GLD, -0.5); c.lineWidth = 0.5; c.stroke(bolt);
+  }, boneTop(c) {
+    // cópia de osso. Pedidos do jogador: "os raios devem ficar roxos" e depois "o roxo deve ser mais forte pro escuro, deve passar
+    // a mesma imponência [do Trovão], faça uns detalhes pretos". O ouro do original vira osso, e o que dava peso ao Trovão (pedra
+    // escura nas faces, anéis no cabo, a placa do raio) volta em PRETO por cima: osso e preto, com o raio roxo fundo no meio.
+    const INKB = '#17121c';
+    for (const x of [-7, 4, 16, 26]) band(c, 'h4r' + x, x, 1.4, 2.4, INKB);                       // anéis pretos no cabo de osso
+    for (const s of [-1, 1]) cel(c, pc('h4f' + s, () => rr(29.4, s > 0 ? 10 : -13.4, 16.8, 3.4, 1)), INKB, { sh: pc('h4fs' + s, () => rect(38, -14, 8, 28)) });
+    const plate = pc('h4bp', () => rr(32.4, -9, 10.8, 18, 1.4));                                     // a placa preta onde o raio é cravado
+    c.fillStyle = INKB; c.fill(plate); c.strokeStyle = INK; c.lineWidth = LW * 0.8; c.stroke(plate);
+    c.strokeStyle = '#3d1873'; c.lineWidth = 0.4; c.beginPath(); if (c.roundRect) c.roundRect(33.3, -8.1, 9, 16.2, 1); else c.rect(33.3, -8.1, 9, 16.2); c.stroke();
+    c.fillStyle = INKB;                                                                              // rebites pretos nas quinas do osso
+    for (const [x, y] of [[31.4, -8.6], [44.2, -8.6], [31.4, 8.6], [44.2, 8.6]]) { c.beginPath(); c.arc(x, y, 0.62, 0, TAU); c.fill(); }
+    c.strokeStyle = INK; c.lineWidth = 0.4; c.lineCap = 'round'; c.lineJoin = 'round';              // a placa racha o osso em volta
+    c.beginPath(); c.moveTo(43.2, -4); c.lineTo(44.2, -3.2); c.lineTo(44, -1.8); c.moveTo(32.4, 4.6); c.lineTo(31.4, 5.6); c.lineTo(31.7, 6.8); c.stroke();
+    const bolt = pc('h4z', () => poly([[39.4, -8], [34.4, 0.6], [37.6, 0.6], [35.4, 8], [40.8, -1.2], [37.6, -1.2]]));
+    c.fillStyle = '#6e22d6'; c.fill(bolt); c.strokeStyle = '#0b0412'; c.lineWidth = 0.7; c.stroke(bolt);
+    c.strokeStyle = '#a66bff'; c.lineWidth = 0.42;                                                   // o fio do raio: roxo claro, nunca branco
+    c.beginPath(); c.moveTo(38.6, -6); c.lineTo(36, 0); c.lineTo(37.4, 0.4); c.lineTo(36.4, 5.4); c.stroke();
   }, live(c, k) {
-    // faíscas: 2 estalos curtos que mudam 12 vezes por segundo em volta da cabeça
-    const f = Math.floor(k.t * 12); c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(190,225,255,.9)'; c.lineWidth = 0.7; c.lineCap = 'round';
-    for (let i = 0; i < 2; i++) { const h = Math.sin((f + i * 7) * 12.9898) * 43758.5453, u = h - Math.floor(h), a = u * TAU, x = 37.8 + Math.cos(a) * 11, y = Math.sin(a) * 15;
-      c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 2.4 + 1.2, y + Math.sin(a) * 2.4 - 1); c.lineTo(x + Math.cos(a) * 3.6 - 1, y + Math.sin(a) * 3.6 + 1); c.lineTo(x + Math.cos(a) * 5.6, y + Math.sin(a) * 5.6); c.stroke(); }
+    // faíscas: 2 estalos curtos que mudam 12 vezes por segundo em volta da cabeça. Na cópia de osso são roxo fundo com contorno
+    // preto (desenho por cima, não luz somada): luz somada de um roxo escuro some no fundo escuro, e o roxo tem de pesar
+    const f = Math.floor(k.t * 12); c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+    const pass = [k.bone ? ['source-over', '#0b0412', 1.5] : null, k.bone ? ['source-over', '#8a3cff', 0.75] : ['lighter', 'rgba(190,225,255,.9)', 0.7]].filter(Boolean);
+    for (const [op, col, lw] of pass) { c.globalCompositeOperation = op; c.strokeStyle = col; c.lineWidth = lw;
+      for (let i = 0; i < 2; i++) { const h = Math.sin((f + i * 7) * 12.9898) * 43758.5453, u = h - Math.floor(h), a = u * TAU, x = 37.8 + Math.cos(a) * 11, y = Math.sin(a) * 15;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * 2.4 + 1.2, y + Math.sin(a) * 2.4 - 1); c.lineTo(x + Math.cos(a) * 3.6 - 1, y + Math.sin(a) * 3.6 + 1); c.lineTo(x + Math.cos(a) * 5.6, y + Math.sin(a) * 5.6); c.stroke(); } }
     c.restore();
-    glow(c, 37.8, 0, 10, '255,230,140', 0.25 + k.glow * 0.5);
+    glow(c, 37.8, 0, 10, k.bone ? '110,30,230' : '255,230,140', (k.bone ? 0.42 : 0.25) + k.glow * 0.55, true);
   } };
 
   // ===== lanças (a ponta de metal fica NA FRENTE, no fim da haste) =====
@@ -578,18 +601,83 @@
     c.drawImage(im.cv, im.sx, im.sy, im.sw, im.sh, im.x0, im.y0, im.w, im.h);
   }
 
+  // ---------- osso: a cópia que o Rei da Cova tira do chão (src/game/king.js, id 'ob_…') ----------
+  // Folha "Armas de Osso" aprovada pelo jogador: a cópia troca o MATERIAL, não só a cor (um filtro deixava a arma desbotada).
+  // A arma é pintada como sempre e cada pixel vira um de 3 tons de osso pela luz (o traço chapado do jogo: claro, médio, sombra);
+  // o contorno continua tinta e as pedras e cristais (cores fortes fora do dourado) viram a cor do encantamento preso — sem
+  // encantamento, o verde da Praga do Rei. Por cima: linhas de crescimento, poros, uma rachadura, o cabo de vértebras e o nó de
+  // articulação atrás do pomo. Tudo dentro do carimbo: a conta pixel a pixel roda uma vez por arma e tamanho, não por quadro.
+  // A arma pode trazer boneTop(c), o que volta por cima do osso (o raio roxo do Trovão de Kharzum).
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const BONE_T = [[140, 123, 88], [203, 188, 149], [239, 230, 204]], INK_RGB = hex(INK);
+  function boneGem(tag) {
+    const E = tag && AoB.Data && AoB.Data.enchants && AoB.Data.enchants[tag], m = E && /(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(E.glow || '');
+    const c = m ? [+m[1], +m[2], +m[3]] : [166, 224, 90];
+    return { rgb: c.join(','), lt: c.map(v => Math.round(v + (255 - v) * 0.25)), dk: c.map(v => Math.round(v * 0.55)) };
+  }
+  /** Tons de osso no canvas inteiro de o (em pixels: ignora a transformação; o canvas só tem a arma). */
+  function boneTone(o, tag) {
+    const Wd = o.canvas.width, Ht = o.canvas.height; if (!Wd || !Ht) return;
+    const im = o.getImageData(0, 0, Wd, Ht), px = im.data, G = boneGem(tag);
+    for (let i = 0; i < px.length; i += 4) {
+      if (!px[i + 3]) continue; const r0 = px[i], g0 = px[i + 1], b0 = px[i + 2], mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0);
+      const lum = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) / 255, sat = (mx - mn) / 255;
+      let hue = 0; if (mx !== mn) { hue = mx === r0 ? ((g0 - b0) / (mx - mn)) % 6 : mx === g0 ? (b0 - r0) / (mx - mn) + 2 : (r0 - g0) / (mx - mn) + 4; hue = (hue * 60 + 360) % 360; }
+      const c = lum < 0.11 ? INK_RGB : sat > 0.35 && lum > 0.28 && (hue < 14 || hue > 70) ? (lum > 0.55 ? G.lt : G.dk) : BONE_T[lum < 0.4 ? 0 : lum < 0.6 ? 1 : 2];
+      px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2];
+    }
+    o.putImageData(im, 0, 0);
+  }
+  /** Marcas do osso no quadro da arma (o já transformado): só por cima do que tem tinta (source-atop), nunca fora da silhueta. */
+  function boneMarks(o, cls, d, tier) {
+    let seed = tier * 31 + cls.length * 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    o.save(); o.globalCompositeOperation = 'source-atop'; o.lineCap = 'round';
+    const pore = n => { o.fillStyle = 'rgba(100,84,58,0.75)'; for (let i = 0; i < n.n; i++) { o.beginPath(); o.arc(n.x(), n.y(), 0.22 + rnd() * 0.12, 0, TAU); o.fill(); } };
+    if (d.bow) {
+      o.strokeStyle = 'rgba(120,102,70,0.55)'; o.lineWidth = 0.28;
+      for (const xx of [-1, 1]) { o.beginPath(); o.moveTo(xx, -30); for (let y = -30; y <= 30; y += 2) o.lineTo(xx + Math.sin(y * 0.3) * 0.3 + Math.abs(y) * 0.12, y); o.stroke(); }
+      pore({ n: 14, x: () => -2 + rnd() * 8, y: () => (rnd() - 0.5) * 60 });
+    } else {
+      const x0 = 6, xe = Math.max(x0 + 6, d.tip - 3);
+      o.strokeStyle = 'rgba(120,102,70,0.5)'; o.lineWidth = 0.3;          // linhas de crescimento, compridas no sentido do osso
+      for (let i = 0; i < 9; i++) { const yy = (rnd() - 0.5) * 3.6 + (i % 3 === 0 ? (rnd() < 0.5 ? -6 : 6) : 0), xs = x0 + rnd() * (xe - x0) * 0.8, len = 4 + rnd() * 7;
+        o.beginPath(); o.moveTo(xs, yy); o.quadraticCurveTo(xs + len / 2, yy + (rnd() - 0.5) * 1.2, xs + len, yy + (rnd() - 0.5) * 0.8); o.stroke(); }
+      o.fillStyle = 'rgba(140,123,88,0.35)'; o.beginPath(); o.ellipse(xe - 2, 0, 3.2, 1.1, 0, 0, TAU); o.fill();
+      pore({ n: 18, x: () => x0 + rnd() * (xe - x0), y: () => (rnd() - 0.5) * 14 });
+      const cx = x0 + (xe - x0) * 0.58; o.strokeStyle = INK; o.lineWidth = 0.38; o.lineJoin = 'round';   // a rachadura
+      o.beginPath(); o.moveTo(cx, -3); o.lineTo(cx + 0.8, -1.2); o.lineTo(cx - 0.3, 0.2); o.lineTo(cx + 0.6, 1.6); o.stroke();
+      for (const x of [-3.2, -1.1, 1.0]) {                                // cabo de vértebras (a mão cobre o meio; as pontas aparecem)
+        o.fillStyle = '#ddd1ae'; o.strokeStyle = INK; o.lineWidth = 0.32; o.beginPath(); if (o.roundRect) o.roundRect(x, -3.2, 1.75, 6.4, 0.8); else o.rect(x, -3.2, 1.75, 6.4); o.fill(); o.stroke();
+        o.fillStyle = 'rgba(120,102,70,0.5)'; o.fillRect(x + 0.3, -0.35, 1.15, 0.7); }
+    }
+    o.restore();
+    if (!d.bow) {                                                         // o nó de articulação (a ponta de um fêmur) atrás do pomo
+      const kx = cls === 'spear' ? -27 : cls === 'staff' ? -14 : -9;
+      o.save(); o.globalCompositeOperation = 'destination-over'; o.fillStyle = '#e4d9b8'; o.strokeStyle = INK; o.lineWidth = 0.7;
+      for (const yy of [-1.5, 1.5]) { o.beginPath(); o.arc(kx - 1.4, yy, 1.7, 0, TAU); o.fill(); o.stroke(); }
+      o.restore();
+    }
+  }
+  /** A arma parada em osso, no quadro dela (o transformado): o desenho, os tons, as marcas e o que volta por cima. */
+  function boneArt(o, d, cls, tier, tag, k) { d.draw(o, k); boneTone(o, tag); boneMarks(o, cls, d, tier); if (d.boneTop) d.boneTop(o); }
+
   // ---------- interface ----------
   const has = (cls, tier) => !!W[`${cls}_${tier | 0}`];
   const K0 = { t: 0, glow: 0, draw: 0, wa: 0 };
-  /** Desenha a arma no quadro da arma (já transladado, girado e em escala WS). Devolve onde fica a ponta (x). */
+  /** Desenha a arma no quadro da arma (já transladado, girado e em escala WS). Devolve onde fica a ponta (x).
+   *  pup.equip.bone (a cópia de osso do Rei): pinta em osso, com a cor do encantamento preso (pup.equip.ench) nas pedras. */
   function draw(c, cls, tier, pup, P) {
-    const id = `${cls}_${Math.max(0, Math.min(4, tier | 0))}`, d = W[id]; if (!d) return 0;
-    const k = { t: pup ? pup.t || 0 : 0, glow: P ? P.glow || 0 : 0, draw: P ? P.draw || 0 : 0, wa: P ? P.wa || 0 : 0 };
+    const t = Math.max(0, Math.min(4, tier | 0)), id = `${cls}_${t}`, d = W[id]; if (!d) return 0;
+    const bone = pup && pup.equip && pup.equip.bone ? (pup.equip.ench || 'praga') : null;
+    const k = { t: pup ? pup.t || 0 : 0, glow: P ? P.glow || 0 : 0, draw: P ? P.draw || 0 : 0, wa: P ? P.wa || 0 : 0, bone };
     c.save();
     if (d.bow) c.rotate(-k.wa - 0.02);                                      // o arco fica sempre em pé
-    if (useStamp && !(d.bow && k.draw > 0.01)) { const b = BB[cls]; stamp(c, id, [b[0], b[1], d.bow ? b[2] : d.tip + b[2], b[3]], o => d.draw(o, K0)); }
+    const b = BB[cls], box = b && [b[0], b[1], d.bow ? b[2] : d.tip + b[2], b[3]];
+    // o osso precisa do carimbo (a troca de tons é por pixel); arco de osso sendo puxado mostra o carimbo parado
+    if (bone && box && useStamp) stamp(c, id + ':osso:' + bone, box, o => boneArt(o, d, cls, t, bone, K0));
+    else if (useStamp && !(d.bow && k.draw > 0.01)) stamp(c, id, box, o => d.draw(o, K0));
     else d.draw(c, k);                                                      // arco sendo puxado: a forma muda a cada quadro
-    if (d.live) d.live(c, k);
+    if (d.live) { liveRGB = bone ? boneGem(bone).rgb : null; d.live(c, k); liveRGB = null; }
     c.restore();
     return d.tip;
   }
@@ -610,22 +698,25 @@
   const ICONS = new Map();
   /** URL de imagem da arma do item (id = 'w_sword_2'...) para um <img> de px CSS (a imagem tem px × a densidade da tela). */
   function iconURL(id, px) {
-    let m = /^w_([a-z]+)_(\d)$/.exec(id || '');
-    if (!m) { const it = AoB.Data && AoB.Data.item && AoB.Data.item(id); if (it && it.slot === 'weapon' && it.unique) m = [id, it.art || it.cls, String(it.tier | 0)]; }   // peças únicas (#116)
+    let m = /^w_([a-z]+)_(\d)$/.exec(id || ''), bone = null;
+    if (!m) { const it = AoB.Data && AoB.Data.item && AoB.Data.item(id); if (it && it.slot === 'weapon' && (it.unique || it.bone)) m = [id, it.art || it.cls, String(it.tier | 0)];   // peças únicas (#116)
+      if (it && it.bone) bone = (AoB.Run && AoB.Run.state && AoB.Run.state.hero.enchants && AoB.Run.state.hero.enchants[id]) || 'praga'; }   // cópia de osso do Rei: o ícone em osso
     if (!m) return null;
     const cls = m[1], t = +m[2], d = W[`${cls}_${t}`];
     if (cls === 'fist' ? !FISTS[t] : !d) return null;
-    const key = id + '@' + px; if (ICONS.has(key)) return ICONS.get(key);
+    const key = id + '@' + px + (bone ? ':' + bone : ''); if (ICONS.has(key)) return ICONS.get(key);
     let url = null;
     try {
-      const S = 640, tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const c = tmp.getContext('2d');
-      const k0 = { t: 0, glow: 0, draw: 0, wa: 0 };
+      const S = 640, tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const c = tmp.getContext('2d', bone ? { willReadFrequently: true } : undefined);   // osso: a troca de tons lê os pixels (mais 2 leituras)
+      const k0 = { t: 0, glow: 0, draw: 0, wa: 0, bone };
+      // a arma parada (em osso, se for a cópia do Rei) e o que se mexe por cima, parado no primeiro quadro
+      const art = () => { if (bone) boneArt(c, d, cls, t, bone, k0); else d.draw(c, k0); if (d.live) { liveRGB = bone ? boneGem(bone).rgb : null; d.live(c, k0); liveRGB = null; } };
       let paint;
       if (cls === 'fist') paint = () => { c.scale(11, 11); c.rotate(-0.55); c.translate(-1, 0);      // um punho fechado de pele, com a peça por cima
         cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); };
-      else if (cls === 'bow' || cls === 'sopro') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); d.draw(c, k0); };     // sem flecha: o arco enche a diagonal e se lê melhor
+      else if (cls === 'bow' || cls === 'sopro') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); art(); };     // sem flecha: o arco enche a diagonal e se lê melhor
       else { const x0 = ICON_TIP[cls] ? d.tip - ICON_TIP[cls] : (ICON_FROM[cls] || 0), len = d.tip - x0 + 4;
-        paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } d.draw(c, k0); if (d.live) d.live(c, k0); }; }
+        paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } art(); }; }
       // 1ª passada (só a janela) mede o quadro; 2ª pinta a arma inteira, e o cabo que passar da janela sai pela quina
       const pass = clip => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S); c.save(); c.translate(S / 2, S / 2); paint(clip); c.restore(); };
       pass(true);
@@ -642,5 +733,5 @@
     ICONS.set(key, url); return url;
   }
 
-  R.Weapons = { has, draw, fist, iconURL, ids: () => Object.keys(W), _W: W, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
+  R.Weapons = { has, draw, fist, iconURL, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
 })(typeof window !== 'undefined' ? window : globalThis);

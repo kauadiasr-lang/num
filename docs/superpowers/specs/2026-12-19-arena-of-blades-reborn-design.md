@@ -1343,6 +1343,25 @@ Necrópole antes (a tampa fica chamada até o sol nascer), bater na cripta traz 
 forma de recusar a luta); o Morto-Vivo continua vindo pelo rito da Rainha ou pela cova de presente depois de vencer o Rei. Perder
 continua sem transformar: Mordida Real por 3 dias.
 
+### 4.46 Armas de osso do Rei: o material e o Trovão de raio roxo
+
+Pedidos do jogador: "Como está o modelo do martelo de kharzum de osso? Os raios devem ficar roxos" e depois "o roxo deve ser mais
+forte pro escuro, deve passar a mesma imponência [do Trovão], faça uns detalhes pretos". Antes, a cópia de osso (`ob_…`) era desenhada
+igual à arma de origem (só o nome mudava) e no inventário caía no ícone de linha.
+
+- **Material** (`src/render/weapons.js`, `boneArt`): a arma é pintada como sempre dentro do carimbo e cada pixel vira um de 3 tons de
+  osso pela luz; contorno continua tinta; pedras e cristais (cores fortes fora do dourado) viram a cor do encantamento preso (Praga
+  verde sem encantamento). Por cima, só dentro da silhueta: linhas de crescimento, poros, uma rachadura, cabo de vértebras; atrás do
+  pomo, o nó de articulação. Custo medido: 1–7 ms uma vez por arma e tamanho, ~0,3 ms por quadro depois. A luz que se mexe (`live`)
+  sai na cor do encantamento preso.
+- **Trovão de Kharzum de osso** (`boneTop`): anéis do cabo, faces e uma placa no centro voltam em preto (`#17121c`), com 4 rebites e
+  rachaduras pretas; o raio é roxo fundo (`#6e22d6`) de contorno quase preto, fio roxo claro (nunca branco). Faíscas roxas com contorno
+  preto (desenho por cima: luz somada de roxo escuro some no fundo escuro) e brilho roxo.
+- **Onde aparece**: na mão do herói (`R.equipLook` marca `bone`), no Rei (`src/scenes/combat.js`, `lookOf`: as regras usam a peça de
+  molde, o boneco dele sai em osso), no ícone do inventário/loja/espólio (`iconURL`), e o desarme tira a marca.
+- **Testes**: verify (faíscas, brilho e raio roxos só na cópia; tons do osso; marca no `equipLook`), walk `rei` (o Rei segura o
+  Trovão em osso, o herói o de ouro — falha no código anterior), walk `osso`.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
