@@ -20,6 +20,17 @@
     const c = g.document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w || 1)); c.height = Math.max(1, Math.ceil(h || 1));
     c.getContext('2d', { willReadFrequently: true }); return c;
   };
+  // Ladrilhos lado a lado sem emenda (img a partir da linha sy; px = pixels do aparelho por unidade do desenho). Em posição
+  // quebrada cada vizinho cobria só parte do pixel da divisa e o céu vazava numa linha fina, pior no celular. A borda vai para
+  // o pixel inteiro e o carimbo opaco avança 1 pixel no vizinho (cobre também a tela tremendo); meio transparente não avança,
+  // que marcaria uma faixa.
+  AoB.stampRow = (c, img, sy, x0, end, tw, dy, dh, px) => {
+    const over = c.globalAlpha >= 1 ? 1 / px : 0, sw = img.width, sh = img.height - sy;
+    for (let i = 0, x = x0; x < end; x = x0 + ++i * tw) {
+      const a = Math.round(x * px) / px;
+      c.drawImage(img, 0, sy, sw, sh, a, dy, Math.round((x0 + (i + 1) * tw) * px) / px - a + over, dh);
+    }
+  };
   AoB.SAVE_VERSION = 4;          // 2: ligas por cidade (Game.migrateLeagues, src/game/progression.js); 3: covis trancados (Game.migrateUnlocks, src/game/unlocks.js); 4: árvore própria do Morto-Vivo (Game.migrateCova, src/game/sublineages.js)
 
   // ---------- matemática ----------

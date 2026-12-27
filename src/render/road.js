@@ -535,8 +535,8 @@
     paw(14, ph + Math.PI, F.col); paw(-5, ph, F.col);
   }
 
-  /** Carroça de caravana puxada por um boi: (x, y) = chão no meio da carroça; facing = para onde vai. */
-  function drawCart(c, x, y, t, facing, col, moving) {
+  /** Carroça de caravana puxada por um boi: (x, y) = chão no meio da carroça; facing = para onde vai; lit = lanterna acesa. */
+  function drawCart(c, x, y, t, facing, col, moving, lit) {
     c.save(); c.translate(x, y); c.scale(facing, 1); c.lineJoin = 'round'; c.lineCap = 'round';
     c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(30, 4, 170, 9, 0, 0, 6.283); c.fill();
     // boi na frente: o mesmo esqueleto dos bichos, em passo pesado (antes era um oval com pernas de palito)
@@ -546,6 +546,9 @@
     poly(c, [-90, -34, 72, -34, 72, -78, -90, -78]); ink(c, '#8a6a44', 3); strokes(c, [-90, -56, 72, -56, -40, -78, -40, -34, 20, -78, 20, -34], 2, 0.3);
     c.beginPath(); c.moveTo(-86, -78); c.bezierCurveTo(-86, -150, 68, -150, 68, -78); c.closePath(); ink(c, col, 3);
     c.save(); c.clip(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(20, -160, 60, 90); strokes(c, [-50, -78, -46, -138, -10, -78, -10, -146, 30, -78, 26, -140], 2, 0.25); c.restore();
+    // lanterna pendurada na frente: é dela o clarão da noite (sem a peça, o brilho parecia uma janela solta por cima da carroça)
+    strokes(c, [72, -78, 72, -132, 80, -132, 80, -126], 4.5, 1, INK); strokes(c, [72, -78, 72, -132, 80, -132], 2, 1, '#6a4c30');
+    c.beginPath(); c.rect(74.5, -126, 11, 15); ink(c, lit ? '#ffd07a' : '#6a5a44', 2.4); strokes(c, [73, -127, 87, -127], 3.5, 1, INK); strokes(c, [80, -126, 80, -111], 1.6, 0.6, INK);
     // rodas com raios que giram
     for (const wx of [-56, 40]) { c.save(); c.translate(wx, -24); c.beginPath(); c.arc(0, 0, 24, 0, 6.283); ink(c, '#6a4c34', 3); c.rotate(moving ? t * 3 : 0); strokes(c, [-22, 0, 22, 0, 0, -22, 0, 22, -15, -15, 15, 15, -15, 15, 15, -15], 2.4, 0.8); c.restore(); }
     c.restore();
@@ -687,7 +690,7 @@
           const p = pool[out.length] || (pool[out.length] = {}); p.x = x; p.y = BASE + 4 + ly; p.wisp = !!S.wisp; out.push(p); } }
       return out;
     }
-    _canvas(wu, hu, cap = 2) { const s = Math.min(cap, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _canvas(wu, hu, cap = 2) { const s = Math.min(cap, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(cv.width / wu, cv.height / hu); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _mk(store, key, wu, hu, ax, ay, fn, cap) { const { cv, x } = this._canvas(wu, hu, cap); x.translate(ax, ay); fn(x, rnd(AoB.hashStr(key) ^ this.seed)); store[key] = { cv, wu, hu, ax, ay }; }
     // as peças de uma terra, na ordem em que são pintadas aos poucos
     _pieces(id) {
@@ -829,6 +832,7 @@
       // escorrega devagar até ficar atrás do portãozinho quando o herói chega
       for (const rg of this.regions) { const S = this.fixed['rgsky_' + rg.id]; if (!S) continue; const sx = w / 2 + (rg.x + SKY_DX - camX) * 0.42 * k;
         if (sx + (S.wu - S.ax) * k < 0 || sx - S.ax * k > w) continue; c.drawImage(S.cv, sx - S.ax * k, (BASE + 4 - S.ay) * k, S.wu * k, S.hu * k); }
+      this._farWindows(c, camX);
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
       this._layer(c, 'ground', 1, BASE, H0 - BASE + 1 / k, camX, FW.ground);
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
@@ -856,6 +860,19 @@
       c.restore();
       this.wx.drawFog(c, w, h, (BASE + 18) * k, k, camX);
     }
+    /** Janelas e fogos-fátuos da subregião ao longe: pintados no plano dela, para o que está mais perto (árvore, placa, gente,
+     *  carroça e boi) passar na frente. Antes iam por cima de tudo, e a janela aparecia no corpo de quem cruzava. A camada da
+     *  noite abre um furo em cada um (drawFront), que é o que os mantém acesos; o brilho é mais forte para compensar. */
+    _farWindows(c, camX) {
+      const L = this.light, k = this.k, t = this.t, litR = Math.max(L.night, L.dusk * 0.8); if (litR <= 0.2) return;
+      const op = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter';
+      for (const p of this._skyLights(camX)) {
+        const r = (9 + Math.sin(t * (p.wisp ? 2 : 7) + p.x) * (p.wisp ? 2.5 : 1)) * k;
+        c.globalAlpha = Math.min(1, (0.75 + Math.sin(t * 1.3 + p.x * 0.1) * 0.1) * litR);
+        c.drawImage(p.wisp ? this.glowF : this.glow, this.w / 2 + (p.x - camX) * k - r, p.y * k - r, r * 2, r * 2);
+      }
+      c.globalAlpha = 1; c.globalCompositeOperation = op;
+    }
     /** Luz do dia/noite, mato da frente, brilhos e clima — por cima dos personagens. lights: [{ x, y, r, a }] (lanternas da cena). */
     drawFront(c, camX, focus, lights) {
       const w = this.w, h = this.h, k = this.k, L = this.light, t = this.t;
@@ -870,7 +887,7 @@
         for (const l of lights || []) if (l.x > dl && l.x < dr) this.dark.hole(sx(l.x), l.y * k, l.r * k, l.a, 0.4);
         if (this.cross.x > dl - 200 && this.cross.x < dr + 200) this.dark.hole(sx(this.cross.x + CROSS_LAMP[0]), (BASE + 4 + CROSS_LAMP[1]) * k, 160 * k, 0.85, 0.5);   // a lanterna da placa
         const lit = Math.max(L.night, L.dusk); if (lit > 0.2 && R.CaveArt) for (const cv of this.caves) if (cv.x > dl - 200 && cv.x < dr + 200) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) this.dark.hole(sx(cv.x + tx), (BASE + ty - 8) * k, 150 * k, 0.85 * lit, 0.55);
-        if (litR > 0.2) for (const p of this._skyLights(camX)) this.dark.hole(sx(p.x), p.y * k, 46 * k, 0.5 * litR, 0);   // sem tom de fogo no furo: o brilho por cima já dá a cor (verde no fogo-fátuo)
+        if (litR > 0.2) for (const p of this._skyLights(camX)) this.dark.hole(sx(p.x), p.y * k, 22 * k, 0.5 * litR, 0);   // furo pequeno: só a janela; maior que isso clareava o corpo de quem passava na frente
         if (focus) this.dark.hole(sx(focus.x), (focus.y - 60) * k, 150 * k, 0.35);
         this.dark.draw(c);
       }
@@ -882,7 +899,6 @@
       for (const G of this.gates) for (const [tx, ty] of GATE_TORCH) glow(this.glow, G.x + (G.flip ? -tx : tx), BASE + 30 + ty - 6, 40 + Math.sin(t * 11 + tx) * 4, 0.35 + Math.max(L.night, L.dusk) * 0.5);
       for (const l of lights || []) glow(this.glow, l.x, l.y, l.r * 0.3, 0.25 + L.night * 0.5);
       glow(this.glow, this.cross.x + CROSS_LAMP[0], BASE + 4 + CROSS_LAMP[1] + 4, 30 + Math.sin(t * 9) * 3, Math.max(L.night, L.dusk) * 0.6);
-      if (litR > 0.2) for (const p of this._skyLights(camX)) glow(p.wisp ? this.glowF : this.glow, p.x, p.y, 9 + Math.sin(t * (p.wisp ? 2 : 7) + p.x) * (p.wisp ? 2.5 : 1), (0.45 + Math.sin(t * 1.3 + p.x * 0.1) * 0.08) * litR);
       if (R.CaveArt && Math.max(L.night, L.dusk) > 0.2) for (const cv of this.caves) for (const [tx, ty] of R.CaveArt.MOUTH_TORCH) glow(this.glow, cv.x + tx, BASE + ty - 8, 34 + Math.sin(t * 11 + tx) * 3, 0.3 + Math.max(L.night, L.dusk) * 0.45);
       const here = Game.biomeAt(this.L, camX);
       // vagalumes no bosque à noite; poeira dourada no ermo de dia; flocos finos na serra

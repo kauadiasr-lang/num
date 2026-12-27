@@ -467,6 +467,7 @@
       for (const p of dl) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
       drawMarks(c, vl, vr);
       c.restore();
+      plaza.fronts(c, cx, alpha, dl, ride && ride.on ? hero : null);   // quem encobre as janelas acesas e as luzes ao longe
       plaza.drawFront(c, cx, hero);
       placeDom(cx);
     };

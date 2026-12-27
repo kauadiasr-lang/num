@@ -56,7 +56,7 @@
       const fx = { dardos: `atravessa ${Math.round(it.pierce * 100)}% da armadura`, facas: `sangramento ${it.status[0] ? it.status[0].ch : 0}%`, funda: `atordoa ${it.status[0] ? it.status[0].ch : 0}%`, rede: 'prende os pés (sempre)' }[it.kind];
       return `Arremesso · dano ${it.dmg} · alcance ${it.range[0]}–${it.range[1]} · ${it.uses} por luta${fx ? ' · ' + fx : ''}`;
     }
-    if (it.slot === 'ring') return 'Anel · muda o jeito de pagar ou usar feitiços';
+    if (it.slot === 'ring') return it.rule === 'imperial' ? 'Anel · rende mais em cada vitória' : 'Anel · muda o jeito de pagar ou usar feitiços';
     if (it.slot === 'book') return D.skills[it.skill] && D.skills[it.skill].spell ? 'Ensina um feitiço: ' + D.skills[it.skill].desc : 'Ensina uma habilidade nova';
     if (it.slot === 'consumable') return it.desc;
     return '';

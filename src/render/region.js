@@ -200,7 +200,7 @@
     get light() { return R.Sky.light(this.time); }
     setTime(time, weather) { if (this.life) this.life.time = time; if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, this.id === 'gelo' ? 'snow' : weather); if (this.w) this._paintSky(); }
     resize(w, h, dpr) { this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this._paintSky(); this._paintTiles(); this._paintProps(); }
-    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(cv.width / wu, cv.height / hu); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     // primeira linha com tinta de uma camada do fundo, em unidades. Essas camadas são transparentes em cima (ali aparece o céu) e
     // carimbar a altura toda pintava à toa metade da tela por camada, três camadas por quadro (névoa, longe, meio). Lê a imagem uma
     // vez, em faixas de cima para baixo, e para na primeira com tinta.
@@ -271,7 +271,7 @@
       this.wx.drawSky(c, w, h, h * BASE / H0, k);
       // só a parte com tinta de cada camada (T.top: ver _top)
       const layer = (T, par) => { const top = T.top || 0, hu = BASE + 4 - top; if (hu <= 0) return; const tw = T.tw * k, sy = top / (BASE + 4) * T.cv.height; let x0 = ((-camX * par * k) % tw + tw) % tw - tw;
-        for (let x = x0; x < w; x += tw) c.drawImage(T.cv, 0, sy, T.cv.width, T.cv.height - sy, x, top * k, tw, hu * k); };
+        AoB.stampRow(c, T.cv, sy, x0, w, tw, top * k, hu * k, this.dpr); };
       this.camX = camX; this.viewW = w / k;
       const calm = AoB.Settings && AoB.Settings.get('reduceMotion'), life = calm ? null : this.life;
       // a névoa some no céu da noite (pintada com a cor do dia; sem isso viraria uma faixa clara no escuro)
@@ -281,13 +281,13 @@
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
       if (life) life.sky(c, camX, vl, vr, L, t);
-      const G = this.ground; for (let gx = Math.floor(vl / G.tw) * G.tw; gx < vr; gx += G.tw) c.drawImage(G.cv, gx, BASE, G.tw, H0 - BASE);
+      const G = this.ground; AoB.stampRow(c, G.cv, 0, Math.floor(vl / G.tw) * G.tw, vr, G.tw, BASE, H0 - BASE, k * this.dpr);
       for (const d of this.deco) { if (d.x < vl - 140 || d.x > vr + 140) continue; this._stamp(c, 'deco:' + d.kind + ':' + d.v, d.x, d.y); }
       // as duas pontas fecham de verdade (mato, rocha ou água — a cor do fundo do meio, escurecida)
       // (um degradê de 120 unidades, não uma faixa chapada: a ponta escurece como mata fechada em vez de parecer tela cortada)
       const endC = sh(this.P.mid, -0.45), ev = rgb(endC), ea = a => `rgba(${ev[0] | 0},${ev[1] | 0},${ev[2] | 0},${a})`;
-      if (vl < 120) { const gr = c.createLinearGradient(0, 0, 120, 0); gr.addColorStop(0, endC); gr.addColorStop(0.35, ea(0.85)); gr.addColorStop(1, ea(0)); c.fillStyle = endC; if (vl < 0) c.fillRect(vl - 10, 0, -vl + 10, H0); c.fillStyle = gr; c.fillRect(0, 0, 120, H0); }
-      if (vr > this.W - 120) { const gr = c.createLinearGradient(this.W, 0, this.W - 120, 0); gr.addColorStop(0, endC); gr.addColorStop(0.35, ea(0.85)); gr.addColorStop(1, ea(0)); c.fillStyle = endC; if (vr > this.W) c.fillRect(this.W, 0, vr - this.W + 10, H0); c.fillStyle = gr; c.fillRect(this.W - 120, 0, 120, H0); }
+      if (vl < 120) { const gr = c.createLinearGradient(0, 0, 120, 0); gr.addColorStop(0, endC); gr.addColorStop(0.35, ea(0.85)); gr.addColorStop(1, ea(0)); c.fillStyle = endC; if (vl < 0) c.fillRect(vl - 10, 0, -vl + 10 + 1 / (k * this.dpr), H0); c.fillStyle = gr; c.fillRect(0, 0, 120, H0); }
+      if (vr > this.W - 120) { const gr = c.createLinearGradient(this.W, 0, this.W - 120, 0); gr.addColorStop(0, endC); gr.addColorStop(0.35, ea(0.85)); gr.addColorStop(1, ea(0)); c.fillStyle = endC; if (vr > this.W) c.fillRect(this.W - 1 / (k * this.dpr), 0, vr - this.W + 10, H0); c.fillStyle = gr; c.fillRect(this.W - 120, 0, 120, H0); }
       // a maré (Recife): água rasa cobrindo o chão; sobe e desce com a hora (a cena conta 0 = baixa, 1 = alta)
       if (this.id === 'recife' && this.tide > 0.02) { c.fillStyle = `rgba(40,110,150,${(0.25 + this.tide * 0.45).toFixed(3)})`; const top = BASE + 90 - this.tide * 70; c.fillRect(vl, top, vr - vl, H0 - top); c.strokeStyle = 'rgba(230,245,255,.5)'; c.lineWidth = 2; c.beginPath(); for (let x = Math.floor(vl / 60) * 60; x < vr; x += 60) { c.moveTo(x, top + Math.sin(t * 1.4 + x * 0.05) * 3); c.lineTo(x + 34, top + Math.sin(t * 1.4 + x * 0.05 + 1) * 3); } c.stroke(); }
       // a sombra do obelisco no chão (anda com a hora; a cena manda [de, até] em x do mundo)
@@ -324,7 +324,7 @@
       if (focus) this.heroX = focus.x;
       const S = R.RegionScape, calm = AoB.Settings && AoB.Settings.get('reduceMotion');
       // frente: as silhuetas da borda de baixo (parallax 1,3) e a vida que passa na frente das figuras — tudo debaixo da escuridão
-      if (this.front) { const F = this.front, fh = S.FRONT_H * k, tw = F.tw * k; let x0 = ((-camX * 1.3 * k) % tw + tw) % tw - tw; for (let x = x0; x < w; x += tw) c.drawImage(F.cv, x, h - fh, tw, fh); }
+      if (this.front) { const F = this.front, fh = S.FRONT_H * k, tw = F.tw * k; let x0 = ((-camX * 1.3 * k) % tw + tw) % tw - tw; AoB.stampRow(c, F.cv, 0, x0, w, tw, h - fh, fh, this.dpr); }
       if (this.life && !calm) { c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k); this.life.front(c, camX, vl, vr, L, t); c.restore(); }
       if (D.begin(w, h, this.P.night, dark, 0.3, camX * k)) {
         for (const p of this.R.places) { if (p.x < dl || p.x > dr) continue;

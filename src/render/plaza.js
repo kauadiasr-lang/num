@@ -38,6 +38,7 @@
   const WORLD_W = 9000;
   // postes nos vãos sem placa pendurada (placa e poste no mesmo vão se atropelavam); dois ladeiam a fonte da praça central
   const LAMPS = [490, 1003, 1563, 2522, 3095, 3305, 4180, 4675, 5910, 6330, 6890, 7235, 8680];
+  const HEART_LAMPS = [[-70, -136], [-30, -126], [40, -122], [76, -140]];      // lanternas da árvore-mãe (elfo)
 
   // ---------- cor ----------
   const rgb = hex => { if (hex[0] === 'r') { const m = hex.match(/[\d.]+/g); return [+m[0], +m[1], +m[2]]; } const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -854,7 +855,7 @@
     constructor(o) {
       this.city = o.city; this.pal = o.city.palette; this.arch = o.city.arch || 'marble';
       this.time = o.time === undefined ? 10 : o.time; this.weather = o.weather || 'clear';
-      this.w = 0; this.h = 0; this.k = 1; this.t = 0; this.caches = {}; this.windows = []; this.far = null; this.wall = null; this.farLights = []; this.wallLights = []; this.ground = null; this.sky = null;
+      this.behind = new R.Behind(); this._lampFig = []; this.w = 0; this.h = 0; this.k = 1; this.t = 0; this.caches = {}; this.windows = []; this.far = null; this.wall = null; this.farLights = []; this.wallLights = []; this.ground = null; this.sky = null;
       this.icons = {}; this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.glowR = glowSprite('rgba(255,40,60,.95)');
       this.shades = [];      // vultos da noite (vampiros): {x, y, h} — luz fraca para a silhueta ler no escuro e olhos vermelhos por cima
       this._loadIcons();
@@ -865,7 +866,7 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // céu, prédios e chão guardados em canvas: repinta se o contexto gráfico cair
     }
     // numa perda, telas NOVAS: o contexto da antiga pode ter morrido, e repintar nela não faria nada
-    gfxReset() { this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.glowR = glowSprite('rgba(255,40,60,.95)'); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
+    gfxReset() { if (this.behind) this.behind.gfxReset(); this.glow = glowSprite('rgba(255,190,110,.9)'); this.glowV = glowSprite('rgba(170,130,255,.9)'); this.glowR = glowSprite('rgba(255,40,60,.95)'); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
     _loadIcons() {
       const need = ['mug', 'anvil', 'armor', 'trophy', 'sparkle', 'book', 'coin', 'paw'], loads = [];
       for (const n of need) {
@@ -879,7 +880,7 @@
     get light() { return R.Sky.light(this.time); }
     setTime(time, weather) { if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, weather); if (this.w) this._paintSky(); }
     resize(w, h, dpr) { this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this._paintSky(); this._paintTiles(); this._drop(false); }
-    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(wu * s, hu * s), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(wu * s, hu * s), x = cv.getContext('2d'); x.scale(cv.width / wu, cv.height / hu); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _S(seed) { const r = AoB.makeRng(seed); return { pal: this.pal, arch: this.arch, icons: this.icons, rng: () => r.next() }; }
     // solta os caches (nova escala de tela, ou só as lojas quando os ícones das placas chegam): repintados no próximo quadro
     _drop(placesOnly) { for (const it of ITEMS) { const C = this.caches[it.key]; if (!C || (placesOnly && !it.place)) continue; C.cv.width = C.cv.height = 0; delete this.caches[it.key]; } this.windows.length = 0; }
@@ -944,14 +945,15 @@
       this.wx.drawSky(c, w, h, h * BASE / H0, k);
       // horizonte (parallax 0.3) e muralha (parallax 0.55), em espaço de tela: o que está mais longe anda mais devagar
       const F = this.far, tw = F.tw * k; let x0 = ((-camX * 0.3 * k) % tw + tw) % tw - tw;
-      for (let x = x0; x < w; x += tw) c.drawImage(F.cv, x, F.y0 * k, tw, (F.y1 - F.y0) * k);
-      const M = this.wall, mw = M.tw * k, sc = M.cv.width / M.tw; let x1 = ((-camX * 0.55 * k) % mw + mw) % mw - mw;
+      AoB.stampRow(c, F.cv, 0, x0, w, tw, F.y0 * k, (F.y1 - F.y0) * k, this.dpr);
+      const M = this.wall, mw = M.tw * k, sc = M.cv.width / M.tw, scy = M.cv.height / (BASE + 4 - M.y0), over = 1 / this.dpr; let x1 = ((-camX * 0.55 * k) % mw + mw) % mw - mw;
       for (let x = x1; x < w; x += mw) for (let i = 0; i < M.parts.length; i++) { const q = M.parts[i], dx = x + q[0] * k, dw = q[2] * k; if (dx > w || dx + dw < 0) continue;
-        c.drawImage(M.cv, q[0] * sc, (q[1] - M.y0) * sc, q[2] * sc, q[3] * sc, dx, q[1] * k, dw, q[3] * k); }
+        // 1 pixel de sobra no vizinho (e na emenda da torre com a cortina): sem isso aparece uma linha fina do céu
+        c.drawImage(M.cv, q[0] * sc, (q[1] - M.y0) * scy, q[2] * sc, q[3] * scy, dx, q[1] * k, dw + over, q[3] * k + (i ? over : 0)); }
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
       // chão
-      const G = this.ground; for (let gx = Math.floor(vl / G.tw) * G.tw; gx < vr; gx += G.tw) c.drawImage(G.cv, gx, BASE, G.tw, H0 - BASE);
+      const G = this.ground; AoB.stampRow(c, G.cv, 0, Math.floor(vl / G.tw) * G.tw, vr, G.tw, BASE, H0 - BASE, k * this.dpr);
       // casas, prédios e mobília visíveis (os de fora da câmera nem são carimbados)
       this._stream(vl, vr);
       for (let i = 0; i < ITEMS.length; i++) { const C = this.caches[ITEMS[i].key]; if (!C || C.x0 > vr || C.x0 + C.wu < vl) continue; c.drawImage(C.cv, C.x0, C.y0, C.wu, C.hu); }
@@ -971,7 +973,7 @@
         c.closePath(); ink(c, this.pal.accent, 2.6);
       }
       // postes de luz entre as construções
-      for (const lx of LAMPS) { if (lx < vl - 30 || lx > vr + 30) continue; box(c, lx - 3, BASE - 150, 6, 152, '#2e2620', 2); box(c, lx - 10, BASE - 2, 20, 8, '#2e2620', 2); strokes(c, [lx, BASE - 150, lx + 14, BASE - 150], 3, 1); box(c, lx + 6, BASE - 150, 18, 24, L.night > 0.35 ? '#ffd07a' : '#3a302a', 2.6); }
+      for (const lx of LAMPS) { if (lx < vl - 30 || lx > vr + 30) continue; this._lamp(c, lx); }
       c.restore();
       this.wx.drawFog(c, w, h, (BASE + 18) * k, k, camX);
     }
@@ -991,7 +993,20 @@
       if (a === 'rock') { for (let i = 0; i < 5; i++) fl(x - 40 + i * 20, y0 - 18, 1.1 + (i % 2) * 0.4, i * 1.7); return; }
       for (const s of [-1, 1]) { fl(x + s * 104 - 6, y0 - 76, 0.9, s); fl(x + s * 104 + 6, y0 - 76, 0.8, s + 2); }
     }
-    /** Luz do dia/noite, janelas acesas, brilhos e clima — por cima dos personagens. */
+    /** Quem está na frente das luzes do fundo neste quadro: cada boneco (montado, mais largo e alto), os postes e a mobília da
+     *  calçada. c na matriz da tela; alpha do quadro. */
+    fronts(c, camX, alpha, pups, mounted) {
+      const k = this.k, B = this.behind, vl = camX - this.w / k / 2 - 80, vr = camX + this.w / k / 2 + 80;
+      B.begin(c, this.w / 2 - camX * k, k, alpha);
+      for (const p of pups) { if (p.x < vl || p.x > vr) continue; const hi = p.height || 170, big = p === mounted, half = big ? 140 : Math.max(48, hi * 0.42); B.add(p.x - half, p.y - (big ? 270 : hi * 1.22), p.x + half, p.y + 8, p); }
+      for (let i = 0; i < LAMPS.length; i++) { const lx = LAMPS[i]; if (lx < vl || lx > vr) continue; const f = this._lampFig[i] || (this._lampFig[i] = { draw: q => this._lamp(q, lx) }); B.add(lx - 12, BASE - 154, lx + 26, BASE + 8, f, true); }
+      for (const it of ITEMS) { if (it.key.charAt(0) !== 'd' || it.x1 < vl || it.x0 > vr) continue; const C = this.caches[it.key]; if (!C) continue;
+        const f = it.fig || (it.fig = { draw: q => { const K = this.caches[it.key]; if (K) q.drawImage(K.cv, K.x0, K.y0, K.wu, K.hu); } }); B.add(it.x0 + 20, C.y0 + 20, it.x1 - 20, BASE + 8, f, true); }
+    }
+    _lamp(c, lx) {
+      box(c, lx - 3, BASE - 150, 6, 152, '#2e2620', 2); box(c, lx - 10, BASE - 2, 20, 8, '#2e2620', 2); strokes(c, [lx, BASE - 150, lx + 14, BASE - 150], 3, 1); box(c, lx + 6, BASE - 150, 18, 24, this.light.night > 0.35 ? '#ffd07a' : '#3a302a', 2.6);
+    }
+    /** Luz do dia/noite, janelas acesas, brilhos e clima — por cima dos personagens (as luzes do fundo, por trás: ver fronts). */
     drawFront(c, camX, focus) {
       const w = this.w, h = this.h, k = this.k, L = this.light, t = this.t, pal = this.pal;
       if (!this.sky) return;
@@ -1022,17 +1037,28 @@
       if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.13).toFixed(3)})`; c.fillRect(0, 0, w, h); }
       if (rain) { c.fillStyle = 'rgba(40,52,72,.17)'; c.fillRect(0, 0, w, h); }
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
+      const B = this.behind;
       if (lit) {
-        c.fillStyle = '#ffcf7a'; c.globalAlpha = lit * 0.92;
-        for (const wv of this.windows) { if (wv.x > vr || wv.x + wv.w < vl) continue; if (wv.kind === 'o') { c.fillStyle = '#b79bff'; c.beginPath(); c.arc(wv.x + wv.w / 2, wv.y + wv.h / 2, wv.w / 2, 0, 6.283); c.fill(); c.fillStyle = '#ffcf7a'; } else if (wv.kind) { archP(c, wv.x + wv.w / 2, wv.y + wv.h, wv.w - 4, wv.h - 3); c.fill(); } else c.fillRect(wv.x + 2, wv.y + 2, wv.w - 4, wv.h - 4); }
-        c.globalAlpha = 1; strokes(c, this._mullions(vl, vr), 2.4, lit * 0.9);
+        const free = this._free || (this._free = []), hid = this._hid || (this._hid = []); free.length = hid.length = 0;
+        for (const wv of this.windows) if (wv.x <= vr && wv.x + wv.w >= vl) (B.covers(wv.x, wv.y, wv.x + wv.w, wv.y + wv.h) ? hid : free).push(wv);
+        for (const wv of free) this._pane(c, wv, lit);
+        c.globalAlpha = 1; strokes(c, this._mullions(free), 2.4, lit * 0.9);
+        this._lit = lit;
+        for (const wv of hid) B.paint(c, wv.x - 2, wv.y - 2, wv.x + wv.w + 2, wv.y + wv.h + 2, this._paintWin || (this._paintWin = (x, v) => { this._pane(x, v, this._lit); x.globalAlpha = 1; strokes(x, this._mullions([v]), 2.4, this._lit * 0.9); }), wv);
       }
       c.globalCompositeOperation = 'lighter';
       const glow = (img, x, y, r, a) => { if (a <= 0.01) return; c.globalAlpha = Math.min(1, a); c.drawImage(img, x - r, y - r, r * 2, r * 2); };
-      if (lit) for (const wv of this.windows) if (wv.kind === 'o' && wv.x < vr && wv.x + wv.w > vl) glow(this.glowV, wv.x + wv.w / 2, wv.y + wv.h / 2, 46, lit * 0.32);   // só a janela arcana brilha roxo; as outras ganham tom quente na camada da noite
+      // só a janela arcana brilha roxo; as outras ganham tom quente na camada da noite
+      if (lit) for (const wv of this.windows) if (wv.kind === 'o' && wv.x < vr && wv.x + wv.w > vl) {
+        const x = wv.x + wv.w / 2, y = wv.y + wv.h / 2; c.globalAlpha = Math.min(1, lit * 0.32);
+        B.paint(c, x - 46, y - 46, x + 46, y + 46, this._paintArc || (this._paintArc = (q, v) => { q.globalAlpha = Math.min(1, this._lit * 0.32); q.drawImage(this.glowV, v.x + v.w / 2 - 46, v.y + v.h / 2 - 46, 92, 92); }), wv);
+      }
       const sm = PLACES[2]; glow(this.glow, sm.x, BASE - 30, 90 + Math.sin(t * 13) * 6 + Math.sin(t * 7.3) * 4, 0.28 + L.night * 0.35 + Math.sin(t * 11) * 0.05);
-      const ac = PLACES[5]; for (const s of [-1, 1]) glow(this.glowV, ac.x + s * 120, BASE - 128, 40, 0.3 + L.night * 0.45 + Math.sin(t * 2 + s) * 0.08);
-      if (this.arch === 'wood' && lit && HEART_X > vl - 100 && HEART_X < vr + 100) for (const [lx, ly] of [[-70, -136], [-30, -126], [40, -122], [76, -140]]) glow(this.glow, HEART_X + lx, BASE + 12 + ly + 8, 26, lit * 0.6);
+      // lâmpadas presas no cenário (orbes da torre arcana, lanternas da árvore-mãe): quem passa na frente encobre
+      const lamp = (img, x, y, r, a, people) => { const g = this._lg || (this._lg = [null, 0, 0, 0, 0]); g[0] = img; g[1] = x; g[2] = y; g[3] = r; g[4] = Math.min(1, Math.max(0, a));
+        B.paint(c, x - r, y - r, x + r, y + r, this._paintLamp || (this._paintLamp = (q, v) => { q.globalAlpha = v[4]; q.drawImage(v[0], v[1] - v[3], v[2] - v[3], v[3] * 2, v[3] * 2); }), g, people); };
+      const ac = PLACES[5]; for (const s of [-1, 1]) lamp(this.glowV, ac.x + s * 120, BASE - 128, 40, 0.3 + L.night * 0.45 + Math.sin(t * 2 + s) * 0.08);
+      if (this.arch === 'wood' && lit && HEART_X > vl - 100 && HEART_X < vr + 100) for (const [lx, ly] of HEART_LAMPS) lamp(this.glow, HEART_X + lx, BASE + 12 + ly + 8, 26, lit * 0.6, true);
       // chão molhado: cada poste e tocha se espelha na calçada (faixa alongada para baixo)
       if (rain && lit) for (const lx of LAMPS) if (lx > vl && lx < vr) { c.globalAlpha = lit * 0.32; c.drawImage(this.glow, lx + 15 - 26, BASE + 4, 52, 150); }
       // tochas do portão da arena: acesas do entardecer em diante
@@ -1040,7 +1066,8 @@
       // olhos dos vampiros acima da escuridão: dois pontos vermelhos que piscam devagar (o vulto se anuncia antes do nome)
       for (const v of this.shades) if (v.x > vl && v.x < vr && v.eye) { const bl = Math.sin(t * 1.7 + v.x) > 0.96 ? 0.15 : 1; glow(this.glowR, v.eye.x, v.eye.y, 10, (0.3 + L.night * 0.45) * bl); }
       c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
-      if (torch > 0.25) { const ar = PLACES[4]; for (const s of [-1, 1]) { const tx = ar.x + s * 96, ty = BASE - 140, f = Math.sin(t * 17 + s * 2) * 2; c.fillStyle = '#ff9a3c'; c.beginPath(); c.moveTo(tx - 6, ty); c.quadraticCurveTo(tx - 7, ty - 14, tx + f, ty - 24); c.quadraticCurveTo(tx + 7, ty - 14, tx + 6, ty); c.fill(); c.fillStyle = '#ffe08a'; c.beginPath(); c.moveTo(tx - 3, ty); c.quadraticCurveTo(tx - 3, ty - 8, tx + f * 0.6, ty - 14); c.quadraticCurveTo(tx + 3, ty - 8, tx + 3, ty); c.fill(); } }
+      if (torch > 0.25) { const ar = PLACES[4]; for (const s of [-1, 1]) { const tx = ar.x + s * 96, ty = BASE - 140;
+        B.paint(c, tx - 9, ty - 26, tx + 9, ty, this._paintFlame || (this._paintFlame = (q, a) => { const fx = a[0], fy = a[1], f = Math.sin(this.t * 17 + a[2] * 2) * 2; q.globalAlpha = 1; q.fillStyle = '#ff9a3c'; q.beginPath(); q.moveTo(fx - 6, fy); q.quadraticCurveTo(fx - 7, fy - 14, fx + f, fy - 24); q.quadraticCurveTo(fx + 7, fy - 14, fx + 6, fy); q.fill(); q.fillStyle = '#ffe08a'; q.beginPath(); q.moveTo(fx - 3, fy); q.quadraticCurveTo(fx - 3, fy - 8, fx + f * 0.6, fy - 14); q.quadraticCurveTo(fx + 3, fy - 8, fx + 3, fy); q.fill(); }), [tx, ty, s]); } }
       c.restore();
       // luzes do fundo (farol, braseiros das torres, janelas do salão anão e das casas nas árvores): brilho aditivo por cima da
       // camada da noite, cada um na parallax da sua camada; fora da camada da noite para ela não ser refeita quando a câmera anda
@@ -1054,10 +1081,17 @@
       for (let x0 = ((-camX * par * k) % twk + twk) % twk - twk; x0 < w; x0 += twk) for (let i = 0; i < L.length; i++) {
         const l = L[i], sx = x0 + l.u * k; if (sx < -120 * k || sx > w + 120 * k) continue;
         const fl = l.flick ? 1 + Math.sin(t * 9 + l.u * 0.37) * 0.08 + Math.sin(t * 23 + l.u) * 0.04 : 1, r = l.r * k * fl;
-        c.globalAlpha = Math.min(1, a * l.a * fl); c.drawImage(this.glow, sx - r, l.y * k - r, r * 2, r * 2);
+        // a caixa no mundo (a camada ao longe é pintada em px de tela): quem está na frente encobre
+        const wx = (sx - this.behind.ox) / k, wy = l.y, wr = r / k; c.globalAlpha = Math.min(1, a * l.a * fl);
+        const g = this._gl || (this._gl = [0, 0, 0, 0]); g[0] = sx; g[1] = l.y * k; g[2] = r; g[3] = c.globalAlpha;
+        this.behind.paint(c, wx - wr, wy - wr, wx + wr, wy + wr, this._paintFar || (this._paintFar = (q, v) => { q.globalAlpha = v[3]; q.drawImage(this.glow, v[0] - v[2], v[1] - v[2], v[2] * 2, v[2] * 2); }), g);
       }
     }
-    _mullions(vl, vr) { const s = this._mseg || (this._mseg = []); s.length = 0; for (const wv of this.windows) { if (wv.kind === 'o' || wv.x > vr || wv.x + wv.w < vl) continue; s.push(wv.x + wv.w / 2, wv.y + 4, wv.x + wv.w / 2, wv.y + wv.h, wv.x, wv.y + wv.h * 0.55, wv.x + wv.w, wv.y + wv.h * 0.55); } return s; }
+    _pane(c, wv, lit) {
+      c.globalAlpha = lit * 0.92; c.fillStyle = wv.kind === 'o' ? '#b79bff' : '#ffcf7a';
+      if (wv.kind === 'o') { c.beginPath(); c.arc(wv.x + wv.w / 2, wv.y + wv.h / 2, wv.w / 2, 0, 6.283); c.fill(); } else if (wv.kind) { archP(c, wv.x + wv.w / 2, wv.y + wv.h, wv.w - 4, wv.h - 3); c.fill(); } else c.fillRect(wv.x + 2, wv.y + 2, wv.w - 4, wv.h - 4);
+    }
+    _mullions(list) { const s = this._mseg || (this._mseg = []); s.length = 0; for (const wv of list) { if (wv.kind === 'o') continue; s.push(wv.x + wv.w / 2, wv.y + 4, wv.x + wv.w / 2, wv.y + wv.h, wv.x, wv.y + wv.h * 0.55, wv.x + wv.w, wv.y + wv.h * 0.55); } return s; }
     /** O que está sob um ponto do mundo (clique/toque). */
     placeAt(wx, wy) { for (const p of PLACES) if (Math.abs(wx - p.x) < p.w / 2 && wy > BASE - p.h && wy < BASE + 30) return p; return null; }
   }

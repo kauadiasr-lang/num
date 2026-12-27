@@ -237,7 +237,7 @@
     get light() { return R.Sky.light(this.time); }
     setTime(time, weather) { if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, weather); if (this.w) this._paintSky(); }
     resize(w, h, dpr) { this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this._paintSky(); this._paintTiles(); this._paintProps(); }
-    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(wu * s, hu * s), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(wu * s, hu * s), x = cv.getContext('2d'); x.scale(cv.width / wu, cv.height / hu); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _paintProps() {
       const mk = (key, wu, hu, ax, ay, fn) => { const { cv, x } = this._canvas(wu, hu); x.translate(ax, ay); fn(x); this.caches[key] = { cv, wu, hu, ax, ay }; };
       for (let v = 0; v < 4; v++) mk('tree' + v, 440, 520, 220, 500, x => paintTree(x, v));
@@ -279,11 +279,11 @@
       if (!this.sky) return;
       c.drawImage(this.sky, 0, 0, w, h * BASE / H0 + 2 / (this.dpr || 1));
       this.wx.drawSky(c, w, h, h * BASE / H0, k);
-      const layer = (T, par) => { const tw = T.tw * k; let x0 = ((-camX * par * k) % tw + tw) % tw - tw; for (let x = x0; x < w; x += tw) c.drawImage(T.cv, x, 0, tw, (BASE + 4) * k); };
+      const layer = (T, par) => { const tw = T.tw * k; let x0 = ((-camX * par * k) % tw + tw) % tw - tw; AoB.stampRow(c, T.cv, 0, x0, w, tw, 0, (BASE + 4) * k, this.dpr); };
       layer(this.far, 0.2); layer(this.mid, 0.5);
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
-      const G = this.ground; for (let gx = Math.floor(vl / G.tw) * G.tw; gx < vr; gx += G.tw) c.drawImage(G.cv, gx, BASE, G.tw, H0 - BASE);
+      const G = this.ground; AoB.stampRow(c, G.cv, 0, Math.floor(vl / G.tw) * G.tw, vr, G.tw, BASE, H0 - BASE, k * this.dpr);
       // mato fechado nas duas pontas: a trilha acaba de verdade (não numa parede invisível)
       c.fillStyle = '#1e2e1a'; if (vl < 40) c.fillRect(vl - 10, 0, 40 - vl + 10, H0); if (vr > WORLD_W - 30) c.fillRect(WORLD_W - 30, 0, vr - WORLD_W + 40, H0);
       for (const tr of TREES) if (tr.x + 200 > vl && tr.x - 200 < vr) this._stamp(c, 'tree' + tr.v, tr.x, BASE, tr.s, tr.flip);
@@ -319,7 +319,7 @@
       if (!this.sky) return;
       const vl = camX - w / k / 2 - 40, vr = camX + w / k / 2 + 40, sx = wx => (wx - camX) * k + w / 2, rain = this.weather === 'rain';
       // samambaias da frente: parallax 1,25 (passam mais rápido que a trilha, dão profundidade sem tapar os pés)
-      const Fn = this.ferns, ftw = Fn.tw * k; let fx0 = ((-camX * 1.25 * k) % ftw + ftw) % ftw - ftw; for (let x = fx0; x < w; x += ftw) c.drawImage(Fn.cv, x, h - 80 * k, ftw, 80 * k);
+      const Fn = this.ferns, ftw = Fn.tw * k; let fx0 = ((-camX * 1.25 * k) % ftw + ftw) % ftw - ftw; AoB.stampRow(c, Fn.cv, 0, fx0, w, ftw, h - 80 * k, 80 * k, this.dpr);
       // raios de sol entre as copas (só de dia; nublado, quase nada)
       const sun = L.day * (rain ? 0.15 : this.weather === 'cloud' ? 0.4 : 1) * (1 - L.dusk * 0.5);
       if (sun > 0.05) { c.globalCompositeOperation = 'lighter'; for (let i = 0; i < SHAFTS.length; i++) { const x = SHAFTS[i]; if (x + 300 < vl || x - 200 > vr) continue; c.globalAlpha = sun * (0.32 + Math.sin(t * 0.4 + i) * 0.08); c.save(); c.translate(sx(x), 0); c.rotate(-0.22); c.drawImage(this.shaft, -60 * k, -20 * k, 150 * k, 520 * k); c.restore(); } c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }

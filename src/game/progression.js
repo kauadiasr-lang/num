@@ -146,6 +146,9 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       body: eq.body === null ? null : cleanId(eq.body, slotOk('body'), O.body), head: eq.head === null ? null : cleanId(eq.head, slotOk('head'), null), charm: eq.charm === null ? null : cleanId(eq.charm, slotOk('charm'), null) };
     // os cinco espaços novos (luvas, calças, botas, arremesso, anel): saves de antes chegam sem eles e começam vazios
     for (const k of ['hands', 'legs', 'feet', 'ranged', 'ring']) equipment[k] = cleanId(eq[k], slotOk(k), null);
+    // o Anel do Imperador era amuleto: quem o usava passa a usá-lo no dedo; com outro anel lá, ele vai para a bolsa (não some)
+    let movedRing = null;
+    if (eq.charm === 'c_anel') { if (equipment.ring) movedRing = 'c_anel'; else equipment.ring = 'c_anel'; }
     // arma secundária (#116): saves de antes chegam sem ela e começam vazios; uma espada posta ali na mão (save editado) cai
     equipment.alt = cleanId(eq.alt, id => D.altOk(D.item(id)), null);
     const styleId = h.styleId === null ? null : cleanId(h.styleId, valid.style, O.suggest);
@@ -157,7 +160,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     const hexOr = (v, fb) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : fb);
     out.hero = { name: String(h.name || 'Gladiador').slice(0, 18), origin, look: { sex: look.sex === 'f' ? 'f' : 'm', skin: hexOr(look.skin, D.looks.skin[2]), hair: hexOr(look.hair, D.looks.hair[1]), tint: hexOr(look.tint, D.looks.tint[0]), plume: hexOr(look.plume, D.looks.plume[0]), hairStyle: Math.round(num(look.hairStyle, 0, 0, D.hairStyles.length - 1)), beard: Math.round(num(look.beard, 0, 0, D.beards.length - 1)), snout: look.snout ? 1 : 0 },   // focinho: só por escolha do jogador (save antigo: sem)
       level: Math.round(num(h.level, 1, 1, Game.MAX_LEVEL)), xp: Math.round(num(h.xp, 0, 0, 1e9)), attrs, unspent: Math.round(num(h.unspent, 0, 0, 999)), styleId, stylePoints: Math.round(num(h.stylePoints, 0, 0, 999)), styleNodes: nodes,
-      skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable').slice(0, 60) : [], rested: Math.round(num(h.rested, 0, 0, 9)),
+      skills, loadout, gold: Math.round(num(h.gold, 0, 0, 1e9)), inventory: inv, equipment, bag: (movedRing ? [movedRing] : []).concat(Array.isArray(h.bag) ? h.bag.filter(id => typeof id === 'string' && D.item(id) && D.item(id).slot !== 'consumable') : []).slice(0, 60), rested: Math.round(num(h.rested, 0, 0, 9)),
       // encantamentos (arma → id) e materiais: campos novos; saves antigos chegam sem eles e começam vazios
       enchants: {}, mats: {} };
     if (h.enchants && typeof h.enchants === 'object') for (const id in h.enchants) { const it = D.item(id); if (it && it.slot === 'weapon' && D.enchants[h.enchants[id]]) out.hero.enchants[id] = h.enchants[id]; }

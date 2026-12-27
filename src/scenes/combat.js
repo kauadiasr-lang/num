@@ -772,6 +772,8 @@
         loser.die(); AoB.Audio.play('death', { vol: 1 }); puppetOf(winnerSide).setState('victory'); arena.roar(1.4);
         AoB.Music.play(ev.result === 'win' ? 'victory' : 'defeat', { fade: 0.5 });          // a trilha da luta dá lugar à vinheta
         AoB.Engine.slowmo(0.35, 0.9); AoB.Engine.punchZoom(1); AoB.Engine.shake(0.5); fx.flash('#fff', 0.2, 200);
+        // Anel do Imperador: o golpe final brilha dourado (o que a peça promete)
+        if (ev.result === 'win' && B.p.d.rules.some(r => r.id === 'imperial')) { const h = headOf(lose); fx.flash('#ffd36a', 0.28, 500); fx.ring(h.x, h.y + 40, { r0: 16, r1: 170, color: '#ffd36a', life: 0.6, width: 6 }); fx.spark(h.x, h.y + 30, { n: 34, color: '#ffe08a', speed: 300, gravity: 240 }); }
         if (!arena.place) { AoB.Audio.play(ev.result === 'win' ? 'cheer' : 'boo', { vol: 0.9 }); AoB.Audio.play('applause', { vol: 0.5 }); }   // na mata não há plateia
       }
       S.result = ev.result; wait = 0; waitFor = null; queue.length = 0;

@@ -46,7 +46,10 @@
     for (let i = 0; i < n; i++) { const px = 50 + (i / (n - 1)) * (W - 100) + (r.next() - 0.5) * 30, rad = 26 + Math.sin(i / (n - 1) * Math.PI) * 30 + r.next() * 14; puffs.push([px, H - 30 - rad * 0.55 - r.next() * 10, rad]); }
     x.fillStyle = shade; for (const [px, py, rad] of puffs) { x.beginPath(); x.arc(px, py + rad * 0.18, rad, 0, 6.283); x.fill(); }
     x.fillStyle = col; for (const [px, py, rad] of puffs) { x.beginPath(); x.arc(px - rad * 0.06, py - rad * 0.06, rad * 0.9, 0, 6.283); x.fill(); }
-    x.globalCompositeOperation = 'destination-out'; x.fillRect(0, H - 22, W, 22);      // base reta, como nuvem de verdade vista de lado
+    // base achatada, como nuvem vista de lado, mas ondulada: reta de régua, a nuvem grande de chuva parecia um corte na tela
+    x.globalCompositeOperation = 'destination-out'; x.beginPath(); x.moveTo(0, H - 22);
+    for (let px = 0; px < W;) { const bw = 34 + r.next() * 30; x.quadraticCurveTo(px + bw / 2, H - 12 + r.next() * 14, px + bw, H - 22 - r.next() * 6); px += bw; }
+    x.lineTo(W + 70, H + 9); x.lineTo(0, H + 9); x.closePath(); x.fill();
     return s;
   }
   /** Faixa de neblina que se repete (manchas largas e baixas). */
@@ -212,4 +215,41 @@
   /** Vinheta pronta no tamanho exato da tela pequena (pintada uma vez por tamanho de tela, nunca por quadro). */
   function vigSprite(W, H) { const s = canvas(W, H), x = cpu(s), gr = x.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.95); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)'); x.fillStyle = gr; x.fillRect(0, 0, W, H); return s; }
   R.Darkness = Darkness;
+
+  /* Luz que é do fundo (janela acesa) é pintada depois da camada da noite, para brilhar, mas continua ATRÁS de quem está na
+     frente: sem isto a janela aparecia por cima do corpo de quem passava. Só a luz que encosta numa figura passa pelas telas à
+     parte (pinta a luz, recorta as figuras, carimba na cena); as outras vão direto, sem custo. As telas à parte têm o tamanho
+     da luz, não o da janela do navegador. */
+  class Behind {
+    constructor() { this.figs = []; this.n = 0; this.gfxReset(); }
+    gfxReset() { this.lay = canvas(2, 2); this.cut = canvas(2, 2); }
+    /** Começo do quadro: ox e k levam o mundo à tela da cena (px = ox + x*k); c está na matriz da tela; alpha é o do quadro. */
+    begin(c, ox, k, alpha) { this.n = 0; this.m = c.getTransform(); this.ox = ox; this.k = k; this.alpha = alpha; }
+    /** Quem está na frente: a caixa no mundo e um objeto com draw(ctx, alpha). scenery: poste ou enfeite (parado), não gente. */
+    add(x0, y0, x1, y1, who, scenery) { const f = this.figs[this.n] || (this.figs[this.n] = {}); this.n++; f.x0 = x0; f.y0 = y0; f.x1 = x1; f.y1 = y1; f.who = who; f.scenery = !!scenery; }
+    _hits(f, x0, y0, x1, y1, people) { return !(people && f.scenery) && f.x0 < x1 && f.x1 > x0 && f.y0 < y1 && f.y1 > y0; }
+    covers(x0, y0, x1, y1, people) { for (let i = 0; i < this.n; i++) if (this._hits(this.figs[i], x0, y0, x1, y1, people)) return true; return false; }
+    /** Pinta a luz (caixa no mundo) por trás das figuras. fn(ctx, arg) pinta na matriz atual de c. people: só a gente encobre
+     *  (lanterna pendurada num enfeite não pode sumir atrás do próprio enfeite). */
+    paint(c, x0, y0, x1, y1, fn, arg, people) {
+      if (!this.covers(x0, y0, x1, y1, people)) { fn(c, arg); return; }
+      const m = this.m, ox = this.ox, k = this.k, cv = c.canvas;
+      const rx = Math.max(0, Math.floor(m.a * (ox + x0 * k) + m.e) - 1), ry = Math.max(0, Math.floor(m.d * y0 * k + m.f) - 1);
+      const rw = Math.min(cv.width, Math.ceil(m.a * (ox + x1 * k) + m.e) + 1) - rx, rh = Math.min(cv.height, Math.ceil(m.d * y1 * k + m.f) + 1) - ry;
+      if (rw <= 0 || rh <= 0) return;
+      for (const s of [this.lay, this.cut]) if (s.width < rw || s.height < rh) { s.width = Math.max(s.width, rw); s.height = Math.max(s.height, rh); }
+      const q = cpu(this.cut);
+      q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, rw, rh);
+      for (let i = 0; i < this.n; i++) {
+        const f = this.figs[i]; if (!this._hits(f, x0, y0, x1, y1, people)) continue;
+        q.save(); q.setTransform(m.a, m.b, m.c, m.d, m.e - rx, m.f - ry); q.translate(ox, 0); q.scale(k, k); f.who.draw(q, this.alpha); q.restore();
+      }
+      const l = cpu(this.lay), t = c.getTransform();
+      l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, rw, rh);
+      l.save(); l.setTransform(t.a, t.b, t.c, t.d, t.e - rx, t.f - ry); fn(l, arg); l.restore();
+      l.globalCompositeOperation = 'destination-out'; l.drawImage(this.cut, 0, 0, rw, rh, 0, 0, rw, rh); l.globalCompositeOperation = 'source-over';
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(this.lay, 0, 0, rw, rh, rx, ry, rw, rh); c.restore();     // o modo de soma (brilho) de c continua valendo
+    }
+  }
+  R.Behind = Behind;
 })(typeof window !== 'undefined' ? window : globalThis);

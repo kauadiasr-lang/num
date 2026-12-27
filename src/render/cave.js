@@ -345,7 +345,7 @@
     get light() { return R.Sky.light(this.time); }
     setTime(time) { if (time === this.time) return; const a = this.light.night > 0.5; this.time = time; if (this.w && (this.light.night > 0.5) !== a) this._paintExit(); }
     resize(w, h, dpr) { this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this._paintTiles(); this._paintProps(); }
-    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(s, s); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
+    _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(cv.width / wu, cv.height / hu); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     _rng(key) { const s = AoB.makeRng((AoB.hashStr(this.id + '|' + key) >>> 0) || 1); return () => s.next(); }
     _mk(key, wu, hu, ax, ay, fn) { const { cv, x } = this._canvas(wu, hu); x.translate(ax, ay); fn(x, this._rng(key)); this.caches[key] = { cv, wu, hu, ax, ay }; }
     _paintTiles() {
@@ -393,9 +393,9 @@
       c.fillStyle = mixc(T.wall2, '#000000', 0.7); c.fillRect(0, 0, w, h);
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
-      const Fa = this.far; for (let x = Math.floor(vl / Fa.tw) * Fa.tw; x < vr; x += Fa.tw) c.drawImage(Fa.cv, x, 0, Fa.tw, BASE + 4);
-      const Nn = this.near; for (let x = Math.floor(vl / Nn.tw) * Nn.tw; x < vr; x += Nn.tw) c.drawImage(Nn.cv, x, 0, Nn.tw, BASE + 4);
-      const G = this.ground; for (let gx = Math.floor(vl / G.tw) * G.tw; gx < vr; gx += G.tw) c.drawImage(G.cv, gx, BASE, G.tw, H0 - BASE);
+      const Fa = this.far; AoB.stampRow(c, Fa.cv, 0, Math.floor(vl / Fa.tw) * Fa.tw, vr, Fa.tw, 0, BASE + 4, k * this.dpr);
+      const Nn = this.near; AoB.stampRow(c, Nn.cv, 0, Math.floor(vl / Nn.tw) * Nn.tw, vr, Nn.tw, 0, BASE + 4, k * this.dpr);
+      const G = this.ground; AoB.stampRow(c, G.cv, 0, Math.floor(vl / G.tw) * G.tw, vr, G.tw, BASE, H0 - BASE, k * this.dpr);
       // as duas pontas são rocha maciça (o covil acaba de verdade)
       c.fillStyle = mixc(T.wall2, '#000000', 0.5); if (vl < 70) c.fillRect(vl - 10, 0, 80 - vl, H0); if (vr > WORLD_W - 40) c.fillRect(WORLD_W - 40, 0, vr - WORLD_W + 60, H0);
       if (EXIT + 240 > vl && EXIT - 240 < vr) this._stamp(c, 'exit', EXIT, BASE + 10);
@@ -444,7 +444,7 @@
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       for (const d of DOORS) if (d + 260 > vl && d - 240 < vr) { c.globalAlpha = focus ? clamp((Math.abs(focus.x - d - 50) - 70) / 90, 0.28, 1) : 1; this._stamp(c, 'doorF', d, H0); }
       c.globalAlpha = 1; c.restore();
-      const Fr = this.front, ftw = Fr.tw * k; let fx0 = ((-camX * 1.2 * k) % ftw + ftw) % ftw - ftw; for (let x = fx0; x < w; x += ftw) c.drawImage(Fr.cv, x, h - 90 * k, ftw, 90 * k);
+      const Fr = this.front, ftw = Fr.tw * k; let fx0 = ((-camX * 1.2 * k) % ftw + ftw) % ftw - ftw; AoB.stampRow(c, Fr.cv, 0, fx0, w, ftw, h - 90 * k, 90 * k, this.dpr);
       // dentro do covil é sempre noite: só as tochas, a boca (de dia) e o brilho de cada covil recortam o escuro
       const D = this.dark, dl = camX - w / k * 0.85 - 200, dr = camX + w / k * 0.85 + 200;
       if (D.begin(w, h, mixc(this.T.wall2, '#000000', 0.82), 0.74, 0.38, camX * k)) {

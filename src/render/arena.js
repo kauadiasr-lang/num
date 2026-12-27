@@ -30,7 +30,7 @@
       this.biome = this.place === 'road' ? (o.biome && AoB.Data.biomes && AoB.Data.biomes[o.biome] ? o.biome : 'campos') : null;
       // covil da estrada (src/render/cave.js): a sala de quem luta, com a pedra e os móveis daquele covil
       this.cave = this.place === 'cave' ? (AoB.Data.caves && AoB.Data.caves[o.biome] ? o.biome : 'campos') : null; this.caveRoom = o.room || 0;
-      this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null;
+      this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null; this.fore_ = null;
       this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
       this.time = o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' || this.place === 'cave' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
       this.audience = []; this.cheer = 0;
@@ -49,8 +49,14 @@
       if (AoB.Gfx) AoB.Gfx.probe('arena', c, 2, 2);            // o céu no canto é sempre opaco
     }
     // numa perda, tela NOVA: o contexto da antiga pode ter morrido, e repintar nela não faria nada (o fundo ficava escuro para sempre)
-    gfxReset() { this.wx.gfxReset(); this.dark.gfxReset(); if (this.static_ && this.w) { this.static_ = null; this.resize(this.w, this.h, this.dpr || 1); } }
+    gfxReset() { this.wx.gfxReset(); this.dark.gfxReset(); if (this.static_ && this.w) { this.static_ = null; this.fore_ = null; this.resize(this.w, this.h, this.dpr || 1); } }
 
+    /** Camada do cenário na frente do céu (transparente em cima). Só na arena e na rua, onde há nuvens andando: elas passam
+     *  entre as duas telas. Numa tela só, as nuvens iam por cima e precisavam de um recorte reto, que aparecia como um corte. */
+    _foreground(w, h) {
+      const c = this.fore_ || AoB.canvas(1, 1); this.fore_ = c; c.width = Math.round(w * this.dpr); c.height = Math.round(h * this.dpr);
+      const x = c.getContext('2d'); x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); return x;
+    }
     _paint(x, w, h) {
       const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.pal, L = this.L, r = this.rng, rain = this.weather === 'rain', cloudy = rain || this.weather === 'cloud';
       // céu da hora
@@ -67,6 +73,7 @@
         x.fillStyle = isDay ? (L.dusk > 0.3 ? '#ffd29a' : '#fff6d6') : '#eef2fa'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill();
         if (!isDay) { x.fillStyle = sc[0]; x.globalAlpha = 0.9; x.beginPath(); x.arc(bx + br * 0.42, by - br * 0.22, br * 0.84, 0, 6.283); x.fill(); x.globalAlpha = 1; }
       }
+      if (!this.place || this.place === 'street') x = this._foreground(w, h); else this.fore_ = null;
       if (this.place === 'forest') { this._clearing(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'street') { this._street(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'crypt') { this._crypt(x, w, h, gy, r); return; }
@@ -135,11 +142,14 @@
       // morros e pinheiros enevoados
       x.fillStyle = mix('#3e5a3c', sc[1], 0.74); x.beginPath(); x.moveTo(0, hz + 10); for (let i = 0; i <= 8; i++) x.quadraticCurveTo(w * (i - 0.5) / 8, hz - h * (0.12 + 0.08 * Math.abs(Math.sin(i * 1.7))), w * i / 8, hz - h * 0.05 * (i % 2)); x.lineTo(w, gy); x.lineTo(0, gy); x.closePath(); x.fill();
       x.fillStyle = haze; for (let px = 0; px < w; px += w * (0.02 + r.next() * 0.03)) { const th = h * (0.1 + r.next() * 0.12), by = hz + h * 0.06; for (let k = 0; k < 3; k++) { const ww = (h * 0.03 - k * h * 0.007) * (th / (h * 0.16)); x.beginPath(); x.moveTo(px - ww, by - k * th * 0.28); x.lineTo(px + ww, by - k * th * 0.28); x.lineTo(px, by - (k + 1) * th * 0.34 - h * 0.01); x.closePath(); x.fill(); } x.fillRect(px - 1.5, by, 3, gy - by); }
-      // troncos do meio da mata e a copa
-      x.fillStyle = mix(corrupt ? '#2e2434' : '#2a3626', sc[1], 0.22); for (let px = w * 0.03; px < w; px += w * (0.05 + r.next() * 0.06)) { const tw2 = h * (0.018 + r.next() * 0.02); x.beginPath(); x.moveTo(px - tw2, gy - h * 0.08); x.lineTo(px - tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.6, 0); x.lineTo(px + tw2, gy - h * 0.08); x.fill(); }
+      // troncos do meio da mata e a copa. O pé vai até o chão, alargando na raiz: parando antes, o fundo parecia cortado no ar
+      x.fillStyle = mix(corrupt ? '#2e2434' : '#2a3626', sc[1], 0.22);
+      for (let px = w * 0.03; px < w; px += w * (0.05 + r.next() * 0.06)) { const tw2 = h * (0.018 + r.next() * 0.02); x.beginPath(); x.moveTo(px - tw2 * 1.8, gy); x.quadraticCurveTo(px - tw2, gy - h * 0.012, px - tw2 * 0.95, gy - h * 0.06); x.lineTo(px - tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.95, gy - h * 0.06); x.quadraticCurveTo(px + tw2, gy - h * 0.012, px + tw2 * 1.8, gy); x.closePath(); x.fill(); }
+      // moitas baixas na borda da clareira, escondendo a risca reta onde a mata encontra o chão
+      for (let px = 0; px < w;) { const rr = h * (0.012 + r.next() * 0.022); x.beginPath(); x.ellipse(px, gy - 3, rr * 1.5, rr, 0, Math.PI, 0); x.fill(); px += rr * (1.6 + r.next() * 3); }
       x.fillStyle = mix(corrupt ? '#2a1e30' : '#24402a', sc[1], 0.14); x.fillRect(0, 0, w, h * 0.06); for (let px = -w * 0.05; px < w * 1.05; px += w * (0.07 + r.next() * 0.05)) { x.beginPath(); x.ellipse(px, h * (0.06 + r.next() * 0.05), w * (0.06 + r.next() * 0.04), h * (0.06 + r.next() * 0.03), 0, 0, 6.283); x.fill(); }
       if (corrupt) {   // a árvore morta do Coração ao fundo, com o oco aceso
-        const cx = w * 0.62, tw2 = h * 0.07; x.fillStyle = '#2e2232'; x.beginPath(); x.moveTo(cx - tw2 * 1.6, gy - h * 0.06); x.lineTo(cx - tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 1.6, gy - h * 0.06); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2.5; x.stroke();
+        const cx = w * 0.62, tw2 = h * 0.07; x.fillStyle = '#2e2232'; x.beginPath(); x.moveTo(cx - tw2 * 2.6, gy); x.quadraticCurveTo(cx - tw2 * 1.5, gy - h * 0.015, cx - tw2 * 1.5, gy - h * 0.09); x.lineTo(cx - tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 1.5, gy - h * 0.09); x.quadraticCurveTo(cx + tw2 * 1.5, gy - h * 0.015, cx + tw2 * 2.6, gy); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2.5; x.stroke();
         x.strokeStyle = 'rgba(150,70,220,.7)'; x.lineWidth = 2.4; for (let i = 0; i < 7; i++) { x.beginPath(); x.moveTo(cx, hz - h * 0.05); let px = cx, py = hz - h * 0.05; for (let k = 0; k < 4; k++) { px += (i % 2 ? 1 : -1) * h * (0.02 + r.next() * 0.02); py += h * (r.next() - 0.35) * 0.06; x.lineTo(px, py); } x.stroke(); }
         x.fillStyle = '#120a14'; x.beginPath(); x.ellipse(cx, hz - h * 0.05, h * 0.03, h * 0.045, 0, 0, 6.283); x.fill();
       }
@@ -183,10 +193,14 @@
         for (const [bx, by, br] of blobs) { x.beginPath(); x.ellipse(tx + bx * sz, ty + by * sz, br * sz, br * sz * 0.86, 0, 0, 6.283); x.fillStyle = fade(B.leaf, 0.06); x.fill(); x.stroke(); }
         x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.ellipse(tx + sz * 0.3, ty - sz * 1.06, sz * 0.32, sz * 0.3, 0, 0, 6.283); x.fill();
       };
-      for (let i = 0; i < 5; i++) { const tx = w * (0.06 + i * 0.22 + r.next() * 0.08); if (tx > w * 0.36 && tx < w * 0.64 && r.next() < 0.6) continue; tree(tx, hz + h * 0.12 + r.next() * h * 0.03, h * (0.12 + r.next() * 0.06)); }
-      // chão: capim da terra, a estrada atravessando ao fundo (com sulcos de roda), tufos e pedrinhas
+      // capim da terra ANTES das árvores: pintado depois, ele cobria o pé delas e os troncos saíam cortados
       let gr = x.createLinearGradient(0, hz + h * 0.1, 0, h); gr.addColorStop(0, fade(B.ground, 0.05)); gr.addColorStop(1, fade(B.ground2 || B.ground, 0)); x.fillStyle = gr; x.fillRect(0, hz + h * 0.1, w, h - hz - h * 0.1);
-      const ry0 = gy - h * 0.12, ry1 = gy - h * 0.035; x.fillStyle = fade(rain ? mix(B.road, '#4a4038', 0.35) : B.road, 0); x.beginPath(); x.moveTo(0, ry0); x.quadraticCurveTo(w * 0.5, ry0 - h * 0.02, w, ry0 + h * 0.01); x.lineTo(w, ry1); x.quadraticCurveTo(w * 0.5, ry1 + h * 0.015, 0, ry1); x.closePath(); x.fill();
+      const ry0 = gy - h * 0.12, ry1 = gy - h * 0.035;
+      // árvores plantadas na beira de lá da estrada: o pé encosta na curva dela, com sombra
+      const edge = tx => { const t = clamp(tx / w, 0, 1); return (1 - t) * (1 - t) * ry0 + 2 * t * (1 - t) * (ry0 - h * 0.02) + t * t * (ry0 + h * 0.01); };
+      for (let i = 0; i < 5; i++) { const tx = w * (0.06 + i * 0.22 + r.next() * 0.08); if (tx > w * 0.36 && tx < w * 0.64 && r.next() < 0.6) continue; const ty = edge(tx) - h * 0.004 - r.next() * h * 0.012, sz = h * (0.12 + r.next() * 0.06);
+        x.fillStyle = 'rgba(0,0,0,.2)'; x.beginPath(); x.ellipse(tx, ty, sz * 0.46, sz * 0.07, 0, 0, 6.283); x.fill(); tree(tx, ty, sz); }
+      x.fillStyle = fade(rain ? mix(B.road, '#4a4038', 0.35) : B.road, 0); x.beginPath(); x.moveTo(0, ry0); x.quadraticCurveTo(w * 0.5, ry0 - h * 0.02, w, ry0 + h * 0.01); x.lineTo(w, ry1); x.quadraticCurveTo(w * 0.5, ry1 + h * 0.015, 0, ry1); x.closePath(); x.fill();
       x.strokeStyle = 'rgba(0,0,0,.14)'; x.lineWidth = 2.2 * s; for (const f of [0.32, 0.7]) { x.beginPath(); x.moveTo(0, ry0 + (ry1 - ry0) * f); x.quadraticCurveTo(w * 0.5, ry0 + (ry1 - ry0) * f - h * 0.008, w, ry0 + (ry1 - ry0) * f + h * 0.006); x.stroke(); }
       x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(0, ry1, w, 3 * s);
       x.fillStyle = fade(B.grass, 0); x.fillRect(0, gy - 4, w, h - gy + 4);
@@ -419,6 +433,8 @@
     draw(c, torchScale = 1) {
       if (!this.static_) return; c.drawImage(this.static_, 0, 0, this.w, this.h);
       const t = this.t, w = this.w, h = this.h, gy = this.groundY, P = this.pal;
+      // arena e rua: céu, depois as nuvens andando, depois o cenário por cima delas
+      if (this.fore_) { this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.drawImage(this.fore_, 0, 0, w, h); }
       if (this.place === 'crypt') {     // cripta: as velas (reacendendo na abertura) e brasas subindo devagar; sem céu nem clima
         if (this._candles) for (const cd of this._candles) this._candle(c, cd.x, cd.y, this._candleOn(cd.i));
         c.fillStyle = 'rgba(255,90,70,.35)'; for (const d of this.dust) { const x = d.x * w, y = gy - ((d.y + t * d.v * 0.4) % 1) * h * 0.55; c.fillRect(x, y, d.s * 0.8, d.s * 0.8); }
@@ -435,8 +451,7 @@
         if (b && this.weather !== 'rain') { c.fillStyle = 'rgba(255,230,150,.8)'; for (const d of this.dust) { const up = (d.y + t * d.v * 1.6) % 1, x = b.x + Math.sin(t * 1.3 + d.ph) * w * 0.03 * (0.3 + up) + (d.x - 0.5) * w * 0.05; c.globalAlpha = 1 - up; c.fillRect(x, b.y - up * h * 0.4, d.s, d.s); } c.globalAlpha = 1; }
         this.wx.drawFog(c, w, h, gy + h * 0.02, h / 540); return;
       }
-      if (this.place === 'street') {    // rua: sem plateia; nuvens no céu, chama dos postes e poeira (sem vagalume)
-        c.save(); c.beginPath(); c.rect(0, 0, w, h * 0.3); c.clip(); this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.restore();
+      if (this.place === 'street') {    // rua: sem plateia; chama dos postes e poeira (sem vagalume)
         const lit = this.torchLit; if (lit > 0.22 && this._lamps) for (const lx of this._lamps) this._torch(c, lx, gy - h * 0.305, torchScale * 0.8, lit);
         // janelas acesas: atrás de quem luta (o corpo cobre a janela, nunca o contrário); a hora não muda na luta, então a força é fixa
         const on = this._winsOn = this._wins ? clamp((Math.max(this.L.night, this.L.dusk) - 0.3) / 0.5, 0, 1) : 0;
@@ -448,8 +463,6 @@
         if (this.weather !== 'rain') for (const d of this.dust) { const x = ((d.x + t * d.v * (this.weather === 'wind' ? 4 : 0.6)) % 1) * w, y = gy - h * 0.38 + d.y * h * 0.42 + Math.sin(t * 0.8 + d.ph) * 10, a = night ? 0.5 + Math.sin(t * 3 + d.ph * 3) * 0.5 : 1; c.globalAlpha = a; c.fillRect(x, y, d.s + (night ? 1 : 0), d.s + (night ? 1 : 0)); }
         c.globalAlpha = 1; this.wx.drawFog(c, w, h, gy + h * 0.02, h / 540); return;
       }
-      // nuvens andando por cima do céu pintado (atrás das arquibancadas só no céu: o recorte é a linha do topo do muro)
-      c.save(); c.beginPath(); c.rect(0, 0, w, (this._wallTop || h * 0.37) - h * 0.03); c.clip(); this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.restore();
       // plateia: ombros na cor da roupa e cabeça em tom de pele (gente, não confete); agrupada por cor para poucos fillStyle
       const amp = 0.8 + this.cheer * 3.2, sp = 2.4 + this.cheer * 2, byColor = this._byColor || (this._byColor = {}), bySkin = this._bySkin || (this._bySkin = SKINS.map(() => []));
       for (const k in byColor) byColor[k].length = 0; for (const l of bySkin) l.length = 0;

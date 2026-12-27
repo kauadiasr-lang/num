@@ -230,11 +230,11 @@ section('encantamentos', () => {
 });
 
 section('equipamento', () => {
-  // dados: 4 luvas, 3 pernas, 3 botas e 4 arremessos (5 níveis cada) e 5 anéis; toda peça de verbo tem regra com texto e ícone que existe
+  // dados: 4 luvas, 3 pernas, 3 botas e 4 arremessos (5 níveis cada) e 6 anéis (os 5 de feitiço e o do Imperador); toda peça de verbo tem regra com texto e ícone que existe
   // as peças de subregião (excl, src/game/regions.js) ficam fora da conta: são um catálogo à parte, com seção própria
   const all = Object.values(D.items).filter(i => !i.excl), by = sl => all.filter(i => i.slot === sl);
   ok('luvas 4×5', by('hands').length === 20, by('hands').length); ok('pernas 3×5', by('legs').length === 15); ok('botas 3×5', by('feet').length === 15);
-  ok('arremesso 4×5', by('ranged').length === 20); ok('anéis 5', by('ring').length === 5);
+  ok('arremesso 4×5', by('ranged').length === 20); ok('anéis 6', by('ring').length === 6);
   for (const i of all.filter(i => ['hands', 'legs', 'feet', 'ring'].includes(i.slot))) {
     const r = G.ITEM_RULES[i.rule], txt = r ? (typeof r.desc === 'function' ? r.desc(i.tier) : r.desc) : '';
     ok(`${i.id}: regra ${i.rule} com texto`, !!r && txt.length > 10); ok(`${i.id}: ícone ${i.icon}`, iconNames.has(i.icon));
@@ -3131,6 +3131,34 @@ section('Arma secundária na tela: espaço no inventário, botão Trocar, muniç
   ok('Desenho: besta, chicote e tocha têm golpe próprio (não caem no golpe da espada)', ['xbow', 'whip', 'torch'].every(k => new RegExp(k + ": \\['").test(eqSrc)));
   // botão: Golpear vira Atirar com munição, mostra a contagem, e Trocar diz o que vem para a mão
   ok('Botão: Atirar com munição, Pegar a arma quando desarmado, contagem no canto', /label: shooting \? 'Atirar' : 'Golpear'/.test(sc) && /'Pegar a arma'/.test(sc) && /a\.type === 'strike'/.test(sc) && /\.act__n\.is-empty/.test(css));
+});
+
+section('Anel do Imperador no espaço de anel, e os fundos sem corte', () => {
+  const it = D.item('c_anel');
+  ok('Anel do Imperador: é um anel (não um amuleto), com a regra imperial', it.slot === 'ring' && it.icon === 'ring' && it.rule === 'imperial' && it.rarity === 'legend');
+  ok('Nenhuma peça chamada "Anel" ocupa o espaço de amuleto', Object.values(D.items).every(x => !(x.slot === 'charm' && /^Anel\b/.test(x.name))));
+  const st = G.newHero({ name: 'Tessa', origin: 'humano', styleId: 'danca' });
+  st.hero.bag.push('c_anel');
+  ok('Veste no anel e não no amuleto', G.equip(st.hero, 'c_anel') && st.hero.equipment.ring === 'c_anel' && !st.hero.equipment.charm);
+  const m = G.fighterFromHero(st.hero).d.m;
+  ok('No dedo, continua dando +15% de ouro e de experiência', Math.abs(m.goldMul - 0.15) < 1e-9 && m.xpMul >= 0.15 - 1e-9, `${m.goldMul} ${m.xpMul}`);
+  // saves de antes: usado como amuleto
+  const old = G.newHero({ name: 'Tessa', origin: 'humano', styleId: 'danca' }); old.hero.equipment.charm = 'c_anel';
+  const load = s => G.sanitize(JSON.parse(JSON.stringify(s))).hero;
+  let h = load(old);
+  ok('Save antigo sem anel no dedo: o Imperador passa para o anel e o amuleto fica livre', h.equipment.ring === 'c_anel' && h.equipment.charm === null && !h.bag.includes('c_anel'));
+  old.hero.equipment.ring = 'an_eco'; h = load(old);
+  ok('Save antigo com outro anel no dedo: o Imperador vai para a bolsa (não some)', h.equipment.ring === 'an_eco' && h.equipment.charm === null && h.bag.filter(x => x === 'c_anel').length === 1);
+  const again = G.sanitize(JSON.parse(JSON.stringify(Object.assign({}, old, { hero: h })))).hero;
+  ok('Carregar de novo não duplica', again.bag.filter(x => x === 'c_anel').length === 1 && again.equipment.ring === 'an_eco');
+  old.hero.bag = Array.from({ length: 60 }, () => 'c_moeda'); h = load(old);
+  ok('Bolsa cheia: o anel ainda entra (o limite não o engole)', h.bag[0] === 'c_anel' && h.bag.length === 60);
+  // fundos (o desenho não roda aqui: confere o código)
+  const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const ar = read('src/render/arena.js');
+  ok('Arena e rua: nuvens desenhadas entre o céu e o cenário, sem recorte reto', /if \(this\.fore_\) \{ this\.wx\.drawSky\(/.test(ar) && !/rect\(0, 0, w, [^)]*\); c\.clip\(\); this\.wx\.drawSky/.test(ar));
+  ok('Cenários em ladrilho usam AoB.stampRow (sem fresta entre as cópias)', ['plaza', 'region', 'forest', 'cave'].every(f => /AoB\.stampRow\(/.test(read(`src/render/${f}.js`))));
+  ok('A tela do ladrilho é medida pelo tamanho real (sem coluna meio transparente na borda)', ['plaza', 'region', 'forest', 'cave', 'road'].every(f => !/x\.scale\(s, s\)/.test(read(`src/render/${f}.js`))));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

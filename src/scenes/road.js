@@ -87,10 +87,10 @@
       pup.x = pup.px = pup.tx = x; pup.y = RR.WALK - 10 + C().float(-6, 6); pup.setState('walk', { dir: 1 });
       walkers.push({ pup, m, dir, spd: C().float(62, 92), line: C().pick(B.lines.concat(D.roadLines)), greeted: false, pause: 0 });
     }
-    function makeCart() {
+    function makeCart(at) {            // at: só o QA, para pôr a carroça num ponto conhecido
       // a carroça aparece à frente de quem anda (indo ou vindo): uma que surgisse atrás nunca seria alcançada a 52 passos por segundo
-      const vw = viewW(), dir = C().float(0, 1) < 0.5 ? 1 : -1, x = clamp(cam.x + hero.facing * (vw / 2 + 420), GATE + 900, LEN - GATE - 900);
-      if (Math.abs(x - hero.x) < vw / 2 + 200) return;
+      const vw = viewW(), dir = C().float(0, 1) < 0.5 ? 1 : -1, x = at != null ? at : clamp(cam.x + hero.facing * (vw / 2 + 420), GATE + 900, LEN - GATE - 900);
+      if (at == null && Math.abs(x - hero.x) < vw / 2 + 200) return;
       const cityCol = D.cities[C().pick(D.cityOrder)].palette.accent, pup = driver;
       pup.look.plume = cityCol; pup.look.hair = C().pick(D.looks.hair); pup.facing = dir; pup.y = RR.WALK + 6; pup.setState('walk', { dir: 1 });
       carts.push({ x, dir, spd: 52, col: cityCol, pup, y: RR.WALK - 2, greeted: false, line: C().pick(['Mercadoria para a feira. Abra caminho, por favor!', 'Esse boi anda no tempo dele.', 'Viu bandidos por aí? Pago bem por uma escolta... um dia.']) });
@@ -418,7 +418,7 @@
       Run.save();
       // tp (só nos testes) cancela uma caminhada pedida antes: sem isso o herói teleportado voltava andando para o alvo velho
       if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, maxX()); trip.x = hero.x; cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
-        cross: () => ({ open: !trip.to, max: maxX(), asked: crossAsk, arms: road.cross.arms.map(a => a.id) }), choose: id => chooseCity(id), forest: () => toForest(),
+        cross: () => ({ open: !trip.to, max: maxX(), asked: crossAsk, arms: road.cross.arms.map(a => a.id) }), choose: id => chooseCity(id), forest: () => toForest(), cart: dx => { carts.length = 0; makeCart(hero.x + dx); rebuildAll(); },
         prowls: () => (prowl ? prowl.list().map(m => ({ kind: m.kind, x: Math.round(m.pup.x), mode: m.mode, sus: +m.sus.toFixed(2) })) : []), trip: () => trip,
         prowlAdd: (kind, dx) => { const at = hero.x + dx, b = Game.biomeAt(L, at); return prowl.add(kind, at, Game.prowlFoe(state, kind, 90 + prowl.list().length, b)).mode; },      // QA: uma criatura num ponto conhecido
         animal: (kind, dx, back) => { animals.push({ kind, x: hero.x + dx, y: back ? RR.BASE + 26 : RR.ROAD_B + 8, facing: -Math.sign(dx) || 1, t: 0, run: 0, s: kind === 'cervo' || kind === 'cabra' ? 0.95 : 1.1, nibble: 3 }); },      // QA: um bicho num ponto conhecido (foto dos bichos no jogo)
@@ -534,7 +534,7 @@
       const nW = walkers.length, nC = carts.length;
       walkers = walkers.filter(n => { const keep = Math.abs(n.pup.x - cam.x) < far + 400; if (!keep) n.m.busy = false; return keep; }); carts = carts.filter(c => Math.abs(c.x - cam.x) < far + 900); animals = animals.filter(a => Math.abs(a.x - cam.x) < far);
       if (walkers.length !== nW || carts.length !== nC) rebuildAll();
-      lights.length = 0; if (isNight() || state.world.weather === 'rain') for (const c of carts) lights.push({ x: c.x + c.dir * 72, y: RR.WALK - 120, r: 170, a: 0.8 });
+      lights.length = 0; if (isNight() || state.world.weather === 'rain') for (const c of carts) lights.push({ x: c.x + c.dir * 80, y: RR.WALK - 120, r: 170, a: 0.8 });
       if (enc) { enc.update(dt, vx, loud); enc.lights(lights); }
       if (prowl) {
         // de noite, uma criatura por trecho: nasce à frente, fora da tela, na terra de onde ela é (a regra decide quando e onde)
@@ -593,7 +593,8 @@
       for (const a of animals) if (a.y < RR.WALK - 20 && a.x > vl && a.x < vr) RR.drawAnimal(c, a.kind, a.x, a.y, a.s, a.facing, a.t, a.run > 0);
       if (enc) enc.drawBack(c, vl, vr);
       if (prowl) prowl.drawBack(c, vl, vr);
-      for (const cr of carts) if (cr.x > vl - 200 && cr.x < vr + 200) RR.drawCart(c, cr.x, cr.y, time, cr.dir, cr.col, true);
+      const lamp = isNight() || state.world.weather === 'rain';
+      for (const cr of carts) if (cr.x > vl - 200 && cr.x < vr + 200) RR.drawCart(c, cr.x, cr.y, time, cr.dir, cr.col, true, lamp);
       drawList.length = 0; for (const p of all) drawList.push(p); if (enc) enc.pups(cx, drawList); if (prowl) prowl.pups(drawList); if (ride) ride.pups(drawList); if (hunter) drawList.push(hunter.pup);
       drawList.sort((a, b) => a.y - b.y);
       for (const p of drawList) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
