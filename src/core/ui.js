@@ -49,6 +49,19 @@
       const b = el('button', { class: `btn btn--icon ${o.cls || ''}`, type: 'button', 'aria-label': label, 'data-tip': label, 'data-sfx': o.sfx || null, onclick: onClick });
       b.innerHTML = I().svg(icon, o.size || 20); return b;
     },
+    // ---------- jogos de tempo ----------
+    /** Aperto que vale quando o dedo DESCE. O 'click' só sai quando ele sobe (~100 ms depois), e a essa altura o ponteiro já saiu
+     *  da faixa. fn(ts) recebe o carimbo do próprio evento. */
+    onPress(node, fn) {
+      node.addEventListener('pointerdown', e => { if (e.button > 0) return; e.preventDefault(); fn(e.timeStamp); });
+      node.addEventListener('click', e => { if (e.detail === 0) fn(e.timeStamp); });   // sem ponteiro: leitor de tela, teste
+    },
+    /** Teclas de um jogo de tempo: valem na descida, e a subida é engolida (o Espaço "clicaria" no botão em foco). → desliga() */
+    pressKeys(target, fn, match = e => e.code === 'Space' || e.code === 'Enter') {
+      const on = e => { if (!match(e)) return; e.preventDefault(); if (e.type === 'keydown' && !e.repeat) fn(e.timeStamp); };
+      target.addEventListener('keydown', on); target.addEventListener('keyup', on);
+      return () => { target.removeEventListener('keydown', on); target.removeEventListener('keyup', on); };
+    },
     /** Legenda da tecla vinculada à ação (some no toque, vira botão do pad no controle). */
     keycap(action) {
       const k = el('kbd', { class: 'keycap', 'data-action': action }); k.textContent = AoB.Input.label(action); return k;

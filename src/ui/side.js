@@ -176,10 +176,11 @@
     const zone = el('div', { class: 'job__zone' }), needle = el('div', { class: 'job__needle' }), track = el('div', { class: 'job__track' }, zone, needle);
     const pips = el('div', { class: 'job__pips' }), note = el('p', { class: 'prose muted job__note' }, 'Espere o ponteiro entrar na faixa.');
     for (let i = 0; i < rounds.length; i++) pips.append(el('i'));
-    const btn = UI.btn('Agora!', { variant: 'primary', icon: J.icon, sfx: 'none', onClick: () => press() });
+    const btn = UI.btn('Agora!', { variant: 'primary', icon: J.icon, sfx: 'none' }); UI.onPress(btn, ts => press(ts));
     const h = UI.open({ id: 'job', title: J.name, icon: J.icon, width: '30rem', cls: 'panel--small', closable: false, body: el('div', { class: 'stack job' }, track, pips, note), footer: [btn] });
     let i = 0, hits = 0, p = 0, dir = 1, last = performance.now(), wait = 0.5, raf = 0, done = false;
-    const setZone = () => { const r = rounds[i]; zone.style.left = ((r.c - r.w / 2) * 100) + '%'; zone.style.width = (r.w * 100) + '%'; zone.classList.remove('is-hit', 'is-miss'); };
+    const trail = AoB.trail();
+    const setZone = () => { const r = rounds[i]; trail.clear(); zone.style.left = ((r.c - r.w / 2) * 100) + '%'; zone.style.width = (r.w * 100) + '%'; zone.classList.remove('is-hit', 'is-miss'); };
     setZone();
     function frame(now) {
       if (!track.isConnected) return; raf = g.requestAnimationFrame(frame);
@@ -188,11 +189,13 @@
       if (wait > 0) { wait -= dt; return; }
       p += dir * rounds[i].speed * 2 * dt;                    // speed: idas e voltas por segundo
       if (p >= 1) { p = 2 - p; dir = -1; } else if (p <= 0) { p = -p; dir = 1; }
-      needle.style.left = (p * 100) + '%';
+      needle.style.left = (p * 100) + '%'; trail.push(now, p);
     }
-    function press() {
-      if (done || wait > 0) return;
-      const r = rounds[i], ok = Game.jobHit(r, p);
+    function press(ts) {
+      const seen = trail.seen(ts);
+      if (done || wait > 0 || !seen.length) return;
+      const r = rounds[i], at = seen.find(q => Game.jobHit(r, q)), ok = at !== undefined;
+      if (ok) { p = at; needle.style.left = (p * 100) + '%'; }   // o ponteiro para onde valeu: o que se vê é o que foi julgado
       pips.children[i].classList.add(ok ? 'is-hit' : 'is-miss'); zone.classList.add(ok ? 'is-hit' : 'is-miss');
       AoB.Audio.play(ok ? J.hit : J.miss, { vol: ok ? 0.7 : 0.5, rate: ok ? 1 + i * 0.04 : 0.9 });
       if (ok) { hits++; AoB.Audio.play('coin', { vol: 0.35, delay: 0.08 }); }
@@ -208,8 +211,7 @@
       UI.toast(r.hits ? `${r.hits} de ${S().JOB_TRIES} acertos: +${r.gold} de ouro, +${r.xp} de experiência.` : 'Nenhum acerto: o patrão não pagou. As horas passaram do mesmo jeito.', { icon: r.hits ? 'coin' : 'close', kind: r.hits ? 'good' : 'bad', ms: 4200 });
       levelUp(r.levels, 400); if (redraw) redraw();
     }
-    const key = e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); press(); } };
-    h.el.addEventListener('keydown', key); track.addEventListener('pointerdown', press);
+    UI.pressKeys(h.el, press); UI.onPress(track, press);
     raf = g.requestAnimationFrame(frame);
     return h;
   };

@@ -3161,5 +3161,24 @@ section('Anel do Imperador no espaço de anel, e os fundos sem corte', () => {
   ok('A tela do ladrilho é medida pelo tamanho real (sem coluna meio transparente na borda)', ['plaza', 'region', 'forest', 'cave', 'road'].every(f => !/x\.scale\(s, s\)/.test(read(`src/render/${f}.js`))));
 });
 
+// ---------- jogos de tempo: o aperto vale pelo que estava na tela ----------
+section('jogos de tempo (bicos, armadilha, roubo)', () => {
+  const tr = AoB.trail(30);                                     // ponteiro a 1 barra por segundo, um quadro a cada 16 ms
+  for (let t = 0; t <= 160; t += 16) tr.push(t, t / 1000);
+  const seen = tr.seen(150);
+  ok('Vale o que estava na tela nos 30 ms antes do aperto, do mais novo ao mais velho', JSON.stringify(seen) === JSON.stringify([0.144, 0.128, 0.112]), seen);
+  ok('Quadro desenhado depois do aperto não conta', !seen.includes(0.16));
+  ok('Faixa que o ponteiro deixou há 70 ms já não vale', !tr.seen(150).some(x => x <= 0.08));
+  tr.clear(); ok('Rodada nova não herda posição da anterior', tr.seen(150).length === 0);
+  for (let t = 0; t < 5000; t += 16) tr.push(t, 0.5);
+  ok('O rastro não cresce sem fim', tr.seen(1e9).length === 1 && tr.seen(4600).length > 0 && tr.seen(4000).length === 0);
+  // as telas (não rodam aqui: confere o código)
+  const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  for (const f of ['side', 'unlocks', 'regions']) {
+    const src = read(`src/ui/${f}.js`);
+    ok(`${f}: o minijogo lê o dedo que DESCE (onPress e pressKeys), não o clique que sai ao soltar`, /UI\.onPress\((btn|go),/.test(src) && /UI\.pressKeys\(/.test(src) && /trail\.seen\(ts\)/.test(src) && !/UI\.btn\('(Agora!|Travar!)'[^)]*onClick/.test(src));
+  }
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

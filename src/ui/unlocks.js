@@ -73,8 +73,9 @@
       const note = el('p', { class: 'prose muted job__note' }, 'Espere o ponteiro entrar na faixa e trave.');
       zone.style.left = ((c - w / 2) * 100) + '%'; zone.style.width = (w * 100) + '%';
       let p = 0, dir = 1, last = performance.now(), raf = 0, done = false, wait = 0.6;
+      const trail = AoB.trail();
       const fin = v => { if (done) return; done = true; g.cancelAnimationFrame(raf); res(v); };
-      const go = UI.btn('Travar!', { variant: 'primary', icon: 'hand', sfx: 'none', onClick: () => press() });
+      const go = UI.btn('Travar!', { variant: 'primary', icon: 'hand', sfx: 'none' }); UI.onPress(go, ts => press(ts));
       const back = UI.btn('Afastar-se', { variant: 'quiet', icon: 'retreat', onClick: () => { fin(null); h.close(); } });
       const h = UI.open({ id: 'trap', title: T.name, icon: 'leaf', width: '30rem', cls: 'panel--small', closable: false,
         body: el('div', { class: 'stack job' }, el('p', { class: 'prose' }, T.text), track, note), footer: [back, go] });
@@ -83,17 +84,18 @@
         const dt = Math.min(0.05, (now - last) / 1000); last = now; if (done) return;
         if (wait > 0) { wait -= dt; return; }
         p += dir * T.speed * 2 * dt; if (p >= 1) { p = 2 - p; dir = -1; } else if (p <= 0) { p = -p; dir = 1; }
-        needle.style.left = (p * 100) + '%';
+        needle.style.left = (p * 100) + '%'; trail.push(now, p);
       }
-      function press() {
-        if (done || wait > 0) return;
-        const ok = Math.abs(p - c) <= w / 2; zone.classList.add(ok ? 'is-hit' : 'is-miss'); wait = 99;
+      function press(ts) {
+        const seen = trail.seen(ts);
+        if (done || wait > 0 || !seen.length) return;
+        const at = seen.find(q => Math.abs(q - c) <= w / 2), ok = at !== undefined; if (ok) needle.style.left = (at * 100) + '%';
+        zone.classList.add(ok ? 'is-hit' : 'is-miss'); wait = 99;
         note.textContent = ok ? 'A mola trava. Desarmada.' : 'A mola escapa!';
         AoB.Audio.play(ok ? 'latch' : 'trap_trigger', { vol: ok ? 0.6 : 0.7 });
         g.setTimeout(() => { h.close(); fin(ok); }, ok ? 500 : 380);
       }
-      const key = e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); press(); } };
-      h.el.addEventListener('keydown', key); track.addEventListener('pointerdown', press);
+      UI.pressKeys(h.el, press); UI.onPress(track, press);
       raf = g.requestAnimationFrame(frame);
     });
   };

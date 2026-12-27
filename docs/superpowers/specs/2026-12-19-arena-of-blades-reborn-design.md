@@ -1469,6 +1469,36 @@ O conserto:
 
 Antes e depois na praça: o Trovão de ouro nas costas virou o Trovão de osso com o raio roxo.
 
+### 4.52 Fundos sem corte, anel do Imperador no dedo, janelas atrás de quem passa
+
+- "Alguns fundos estão cortados": os cenários em ladrilho passaram a usar `AoB.stampRow` (borda no pixel inteiro, sem fresta),
+  a tela do ladrilho é medida pelo tamanho real, e as nuvens da arena e da rua entram entre o céu e o cenário.
+- "Pq o anel do imperador se equipa no amuleto?": `c_anel` é do espaço `ring`; saves antigos migram sem perder nem duplicar.
+- "As janelas ficam na frente do corpo dos personagens": janelas são pintadas atrás de quem passa (pessoas e bois da carroça).
+
+### 4.53 Jogos de tempo: o aperto vale quando o dedo desce
+
+Relato: "O ambiente bicos tem um delay para funcionar, o que faz com que eu sempre perca no minigame".
+
+Causa: Bicos, a armadilha do bosque e o roubo das bancas julgavam no `click` do botão, que só sai quando o dedo sobe, com o
+ponteiro ainda andando. A forja já lia a descida (não mudou).
+
+O conserto:
+- `UI.onPress` (pointerdown) e `UI.pressKeys` (descida da tecla, subida engolida) nos três jogos; no roubo, tocar na barra também vale.
+- `AoB.trail`: vale o que esteve na tela nos `AoB.PRESS_LAG` = 30 ms antes do aperto (o atraso normal de tela e toque), e o
+  ponteiro para onde valeu.
+
+Medido com toques reais (CDP, 844×390, dedo 110 ms na tela), tocando no meio da faixa:
+
+| | antes | depois |
+|---|---|---|
+| Bicos | 0/15 | 15/15 |
+| Armadilha | 2/9 | 9/9 |
+| Roubo | 0/6 | 6/6 |
+
+Tocando fora da faixa: 0 acertos nos três. Jogador simulado (mira o meio, erro de mão de 50 ms): 1ª rodada dos Bicos 96%,
+5ª 61%; a armadilha mais difícil 50%. O jogo continua pedindo mira nas rodadas rápidas.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

@@ -31,6 +31,23 @@
       c.drawImage(img, 0, sy, sw, sh, a, dy, Math.round((x0 + (i + 1) * tw) * px) / px - a + over, dh);
     }
   };
+  // ---------- jogos de tempo (bicos, armadilha, roubo, forja) ----------
+  // Quem aperta reage ao que VIA: o quadro calculado agora só aparece na tela no quadro seguinte, e o toque do celular ainda leva
+  // alguns milissegundos para chegar. Por isso vale qualquer posição que esteve na tela nos PRESS_LAG ms antes do aperto.
+  AoB.PRESS_LAG = 30;
+  AoB.trail = (lag = AoB.PRESS_LAG) => {
+    const h = [];                                   // [instante do quadro, posição], do mais antigo ao mais novo
+    return {
+      push(t, x) { h.push([t, x]); while (h.length > 2 && h[1][0] < t - 500) h.shift(); },
+      clear() { h.length = 0; },
+      /** Posições na tela entre ts − lag e ts, a mais nova primeiro. */
+      seen(ts) {
+        const out = [];
+        for (let i = h.length - 1; i >= 0; i--) { if (h[i][0] > ts) continue; out.push(h[i][1]); if (h[i][0] <= ts - lag) break; }
+        return out;
+      },
+    };
+  };
   AoB.SAVE_VERSION = 4;          // 2: ligas por cidade (Game.migrateLeagues, src/game/progression.js); 3: covis trancados (Game.migrateUnlocks, src/game/unlocks.js); 4: árvore própria do Morto-Vivo (Game.migrateCova, src/game/sublineages.js)
 
   // ---------- matemática ----------

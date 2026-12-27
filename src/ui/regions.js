@@ -386,20 +386,22 @@
     body.append(prose(`O dono da banca vira a cabeça de vez em quando. Pare o ponteiro na faixa clara — quando ele está olhando para o outro lado — e a mercadoria é sua. Fora dela, ele vê, você vira procurado e ele parte para cima (golpeia primeiro). Uma tentativa por banca por dia.`), bar,
       tip('scroll', `Procurado agora: ${'★'.repeat(state.hero.bounty || 0) || 'ninguém'} (até 3). Cada estrela é um caçador por viagem.`));
     let pos = 0, dir = 1, raf = 0, last = performance.now(), done = false, h;
-    const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; pos += dir * Wn.speed * dt * 0.9; if (pos >= 1) { pos = 1; dir = -1; } if (pos <= 0) { pos = 0; dir = 1; } needle.style.left = (pos * 100) + '%'; if (!done) raf = g.requestAnimationFrame(loop); };
-    const go = () => {
-      if (done) return; done = true; g.cancelAnimationFrame(raf);
+    const trail = AoB.trail();
+    const loop = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; pos += dir * Wn.speed * dt * 0.9; if (pos >= 1) { pos = 1; dir = -1; } if (pos <= 0) { pos = 0; dir = 1; } needle.style.left = (pos * 100) + '%'; trail.push(now, pos); if (!done) raf = g.requestAnimationFrame(loop); };
+    const go = ts => {
+      const seen = trail.seen(ts);
+      if (done || !seen.length) return; done = true; g.cancelAnimationFrame(raf);
+      const at = seen.find(q => q >= Wn.a && q <= Wn.b); if (at !== undefined) { pos = at; needle.style.left = (pos * 100) + '%'; }
       const r = Game.stealTry(state, slot, pos); save(); ctx.refresh();
       if (!r.ok) { h.close(); ctx.say(r.why); return; }
       if (!r.caught) { AoB.Audio.play('whiff', { vol: 0.4 }); AoB.Audio.play('coin', { vol: 0.5, delay: 0.15 }); bar.classList.add('is-ok'); g.setTimeout(() => { h.close(); open(ctx, { id: 'rg-loot', title: 'Ninguém viu', icon: 'hand', body: el('div', { class: 'stack' }, prose('A mão volta cheia e o dono nem pisca.'), rewardChips({ gold: r.gold, items: r.loot }), r.hot && r.hot.length ? tip('flame', `Mercadoria quente por ${Game.HOT.DAYS} dias: vender numa cidade chama a guarda, e com estrela no mural o portão revista. O Receptador esfria.`) : ''), footer: [UI.btn('Guardar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] }); }, 380); return; }
       AoB.Audio.play('telegraph', { vol: 0.6 }); bar.classList.add('is-bad');
       g.setTimeout(() => { h.close(); UI.banner('Pego!', `${'★'.repeat(r.bounty)} no mural`, { kind: 'crimson', ms: 1400 }); ctx.fight(Object.assign({}, Game.stealGuard(state, slot), { charged: true })); }, 520);
     };
-    const btn = UI.btn('Agora!', { variant: 'primary', icon: 'hand', key: 'interact', onClick: go });
-    const onKey = e => { if (e.code === 'Space' || e.code === 'Enter' || AoB.Input.label && e.key && e.key.toLowerCase() === String(AoB.Input.label('interact')).toLowerCase()) { e.preventDefault(); go(); } };
-    g.addEventListener('keydown', onKey);
+    const btn = UI.btn('Agora!', { variant: 'primary', icon: 'hand', key: 'interact' }); UI.onPress(btn, go); UI.onPress(bar, go);
+    const offKeys = UI.pressKeys(g, go, e => e.code === 'Space' || e.code === 'Enter' || (AoB.Input.bindings.interact || []).includes(e.code));
     if (UI.bannerOff) UI.bannerOff(); h = ctx.after(UI.open({ id: 'rg-steal', title: place ? place.name : 'Banca', icon: 'hand', theme: 'beco', width: '30rem', body, footer: [btn, UI.btn('Desistir', { variant: 'ghost', onClick: () => { done = true; h.close(); } })],
-      onClose: () => { done = true; g.cancelAnimationFrame(raf); g.removeEventListener('keydown', onKey); } }));
+      onClose: () => { done = true; g.cancelAnimationFrame(raf); offKeys(); } }));
     raf = g.requestAnimationFrame(loop);
   }
 
