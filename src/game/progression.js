@@ -213,6 +213,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // subregiões (src/game/regions.js): moradores vencidos no dia, covas cavadas, máscara vestida, progresso dos ritos
     const rgs = Game.sanitizeRegions && Game.sanitizeRegions(w.regions); if (rgs) out.world.regions = rgs;
     const cqs = Game.sanitizeCq && Game.sanitizeCq(w.cq); if (cqs) out.world.cq = cqs;                 // pedidos (src/game/cityquests.js)
+    if (Game.sanitizeOrder) Game.sanitizeOrder(out.hero, h, out.world, w);                             // Ordem da Vigília (src/game/order.js)
     const map = Game.sanitizeMap && Game.sanitizeMap(w.map); if (map) out.world.map = map;     // o que já saiu das nuvens no mapa do mundo (src/game/worldmap.js)
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],
       beaten: Array.isArray(w.forest.beaten) ? w.forest.beaten.filter(x => typeof x === 'string' && /^f[hv]_\d+_\d$/.test(x)).slice(0, 12) : [] };
@@ -565,7 +566,9 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     if (Game.fxAfterFight) Game.fxAfterFight(state);        // cogumelo, sino, frio, insolação: valem por luta (src/game/regionverbs.js)
     // a vida que sobrou fica para a próxima luta; derrota sai carregado e cansado (src/game/vitals.js)
     if (Game.vitalsAfterFight) rewards.vitals = Game.vitalsAfterFight(state, B, foeDef, result);
-    Game.advanceTime(state, 2, { fight: true }); state.world.duelSeq++; Game.refreshWorld(state);
+    // a ronda da Ordem (src/game/order.js): a luta fecha, avança ou perde a ronda; e não gasta horas (senão amanhecia no meio dela)
+    if (foeDef.ronda && Game.rondaAfterFight) { const rv = Game.rondaAfterFight(state, foeDef, result); if (rv) rewards.ronda = rv; }
+    Game.advanceTime(state, foeDef.ronda ? 0 : 2, { fight: true }); state.world.duelSeq++; Game.refreshWorld(state);
     // o rito da Vigília acabou (vencido no amanhecer, ou perdido no meio): o Presente, se venceu, e o sol nasce de qualquer jeito
     if (foeDef.vigil && Game.vigilDawn) {
       if (result === 'win' && foeDef.vigil.wave === foeDef.vigil.of) rewards.gift = Game.grantGift(state);

@@ -96,6 +96,7 @@
   };
 
   const SHADE = { skin: '#211c30', hair: '#0d0a14', tint: '#1a1530', plume: '#34285a', beard: 0, shade: true };
+  Game.VIGIL_SHADE = SHADE;          // a mesma sombra ronda a praça (src/scenes/ronda.js)
   const WAVES = [
     { name: 'Sombra Rasteira', title: 'Primeira onda', hour: 19.6, origin: 'elfo', w: 'dagger', ai: 'duelista', skills: ['vg_snuff', 'deep_cut', 'feint'],
       profile: { for: 2, agi: 4, def: 1, pre: 3, int: 1, sor: 2 }, hp: 0.55, dmg: 0.7, look: { sex: 'm', hairStyle: 1, scale: 0.96 },

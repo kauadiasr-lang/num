@@ -4,7 +4,10 @@
   'use strict';
   const AoB = g.AoB, R = AoB.Render, INK = R.INK || '#1a120c', TAU = 6.283185;
   const W = 156, H = 178, RX = 140, RY = 104, K = 2;     // asa: tamanho, raiz (ombro) e folga de nitidez
-  let wingCv = null, glowCv = null;
+  let glowCv = null; const wingCvs = {}, halos = {};
+  // o par de Seraphiel (e o padrão): ouro claro. As outras cores são as da Ordem (D.orderWings, src/game/order.js)
+  const SERAPH = ['#fbf3dc', '#eec66a', '#fffaec', '#f6e2ae', '#ffffff', '#fff1cc', '255,226,150'];
+  const palette = id => { const D = AoB.Data; return (typeof id === 'string' && D.orderWings && D.orderWings[id] && D.orderWings[id].col) || SERAPH; };
 
   function glow() {
     if (glowCv) return glowCv;
@@ -20,21 +23,33 @@
     c.fillStyle = gr; c.fill(); c.lineWidth = 1.5; c.strokeStyle = INK; c.stroke();
     c.lineWidth = 0.8; c.strokeStyle = 'rgba(150,110,40,.45)'; c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx + nx * wid * 0.14, my + ny * wid * 0.14, x1 - dx * 4, y1 - dy * 4); c.stroke();
   }
-  function wing() {
-    if (wingCv) return wingCv;
-    wingCv = AoB.canvas(W * K, H * K); const c = wingCv.getContext('2d'); c.scale(K, K); c.lineJoin = 'round';
+  function wing(id) {
+    const key = typeof id === 'string' ? id : 'seraph'; if (wingCvs[key]) return wingCvs[key];
+    const col = palette(id), wingCv = wingCvs[key] = AoB.canvas(W * K, H * K), c = wingCv.getContext('2d'); c.scale(K, K); c.lineJoin = 'round';
     const rad = d => d * Math.PI / 180;
     // três camadas: as longas (contorno da asa), as de cobertura e a penugem do ombro. De baixo para cima, para as de cima cobrirem
-    for (let i = 11; i >= 0; i--) feather(c, rad(238 - i * 10), 14, 134 - i * 6.2, 17 - i * 0.4, '#fbf3dc', '#eec66a');
-    for (let i = 8; i >= 0; i--) feather(c, rad(236 - i * 11.5), 8, 80 - i * 4, 14, '#fffaec', '#f6e2ae');
-    for (let i = 5; i >= 0; i--) feather(c, rad(232 - i * 15), 2, 40 - i * 2, 11, '#ffffff', '#fff1cc');
+    for (let i = 11; i >= 0; i--) feather(c, rad(238 - i * 10), 14, 134 - i * 6.2, 17 - i * 0.4, col[0], col[1]);
+    for (let i = 8; i >= 0; i--) feather(c, rad(236 - i * 11.5), 8, 80 - i * 4, 14, col[2], col[3]);
+    for (let i = 5; i >= 0; i--) feather(c, rad(232 - i * 15), 2, 40 - i * 2, 11, col[4], col[5]);
     return wingCv;
+  }
+  function halo(id) {
+    if (typeof id !== 'string') return glow(); if (halos[id]) return halos[id];
+    const rgb = palette(id)[6], cv = halos[id] = AoB.canvas(128, 128), c = cv.getContext('2d'), gr = c.createRadialGradient(64, 64, 4, 64, 64, 64);
+    gr.addColorStop(0, `rgba(${rgb},.7)`); gr.addColorStop(0.45, `rgba(${rgb},.24)`); gr.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = gr; c.fillRect(0, 0, 128, 128); return cv;
+  }
+  /** O par de asas parado, para a loja da Ordem. */
+  function wingPreview(id) {
+    const cv = AoB.canvas(220, 160), c = cv.getContext('2d'), art = wing(id);
+    c.drawImage(halo(id), 30, 0, 160, 160); c.translate(110, 100); c.scale(0.7, 0.7);
+    for (const f of [1, -1]) { c.save(); c.scale(f, 1); c.translate(-4, 0); c.drawImage(art, -RX, -RY, W, H); c.restore(); }
+    return cv;
   }
   /** As duas asas, no quadro do boneco (pés em 0,0; olhando para +x). A de longe vai primeiro, um pouco menor e mais apagada. */
   function wings(c, pup) {
     const t = pup.t || 0, down = pup.dead ? 0.95 : 0, flap = pup.dead ? 0 : Math.sin(t * 1.7) * 0.09 - (pup.state === 'swing' ? 0.14 : 0);
-    const a0 = c.globalAlpha, art = wing(), halo = glow();
-    c.globalAlpha = a0 * (pup.dead ? 0.15 : 0.55 + Math.sin(t * 2.1) * 0.08); c.drawImage(halo, -112, -184, 190, 190);
+    const id = pup.look.wings, a0 = c.globalAlpha, art = wing(id), aura = halo(id);
+    c.globalAlpha = a0 * (pup.dead ? 0.15 : (typeof id === 'string' ? 0.34 : 0.55) + Math.sin(t * 2.1) * 0.08); c.drawImage(aura, -112, -184, 190, 190);
     for (const [dx, ang, sc, al] of [[9, 0.5 + flap, 0.84, 0.8], [-5, -flap * 0.8, 1, 1]]) {
       c.save(); c.translate(dx, -90); c.rotate(ang - down); c.scale(sc, sc); c.globalAlpha = a0 * al; c.drawImage(art, -RX, -RY, W, H); c.restore();
     }
@@ -46,6 +61,8 @@
       const P = this.pose, sc = this.scale * (this.look.scale || 1) * this.bodyB().h;
       c.save(); c.translate(AoB.lerp(this.px, this.x, alpha), this.y - (this.lift || 0)); c.scale(this.facing * sc, sc); c.translate(P.ox || 0, P.oy || 0);
       if (P.rot) { c.translate(0, -4); c.rotate(P.rot); c.translate(0, 4); }
+      // as asas do herói (cor da Ordem) são menores que as do anjo: não tapam o rival nem os painéis
+      if (typeof this.look.wings === 'string') { c.translate(0, -90); c.scale(0.74, 0.74); c.translate(0, 90); }
       wings(c, this); c.restore();
     }
     return draw.call(this, c, alpha);
@@ -108,5 +125,5 @@
     c.drawImage(glow(), x - wid * 0.7, gy - wid * 0.28, wid * 1.4, wid * 0.56); c.globalAlpha = a0;
   }
 
-  R.VigilArt = { wings, brazier, candleRows, beam, glow };
+  R.VigilArt = { wings, wingPreview, brazier, candleRows, beam, glow };
 })(typeof window !== 'undefined' ? window : globalThis);

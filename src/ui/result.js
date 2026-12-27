@@ -150,6 +150,12 @@
       if (rw.spared) { const V = AoB.Game.VIGIL;
         body.append(el('div', { class: 'res__drop rar--rare', style: { '--rc': '#e8c35a' } }, el('span', { class: 'item__ico', html: AoB.Icons.svg('hand', 26) }), el('div', { class: 'grow' },
           el('div', { class: 'item__name' }, `Poupado (${rw.spared} no total)`), el('div', { class: 'item__meta' }, `+${rw.spared * V.AGI} de agilidade e +${Math.round(rw.spared * V.DARK_DMG * 100)}% de dano contra criaturas sombrias.`)))); }
+      // a ronda da Ordem (src/game/order.js): o que ela pagou, o que falta ou que ela se perdeu — antes dos números, como o resto
+      if (rw.ronda) { const rv = rw.ronda, D2 = AoB.Data;
+        if (rv.tears) body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': '#f2c94c' } }, el('span', { class: 'item__ico', html: AoB.Icons.svg('flame', 28) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, 'Ronda concluída'), el('div', { class: 'item__meta' }, `+${rv.tears} Lágrimas de Vigília${rv.bonus ? ' (com o bônus)' : ''}.`),
+          rv.rankUp ? el('div', { class: 'item__meta' }, `Patente nova: ${D2.orderRanks[rv.rank].name}.${rv.wings ? ' A Ordem lhe deu as Asas da Alvorada.' : ''}`) : null)));
+        else body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('flame', 20) }), el('div', null, rv.walk ? 'A sombra caiu. Ainda falta levar a pessoa até o Portão.' : 'A ronda desta noite se perdeu. Há outra amanhã.'))); }
       body.append(grid);
       // estudo do rival (src/game/arena.js): a derrota na escada deixa uma marca para a revanche; a tela diz quanto ela vale
       if (rw.study) { const S = AoB.Game.ARENA.STUDY, n = rw.study;

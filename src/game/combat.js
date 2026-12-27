@@ -681,6 +681,7 @@
     if (sk.id !== 'strike') f.flags.casts = (f.flags.casts || 0) + 1;      // o voto "Sem técnica" quebra com qualquer habilidade
     // Chama: paga antes de sair (a Lança queima a que houver e cresce com ela)
     let burnt = 0; if (sk.flame && f.flameMax) { burnt = sk.flameAll ? f.flame : Math.min(sk.flame, f.flame); addFlame(B, f, -burnt); }
+    if (burnt > 0) for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFlameSpend) def.onFlameSpend({ B, f, n: burnt, rt: r.rt }); }    // Rosário de Cera (src/game/order.js)
     if (sk.kind === 'candle') {
       emit(B, { t: 'cast', side: f.side, skill: sk.id });
       B.candles = B.candles.filter(k => k.owner !== f.side); B.candles.push({ owner: f.side, cell: f.pos, turns: 4 }); emit(B, { t: 'candle', what: 'lit', side: f.side, cell: f.pos }); return;

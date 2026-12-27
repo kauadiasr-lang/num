@@ -111,7 +111,7 @@
   const tends = f => f.side === 'p' || !!(f.linNodes && f.linNodes.length);
   const glow = (c, n) => { if (c.f.flameMax) c.B.addFlame(c.f, n); };
   RULES.ln_luz = { name: 'Luz Interior', lineage: 'luz', desc: () => D.lineages.luz.gift.text,
-    onStart(c) { if (!tends(c.f)) return; c.f.flame = 0; c.f.flameMax = 5; glow(c, 1); c.f.flags.foresee = knows(c.f, 'lz_l2'); },
+    onStart(c) { if (!tends(c.f)) return; c.f.flame = 0; c.f.flameMax = 5; glow(c, c.f.flags.pavio ? 3 : 1); c.f.flags.foresee = knows(c.f, 'lz_l2'); },   // pavio: Pavio Eterno (src/game/order.js)
     // golpes sagrados: o mesmo +25% da Bênção Solar contra quem é fraco à luz (sem somar duas vezes se a arma já for sagrada)
     modDamage(c) {
       const m = (1 + 0.03 * (c.f.flame || 0)) * (c.B.dawnSide === c.f.side ? 1.2 : 1);      // depois do Amanhecer o dia é do vigia

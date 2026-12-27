@@ -56,6 +56,15 @@
       where === 'arcane' ? UI.btn('Refazer o rito', { variant: 'primary', cls: 'btn--sm', icon: 'sun', sfx: 'none', onClick: () => P.startVigil() }) : UI.chip('map', 'No Mercado Arcano'));
   }
 
+  /** A Ordem da Vigília (src/ui/order.js): patente e Lágrimas, com a porta para a loja. */
+  function orderCard(redraw) {
+    const hero = Run.state.hero; if (hero.lineage !== 'luz' || !Game.orderOf || !P.order) return null;
+    const o = Game.orderOf(hero), n = Game.orderTears(hero);
+    return el('div', { class: 'card row lin-detail lin-gift', style: { '--lin': D.lineages.luz.color } }, el('span', { class: 'lin-ico', html: I().svg('flame', 24) }),
+      el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Ordem da Vigília'), el('div', { class: 'item__meta' }, `Patente ${D.orderRanks[Game.orderRank(o.rounds)].name} · ${n} ${n === 1 ? 'Lágrima' : 'Lágrimas'} · rondas à noite, na praça`)),
+      UI.btn('Abrir', { variant: 'ghost', cls: 'btn--sm', icon: 'sun', onClick: () => { const h = P.order(); const prev = h.onClose; h.onClose = () => { if (prev) prev(); redraw(); }; } }));
+  }
+
   // ---------- antes de despertar: as duas linhagens lado a lado ----------
   function choiceBox(redraw, where) {
     const state = Run.state, hero = state.hero, box = el('div', { class: 'stack' });
@@ -208,7 +217,8 @@
       el('div', { class: 'row wrap' }, ...i.nodes.map(n => UI.chip(n.icon, n.name, n.crown ? 'chip--gold' : ''))));
   };
   P.lineageBox = (redraw, where) => {
-    const box = Run.state.hero.lineage ? webBox(redraw) : choiceBox(redraw, where), card = vigilCard(redraw, where);
+    const box = Run.state.hero.lineage ? webBox(redraw) : choiceBox(redraw, where), card = vigilCard(redraw, where), order = orderCard(redraw);
+    if (order) box.prepend(order);
     if (card) box.prepend(card);
     return box;
   };
@@ -249,6 +259,13 @@
             { icon: 'hand', name: 'Poupar', text: `Com a arma na mão, o botão Poupar oferece a desistência. A chance é baixa e cresce quanto menos vida o rival tem: cheia ${pc(1)}%, metade ${pc(0.5)}%, um quinto ${pc(0.2)}%, um décimo ${pc(0.1)}%; chefes e campeões, metade disso. Gasta a vez e tem recarga de ${V.SPARE_CD} turnos.` },
             { icon: 'sparkle', name: 'Cada poupado', text: `+${V.AGI} de agilidade (mesmo acima do máximo) e +${Math.round(V.DARK_DMG * 100)}% de dano contra criaturas sombrias, para sempre.` },
             { icon: 'moon', name: 'Quem não se poupa', text: 'Criaturas sombrias (vampiros, mortos-vivos, seres das sombras, lobisomens e quem carrega Sangue ou Sombras) e quem luta num rito.' }] });
+        }
+        if (Game.ORDER) {                                 // a Ordem (src/game/order.js): os números saem das regras
+          const rank = i => D.orderRanks[i].name;
+          sec.push({ title: 'A Ordem da Vigília', intro: `À noite, a Guardiã Hélia espera na praça e dá uma ronda por noite. As três se revezam, e jogar bem vale uma Lágrima a mais. As lutas de ronda não gastam horas. Patentes: ${D.orderRanks.map(r => `${r.name} (${r.at})`).join(', ')} rondas.`, entries: D.orderRoundOrder.map(id => { const r = D.orderRounds[id];
+            return { icon: r.icon, name: r.name, tags: [['drop', `${r.tears} Lágrimas`], ['star', `+${Game.ORDER.BONUS} se ${r.bonus}`]], text: r.text }; }) });
+          sec.push({ title: 'A loja das Lágrimas', intro: `Na conversa com a Guardiã, ou no botão Ordem da Vigília das Linhagens. As relíquias são peças (equipe na Ficha); as asas são só aparência, e a primeira cor vem de graça na patente ${rank(1)}.`, entries: D.orderRelicOrder.map(id => { const r = D.orderRelics[id];
+            return { icon: r.slot === 'ring' ? 'ring' : 'charm', name: r.name, tags: [['drop', `${r.price} Lágrimas`], ['crown', rank(r.rank)]], text: r.desc }; }).concat([{ icon: 'sun', name: 'Asas', text: D.orderWingOrder.map(id => `${D.orderWings[id].name} (${D.orderWings[id].price || 'grátis'}${D.orderWings[id].price ? ' Lágrimas' : ''}, ${rank(D.orderWings[id].rank)})`).join('; ') + '.' }]) });
         }
         continue;
       }

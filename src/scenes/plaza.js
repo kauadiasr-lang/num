@@ -41,7 +41,7 @@
     const PL = R.Plaza.PLACES, WORLD_W = R.Plaza.WORLD_W;
     let state, city, plaza, hero, npcs = [], walkers = [], vamps = [], all = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, lastNear = null, stepN = 0, moved = false, time = 0, nightMusic = null;
-    let hud = {}, cleanups = [], say = null, ride = null, stock = null; const dl = [];
+    let hud = {}, cleanups = [], say = null, ride = null, stock = null, ronda = null, pinSig = ''; const dl = [];
 
     const placeById = id => PL.find(p => p.id === id);
     const isNight = () => { const t = state.world.time; return t >= 20 || t < 6; };
@@ -108,10 +108,13 @@
       const ok = await UI.confirm({ title: d.name, icon: 'bat', yes: 'Lutar', no: 'Deixar para lá', extra: AoB.Panels.foeTreeBox ? AoB.Panels.foeTreeBox(d) : null,
         text: `Vampiro, nível ${d.level}. Sede: cada golpe que acerta cura um pouco.${has('sg_1') ? ' Presas: de perto, a mordida cura muito.' : ''}${has('sg_3') ? ' Névoa: com pouca vida, some por 2 turnos.' : ''}${has('sg_5') ? ' Carne da Noite: cura um pouco a cada turno.' : ''} Fraco contra ${weak}. Vencer dá Essência Vampírica.` });
       if (!ok || AoB.Engine.sceneId !== 'plaza') return;
-      const at = hero.x; Run.save();
-      const go = f => AoB.Engine.go('combat', { state, foe: f, slot: Run.slot, assist: !!AoB.Settings.get('assist'),
+      startFight(d);
+    }
+    /** Luta que começa na rua (vampiro da noite, ronda da Ordem): volta para o mesmo ponto da praça. */
+    function startFight(foe) {
+      const at = hero.x; target = null; Run.save();
+      AoB.Engine.go('combat', { state, foe, slot: Run.slot, assist: !!AoB.Settings.get('assist'),
         ret: () => AoB.Engine.go('plaza', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }) }, { cx: 0.5, cy: 0.55 });
-      go(d);
     }
 
     // ---------- HUD ----------
@@ -130,7 +133,7 @@
       root.append(hud.city);
       // mapa da rua: a praça inteira numa trilha, com o herói andando nela. Tocar num lugar leva o herói até lá.
       hud.map = el('nav', { class: 'pz-map', 'aria-label': 'Lugares da praça' });
-      const track = el('div', { class: 'pz-map__track' }); hud.map.append(track);
+      const track = hud.track = el('div', { class: 'pz-map__track' }); hud.map.append(track); pinSig = '';
       for (const p of PL) {
         const b = el('button', { type: 'button', class: 'pz-map__pin', style: { left: mapPct(p.x).toFixed(2) + '%' }, 'aria-label': `Ir até: ${p.name}`, 'data-tip': p.name, onclick: () => goTo(p, true) });
         b.innerHTML = AoB.Icons.svg(p.icon, 18); if (p.id === 'arena') b.classList.add('pz-map__pin--hero'); track.append(b);
@@ -161,10 +164,16 @@
     }
     let questSig = '';
     function refreshQuests() {
-      if (!hud.quests || !AoB.CQ) return; const list = AoB.CQ.tracker(state, city.id), sig = JSON.stringify(list); if (sig === questSig) return; questSig = sig;
+      if (!hud.quests || !AoB.CQ) return; const list = (ronda ? ronda.tracker() : []).concat(AoB.CQ.tracker(state, city.id)), sig = JSON.stringify(list); if (sig === questSig) return; questSig = sig;
       hud.quests.innerHTML = ''; hud.quests.hidden = !list.length;
       for (const q of list) hud.quests.append(el('div', { class: 'rd-quest' }, el('span', { class: 'rd-quest__ico', html: AoB.Icons.svg(q.icon, 16) }), el('div', null, el('b', null, q.name), el('small', null, q.text))));
       if (list.length) hud.quests.classList.remove('is-pop'), void hud.quests.offsetWidth, hud.quests.classList.add('is-pop');
+    }
+    /** As coisas da ronda na trilha do mapa (o que está fora da tela também se acha). */
+    function refreshPins() {
+      const pins = ronda ? ronda.pins() : [], sig = pins.join(); if (sig === pinSig || !hud.track) return; pinSig = sig;
+      for (const n of hud.track.querySelectorAll('.pz-map__dot')) n.remove();
+      for (const x of pins) hud.track.append(el('span', { class: 'pz-map__dot pz-map__dot--ronda', style: { left: mapPct(x).toFixed(2) + '%' }, 'aria-hidden': 'true' }));
     }
     let shown = {};
     function refreshHud(force) {
@@ -284,6 +293,7 @@
       const wd = state.world; plaza.setTime(wd.time, wd.weather); if (hero) syncVamps();
       const night = isNight();
       if (night && vamps.length && AoB.Tips) AoB.Tips.first('night');
+      if (night && AoB.Tips && state.hero.lineage === 'luz' && Game.orderOf && !Game.orderOf(state.hero).rounds) AoB.Tips.first('order');
       if (night !== nightMusic) { nightMusic = night; AoB.Music.play(night ? 'hub_night' : (city.music || 'hub_day')); AoB.Music.prefetch('combat'); }   // a próxima luta já tem a trilha baixada
       const amb = {}; for (const a of city.ambience || []) amb[a] = a === 'amb_crowd' ? (night ? 0.08 : 0.22) : 0.32;
       if (night) amb.amb_crickets = 0.3; else if (city.arch === 'wood') amb.amb_birds = Math.max(amb.amb_birds || 0, 0.25);
@@ -304,6 +314,9 @@
       hero.px = hero.tx = hero.x; hero.facing = params.from === 'combat' ? -1 : 1;
       cam.x = cam.px = hero.x;
       makeNpcs(); syncVamps(); buildHud();
+      // as rondas da Ordem da Vigília (src/scenes/ronda.js): a Guardiã de noite e o que a ronda põe na rua
+      questSig = ''; ronda = AoB.Ronda && Game.rondaStart ? AoB.Ronda.make({ state, hero, say: showSay, fight: startFight, save: () => Run.save(), refresh: () => { refreshHud(true); marksAt = 0; },
+        openPanel: o => { if (!UI.stack.length) afterPanel(P.order(o), null); } }) : null;
       // montaria (src/scenes/ride.js) e o animal do estábulo na porta (o da cidade: o que se compra e se aluga aqui)
       ride = AoB.Ride && Game.mountOf ? AoB.Ride.make({ state, hero, place: 'plaza', y: R.Plaza.WALK, save: () => Run.save() }) : null;
       { const st = placeById('stable'), kind = D.stableOf && D.stableOf[city.id];
@@ -345,7 +358,7 @@
       }, params.arrive ? 3200 : 1500);
       // QA (?qa=1): onde estão os vampiros e o herói, e um atalho para andar até um ponto
       if (AoB.qa) AoB.qaPlaza = { vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; },
-        tp: x => { target = null; hero.x = hero.px = hero.tx = x; cam.x = cam.px = clamp(x, w / k / 2, WORLD_W - w / k / 2); }, cache: () => plaza.cacheInfo(), paintCost: () => plaza.paintCost(), walkers: () => walkers.map(n => Math.round(n.pup.x)), ride: () => ride && { on: ride.on, kind: ride.kind, pose: hero.state } };
+        tp: x => { target = null; hero.x = hero.px = hero.tx = x; cam.x = cam.px = clamp(x, w / k / 2, WORLD_W - w / k / 2); }, ronda: () => ronda && ronda.qa(), rondaStart: () => ronda && ronda.start(), cache: () => plaza.cacheInfo(), paintCost: () => plaza.paintCost(), walkers: () => walkers.map(n => Math.round(n.pup.x)), ride: () => ride && { on: ride.on, kind: ride.kind, pose: hero.state } };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
@@ -353,7 +366,7 @@
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none');
       if (AoB.Tips) AoB.Tips.hide(true);
-      if (ride) ride.exit(); ride = null; stock = null; dl.length = 0; AoB.Audio.bedsStop();
+      if (ride) ride.exit(); ride = null; stock = null; ronda = null; dl.length = 0; AoB.Audio.bedsStop();
       plaza = null; hero = null; npcs = []; walkers = []; vamps = []; all = [];
     };
     S.resize = function (W, H) { w = W; h = H; k = h / R.Plaza.H0; if (plaza) plaza.resize(w, h, AoB.Engine.dpr); };
@@ -365,6 +378,7 @@
       const wx = (sx - w / 2) / k + cam.x, wy = sy / k;
       for (const n of walkers) if (Math.abs(wx - n.pup.x) < 30 && wy > n.pup.y - n.pup.height && wy < n.pup.y + 6) { target = { x: n.pup.x - Math.sign(n.pup.x - hero.x) * 50, talk: n }; return; }
       for (const v of vamps) if (Math.abs(wx - v.pup.x) < 30 && wy > v.pup.y - v.pup.height && wy < v.pup.y + 6) { target = { x: v.pup.x - Math.sign(v.pup.x - hero.x) * 56, vamp: v }; return; }
+      { const r = ronda && ronda.pointer(wx, wy); if (r) { target = { x: r.x, ronda: r, run: Math.abs(r.x - hero.x) > 700 }; return; } }
       { const gv = npcs.find(n => marks.has(n.pup) && Math.abs(wx - n.pup.x) < 32 && wy > n.pup.y - n.pup.height - 50 && wy < n.pup.y + 6); if (gv) { target = { x: gv.pup.x - Math.sign(gv.pup.x - hero.x || 1) * 40, giver: gv }; return; } }
       const p = plaza.placeAt(wx, wy) || (npcs.find(n => Math.abs(wx - n.pup.x) < 32 && wy > n.pup.y - n.pup.height && wy < n.pup.y + 6) || {}).place;
       if (p) { goTo(p, true); return; }
@@ -384,7 +398,7 @@
         // quem pede e anda pela rua (a Aguadeira, o Mercador de Peixe) sai do lugar: o alvo segue a pessoa, parando ao lado dela
         if (target.giver && target.giver.pup) target.x = target.giver.pup.x - Math.sign(target.giver.pup.x - hero.x || 1) * 46;
         const dx = target.x - hero.x, spd = spdOf(target.run || run);
-        if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.place) openPlace(t0.place); else if (t0.talk) talk(t0.talk); else if (t0.giver) { if (!openGiver(t0.giver)) talk(t0.giver); } else if (t0.vamp) challenge(t0.vamp); }
+        if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.place) openPlace(t0.place); else if (t0.talk) talk(t0.talk); else if (t0.giver) { if (!openGiver(t0.giver)) talk(t0.giver); } else if (t0.vamp) challenge(t0.vamp); else if (t0.ronda && !UI.stack.length) t0.ronda.act(); }
         else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
@@ -399,6 +413,8 @@
       } else if (hero.state === 'walk') hero.setState('idle');
       if (ride) ride.step(dt, vx);
       if (stock) stock.t += dt;
+      if (ronda) ronda.update(dt);
+      if (!hero) return;
 
       // moradores de porta: viram para o herói quando ele chega perto, cumprimentam uma vez e fazem o seu ofício de vez em quando
       const arenaX = placeById('arena').x;
@@ -426,7 +442,7 @@
         n.pup.t += dt * (n.spd / WALK_SPD - 1);
       }
 
-      marksAt -= dt; if (marksAt <= 0) { marksAt = 0.5; refreshMarks(); refreshQuests();
+      marksAt -= dt; if (marksAt <= 0) { marksAt = 0.5; refreshMarks(); refreshQuests(); refreshPins();
         if (marks.size && moved && AoB.Tips && !UI.stack.length) for (const pup of marks.keys()) if (Math.abs(pup.x - hero.x) < 700) { AoB.Tips.first('cq_mark'); break; } }
       // vampiros: parados no escuro, acompanham o herói com o olhar; de perto, uma frase (uma vez por aproximação)
       for (const v of vamps) {
@@ -443,12 +459,14 @@
       // morador de porta com pedido: bem ao lado dele a conversa vence a porta (no meio da porta, continua a porta)
       for (const n of npcs) { if (!marks.has(n.pup)) continue; const d = Math.abs(hero.x - n.pup.x); if (d < 46 && d < best) { best = d; near = { kind: 'giver', n }; } }
       for (const v of vamps) { const d = Math.abs(hero.x - v.pup.x); if (d < 80 && d < best * 0.9) { best = d; near = { kind: 'vamp', v }; } }
+      // a ronda pesa mais que quem passa: a Guardiã e os lampiões não podem perder o botão para um morador que cruza a frente
+      { const r = ronda && ronda.near(); if (r && r.d * 0.35 < best) { best = r.d * 0.35; near = { kind: 'ronda', r }; } }
       if (near && near.kind === 'place' && AoB.Tips && moved && !UI.stack.length) {
         AoB.Tips.first('npc');
         if (near.p.id === 'gate' || near.p.id === 'beco' || near.p.id === 'bank' || near.p.id === 'stable') AoB.Tips.first(near.p.id);
       }
       if (In.pressed('mount') && ride && !UI.stack.length) ride.toggle();
-      if ((In.pressed('interact') || In.pressed('confirm')) && near) { if (near.kind === 'place') openPlace(near.p); else if (near.kind === 'vamp') challenge(near.v); else if (near.kind === 'giver') openGiver(near.n); else talk(near.n); }
+      if ((In.pressed('interact') || In.pressed('confirm')) && near && !UI.stack.length) { if (near.kind === 'ronda') near.r.act(); else if (near.kind === 'place') openPlace(near.p); else if (near.kind === 'vamp') challenge(near.v); else if (near.kind === 'giver') openGiver(near.n); else talk(near.n); }
       if (In.pressed('sheet')) openSheet();
       if (In.pressed('map') && AoB.Panels.worldMap) AoB.Panels.worldMap('plaza');
       if (In.pressed('item')) openSheet('gear');
@@ -469,13 +487,16 @@
       plaza.drawBack(c, cx);
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
-      dl.length = 0; for (const p of all) dl.push(p); if (stock) dl.push(stock); if (ride) ride.pups(dl);
+      if (ronda) ronda.drawBack(c, vl, vr);
+      dl.length = 0; for (const p of all) dl.push(p); if (stock) dl.push(stock); if (ride) ride.pups(dl); if (ronda) ronda.pups(dl);
       dl.sort((a, b) => a.y - b.y);
       for (const p of dl) { if (p.x < vl || p.x > vr) continue; p.draw(c, alpha); }
       drawMarks(c, vl, vr);
       c.restore();
       plaza.fronts(c, cx, alpha, dl, ride && ride.on ? hero : null);   // quem encobre as janelas acesas e as luzes ao longe
+      plaza.extra = ronda ? ronda.lights() : null;
       plaza.drawFront(c, cx, hero);
+      if (ronda) { c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k); ronda.drawTop(c, vl, vr); c.restore(); }
       placeDom(cx);
     };
     // prompt e fala acompanham o mundo (posição em tela calculada do mundo, nunca chumbada)
@@ -484,17 +505,18 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k];
       const ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length) {
-        const label = near.kind === 'place' ? near.p.verb : near.kind === 'vamp' ? 'Desafiar' : near.kind === 'giver' ? (marks.get(near.n.pup) === '?' ? 'Entregar' : 'Pedido') : 'Conversar', name = near.kind === 'place' ? near.p.name : near.kind === 'vamp' ? near.v.def.name : near.n.def.name;
+        const R2 = near.kind === 'ronda' ? near.r : null;
+        const label = R2 ? R2.label : near.kind === 'place' ? near.p.verb : near.kind === 'vamp' ? 'Desafiar' : near.kind === 'giver' ? (marks.get(near.n.pup) === '?' ? 'Entregar' : 'Pedido') : 'Conversar', name = R2 ? R2.name : near.kind === 'place' ? near.p.name : near.kind === 'vamp' ? near.v.def.name : near.n.def.name;
         const key = near.kind + label + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, label), el('span', null, name)); }
         const np = near.kind === 'vamp' ? near.v.pup : near.n && near.n.pup;
-        const ax = near.kind === 'place' ? near.p.x : np.x, ay = near.kind === 'place' ? R.Plaza.BASE - Math.min(near.p.h, 250) - 6 : np.y - np.height - 16;
+        const ax = R2 ? R2.x : near.kind === 'place' ? near.p.x : np.x, ay = R2 ? R2.top : near.kind === 'place' ? R.Plaza.BASE - Math.min(near.p.h, 250) - 6 : np.y - np.height - 16;
         const [sx, sy] = toS(ax, ay);
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
       } else { hud.prompt.classList.remove('is-on'); lastPrompt = ''; if (ib) ib.classList.remove('is-ready'); }
       // o balão de quem fala sobe acima do botão quando os dois estão na mesma cabeça (antes um cobria o outro)
-      const lift = near && !UI.stack.length && say && say._pup && near.kind !== 'place' && (near.kind === 'vamp' ? near.v.pup : near.n.pup) === say._pup ? 44 / k : 0;
+      const lift = near && !UI.stack.length && say && say._pup && near.kind !== 'place' && near.kind !== 'ronda' && (near.kind === 'vamp' ? near.v.pup : near.n.pup) === say._pup ? 44 / k : 0;
       if (say && say._t > 0 && say._pup) { const [sx, sy] = toS(say._pup.x, say._pup.y - say._pup.height - 22 - lift); say.style.transform = `translate(${Math.round(clamp(sx, 140, w - 140))}px, ${Math.round(Math.max(70, sy))}px) translate(-50%, -100%)`; }
       const pct = mapPct(hero.x).toFixed(1); if (hud.me && hud.me._p !== pct) { hud.me._p = pct; hud.me.style.left = pct + '%'; hud.me.classList.toggle('is-left', hero.facing < 0); }
     }

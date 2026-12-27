@@ -1052,6 +1052,45 @@ const STEPS = [
     t.check('Receber a cova: Morto-Vivo com a árvore inteira, sem luta', await p.evaluate(() => { const h = AoB.Run.state.hero; return h.sub === 'zumbi' && !AoB.Game.kingHalf(h) && !AoB.Game.subNodeLock(h, AoB.Data.linNodes.zb_estouro); }));
     await t.shot('reicova_recebeu');
   }],
+  ['ronda', async (p, t) => {
+    // a Ordem da Vigília (src/scenes/ronda.js): a Guardiã de noite, a ronda dos lampiões até o pagamento, a loja e o clarão
+    await newRun(p, { level: 24, time: 22, prof: { for: 4, agi: 3, int: 1, def: 4, pre: 3, sor: 1 } });
+    await p.evaluate(() => { const h = window.__st.hero; h.lineage = 'luz'; AoB.Game.lineageLook(h); AoB.Save.write(1, window.__st); });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    const q = () => p.evaluate(() => AoB.qaPlaza.ronda());
+    const use = async x => { await p.evaluate(x => AoB.qaPlaza.tp(x), x); await p.waitForTimeout(250); await p.keyboard.press('KeyE'); await p.waitForTimeout(350); };
+    let Q = await q(); await use(Q.guard - 46);
+    if (!await p.locator('.order').count()) { await p.waitForTimeout(900); await use(Q.guard - 46); }   // um morador cruzando pode levar o botão por um instante
+    t.check('a Guardiã abre o painel da Ordem', await p.locator('.order').count() === 1); await t.layout('ordem/ronda'); await t.shot('ordem');
+    await p.locator('.order button:has-text("Começar a ronda")').click(); await p.waitForTimeout(900); await closeTips(p);
+    Q = await q(); t.check('começa pela ronda dos lampiões', !!Q.ronda && Q.ronda.type === 'lampioes', Q.ronda);
+    for (const x of Q.lamps) await use(x - 30);
+    await t.shot('lampioes'); await t.scene('combat', 12000); await p.waitForTimeout(1200); await closeTips(p);
+    for (let i = 0; i < 300; i++) {
+      const s = await p.evaluate(() => { const c = window.__aob && __aob.combat; return c ? { phase: c.phase, over: c.B.over } : { gone: true }; });
+      if (s.gone || s.over) break; if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
+      if (i % 15 === 14) await closeTips(p);
+      const opts = await p.evaluate(() => { const B = __aob.combat.B; B.p.hp = B.p.d.hpMax; B.e.hp = Math.min(B.e.hp, B.e.d.hpMax * 0.2); return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
+      await p.keyboard.press(opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyS'); await p.waitForTimeout(90);
+    }
+    await p.waitForSelector('.panel--result', { timeout: 10000 }); await p.waitForTimeout(900); await t.layout('resultado/ronda'); await t.shot('resultado');
+    t.check('o resultado conta a ronda', /Ronda concluída/.test(await p.locator('.panel--result').innerText()));
+    await p.locator('.panel--result .btn--primary').last().click(); await t.scene('plaza', 8000); await p.waitForTimeout(900); await closeTips(p);
+    t.check('a ronda pagou Lágrimas e contou', await p.evaluate(() => { const h = AoB.Run.state.hero; return (h.mats.lagrima || 0) >= 3 && h.order.rounds === 1 && !AoB.Run.state.world.ronda; }));
+    // a loja: as três abas, comprar uma cor e vestir
+    await p.evaluate(() => { const h = AoB.Run.state.hero; h.mats.lagrima = 40; h.order.rounds = 7; AoB.Panels.order(); }); await p.waitForTimeout(500);
+    for (const tab of ['Relíquias', 'Asas']) { await p.locator(`.order [role="tab"]:has-text("${tab}")`).click(); await p.waitForTimeout(350); await t.layout('ordem/' + tab); await t.shot('ordem_' + tab); }
+    await p.locator('.order .order-item:has-text("Rubi") button').click(); await p.waitForTimeout(400);
+    t.check('a cor comprada é vestida', await p.evaluate(() => AoB.Run.state.hero.look.wings) === 'rubi');
+    // a terceira ronda: o clarão nos encapuzados e a acusação certa levam à luta
+    await p.evaluate(() => { AoB.UI.closeAll(); const st = AoB.Run.state; st.hero.order.rounds = 8; st.world.day++; st.world.time = 22; AoB.Engine.go('plaza', { state: st, slot: 1 }, { instant: true }); });
+    await p.waitForTimeout(900); await closeTips(p); Q = await q(); await use(Q.guard - 46);
+    await p.locator('.order button:has-text("Começar a ronda")').click(); await p.waitForTimeout(900); await closeTips(p);
+    Q = await q(); t.check('a de número 9 é a dos encapuzados', !!Q.ronda && Q.ronda.type === 'reflexo', Q.ronda);
+    await use(Q.hoods[Q.ronda.vamp] - 46); await t.layout('encapuzado'); await t.shot('encapuzado');
+    await p.locator('.panel button:has-text("Clarão da lanterna")').click(); await p.waitForTimeout(500); await t.shot('clarao');
+    await use(Q.hoods[Q.ronda.vamp] - 46); await p.locator('.panel button:has-text("É o vampiro")').click(); await t.scene('combat', 12000);
+  }],
   ['osso', async (p, t) => {
     // A arma de osso do Rei (src/game/king.js, Encantamento Fixo): a linha da peça no inventário, o arcanista recusando, a luta
     // com marcas e o cartão de resultado de uma vitória sobre o Rei (pelo caminho de verdade: Game.applyFightResult).
@@ -1074,6 +1113,7 @@ const STEPS = [
       const s = await p.evaluate(() => { const c = window.__aob && __aob.combat; return c ? { phase: c.phase, over: c.B.over, mk: !!(c.B.e.status.fixmark) } : { gone: true }; });
       if (s.gone || s.over) break; if (s.mk) { marked = true; break; }
       if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
+      await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = B.e.d.hpMax; });      // o rival não cai antes da 3ª brasa (a prova é a marca)
       if (i % 15 === 14) await closeTips(p);
       const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
       await p.keyboard.press(opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyS'); await p.waitForTimeout(90);

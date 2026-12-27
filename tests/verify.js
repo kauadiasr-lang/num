@@ -2200,7 +2200,7 @@ section('subregiões e vertentes', () => {
   ok('Morto-Vivo: ninguém ataca, o mercado abre e a compra cobra', cast.every(c => !G.regionHostile(st, 'necropole', c)) && !G.regionShop(st, 'mortos').gated && (g0 => G.regionBuy(st, 'mortos', 3).ok && st.hero.gold < g0)(st.hero.gold));
   // (as que são prêmio — o Pente de Costela do Rei da Cova — não se compram: saem de quem as dá, e dizem quem é)
   // (as peças únicas da mão secundária também são excl — nunca entram em sorteio —, mas têm prateleira própria numa cidade: seção #116)
-  ok('as peças "excl" só se compram nas lojas das subregiões (prêmio não se compra em lugar nenhum)', Object.keys(D.items).filter(k => D.items[k].excl && !D.items[k].unique).every(k => D.items[k].prize ? !Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k)) : Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
+  ok('as peças "excl" só se compram nas lojas das subregiões (prêmio não se compra em lugar nenhum)', Object.keys(D.items).filter(k => D.items[k].excl && !D.items[k].unique && !D.items[k].relic).every(k => D.items[k].prize ? !Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k)) : Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
   // os dons prometidos no texto
   st = mk('natureza'); st.world.day = (() => { for (let d = 1; d < 40; d++) { st.world.day = d; if (G.wolfNight(st)) return d; } return 1; })();
   const wolves = G.regionCast(st, 'uivos'); const hostileBefore = wolves.some(c => G.regionHostile(st, 'uivos', c));
@@ -3331,6 +3331,99 @@ section('vigilia2', () => {
   const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), csc = rd('src/scenes/combat.js'), boot = rd('src/boot.js');
   ok('o jogo carrega as regras e a arte do rito', boot.includes("'src/game/vigil.js'") && boot.includes("'src/render/vigil.js'"));
   ok('a luta mostra a chama, as velas, o anjo descendo, o botão Poupar e passa de onda', ["case 'rite_flame'", "case 'spare'", 'nextWave()', 'R.VigilArt.brazier', 'R.VigilArt.candleRows', 'dawnTo(7)', "find('spare')"].every(k => csc.includes(k)));
+});
+
+section('vigilia3', () => {
+  const L = D.lineages.luz, K = G.ORDER;
+  const mk = (o = {}) => { const st = G.newHero({ name: 'Ana', origin: 'humano', styleId: 'muralha', seed: 61 }), h = st.hero; h.level = o.L || 20;
+    h.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 1, def: 3, pre: 2, sor: 1 }, h.level, 'humano'); h.equipment.weapon = 'w_sword_2'; st.world.time = o.time == null ? 22 : o.time;
+    h.lineage = o.lin === undefined ? 'luz' : o.lin; G.lineageLook(h); return st; };
+  const fight = (st, foeDef, o = {}) => { const B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.foeFighter(st, foeDef), seed: o.seed || 9, foeDef, night: true }); B.out = []; C.begin(B); C.advance(B); return B; };
+  const end = (st, B, def, res) => { B.over = true; B.result = res; return G.applyFightResult(st, B, def, res); };
+  const nextNight = st => { st.world.day++; };
+  // ---- dados ----
+  ok('três rondas, quatro relíquias, cinco asas, quatro patentes', D.orderRoundOrder.length === 3 && D.orderRelicOrder.length === 4 && D.orderWingOrder.length === 5 && D.orderRanks.map(r => r.at).join() === '0,3,7,12');
+  ok('toda relíquia tem peça, regra e ícone, não se sorteia e não se vende', D.orderRelicOrder.every(id => { const it = D.item(id), h = mk().hero; h.bag.push(id); return it && it.excl && it.relic && G.ITEM_RULES[it.rule] && iconNames.has(it.icon) && !G.sell(h, id); }));
+  ok('toda ronda tem ícone e recompensa; toda asa tem sete cores', D.orderRoundOrder.every(t => iconNames.has(D.orderRounds[t].icon) && D.orderRounds[t].tears > 0) && D.orderWingOrder.every(id => D.orderWings[id].col.length === 7));
+  // ---- quando dá para rondar ----
+  ok('só quem jurou a Vigília, só à noite', !G.rondaAvailable(mk({ lin: null })).ok && !G.rondaAvailable(mk({ time: 14 })).ok && G.rondaAvailable(mk()).ok && G.rondaAvailable(mk({ time: 3 })).ok);
+  ok('as patentes sobem com as rondas', [0, 2, 3, 6, 7, 11, 12, 40].map(G.orderRank).join() === '0,0,1,1,2,2,3,3');
+  // ---- os lampiões ----
+  let st = mk(), R = G.rondaStart(st);
+  ok('a primeira ronda é a dos lampiões, todos apagados', R.type === 'lampioes' && R.lit.length === K.LAMPS && !R.lit.some(Boolean) && G.rondaStart(st) === R);
+  G.rondaLight(st, 0); ok('a sombra apaga um aceso (e o bônus se perde)', G.rondaSnuff(st, 0) && !R.lit[0] && !R.perfect && !G.rondaSnuff(st, 0));
+  for (let i = 0; i < K.LAMPS; i++) G.rondaLight(st, i);
+  let def = G.rondaFoe(st);
+  ok('com os cinco acesos a sombra é encurralada', R.stage === 'fight' && def.creature === 'sombra' && def.place === 'street' && !def.night && G.isDark(G.foeFighter(st, def)), def && def.name);
+  let B = fight(st, def); const t0 = st.world.time, tears0 = G.orderTears(st.hero); let rw = end(st, B, def, 'win');
+  ok('vencer fecha a ronda e paga as Lágrimas', rw.ronda && rw.ronda.tears === 3 && rw.ronda.bonus === 0 && G.orderTears(st.hero) === tears0 + 3 && !st.world.ronda && st.hero.order.rounds === 1, rw.ronda);
+  ok('a luta de ronda não gasta horas', st.world.time === t0);
+  ok('uma ronda por noite', !G.rondaAvailable(st).ok && G.rondaStart(st) === null); nextNight(st);
+  ok('na noite seguinte há outra', G.rondaAvailable(st).ok);
+  // ---- a escolta ----
+  R = G.rondaStart(st); ok('a segunda é levar alguém para casa', R.type === 'escolta' && R.spot >= 0 && R.spot < K.SPOTS && !!R.escort);
+  const wrong = (R.spot + 1) % K.SPOTS; let c1 = G.rondaCheck(st, wrong);
+  ok('olhar a viela errada: nada lá, e o bônus se perde', c1.ok && !c1.found && !R.perfect && R.stage === 'go' && !G.rondaCheck(st, wrong).ok);
+  ok('achar a sombra antes: luta sem surpresa', G.rondaCheck(st, R.spot).found && R.stage === 'fight' && !R.surprise && !G.rondaFoe(st).charged);
+  def = G.rondaFoe(st); B = fight(st, def); rw = end(st, B, def, 'win');
+  ok('depois da luta ainda falta chegar', rw.ronda.walk && st.world.ronda && st.world.ronda.stage === 'arrive' && st.hero.order.rounds === 1);
+  const arr = G.rondaArrive(st); ok('chegando, a ronda paga', arr && arr.tears === 3 && st.hero.order.rounds === 2 && !st.world.ronda && G.rondaArrive(st) === null);
+  const s2 = mk(); s2.hero.order = { rounds: 1, night: null, wings: [], wing: 'none' }; let R2 = G.rondaStart(s2);
+  ok('passar pela viela certa sem olhar: o bote é de surpresa', !G.rondaPass(s2, (R2.spot + 1) % K.SPOTS) && G.rondaPass(s2, R2.spot) && R2.surprise && G.rondaFoe(s2).charged === true);
+  // ---- quem não tem sombra ----
+  nextNight(st); R = G.rondaStart(st); ok('a terceira é achar quem não tem sombra', R.type === 'reflexo' && R.lines.length === K.HOODS && R.pulses === 2);
+  ok('duas falas estranhas: a fala sozinha não entrega', R.lines.filter(l => D.orderTalk.odd.includes(l)).length === 2 && D.orderTalk.odd.includes(R.lines[R.vamp]));
+  const human = (R.vamp + 1) % K.HOODS, p1 = G.rondaPulse(st, human);
+  ok('o clarão mostra: gente faz sombra', p1.ok && p1.vamp === false && R.pulses === 1 && R.perfect && !G.rondaPulse(st, human).ok);
+  ok('o segundo clarão acha o vampiro, e tira o bônus', G.rondaPulse(st, R.vamp).vamp === true && R.pulses === 0 && !R.perfect && !G.rondaPulse(st, (R.vamp + 2) % K.HOODS).ok);
+  ok('apontar certo começa a luta com um vampiro', G.rondaAccuse(st, R.vamp).right && R.stage === 'fight');
+  def = G.rondaFoe(st);
+  ok('o vampiro tem a árvore do Sangue, como os da rua', def.creature === 'vampiro' && def.lineage === 'sangue' && def.look.vamp && D.weakness.vampiro.includes('sagrado'));
+  B = fight(st, def); const n0 = st.hero.order.rounds; rw = end(st, B, def, 'win');
+  ok('na terceira ronda vira Chama e a Ordem dá as asas', rw.ronda.tears === 4 && rw.ronda.rankUp && rw.ronda.rank === 1 && rw.ronda.wings && st.hero.order.rounds === n0 + 1 && st.hero.order.wing === 'alvorada' && st.hero.look.wings === 'alvorada', rw.ronda);
+  const s3 = mk(); s3.hero.order = { rounds: 2, night: null, wings: [], wing: 'none' }; R2 = G.rondaStart(s3); const out = G.rondaAccuse(s3, (R2.vamp + 1) % K.HOODS);
+  ok('apontar errado perde a ronda da noite', out.ok && !out.right && !s3.world.ronda && !G.rondaAvailable(s3).ok && s3.hero.order.rounds === 2);
+  // ---- perder ----
+  const s4 = mk(); R2 = G.rondaStart(s4); for (let i = 0; i < K.LAMPS; i++) G.rondaLight(s4, i); def = G.rondaFoe(s4); B = fight(s4, def); rw = end(s4, B, def, 'lose');
+  ok('perder a luta perde a ronda (sem Lágrimas)', rw.ronda.failed && !s4.world.ronda && !G.rondaAvailable(s4).ok && G.orderTears(s4.hero) === 0);
+  const s5 = mk(); G.rondaStart(s5); s5.world.time = 10; ok('amanheceu: a ronda ficou para trás', G.rondaCurrent(s5) === null && !s5.world.ronda);
+  const s6 = mk(); G.rondaStart(s6); s6.world.city = D.cityOrder[1]; ok('saiu da cidade: idem', G.rondaCurrent(s6) === null && !s6.world.ronda);
+  // ---- a loja ----
+  ok('relíquia não está na prateleira de nenhuma loja comum (só na da Ordem)', D.orderRelicOrder.every(id => !Object.values(D.regionShops).some(S => S.stock.some(e => e.id === id))));
+  const sh = mk(), h = sh.hero;
+  ok('sem Lágrimas não compra', !G.orderBuy(sh, 'rl_pavio').ok && /Lágrimas/.test(G.orderBuy(sh, 'rl_pavio').why));
+  h.mats.lagrima = 40;
+  ok('a patente tranca', !G.orderBuy(sh, 'rl_selo').ok && /patente Chama/.test(G.orderBuy(sh, 'rl_selo').why) && !G.orderBuy(sh, 'prata').ok);
+  ok('comprar põe a relíquia na bolsa e cobra', G.orderBuy(sh, 'rl_pavio').ok && h.bag.includes('rl_pavio') && h.mats.lagrima === 32 && !G.orderBuy(sh, 'rl_pavio').ok);
+  h.order = { rounds: 7, night: null, wings: ['alvorada'], wing: 'alvorada' };
+  ok('cor de asa comprada já é vestida', G.orderBuy(sh, 'rubi').ok && h.order.wing === 'rubi' && h.look.wings === 'rubi' && h.mats.lagrima === 26);
+  ok('troca e recolhe as cores que são suas', G.orderWear(h, 'alvorada') && h.look.wings === 'alvorada' && G.orderWear(h, 'none') && !h.look.wings && !G.orderWear(h, 'anil'));
+  G.orderWear(h, 'rubi'); G.renounceLineage(h); ok('renunciar guarda as asas', !h.look.wings && !G.orderBuy(sh, 'anil').ok);
+  h.lineage = 'luz'; G.lineageLook(h); ok('jurar de novo as devolve', h.look.wings === 'rubi');
+  ok('a aparência não muda a força', (() => { const a = G.fighterFromHero(h), d = G.orderWear(h, 'none') && G.fighterFromHero(h); return a.d.hpMax === d.d.hpMax && a.d.atk === d.d.atk; })());
+  // ---- as relíquias na luta ----
+  const wear = (ids, lin = 'luz') => { const s = mk({ lin }); for (const id of ids) { const it = D.item(id); s.hero.equipment[it.slot] = id; } return s; };
+  const plainDef = s => Object.assign({}, G.quickDuels(s)[1], { bag: {} });
+  let w = wear(['rl_pavio']); B = fight(w, plainDef(w));
+  ok('Pavio Eterno: começa com 3 de Chama (sem ele, 1)', B.p.flame === 3 && fight(mk(), plainDef(mk())).p.flame === 1, B.p.flame);
+  w = wear(['rl_selo']); const dk = fight(w, Object.assign(plainDef(w), { creature: 'vampiro' })), lt = fight(w, plainDef(w));
+  ok('Selo da Aurora: só a criatura sombria começa Alumiada', !!dk.e.status.lit && dk.e.status.lit.src === 'p' && !lt.e.status.lit);
+  w = wear(['rl_rosario']); B = fight(w, plainDef(w)); B.p.hp = 100; const hp0 = B.p.hp; G.ITEM_RULES.rosario.onFlameSpend({ B, f: B.p, n: 3 });
+  ok('Rosário de Cera: 4% da vida por Chama gasta', B.p.hp === hp0 + Math.round(B.p.d.hpMax * 0.12), [hp0, B.p.hp]);
+  const spendIds = L.nodes.map(n => n.skill).filter(id => id && D.skills[id].flame);
+  ok('e a luta chama essa regra quando uma técnica gasta Chama', spendIds.length > 0 && fs.readFileSync(path.join(__dirname, '..', 'src/game/combat.js'), 'utf8').includes('onFlameSpend({ B, f, n: burnt'));
+  w = wear(['rl_espelho']); B = fight(w, plainDef(w)); const e0 = B.e.hp; G.ITEM_RULES.espelho_prata.onBlock({ B, f: B.p, a: B.e, dmg: 50 });
+  ok('Espelho de Prata: devolve 40% do que passa pela guarda', B.e.hp === e0 - 20, [e0, B.e.hp]);
+  // ---- save ----
+  const sv = mk(); sv.hero.order = { rounds: 9, night: 4, wings: ['alvorada', 'rubi', 'rubi', 'zzz'], wing: 'rubi' }; sv.world.ronda = null; G.rondaStart(sv);
+  let san = G.sanitize(JSON.parse(JSON.stringify(sv)));
+  ok('o save guarda a patente, as cores e a ronda em curso', san.hero.order.rounds === 9 && san.hero.order.wings.join() === 'alvorada,rubi' && san.hero.order.wing === 'rubi' && san.hero.look.wings === 'rubi' && san.world.ronda && san.world.ronda.type === sv.world.ronda.type, san.world.ronda);
+  const junk = JSON.parse(JSON.stringify(sv)); junk.hero.order = { rounds: -5, night: 'x', wings: 'tudo', wing: 'rubi' }; junk.world.ronda = { type: 'nada' }; san = G.sanitize(junk);
+  ok('save mexido à mão não quebra', san.hero.order.rounds === 0 && san.hero.order.wing === 'none' && !san.hero.look.wings && !san.world.ronda);
+  // ---- as telas (conferem o código) ----
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), boot = rd('src/boot.js'), plz = rd('src/scenes/plaza.js');
+  ok('o jogo carrega as regras, o desenho, a tela e a cena', ["'src/game/order.js'", "'src/render/order.js'", "'src/ui/order.js'", "'src/scenes/ronda.js'"].every(f => boot.includes(f)) && boot.indexOf("'src/scenes/ronda.js'") < boot.indexOf("'src/scenes/plaza.js'"));
+  ok('a praça põe a ronda na rua', ['AoB.Ronda.make', 'ronda.update(dt)', 'ronda.drawBack', 'ronda.drawTop', 'ronda.near()', 'ronda.pointer'].every(x => plz.includes(x)));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

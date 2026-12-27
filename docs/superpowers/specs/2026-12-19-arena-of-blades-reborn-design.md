@@ -1586,6 +1586,48 @@ Antes de tirar a cura do anjo, a Muralha hábil fazia 0% no nível 28. Quem igno
 **Armas nas costas:** arco, lança e outras secundárias passaram a ficar na diagonal, com a ponta atrás do ombro e nada abaixo da
 cintura (antes o braço de baixo do arco aparecia entre as pernas). Há um teste para isso em `tests/verify.js`.
 
+### 4.57 Vigília, parte 3: a Ordem, as rondas noturnas e a loja das Lágrimas
+
+Proposta aprovada: "Ordem da Vigília: uma guardiã dá rondas noturnas, e as Lágrimas compram relíquias e a cor das asas."
+
+Regras em `src/game/order.js`, a cena em `src/scenes/ronda.js`, o desenho em `src/render/order.js`, a tela em `src/ui/order.js`.
+
+**A Guardiã Hélia** fica na praça das 20h às 6h, entre o Mercado Arcano e o Mestre de Estilos. Quem não jurou a Vigília ouve
+uma recusa. É **uma ronda por noite**, e as três se revezam pelas rondas concluídas (quem falha repete a mesma):
+
+| ronda | o que se faz | paga | +1 Lágrima se |
+| --- | --- | --- | --- |
+| Os lampiões | acender cinco lampiões; uma sombra vai apagar o que ficou mais longe, e foge de quem chega perto | 3 | ela não apagar nenhum |
+| Levar para casa | acompanhar alguém da Arena ao Portão (a pessoa só anda com você por perto) e iluminar a viela certa antes de passar | 3 | a primeira viela iluminada for a certa |
+| Quem não tem sombra | quatro encapuzados, dois clarões: gente projeta sombra na parede, o vampiro não; depois apontar | 4 | gastar um clarão só, ou nenhum |
+
+Cada ronda acaba numa luta na rua. A luta de ronda **não gasta horas** (senão amanhecia no meio dela). Perder a luta, apontar a
+pessoa errada, amanhecer ou sair da cidade perde a ronda daquela noite.
+
+**Patentes:** Pavio (0), Chama (3 rondas, dá as Asas da Alvorada), Farol (7), Aurora (12).
+
+**Loja** (também aberta pela aba Linhagem, só para olhar e comprar):
+
+- Relíquias (não se sorteiam, não se vendem): *Pavio Eterno* (8, começa com 3 de Chama), *Selo da Aurora* (10, criatura
+  sombria começa Alumiada), *Rosário de Cera* (10, cada Chama gasta cura 4%), *Espelho de Prata* (14, guardando, 40% do dano
+  que passa volta em luz).
+- Asas (só aparência, menores que as de Seraphiel): Alvorada (grátis), Prata (4), Anil (5), Rubi (6, Farol), Crepúsculo (8,
+  Aurora). Renunciar à Vigília as guarda; jurar de novo as devolve.
+
+**O vampiro da terceira ronda** usa a árvore do Sangue Antigo, como os da rua. A primeira versão sem ela valia as regras do
+Conde (cura maior e Névoa de graça): o perfil cuidadoso fazia 50–75% e o descuidado 0% num herói de defesa de nível 28.
+
+**Equilíbrio das lutas de ronda** (robôs, 60 lutas por linha, pior a melhor estilo, sem relíquias):
+
+| | nível 8 | nível 16 | nível 28 | nível 45 |
+| --- | --- | --- | --- | --- |
+| hábil | 88–100% | 87–100% | 95–100% | 85–100% |
+| médio | 83–100% | 73–100% | 88–100% | 63–100% |
+| descuidado | 60–100% | 47–100% | 60–100% | 27–100% |
+
+O ponto mais duro é o descuidado de nível 45 nos lampiões com o estilo Colosso (27%). Os vampiros da rua, medidos do mesmo
+jeito, ficam em 35–100% para o descuidado.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

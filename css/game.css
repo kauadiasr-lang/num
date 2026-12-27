@@ -223,6 +223,7 @@ body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { 
 .pz-map__pin--hero { width: 2.7rem; height: 2.7rem; margin: -1.35rem 0 0 -1.35rem; color: #1a1109; background: radial-gradient(circle at 35% 30%, var(--bronze-4), var(--bronze-2)); border-color: var(--bronze-4); box-shadow: 0 0 12px rgba(230,191,90,.35); }
 .pz-map__dot { position: absolute; top: 50%; width: .6rem; height: .6rem; margin: -.3rem 0 0 -.3rem; border-radius: 50%; border: 1px solid #1a130d; pointer-events: none; }
 .pz-map__dot--sap { background: #f2c94c; box-shadow: 0 0 6px rgba(242,201,76,.8); }
+.pz-map__dot--ronda { background: #ffe39a; box-shadow: 0 0 7px rgba(255,210,110,.9); top: calc(50% - .95rem); }
 .pz-map__dot--foe { background: #d6483f; box-shadow: 0 0 6px rgba(214,72,63,.7); top: calc(50% + .75rem); }
 @media (max-height: 460px) { .hide-short { display: none; } }   /* textos de clima que não cabem em celular deitado */
 .pz-map__me { position: absolute; bottom: -.55rem; width: 0; height: 0; margin-left: -.4rem; border-left: .4rem solid transparent; border-right: .4rem solid transparent; border-bottom: .55rem solid var(--marble); filter: drop-shadow(0 0 3px rgba(0,0,0,.9)); transition: left .1s linear; pointer-events: none; }
@@ -419,6 +420,20 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .lin-node.is-sel .lin-node__ico { transform: scale(1.12); box-shadow: 0 0 0 3px var(--ink-0), 0 0 0 5px var(--marble); }
 @keyframes linpulse { 50% { box-shadow: 0 0 0 4px rgba(230,191,90,.25), 0 0 14px rgba(230,191,90,.45); } }
 .lin-detail { align-items: center; gap: .7rem; border-left: 3px solid var(--lin); }
+/* Ordem da Vigília (src/ui/order.js): a patente, a ronda da noite, as relíquias e as asas */
+.order-head { display: grid; gap: .45rem; }
+.order-item { display: flex; align-items: center; gap: .7rem; }
+.order-item.is-locked { opacity: .62; }
+.order-item__act { flex: none; }
+.order-item .item__meta, .order-round .item__meta { white-space: normal; }
+.order-wing { width: 5.5rem; height: 4rem; flex: none; }
+.ronda-act { gap: .5rem; flex-wrap: wrap; justify-content: center; }
+.ronda-seen { text-align: center; }
+@media (max-width: 640px) { .order-wing { width: 4rem; height: 2.9rem; } .order-item { flex-wrap: wrap; } .order-item__act { margin-left: auto; } }
+@media (max-height: 460px) {   /* celular deitado: o botão de começar a ronda tem de aparecer sem rolar */
+  .order, .order .stack { gap: .35rem; } .order-head, .order-round { padding: .4rem .65rem; gap: .25rem; } .order-head .item__meta { display: none; }
+  .order .tab { padding: .25rem .7rem; } .order-item { padding: .35rem .6rem; } .order-wing { width: 4rem; height: 2.9rem; }
+}
 .res__lin { border-width: 2px; }
 /* árvore própria de vertente (Morto-Vivo): 5 colunas, nós um pouco mais estreitos; a coroa é quadrada e de borda dupla (forma, não só cor) */
 .lin-web.lin-web--wide { height: 16rem; }            /* fileiras mais distantes: os nomes de duas linhas (Carne que Não Cai) não batem no número do nó de baixo */
