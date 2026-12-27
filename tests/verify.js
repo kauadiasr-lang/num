@@ -252,6 +252,15 @@ section('equipamento', () => {
   ok('metal soma armadura', fm.d.def > f0.d.def, [f0.d.def, fm.d.def]); ok('metal nas pernas e pés: −2 de esquiva', Math.abs((f0.d.dodge - fm.d.dodge) - 2) < 1e-9, [f0.d.dodge, fm.d.dodge]);
   ok('couro: mesma armadura e esquiva', fl.d.def === f0.d.def && fl.d.dodge === f0.d.dodge);
   ok('Passo Largo: avançar anda 1 a mais', F({ feet: 'bo_sandalias_2' }).d.moveAdv === f0.d.moveAdv + 1);
+  // pernas no boneco (pedido: "as grevas/calça ficam invisíveis nos personagens"): a greva era a MESMA placa lisa que a armadura média/pesada já
+  // pinta na canela — comprar grevas não mudava nada — e o bronze do nível 0 sumia na pele. Os pixels estão nas fotos (walk); aqui, a receita
+  { const src = fs.readFileSync(path.join(__dirname, '..', 'src/render/body.js'), 'utf8'), gl = fs.readFileSync(path.join(__dirname, '..', 'src/render/gladiator.js'), 'utf8');
+    ok('pernas: a peça chega ao boneco (o desenho vem do item, o nível dá o metal)', /legs: pc\(equip\.legs\)/.test(gl) && ['gr_calcas_0', 'gr_grevas_2', 'gr_saiote_4'].every(id => ['leather', 'metal', 'skirt'].includes(D.item(id).art)));
+    ok('pernas: o boneco do rival (luta) também leva a peça', G.fighterFromFoe(D.rivals.thalassa).equip.legs === 'gr_grevas_1');
+    ok('grevas: desenho próprio (joelheira, forro de couro, correias), não a caneleira lisa da armadura', /function greave\(/.test(src) && /function kneeCop\(/.test(src) && /Lg\.look === 'metal'\) greave\(/.test(src) && !/Lg\.look === 'metal'\) plateSeg\(/.test(src));
+    ok('grevas: a joelheira também na peça da coxa (a cúpula fica inteira)', /legs\.look === 'metal'\) kneeCop\(/.test(src));
+    ok('saiote: tiras sobre forro escuro (o vão desenha cada tira em qualquer pele)', /function pteruges[\s\S]{0,600}GLOVE_D/.test(src));
+    ok('cada combinação de peça das pernas é um atlas próprio (trocar a peça repinta o corpo)', /gk\(gear\.legs\)/.test(src)); }
 
   // arremesso: botão próprio, conta por luta, volta cheio na luta seguinte; as luvas de arremessador somam arremessos e alcance
   const foeOf = id => G.fighterFromFoe(D.rivals[id]);
@@ -440,6 +449,22 @@ section('runas', () => {
   ok('forjar: grau II, paga ouro e Ferro-Estrela', r && r.g === 1 && hero.runes[body].g === 1 && hero.gold === gold0 - G.runePrice(D.item(body)) && hero.mats.ferro_estrela === fe0 - G.runeMat(D.item(body)), [r, hero.gold, hero.mats.ferro_estrela]);
   r = G.engraveRune(st, body, 'cerco', [0, 0, 0]); ok('forjar de novo mal não baixa o grau', r && r.g === 1 && !r.up && hero.runes[body].g === 1, r);
   r = G.engraveRune(st, body, 'cerco', [2, 2, 2]); ok('forjar de novo bem sobe para III', r && r.g === 2 && r.up);
+  // ofício de forja (pedido: "faça o minigame ir ficando mais fácil conforme a experiência de forja"): 3 por sessão + as notas
+  ok('ofício: 3 sessões (1+1+1, 0+0+0, 2+2+2) dão 6 + 3 + 9 = 18 de experiência', hero.forgeXp === 18, hero.forgeXp);
+  ok('ofício: 18 é Malhador (posto 2): ponto 30% maior, marca 20% mais lenta', G.forgeRank(hero).r === 2 && G.forgeRank(hero).name === 'Malhador' && Math.abs(G.forgeEase(hero).zone - 1.3) < 1e-9 && Math.abs(G.forgeEase(hero).period - 1.2) < 1e-9, [G.forgeRank(hero), G.forgeEase(hero)]);
+  ok('ofício: o resultado da forja traz a experiência e o posto', r && r.xp === 9 && r.rank && r.rank.r === 2 && r.rankUp === true, r);
+  { const s2 = G.newHero({ name: 'F', origin: 'anao', styleId: 'muralha', seed: 78 }), h2 = s2.hero; h2.gold = 99999; G.addMat(h2, 'ferro_estrela', 20); s2.world.city = 'kharzum';
+    ok('ofício: herói novo começa Aprendiz, sem folga', h2.forgeXp === 0 && G.forgeRank(h2).r === 0 && G.forgeEase(h2).zone === 1 && G.forgeEase(h2).period === 1);
+    const q = G.engraveRune(s2, h2.equipment.body, 'cerco', [0, 0, 0]);
+    ok('ofício: errar as três ainda ensina (3) e não sobe de posto', q && q.xp === 3 && !q.rankUp && h2.forgeXp === 3, q);
+    h2.forgeXp = 999; ok('ofício: o último posto é Mão de Kharzum (ponto ×1,75, marca ×1,5) e para ali', G.forgeRank(h2).r === 5 && G.forgeRank(h2).next === null && Math.abs(G.forgeEase(h2).zone - 1.75) < 1e-9 && Math.abs(G.forgeEase(h2).period - 1.5) < 1e-9);
+    const sv = G.sanitize(JSON.parse(JSON.stringify(s2))); ok('ofício: o save guarda a experiência', sv.hero.forgeXp === 999);
+    const old = JSON.parse(JSON.stringify(s2)); delete old.hero.forgeXp; ok('ofício: save antigo começa em 0', G.sanitize(old).hero.forgeXp === 0);
+    old.hero.forgeXp = 'xx'; ok('ofício: save editado com lixo vira 0', G.sanitize(old).hero.forgeXp === 0);
+    old.hero.forgeXp = -40; ok('ofício: negativo vira 0', G.sanitize(old).hero.forgeXp === 0); }
+  { const src = fs.readFileSync(path.join(__dirname, '..', 'src/ui/runes.js'), 'utf8');
+    ok('martelo: a batida vale quando o dedo/tecla DESCE (pointerdown/keydown com o carimbo do evento), não no clique', /addEventListener\('pointerdown'/.test(src) && /addEventListener\('keydown'/.test(src) && /press\(e\.timeStamp\)/.test(src));
+    ok('martelo: largura e tempo da marca passam pela folga do ofício', /Forge\.ease = Game\.forgeEase\(hero\)/.test(src) && /zone\(i\) \{ return Math\.min\(0\.6, \(this\.ZONE\[i\] \|\| 0\.17\) \* this\.ease\.zone\)/.test(src) && /this\.ease\.period/.test(src)); }
   ok('no grau III não forja mais a mesma', !G.canRune(st, body, 'cerco').ok);
   ok('a runa chega ao lutador', G.fighterFromHero(hero).d.rules.some(x => x.id === 'ru_cerco' && x.rt === 2));
   // a mesma runa em duas peças vale uma vez, com o maior grau
@@ -2757,13 +2782,34 @@ section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio 
   // fechada de dia; de noite conta os mortos do vivo; o 3º chama o Rei (e só o 3º)
   const day = mk({ time: 13 });
   ok('Cripta: de dia a tampa não abre (o Rei dorme)', !G.kingWhy(day).ok && /dia/.test(G.kingWhy(day).why), G.kingWhy(day));
-  ok('Porta 1: morto vencido de dia não conta', kill(day).king === undefined);
+  // pedido do jogador: "eu lutei contra três zumbis e mesmo assim não fui forçado a lutar contra o ZUMBERLÊNIO" — de dia contava 0
+  ok('Porta 1: morto vencido de dia CONTA (de dia dois mortos andam; antes não contava)', kill(day).king.kills === 1);
+  { const d3 = mk({ time: 13 }); const r = kills(d3, 3);
+    ok('Porta 1: três de dia chamam o Rei na hora, mesmo com sol (porta "kills" aberta de dia)', r.king.called && G.kingCalled(d3) && G.kingWhy(d3).ok && G.kingWhy(d3).door === 'kills', [r, G.kingWhy(d3)]);
+    const mix = mk({ time: 15 }); kills(mix, 2); mix.world.time = 22; const r2 = kill(mix);
+    ok('Porta 1: o caso do jogador — dois de dia + um de noite chamam o Rei', r2.king.called && G.kingCalled(mix), r2);
+    const fd = G.kingFight(d3); ok('Porta 1: de dia, o oponente pronto é Zumberlênio (porta "kills")', fd && fd.name === 'Zumberlênio' && fd.door === 'kills', fd && fd.door); }
   const a = mk(); const k2 = kills(a, 2);
   ok('Porta 1: 2 mortos na noite contam, mas não chamam (a tampa diz 2/3)', k2.king.kills === 2 && !k2.king.called && !G.kingWhy(a).ok && /2\/3/.test(G.kingWhy(a).why), [k2, G.kingWhy(a)]);
   const k3 = kill(a);
   ok('Porta 1: o 3º morto da mesma noite chama o Rei (porta "kills")', k3.king.called && G.kingCalled(a) && G.kingWhy(a).door === 'kills', k3);
   const nn = mk(); kills(nn, 2); nn.world.day += 1; const kn = kill(nn);
-  ok('Porta 1: a contagem recomeça na noite seguinte', kn.king.kills === 1 && !kn.king.called, kn);
+  ok('Porta 1: a conta SOMA entre noites (2 numa, 1 na seguinte chamam)', kn.king.kills === 3 && kn.king.called, kn);
+  { // uma luta com o Rei por jornada (6h–6h): três novos na mesma jornada esperam; na seguinte ele sai assim que o herói pisa na Necrópole
+    const w = mk(); kills(w, 3); G.kingAfter(w, G.kingFight(w), 'lose'); const r = kills(w, 3);
+    ok('Porta 1: depois da luta, a conta recomeça e três novos na mesma jornada ficam esperando (sem abrir a tampa)', r.king.kills === 3 && r.king.waiting && !r.king.called && !G.kingCalled(w) && !G.kingWhy(w).ok && /6h/.test(G.kingWhy(w).why), [r, G.kingWhy(w)]);
+    w.world.day += 1; w.world.time = 3; ok('Porta 1: às 3h da madrugada seguinte ainda é a mesma jornada (espera)', !G.kingCalled(w));
+    w.world.time = 10; ok('Porta 1: na jornada seguinte (de dia) o chamado vale: ele vem', G.kingCalled(w) && G.kingWhy(w).door === 'kills');
+    const old = mk({ time: 10 }); old.hero.king = { kn: old.world.day - 1, kc: 3, call: old.world.day - 1, last: old.world.day - 3 };
+    ok('Porta 1: save da 1ª versão (chamado sem luta) vira chamado pendente e o Rei vem', G.kingCalled(old) && old.hero.king.pend === 1 && !('call' in old.hero.king) && !('kn' in old.hero.king), old.hero.king);
+    const sv = G.sanitize(JSON.parse(JSON.stringify(old))); ok('Porta 1: o chamado pendente passa pelo save', sv.hero.king.pend === 1 && sv.hero.king.kc === 3, sv.hero.king);
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src/scenes/region.js'), 'utf8');
+    // a causa de verdade do relato (achada no navegador): de noite outro morto pegava o herói durante a entrada do Rei e a cena
+    // virava a luta com ele; agora os mortos param enquanto o Rei está chamado, e a volta de qualquer luta tem 1,2 s de fôlego
+    ok('Porta 1: com o Rei chamado, nenhum morto pega o herói (param e olham); a volta da luta tem fôlego de 1,2 s',
+      /const holdOff = grace > 0 \|\| \(id === 'necropole' && Game\.kingCalled && Game\.kingCalled\(state\)\)/.test(src) && /if \(holdOff\) \{ if \(pup\.state === 'walk'\) pup\.setState\('idle'\);/.test(src)
+      && /grace = params\.from === 'combat' \? 1\.2 : 0/.test(src) && /Game\.kingCalled\(state\)\) \{ f\.locked = false; return; \}/.test(src));
+    ok('Porta 1: chamado pendente + entrar na Necrópole = o Rei sai (antes da máscara)', /id === 'necropole' && Game\.kingCalled && Game\.kingCalled\(state\)\) g\.setTimeout\(\(\) => \{ if \(AoB\.Engine\.sceneId === 'region'\) AoB\.RegionUI\.kingComes\(ctx\(\)\)/.test(src)); }
   ok('Porta 1: o morto vencido por um Morto-Vivo não conta', kill(mk({ zumbi: true })).king === undefined);
   // pedido do jogador: "se você matar 3 zumbis não deveria ser possível negar a luta com ele" — sem Ajoelhar, sem Fugir: ele sai batendo
   ok('Porta 1: não há como recusar (nem Ajoelhar nem Fugir); perder dá Mordida Real (cura pela metade por 3 dias)', G.kingKneel === undefined && !G.kingCanTurn(a.hero));
@@ -2909,6 +2955,15 @@ section('Arma de osso do Rei: a cópia, a queda e o Encantamento Fixo', () => {
   // vender a última cópia leva o encantamento junto (comprar de novo… não dá: osso não se vende em loja)
   const sv = mk(); G.kingAfter(sv, G.kingFoe(sv), 'win'); sv.hero.bag.splice(sv.hero.bag.indexOf('ob_w_sword_2'), 1); G.forgetItem(sv.hero, 'ob_w_sword_2');
   ok('Venda: sem a peça, o encantamento e a runa dela somem', !sv.hero.enchants.ob_w_sword_2 && !sv.hero.runes.ob_w_sword_2);
+  // pedido do jogador: "o martelo de osso, se nas costas, volta a ficar normal" — as costas desenhavam a secundária sem o osso
+  { const gl = fs.readFileSync(path.join(__dirname, '..', 'src/render/gladiator.js'), 'utf8'), bd = fs.readFileSync(path.join(__dirname, '..', 'src/render/body.js'), 'utf8'),
+      cb = fs.readFileSync(path.join(__dirname, '..', 'src/scenes/combat.js'), 'utf8');
+    ok('Costas: a secundária leva o osso e o encantamento preso (equipLook.alt.bone/ench; na luta, f.altEnchant)',
+      /alt: a \? \{ art: a\.art \|\| a\.cls, t: a\.tier \| 0, bone: !!a\.bone, ench: \(enchants && enchants\[equip\.alt\]\) \|\| null \}/.test(gl) && /if \(e\.alt\) e\.alt\.ench = f\.altEnchant \|\| null/.test(cb));
+    ok('Costas: os dois desenhos (boneco por código e arte do corpo) pintam a de osso em osso (R.altPup)',
+      /R\.altPup = \(pup, a\) => \(a && a\.bone \? \{ t: pup\.t \|\| 0, equip: \{ bone: true, ench: a\.ench \|\| null \} \} : null\)/.test(gl)
+      && /RW\.draw\(c, a\.art, a\.t, R\.altPup\(this, a\), null\)/.test(gl) && /RW\.draw\(c, a\.art, a\.t, R\.altPup\(this, a\), null\)/.test(bd)
+      && !/RW\.draw\(c, a\.art, a\.t, null, null\)/.test(gl + bd)); }
 });
 
 section('Arma secundária: espaço, troca que gasta o turno, munição, peças únicas e os oponentes', () => {
@@ -3072,7 +3127,7 @@ section('Arma secundária na tela: espaço no inventário, botão Trocar, muniç
   // desenho: a secundária aparece nas costas; o boneco recebe o desenho certo dela (o Sopro é arco nas regras e 'sopro' no desenho)
   const eqSrc = read('src/render/gladiator.js'), bodySrc = read('src/render/body.js');
   ok('Desenho: equipLook leva a secundária (desenho e nível) e os dois bonecos a penduram nas costas',
-    /alt: a \? \{ art: a\.art \|\| a\.cls, t: a\.tier \| 0 \} : null/.test(eqSrc) && /this\._altArt\(c, J\)/.test(bodySrc) && /this\.equip\.alt/.test(eqSrc));
+    /alt: a \? \{ art: a\.art \|\| a\.cls, t: a\.tier \| 0[,}]/.test(eqSrc) && /this\._altArt\(c, J\)/.test(bodySrc) && /this\.equip\.alt/.test(eqSrc));
   ok('Desenho: besta, chicote e tocha têm golpe próprio (não caem no golpe da espada)', ['xbow', 'whip', 'torch'].every(k => new RegExp(k + ": \\['").test(eqSrc)));
   // botão: Golpear vira Atirar com munição, mostra a contagem, e Trocar diz o que vem para a mão
   ok('Botão: Atirar com munição, Pegar a arma quando desarmado, contagem no canto', /label: shooting \? 'Atirar' : 'Golpear'/.test(sc) && /'Pegar a arma'/.test(sc) && /a\.type === 'strike'/.test(sc) && /\.act__n\.is-empty/.test(css));

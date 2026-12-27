@@ -102,7 +102,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null, alt: null }, bag: [], rested: 0,
         hpf: 1, fatigue: 0, awake: 0,          // vida entre lutas e fadiga (src/game/vitals.js)
-        enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
+        enchants: {}, runes: {}, forgeXp: 0, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
         renown: 0, trials: { done: [], owned: [], marks: [] } },
       world: { day: 1, time: 8, city: D.startCity, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [D.startCity], duelSeq: 0, encSeen: [] },
       ladder: { league: 0, defeated: [] },
@@ -168,6 +168,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       if (!it || !R || !D.runeCultures[R.culture].slots.includes(it.slot)) continue;
       out.hero.runes[id] = { id: r.id, g: Math.round(num(r.g, 0, 0, 2)), w: Math.round(num(r.w, 0, 0, 999)) };
     }
+    out.hero.forgeXp = Math.round(num(h.forgeXp, 0, 0, 99999));      // ofício de forja (src/game/runes.js); saves antigos começam em 0
     if (h.mats && typeof h.mats === 'object') for (const id in h.mats) if (D.mats[id]) { const n = Math.round(num(h.mats[id], 0, 0, 999)); if (n > 0) out.hero.mats[id] = n; }
     // linhagem (src/game/lineage.js): saves antigos chegam sem ela; nós de outra linhagem ou repetidos caem
     out.hero.lineage = D.lineages && D.lineages[h.lineage] ? h.lineage : null; out.hero.linPoints = Math.round(num(h.linPoints, 0, 0, 999));

@@ -62,6 +62,18 @@
   D.runePrice = [90, 200, 450, 900, 1800];             // ouro, pelo tier da peça (um pouco abaixo do encantamento: a runa pede material)
   D.runeMatCost = [1, 1, 2, 2, 3];                     // Ferro-Estrela (anã) ou Seiva Ancestral (élfica), pelo tier da peça
   D.runeGrowth = [3, 8];                               // vitórias com a peça equipada para a runa élfica chegar ao grau II e ao III
+  // Ofício de forja (pedido: "As runas para armadura (dos mineiros) estão muito difíceis de pegar grau maior que I, faça o minigame ir
+  // ficando mais fácil conforme a experiência de forja"). Cada sessão no martelo dá experiência: FORGE_XP.base por sessão (errar também
+  // ensina) e mais um ponto por nota das batidas (0 a 6). Cada posto deixa o ponto dourado `zone` maior e a marca `period` mais lenta.
+  // Medido com um jogador simulado (erro de tempo e atraso de tela; tools em docs §4.48): no celular, o grau II ou mais saía em 34% das
+  // forjas e o III em 4%; com o toque lido na hora certa, 58% e 12% no posto 0; 94% e 46% no posto 3; 99% e 72% no posto 5. O hábil
+  // continua tirando mais: a mão ainda decide, o ofício só dá folga.
+  D.forgeRanks = [
+    { xp: 0, name: 'Aprendiz' }, { xp: 5, name: 'Ajudante de Fole' }, { xp: 12, name: 'Malhador' },
+    { xp: 22, name: 'Ferreiro' }, { xp: 35, name: 'Mestre-Ferreiro' }, { xp: 50, name: 'Mão de Kharzum' },
+  ];
+  D.forgeEase = { zone: 0.15, period: 0.10 };          // por posto: +15% de largura do ponto, marca 10% mais lenta
+  D.forgeXp = { base: 3 };                              // + a soma das notas das três batidas
 
   // material novo da forja: cai das lutas de arena (Kharzum dobra a chance) e dos rivais da escada
   D.mats.ferro_estrela = { id: 'ferro_estrela', name: 'Ferro-Estrela', plural: 'Ferros-Estrela', icon: 'star', color: '#9fc4ff',

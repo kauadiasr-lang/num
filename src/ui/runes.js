@@ -20,38 +20,58 @@
     }
   }
 
+  /** Posto no ofício de forja, com a folga que ele dá (a dica explica o que muda). */
+  function rankChip(rk) {
+    const z = Math.round(D.forgeEase.zone * rk.r * 100), p = Math.round(D.forgeEase.period * rk.r * 100);
+    return UI.chip('anvil', rk.name, 'chip--sm forge__rank', rk.r ? `Ofício de forja: o ponto dourado ${z}% maior e a marca ${p}% mais lenta. Cada forja ensina mais.` : 'Ofício de forja: cada forja ensina, e o martelo fica mais fácil a cada posto.');
+  }
+
   const Forge = AoB.Forge = {
     // Largura do "ponto" e tempo de ida e volta de cada batida: o metal esfria, o ponto encolhe e a marca acelera.
     // Medido no meio da barra (onde a marca é mais rápida): o ponto dura ~150, ~100 e ~70 ms; o miolo, metade disso.
     // No modo assistido (Ajustes) a marca anda 35% mais devagar: a nota continua vindo da mão do jogador, só com mais folga.
+    // O ofício de forja (Game.forgeEase, src/game/runes.js) dá folga por posto: ponto mais largo, marca mais lenta.
     ZONE: [0.26, 0.21, 0.17], PERIOD: [1.8, 1.5, 1.25],
-    period(i) { return (this.PERIOD[i] || 1.25) * (AoB.Settings.get('assist') ? 1.35 : 1); },
+    ease: { zone: 1, period: 1 },
+    zone(i) { return Math.min(0.6, (this.ZONE[i] || 0.17) * this.ease.zone); },
+    period(i) { return (this.PERIOD[i] || 1.25) * this.ease.period * (AoB.Settings.get('assist') ? 1.35 : 1); },
     /** Nota de uma batida: distância da marca ao centro do ponto (frações da barra). Miolo = metade do meio do ponto. */
     score(x, center, w) { const d = Math.abs(x - center); return d <= w / 4 ? 2 : d <= w / 2 ? 1 : 0; },
 
     /** Minijogo do martelo. onDone(hits) grava a runa e devolve { g, got, prev, up }; a tela mostra o resultado. */
     hammer(o) {
       return new Promise(resolve => {
-        const R = D.runes[o.rune], C = D.runeCultures.anao, hits = [];
+        const R = D.runes[o.rune], C = D.runeCultures.anao, hits = [], hero = o.hero || (AoB.Run.state && AoB.Run.state.hero);
+        const rk0 = Game.forgeRank(hero); Forge.ease = Game.forgeEase(hero);
         const zone = el('div', { class: 'forge__zone' }, el('div', { class: 'forge__core' })), mark = el('div', { class: 'forge__mark' });
         const bar = el('div', { class: 'forge__bar', 'aria-hidden': 'true' }, el('div', { class: 'forge__heat' }), zone, mark);
         const pips = el('div', { class: 'forge__pips', 'aria-label': 'Batidas' }, ...[0, 1, 2].map(() => el('span', { class: 'forge__pip' })));
         const touch = AoB.Input.mode === 'touch';
         const tip = el('p', { class: 'prose forge__tip' }, touch ? 'Toque em Bater quando a marca passar pelo ponto dourado. O centro vale mais.' : 'Bata quando a marca passar pelo ponto dourado. O centro vale mais.');
-        const strike = UI.btn('Bater', { variant: 'primary', icon: 'hammer', key: 'confirm', cls: 'forge__strike', sfx: 'none', onClick: () => hit() });
+        const strike = UI.btn('Bater', { variant: 'primary', icon: 'hammer', key: 'confirm', cls: 'forge__strike', sfx: 'none' });    // as batidas: logo abaixo (press)
         const head = el('div', { class: 'forge__head' }, el('span', { class: 'ench-ico', html: I().svg(R.icon, 26) }),
-          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, R.name), el('div', { class: 'item__meta' }, `${o.item.name}${o.prev >= 0 ? ` · hoje no grau ${D.runeGrades[o.prev]}` : ''}`)));
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, R.name), el('div', { class: 'item__meta' }, `${o.item.name}${o.prev >= 0 ? ` · hoje no grau ${D.runeGrades[o.prev]}` : ''}`)),
+          rankChip(rk0));
         const wrap = el('div', { class: 'forge', style: { '--rc': C.color } }, head, pips, bar, tip, strike);
         const h = UI.open({ id: 'forge', title: 'Forja de Kharzum', icon: 'anvil', width: '30rem', body: wrap, closable: false, silent: true, cls: 'panel--small' });
         AoB.Audio.play('fire', { vol: 0.35 });
         let i = 0, t0 = performance.now(), zc = 0.5, raf = 0, done = false, qaX = null;
-        const place = () => { const w = Forge.ZONE[i]; zc = AoB.cosmetic.float(0.2 + w / 2, 0.92 - w / 2); zone.style.left = ((zc - w / 2) * 100) + '%'; zone.style.width = (w * 100) + '%'; t0 = performance.now(); };
+        const place = () => { const w = Forge.zone(i); zc = AoB.cosmetic.float(0.2 + w / 2, 0.92 - w / 2); zone.style.left = ((zc - w / 2) * 100) + '%'; zone.style.width = (w * 100) + '%'; t0 = performance.now(); };
         // a marca vai e volta num cosseno: devagar nas pontas, rápida no meio (onde o ponto costuma estar)
         const pos = now => { if (qaX !== null) return qaX; const p = Forge.period(i), ph = (((now - t0) / 1000) % p) / p; return 0.5 - 0.5 * Math.cos(ph * 2 * Math.PI); };
         const tick = now => { if (done) return; const x = pos(now); mark.style.left = (x * 100) + '%'; bar.style.setProperty('--heat', x.toFixed(3)); raf = g.requestAnimationFrame(tick); };
-        function hit() {
+        // A batida vale no instante em que o dedo DESCE (ou a tecla desce), pelo carimbo de tempo do próprio evento. Antes valia o
+        // 'click', que no toque só sai quando o dedo sobe e, no Espaço de um botão com foco, quando a tecla sobe: ~70–100 ms depois,
+        // o bastante para a marca da terceira batida atravessar o ponto inteiro (no meio da barra ele dura ~70 ms).
+        let lastPress = -1e9;
+        const press = ts => { lastPress = performance.now(); hit(ts); };
+        strike.addEventListener('pointerdown', e => { if (e.button > 0) return; e.preventDefault(); press(e.timeStamp); });
+        strike.addEventListener('keydown', e => { if (e.repeat || !(e.code === 'Space' || e.code === 'Enter' || (AoB.Input.bindings.confirm || []).includes(e.code))) return; e.preventDefault(); press(e.timeStamp); });
+        strike.onclick = () => { if (performance.now() - lastPress > 400) hit(); };      // clique sem toque nem tecla (leitor de tela, teste)
+        function hit(ts) {
           if (done || i >= 3) return;
-          const x = pos(performance.now()), sc = Forge.score(x, zc, Forge.ZONE[i]); qaX = null;
+          const now = performance.now(), at = ts && ts <= now && now - ts < 250 ? ts : now;
+          const x = pos(at), sc = Forge.score(x, zc, Forge.zone(i)); qaX = null;
           hits.push(sc);
           const pip = pips.children[i]; pip.classList.add(['is-miss', 'is-good', 'is-best'][sc]); pip.innerHTML = I().svg(['close', 'check', 'star'][sc], 14);
           AoB.Audio.play('forge', { vol: 0.9, rate: [0.78, 1, 1.12][sc] }); if (sc === 2) AoB.Audio.play('clash', { vol: 0.4, rate: 1.35 }); if (sc === 0) AoB.Audio.play('hit_blunt', { vol: 0.5, rate: 0.7 });
@@ -63,22 +83,31 @@
         }
         function finish() {
           done = true; g.cancelAnimationFrame(raf);
-          const r = o.onDone(hits.slice()) || { g: Game.forgeGrade(hits), got: Game.forgeGrade(hits), prev: -1, up: true };
+          const r = o.onDone(hits.slice()) || { g: Game.forgeGrade(hits), got: Game.forgeGrade(hits), prev: -1, up: true, xp: Game.forgeXpFor(hits), rank: rk0, rankUp: false };
           bar.remove(); tip.remove(); strike.remove();
           const kept = r.prev > r.got;
           const res = el('div', { class: `forge__res is-g${r.g}` }, el('span', { class: 'forge__glyph', html: I().svg(R.icon, 40) }),
             el('b', { class: 'forge__grade' }, `Grau ${D.runeGrades[r.g]}`),
             el('div', { class: 'item__meta' }, kept ? `As batidas de hoje dariam o grau ${D.runeGrades[r.got]}: a runa fica no ${D.runeGrades[r.g]}, que já tinha.` : R.desc(r.g)));
           const ok = UI.btn('Pronto', { variant: 'primary', onClick: () => { h.close(); resolve(r); } });
-          wrap.append(res, ok); ok.focus();
+          // o ofício: quanto a sessão ensinou, a barra até o próximo posto e, se subiu, o que muda na próxima forja
+          const rk = r.rank || Game.forgeRank(hero), span = rk.next == null ? 1 : rk.next - rk.at, fill = rk.next == null ? 1 : (rk.xp - rk.at) / span;
+          const craft = el('div', { class: 'forge__craft' + (r.rankUp ? ' is-up' : '') },
+            el('div', { class: 'row' }, el('span', { html: I().svg('anvil', 15) }), el('b', null, `+${r.xp || 0} de ofício`),
+              el('span', { class: 'grow faint' }, rk.next == null ? `${rk.name} · o ofício está completo` : `${rk.name} · ${rk.xp - rk.at} de ${span} para ${D.forgeRanks[rk.r + 1].name}`)),
+            el('div', { class: 'forge__xpbar' }, el('i', { style: { width: Math.round(fill * 100) + '%' } })),
+            r.rankUp ? el('div', { class: 'item__meta forge__up' }, `Agora você é ${rk.name}: o ponto dourado fica ${Math.round(D.forgeEase.zone * rk.r * 100)}% maior e a marca ${Math.round(D.forgeEase.period * rk.r * 100)}% mais lenta.`) : null);
+          if (r.rankUp) { const old = head.querySelector('.forge__rank'), nu = rankChip(rk); nu.classList.add('bump'); if (old) old.replaceWith(nu); }   // o posto novo já no alto
+          wrap.append(res, craft, ok); ok.focus();
           AoB.Audio.play(['reveal_uncommon', 'reveal_rare', 'reveal_legend'][r.g], { delay: 0.12 });
+          if (r.rankUp) AoB.Audio.play('levelup', { vol: 0.7, delay: 0.75, caption: 'Subiu de posto na forja' });
         }
         place(); raf = g.requestAnimationFrame(tick);
         g.requestAnimationFrame(() => strike.focus());
         // ?qa=1: o passeio de testes põe a marca num ponto exato (aim) e bate; sem isso o teste dependeria da velocidade da máquina.
         // A marca fica PARADA no ponto até a batida: entre a mira e a tecla Espaço do teste passam dezenas de milissegundos, e na
         // terceira batida (a marca mais rápida) isso bastava para sair do miolo (medido: 3 falhas em 7 passeios no celular)
-        if (AoB.qa) Forge._qa = { hit, hits, zone: () => zc, pos: () => pos(performance.now()),
+        if (AoB.qa) Forge._qa = { hit, hits, zone: () => zc, width: () => Forge.zone(i), period: () => Forge.period(i), pos: () => pos(performance.now()),
           aim(x) { qaX = Math.min(1, Math.max(0, x)); } };
       });
     },
@@ -110,6 +139,9 @@
   P.runeBox = function (redraw, cult) {
     const state = Run.state, hero = state.hero, C = D.runeCultures[cult], M = D.mats[C.mat], box = el('div', { class: 'stack' });
     box.append(el('p', { class: 'prose muted' }, C.how + (cult === 'anao' ? ' Forjar de novo a mesma runa nunca baixa o grau.' : ' Trocar por outra runa recomeça o crescimento.') + ' A mesma runa em duas peças vale uma vez só (a de grau maior).'));
+    // o ofício de forja aparece na própria forja: o posto e quanto falta para o próximo (o martelo fica mais fácil a cada um)
+    if (cult === 'anao') { const rk = Game.forgeRank(hero); box.append(el('div', { class: 'row forge__office' }, rankChip(rk),
+      el('span', { class: 'faint', style: { fontSize: '.82rem' } }, rk.next == null ? 'Ofício completo: o martelo dá toda a folga que pode.' : `${rk.xp - rk.at} de ${rk.next - rk.at} de ofício para ${D.forgeRanks[rk.r + 1].name}. Cada forja ensina, mesmo a ruim.`))); }
     box.append(el('div', { class: 'row' }, UI.chip(M.icon, `${hero.mats[C.mat] || 0} × ${M.name}`, 'chip--mat'), el('span', { class: 'faint', style: { fontSize: '.82rem' } }, M.desc.split('.').slice(1, 2).join('.').trim() || '')));
     const pieces = [...new Set([...Object.values(hero.equipment), ...hero.bag].filter(id => id && id !== 'bare' && D.item(id) && C.slots.includes(D.item(id).slot)))];
     if (!pieces.length) { box.append(el('p', { class: 'prose' }, cult === 'anao' ? 'Você não tem armaduras para gravar.' : 'Você não tem arma, arremesso, anel ou amuleto para cultivar.')); return box; }
@@ -159,6 +191,7 @@
       { title: 'Dois ofícios', intro: 'A runa é o terceiro verbo de uma peça: a regra diz o que a peça faz, o encantamento muda o que a arma faz ao acertar, a runa muda a luta de outro jeito. Fica presa à peça (vender a última cópia leva a runa).', steps: [
         { icon: A.icon, name: A.place, text: `${A.how} Custa ouro e Ferro-Estrela. Forjar de novo a mesma runa nunca baixa o grau.` },
         { icon: E.icon, name: E.place, text: `${E.how} Grau II com ${D.runeGrowth[0]} vitórias, III com ${D.runeGrowth[1]}. Custa ouro e Seiva Ancestral.` },
+        { icon: 'anvil', name: 'Ofício de forja', text: (() => { const R = D.forgeRanks, Z = D.forgeEase; return `Cada forja ensina: ${D.forgeXp.base} de ofício, mais as notas das três batidas (errar todas ainda conta). Seis postos, de ${R[0].name} a ${R[R.length - 1].name} (${R[R.length - 1].xp} de ofício); cada posto deixa o ponto dourado ${Math.round(Z.zone * 100)}% maior e a marca ${Math.round(Z.period * 100)}% mais lenta. A batida vale no instante em que o dedo ou a tecla desce.`; })() },
         { icon: 'star', name: 'Ferro-Estrela', text: D.mats.ferro_estrela.desc },
         { icon: 'swap', name: 'Uma de cada', text: 'Até oito runas diferentes ao mesmo tempo, uma por peça. A mesma runa em duas peças vale uma vez, com o grau maior.' }] },
       { title: 'Runas anãs (armaduras)', intro: 'Esperar o inimigo cansar.', entries: D.runeOrder.filter(id => D.runes[id].culture === 'anao').map(entry) },

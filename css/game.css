@@ -413,6 +413,7 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .chip--mat { border-color: rgba(159,196,255,.45); }
 .forge { --rc: #ff9a3c; display: flex; flex-direction: column; gap: .8rem; align-items: stretch; }
 .forge__head { display: flex; align-items: center; gap: .7rem; }
+.forge__head > .grow { min-width: 0; } .forge__head .item__meta { overflow-wrap: anywhere; }   /* nome da peça longo + posto longo: quebra a linha, não o painel */
 .forge__head .ench-ico { --ench: var(--rc); }
 .forge__pips { display: flex; justify-content: center; gap: .6rem; }
 .forge__pip { width: 1.9rem; height: 1.9rem; display: grid; place-items: center; border-radius: 50%; border: 2px dashed rgba(184,135,58,.45); color: var(--marble-dim); }
@@ -433,11 +434,25 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 @keyframes spark { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
 .forge__tip { text-align: center; margin: 0; min-height: 2.6em; text-wrap: balance; }
 .forge__strike { align-self: center; min-width: 12rem; min-height: 3rem; font-size: 1.05rem; }
-.forge__res { display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; animation: pipin .4s var(--ease-pop); }
+/* o bloco do resultado só sobe e aparece; quem pula é o medalhão (o pulo de 125% no bloco inteiro, da largura do painel, vazava para o lado) */
+.forge__res { display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; animation: craftin .3s ease-out; }
+.forge__res .forge__glyph { animation: pipin .4s var(--ease-pop); }
 .forge__glyph { width: 4.6rem; height: 4.6rem; display: grid; place-items: center; border-radius: 50%; color: var(--rc); background: radial-gradient(circle, color-mix(in srgb, var(--rc) 30%, transparent), transparent 70%); filter: drop-shadow(0 0 10px var(--rc)); }
 .forge__res.is-g1 .forge__glyph { box-shadow: 0 0 0 2px var(--rc); } .forge__res.is-g2 .forge__glyph { box-shadow: 0 0 0 2px var(--rc), 0 0 0 6px color-mix(in srgb, var(--rc) 35%, transparent), 0 0 28px var(--rc); }
 .forge__grade { font: 700 1.5rem var(--font-title); letter-spacing: .08em; color: var(--rc); }
 .forge__res .item__meta { max-width: 24rem; text-wrap: balance; }
+.forge__rank { flex: none; border-color: rgba(255,154,60,.45); }
+/* ofício de forja: o que a sessão ensinou e a barra até o próximo posto; ao subir, a barra brilha uma vez */
+.forge__craft { display: flex; flex-direction: column; gap: .35rem; padding: .55rem .7rem; border-radius: 8px; background: rgba(0,0,0,.22); border: 1px solid rgba(255,154,60,.28); animation: craftin .35s .25s ease-out backwards; }
+@keyframes craftin { from { opacity: 0; transform: translateY(8px); } }   /* sem crescer: a caixa ocupa a largura toda do painel */
+.forge__craft .row { gap: .45rem; align-items: center; font-size: .9rem; }
+.forge__xpbar { height: .5rem; border-radius: 4px; background: rgba(0,0,0,.45); overflow: hidden; }
+.forge__xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #b8461e, #ffb04a); border-radius: 4px; transform-origin: left; animation: xpgrow .6s .45s ease-out backwards; }
+@keyframes xpgrow { from { transform: scaleX(0); } }
+.forge__craft.is-up { border-color: #ffd36b; box-shadow: 0 0 14px rgba(255,211,107,.35); }
+.forge__up { color: #ffd36b; }
+.forge__office { gap: .5rem; align-items: center; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .forge__craft, .forge__xpbar i { animation: none; } }
 .sprout__leaves { position: relative; height: 3.4rem; display: flex; justify-content: center; align-items: flex-end; gap: .2rem; }
 .sprout__leaves i { width: .9rem; height: calc(1.4rem + var(--k) * .35rem); border-radius: 0 100% 0 100%; background: linear-gradient(180deg, #a8f0c0, #3a8a5a); transform-origin: bottom center; transform: scaleY(0) rotate(calc((var(--k) - 2) * 14deg)); animation: leaf .7s var(--ease-pop) forwards; animation-delay: calc(var(--k) * 90ms); }
 @keyframes leaf { to { transform: scaleY(1) rotate(calc((var(--k) - 2) * 14deg)); } }

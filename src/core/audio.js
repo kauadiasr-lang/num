@@ -117,7 +117,8 @@
       src.start(now + (o.delay || 0));
       const dur = buf.duration / src.playbackRate.value;
       this.voices.push({ end: now + (o.delay || 0) + dur });
-      if (AoB.Settings.get('captions') && CAPTIONS[event] && o.caption !== false) AoB.bus.emit('caption', CAPTIONS[event]);
+      // o.caption: legenda própria (o mesmo som com outro sentido, ex.: subir de posto na forja); false: sem legenda
+      if (AoB.Settings.get('captions') && o.caption !== false && (typeof o.caption === 'string' || CAPTIONS[event])) AoB.bus.emit('caption', typeof o.caption === 'string' ? o.caption : CAPTIONS[event]);
       return { stop: () => { try { src.stop(); } catch (e) { /* já parou */ } } };
     },
     // Variante com contagem: star(1..n) sobe de tom a cada estrela.

@@ -20,7 +20,7 @@
     let state, id, Rd, rs, view, hero, folk = [], all = [], drawList = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0;
     let hud = {}, cleanups = [], say = null, meter = null, pick = null, walked = 0, clockAcc = 0, warned = {}, keeper = null, markT = 0, mark = null, questSig = '';
-    let W = 3400;
+    let W = 3400, grace = 0;          // grace: segundos de fôlego na volta de uma luta (ninguém pega o herói enquanto a conta da luta fecha)
 
     const tierNow = () => Game.tierOf(state.hero.level);
     const night = () => Game.nightKey(state) !== null;
@@ -174,7 +174,9 @@
       showSay(f.pup, f.def.name, f.def.line, 2);
       AoB.Audio.play('telegraph', { vol: 0.6, rate: id === 'uivos' ? 0.7 : 0.9 }); if (id === 'uivos') AoB.Audio.play('growl', { vol: 0.6, rate: 0.75 });
       // um painel aberto nesse meio-segundo (o rito, uma loja) fecha: a luta não começa com uma janela por cima
-      g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && hero) { if (UI.stack.length) UI.closeAll(); fight(Object.assign({}, f.def, { charged: true })); } }, 650);
+      g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && hero) {
+        if (id === 'necropole' && Game.kingCalled && Game.kingCalled(state)) { f.locked = false; return; }      // o Rei foi chamado nesse meio-segundo: a luta é dele
+        if (UI.stack.length) UI.closeAll(); fight(Object.assign({}, f.def, { charged: true })); } }, 650);
     }
     // o saqueador da noite no Gelo para longe e pede pedágio antes de puxar a arma
     async function toll(f) {
@@ -258,7 +260,7 @@
     S.enter = function (params) {
       state = params.state; Run.set(state, params.slot || Run.slot || 1);
       if (!state.world.road || !D.regions[params.id]) { g.setTimeout(() => AoB.Engine.go(state.world.road ? 'road' : 'plaza', { state, slot: Run.slot }, { instant: true }), 0); return; }
-      id = params.id; Rd = D.regions[id]; W = Rd.W; rs = Game.regionEnter(state, id);
+      id = params.id; Rd = D.regions[id]; W = Rd.W; rs = Game.regionEnter(state, id); grace = params.from === 'combat' ? 1.2 : 0;
       view = new RG({ id, time: state.world.time, weather: state.world.weather });
       hero = new R.Puppet({ look: state.hero.look, origin: state.hero.origin, style: state.hero.styleId, equip: heroEquip(), facing: 1 });
       hero.driven = true; hero.y = RG.WALK; hero.look = heroLook();
@@ -279,7 +281,9 @@
       if (params.from !== 'combat') g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && AoB.Tips) AoB.Tips.first('region_' + id, { rule: Rd.rule.name }); }, 2700);
       // primeira coisa na Necrópole: quem respira e tem a Máscara de Osso pode vesti-la (ela racha ao sair)
       // sem máscara (ou recusada), a Mortalha (src/game/regiontools.js) é a segunda chance de entrar sem acordar ninguém
-      if (params.from !== 'combat' && id === 'necropole' && !Game.regionDead(state) && (state.hero.mats.mascara_osso || 0) > 0) g.setTimeout(() => AoB.RegionUI.boneMask(ctx()), 900);
+      // os três mortos já estão contados (o Rei ficou devendo a luta de ontem): ele sai assim que o herói pisa aqui — antes da máscara
+      if (params.from !== 'combat' && id === 'necropole' && Game.kingCalled && Game.kingCalled(state)) g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') AoB.RegionUI.kingComes(ctx()); }, 1500);
+      else if (params.from !== 'combat' && id === 'necropole' && !Game.regionDead(state) && (state.hero.mats.mascara_osso || 0) > 0) g.setTimeout(() => AoB.RegionUI.boneMask(ctx()), 900);
       else if (params.from !== 'combat' && id === 'necropole' && !Game.regionDead(state) && Game.toolN(state.hero, 'mortalha') > 0) g.setTimeout(() => AoB.RegionUI.shroud(ctx()), 900);
       if (params.from === 'combat') g.setTimeout(() => AoB.RegionUI.afterFight(ctx(), params), 450);
       Run.save();
@@ -368,6 +372,12 @@
         Game.shroudTear(state, 'correu'); Run.save(); AoB.Audio.play('cloth_tear', { vol: 0.8 }); showSay(hero, state.hero.name, 'A mortalha rasgou!', 1.6); refreshHud(true);
       }
       const veiled = id === 'necropole' && Game.shroudOn(state);   // (correr já rasgou acima)
+      // Os mortos esperam (pedido do jogador: "lutei contra três zumbis e mesmo assim não fui forçado a lutar contra o ZUMBERLÊNIO").
+      // De noite os cinco andam: na volta da 3ª luta, outro morto alcançava o herói durante a entrada do Rei (o tremor de ~2 s), a
+      // cena virava a luta com ele e o Rei desistia de sair. Agora, enquanto o Rei está chamado, nenhum morto pega o herói — eles
+      // param e olham, a luta é dele; e na volta de qualquer luta há 1,2 s de fôlego (a conta do 3º morto fecha nesse meio-tempo).
+      if (grace > 0) grace -= dt;
+      const holdOff = grace > 0 || (id === 'necropole' && Game.kingCalled && Game.kingCalled(state));
       const wakeR = id === 'necropole' ? Game.shroudWake(state, running) : running ? REG.WAKE_RUN : REG.WAKE, seeR = id === 'necropole' ? Game.shroudSee(state, running) : REG.SEE;
       // ---------- moradores ----------
       for (const f of folk) {
@@ -380,6 +390,7 @@
         if (f.rising) { f.rise = Math.min(1, f.rise + dt * 1.6); if (f.rise >= 1) f.rising = false; pup.update(dt); continue; }
         pup.update(dt);
         if (f.hostile && !f.locked) {
+          if (holdOff) { if (pup.state === 'walk') pup.setState('idle'); if (ad < seeR) pup.facing = Math.sign(dx) || -1; continue; }
           const gate = safeX();
           if (hero.x < gate) { if (pup.x < gate + 70) { pup.x = gate + 70; pup.tx = pup.x; } if (pup.state === 'walk') pup.setState('idle'); if (ad < seeR) pup.facing = Math.sign(dx) || -1; continue; }
           if (ad < seeR) {

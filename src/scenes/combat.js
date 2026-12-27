@@ -51,7 +51,8 @@
     const puppetOf = side => (side === 'p' ? pu.p : pu.e);
     // o Rei da Cova luta com a cópia de osso da arma do herói: as regras usam a peça de molde (src/game/king.js, kingWeapon),
     // e o desenho marca o osso aqui, para a arma dele sair em osso (o Trovão de osso com o raio roxo) e não igual à do herói
-    const lookOf = (f, isHero) => { const e = R.equipLook(f.equip, null, f.runes); if (!isHero && P.foe.king && e.wId) e.bone = true; return e; };
+    // a secundária leva o encantamento dela (f.altEnchant): a de osso nas costas pinta as pedras na cor do que ficou preso
+    const lookOf = (f, isHero) => { const e = R.equipLook(f.equip, null, f.runes); if (!isHero && P.foe.king && e.wId) e.bone = true; if (e.alt) e.alt.ench = f.altEnchant || null; return e; };
 
     S.enter = function (params) {
       P = params; const state = P.state, hf = Game.fighterFromHero(state.hero), ff = Game.foeFighter(state, P.foe);

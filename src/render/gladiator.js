@@ -444,7 +444,7 @@
       const b = Wp(-8.5 * o.tk, -17), sw = Math.sin(this.t * 4.2 + this.x * 0.02) * 2.2;
       // secundária pendurada nas costas (#116); o desenho do usuário faz o mesmo em render/body.js (_altArt)
       { const RW = R.Weapons, a = this.equip.alt; if (RW && a && RW.has(a.art, a.t)) { const bw = a.art === 'bow' || a.art === 'sopro';
-        c.save(); c.translate(b.x, b.y + (bw ? 4 : 10)); c.rotate(P.lean + (bw ? -0.35 : -Math.PI / 2 - 0.42)); c.scale(WS, WS); RW.draw(c, a.art, a.t, null, null); c.restore(); } }
+        c.save(); c.translate(b.x, b.y + (bw ? 4 : 10)); c.rotate(P.lean + (bw ? -0.35 : -Math.PI / 2 - 0.42)); c.scale(WS, WS); RW.draw(c, a.art, a.t, R.altPup(this, a), null); c.restore(); } }
       if (this.equip.cls === 'bow' || this.style === 'predador') {
         c.save(); c.translate(b.x, b.y); c.rotate(P.lean - 0.45);
         c.fillStyle = INK; c.beginPath(); c.roundRect(-5.2, -4, 10.4, 25, 3); c.fill(); c.fillStyle = '#6a4a2e'; c.beginPath(); c.roundRect(-4, -3, 8, 23, 2.4); c.fill(); c.fillStyle = shade(o.tint, 0.05); c.fillRect(-4, 4, 8, 3.4);
@@ -788,13 +788,18 @@
   // os novos usam o antigo mais parecido (base, no catálogo de src/game/progression.js).
   R.hairBase = i => { i = i | 0; const L = AoB.Data.hairStyles; return i < 6 ? i : ((L && L[i]) || {}).base | 0; };
   R.beardBase = i => { i = i | 0; const L = AoB.Data.beards; return i < 3 ? i : ((L && L[i]) || {}).base | 0; };
+  /** O "boneco" que R.Weapons.draw lê para a secundária nas costas: só a de osso precisa (pinta em osso, pedras na cor do
+   *  encantamento preso); as outras seguem paradas como antes (null). */
+  R.altPup = (pup, a) => (a && a.bone ? { t: pup.t || 0, equip: { bone: true, ench: a.ench || null } } : null);
   R.equipLook = function (equip, enchants, runes) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
     const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged), a = it(equip.alt);
     return { cls: w ? w.cls : 'fist', wArt: w ? w.art || w.cls : 'fist', wTier: w ? w.tier : 0, wId: w ? w.id : null, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
       hands: pc(equip.hands), legs: pc(equip.legs), feet: pc(equip.feet), thr: th ? th.kind : null, thrTier: th ? th.tier : 0,     // peças dos espaços novos: aparecem no corpo
       ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes),
-      alt: a ? { art: a.art || a.cls, t: a.tier | 0 } : null,      // secundária (#116): pendurada nas costas, o rival vê o que vem
+      // secundária (#116): pendurada nas costas, o rival vê o que vem. bone/ench: a arma de osso do Rei continua de osso nas costas
+      // (pedido do jogador: "o martelo de osso, se nas costas, volta a ficar normal" — o desenho das costas não sabia do osso)
+      alt: a ? { art: a.art || a.cls, t: a.tier | 0, bone: !!a.bone, ench: (enchants && enchants[equip.alt]) || null } : null,
       bone: !!(w && w.bone) };     // cópia de osso do Rei da Cova: src/render/weapons.js pinta em osso (raio roxo no Trovão)
   };
   /** runes: hero.runes (peça → runa) ou a lista de um rival ([{ id, g }]). Vira só "tem runa anã / élfica": a anã brilha na placa do

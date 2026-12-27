@@ -109,43 +109,60 @@
 
   // ---------- as duas portas, a meia árvore, a Mordida Real, o prêmio e a revanche ----------
   // hero.king guarda só números: kn/kc = a noite (Game.nightKey) e quantos mortos o herói VIVO derrubou nela; call = a noite em que
-  // o Rei foi chamado (porta 1); last = a última noite em que houve luta (uma por noite); wk = a semana dessa luta (a
+  // o Rei foi chamado (porta 1); last = a jornada (6h–6h) em que houve luta (uma por jornada); wk = a semana dessa luta (a
   // revanche, depois da bênção, é semanal); beaten = venceu (a bênção: árvore inteira); bite = Mordida Real até o fim deste dia.
-  // Porta 1: vivo derruba 3 mortos numa noite → o Rei sai batendo, luta obrigatória (pedido do jogador: "se você matar 3 zumbis não
+  // Porta 1: vivo derruba 3 mortos (somados, de dia ou de noite) → o Rei sai batendo, luta obrigatória (pedido do jogador: "se você matar 3 zumbis não
   // deveria ser possível negar a luta com ele"; antes havia Lutar / Ajoelhar / Fugir). Perder não transforma. Porta 2: quem já é
   // Morto-Vivo (pelo rito da Rainha) e não venceu o Rei tem a árvore pela metade, e a tampa da cripta abre para ele toda noite.
   // Regra única: a árvore só abre inteira com a bênção. A meia árvore fecha da coluna 3 em diante (Estouro, Sem Dor, Devorar e as
   // 3 coroas); os nós já aprendidos ficam — o Morto-Vivo de antes desta versão não perde nada, só não compra o que falta.
   Object.assign(K, { CALL_KILLS: 3, BITE_DAYS: 3, BONUS: 2, HALF_FROM: 3 });
   D.subs.zumbi.points.halfFrom = K.HALF_FROM;
-  const kst = hero => (hero.king = hero.king || {});
+  // Porta 1, segunda versão (pedido do jogador: "eu lutei contra três zumbis e mesmo assim não fui forçado a lutar contra o
+  // ZUMBERLÊNIO"). A primeira contava só de noite e só na MESMA noite — e de dia dois mortos andam (três dormem nas covas): dois de
+  // dia + um de noite, ou três espalhados em duas noites, não chamavam ninguém. Agora os mortos que o vivo derruba na Necrópole se
+  // SOMAM, de dia ou de noite, até o Rei sair (pend); no 3º ele sai na hora, mesmo com sol. Continua uma luta com o Rei por jornada
+  // (das 6h às 6h): se ele já saiu nesta, o chamado espera, e ele vem assim que o herói pisar na Necrópole na próxima.
+  // kst arruma o save da primeira versão: call (a noite do chamado) sem luta nessa noite vira pend; kn (a noite da conta) sai.
+  const kst = hero => {
+    const ks = (hero.king = hero.king || {});
+    if (ks.call != null) { if (ks.last !== ks.call) ks.pend = 1; delete ks.call; }
+    if ('kn' in ks) delete ks.kn;
+    return ks;
+  };
   const night = state => Game.nightKey(state);
+  /** A jornada das 6h às 6h: o mesmo número da noite dela (Game.nightKey), então o "last" dos saves antigos continua valendo. */
+  const cycle = state => { const w = state.world; return w.time < 6 ? w.day - 1 : w.day; };
+  Game.kingCycle = cycle;
   /** Quem pode carregar a Carne Morta (a linhagem certa e nenhuma outra vertente): só esse recebe a cova de presente do Rei. */
   Game.kingCanTurn = hero => !hero.sub && !!hero.lineage && D.subs.zumbi.from.includes(hero.lineage);
   /** Meia árvore: Morto-Vivo sem a bênção do Rei. */
   Game.kingHalf = hero => hero.sub === 'zumbi' && !(hero.king && hero.king.beaten);
   Game.subHalfWhy = (hero, n) => (n.sub === 'zumbi' && Game.kingHalf(hero) ? 'Meia árvore: o Rei da Cova não deu a bênção. Vença Zumberlênio na cripta da Necrópole, à noite' : null);
 
-  /** Porta 1: um morto da Necrópole caiu. Conta só para o vivo, só de noite, até a bênção. → { kills, called } ou null. */
+  /** Porta 1: um morto da Necrópole caiu. Conta para o vivo (de dia ou de noite) até a bênção. → { kills, need, called, waiting } ou null.
+   *  called: o Rei sai agora; waiting: os três estão contados, mas ele já lutou nesta jornada (vem na próxima). */
   Game.kingKill = function (state) {
-    const h = state.hero, ks = kst(h), nk = night(state); if (nk === null || h.sub === 'zumbi' || ks.beaten) return null;
-    if (ks.kn !== nk) { ks.kn = nk; ks.kc = 0; }
-    ks.kc = Math.min(9, (ks.kc || 0) + 1);
-    const called = ks.kc >= K.CALL_KILLS && ks.call !== nk && ks.last !== nk; if (called) ks.call = nk;
-    return { kills: ks.kc, need: K.CALL_KILLS, called };
+    const h = state.hero, ks = kst(h); if (h.sub === 'zumbi' || ks.beaten) return null;
+    if (!ks.pend) { ks.kc = Math.min(9, (ks.kc || 0) + 1); if (ks.kc >= K.CALL_KILLS) ks.pend = 1; }
+    const called = !!ks.pend && Game.kingCalled(state);
+    return { kills: Math.min(ks.kc || 0, K.CALL_KILLS), need: K.CALL_KILLS, called, waiting: !!ks.pend && !called };
   };
-  /** O Rei foi chamado esta noite e ainda não lutou (a luta é obrigatória: ele sai batendo; ver src/ui/regions.js, kingComes). */
-  Game.kingCalled = state => { const ks = kst(state.hero), nk = night(state); return nk !== null && ks.call === nk && ks.last !== nk; };
-  /** A tampa da cripta abre? → { ok, door: 'kills' | 'rite' | 'rematch', why }. Uma luta por noite; a revanche, uma por semana. */
+  /** O Rei foi chamado e pode sair agora (a luta é obrigatória: ele sai batendo; ver src/ui/regions.js, kingComes). */
+  Game.kingCalled = state => { const h = state.hero, ks = kst(h); return !!ks.pend && !ks.beaten && h.sub !== 'zumbi' && ks.last !== cycle(state); };
+  /** A tampa da cripta abre? → { ok, door: 'kills' | 'rite' | 'rematch', why }. Uma luta por jornada; a revanche, uma por semana.
+   *  O chamado dos três mortos vale de dia também: o Rei acordado à força não espera o sol se pôr. */
   Game.kingWhy = function (state) {
-    const h = state.hero, ks = kst(h), nk = night(state);
-    if (nk === null) return { ok: false, why: 'A tampa está fechada. O Rei dorme de dia: volte depois que o sol se puser (20h).' };
+    const h = state.hero, ks = kst(h), nk = night(state), kc = Math.min(ks.kc || 0, K.CALL_KILLS);
+    if (ks.pend && !ks.beaten && h.sub !== 'zumbi') return ks.last === cycle(state)
+      ? { ok: false, why: 'O Rei já saiu da terra hoje. Os três estão contados: ele volta para cobrar a partir das 6h, assim que você pisar aqui.' }
+      : { ok: true, door: 'kills' };
+    if (nk === null) return { ok: false, why: `A tampa está fechada: o Rei dorme de dia. Derrube ${K.CALL_KILLS} dos mortos daqui (${kc}/${K.CALL_KILLS}) e ele sai na hora, com sol ou com lua.` };
     if (ks.last === nk) return { ok: false, why: 'O Rei já voltou para a terra esta noite. A tampa só abre de novo na próxima.' };
     if (ks.beaten) return ks.wk === Game.weekOf(state.world.day) ? { ok: false, why: 'Revanche uma vez por semana: o Rei ainda conta os ossos da última.' } : { ok: true, door: 'rematch' };
     if (h.sub === 'zumbi') return { ok: true, door: 'rite' };
     if (Game.kingCalled(state)) return { ok: true, door: 'kills' };
-    const kc = ks.kn === nk ? ks.kc || 0 : 0;
-    return { ok: false, why: `Ninguém responde. Dizem que o Rei só sai quando um vivo derruba ${K.CALL_KILLS} dos seus na mesma noite (${kc}/${K.CALL_KILLS} esta noite).` };
+    return { ok: false, why: `Ninguém responde. Dizem que o Rei só sai quando um vivo derruba ${K.CALL_KILLS} dos seus — de dia ou de noite, eles se somam (${kc}/${K.CALL_KILLS}).` };
   };
   /** O oponente pronto para a porta que está aberta (null se fechada). */
   Game.kingFight = function (state) { const w = Game.kingWhy(state); return w.ok ? Game.kingFoe(state, { door: w.door, rematch: w.door === 'rematch' }) : null; };
@@ -170,7 +187,7 @@
   /** Depois da luta (Game.applyFightResult). → o que a tela de resultado conta. */
   Game.kingAfter = function (state, def, result) {
     const h = state.hero, ks = kst(h), nk = night(state), out = { door: def.door || null, won: result === 'win' };
-    ks.last = nk !== null ? nk : state.world.day; ks.wk = Game.weekOf(state.world.day); delete ks.call;
+    ks.last = cycle(state); ks.wk = Game.weekOf(state.world.day); delete ks.pend; delete ks.kc;      // a conta recomeça depois de cada luta com ele
     if (result === 'win') {
       if (!ks.beaten) {
         ks.beaten = 1; out.first = true; out.bonus = K.BONUS; h.subBonus = Math.min(9, (h.subBonus || 0) + K.BONUS);
@@ -207,8 +224,8 @@
   Game.sanitizeKing = function (out, h) {
     const k = h && h.king; if (!k || typeof k !== 'object') return;
     const n = (v, lo, hi) => (typeof v === 'number' && isFinite(v) ? AoB.clamp(Math.round(v), lo, hi) : null), o = {};
-    for (const key of ['kn', 'call', 'last', 'wk', 'bite']) { const v = n(k[key], -1, 1e6); if (v !== null && v >= 0) o[key] = v; }
-    const kc = n(k.kc, 0, 9); if (kc) o.kc = kc; if (k.beaten === 1 || k.beaten === true) o.beaten = 1;
+    for (const key of ['kn', 'call', 'last', 'wk', 'bite']) { const v = n(k[key], -1, 1e6); if (v !== null && v >= 0) o[key] = v; }   // kn/call: save da 1ª versão (kst arruma)
+    const kc = n(k.kc, 0, 9); if (kc) o.kc = kc; if (k.beaten === 1 || k.beaten === true) o.beaten = 1; if (k.pend === 1 || k.pend === true) o.pend = 1;
     if (Object.keys(o).length) out.king = o;
   };
 

@@ -441,13 +441,19 @@
     return (_netRoll = k);
   }
   const trouser = (g, dk) => dk(shade(g.tint, -0.38));
-  /** Pteruges: tiras penduradas (saiote) — faixas separadas por traços ao longo da coxa, com a barra de cada tira marcada. */
+  /** Pteruges: tiras penduradas (saiote). As tiras de metal ficam sobre um forro de couro escuro que aparece nos vãos entre elas:
+   *  com a tira chapada (como era), o bronze do nível 0 sumia na pele morena; o vão escuro desenha cada tira em qualquer pele. */
   function pteruges(q, a, b, t0, t1, col) {
-    seg(q, a, b, t0, t1, col); side(q, a, b, t0, t1, 12, shade(col, -0.32)); shine(q, a, b, t0 + 0.05, t1 - 0.08, -30, shade(col, 0.4));
-    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
-    q.strokeStyle = INK; q.lineWidth = 2.8; q.lineCap = 'butt';
-    for (const o of [-48, -24, 0, 24, 48]) { const p0 = mix(a, b, t0), p1 = mix(a, b, t1); q.beginPath(); q.moveTo(p0[0] + nx * o, p0[1] + ny * o); q.lineTo(p1[0] + nx * o, p1[1] + ny * o); q.stroke(); }
-    cut(q, a, b, t1, INK, 3.8); cut(q, a, b, t1 - 0.06, shade(col, 0.3), 2);
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, p0 = mix(a, b, t0), p1 = mix(a, b, t1 + 0.04);
+    seg(q, a, b, t0, t1 + 0.04, shade(GLOVE_D, -0.1));                             // forro (um pouco mais comprido: a barra de couro sob as pontas)
+    q.lineJoin = 'round';
+    for (let o = -72; o < 72; o += 24) {                                           // seis tiras; as de trás (lado da sombra) mais escuras
+      const u0 = o + 3.5, u1 = o + 20.5, back = o + 12 > 12, c = back ? shade(col, -0.32) : col;
+      const P = poly([[p0[0] + nx * u0, p0[1] + ny * u0], [p0[0] + nx * u1, p0[1] + ny * u1], [p1[0] + nx * u1 - dx / L * 4, p1[1] + ny * u1 - dy / L * 4], [p1[0] + nx * u0 - dx / L * 4, p1[1] + ny * u0 - dy / L * 4]]);
+      q.fillStyle = c; q.fill(P); q.strokeStyle = INK; q.lineWidth = 2.4; q.stroke(P);
+    }
+    shine(q, a, b, t0 + 0.05, t1 - 0.08, -30, shade(col, 0.4));
+    cut(q, a, b, t1 + 0.04, INK, 3.4);
   }
   /** Fáscias: faixas que enrolam a perna, em diagonais finas (o relevo da calça de gladiador). */
   function fasciae(q, a, b, t0, t1, col) {
@@ -476,6 +482,36 @@
     shine(q, a, b, t0 + (t1 - t0) * 0.14, t1 - (t1 - t0) * 0.14, -w * 0.5, shade(col, 0.45));
     for (const t of lames || []) cut(q, a, b, t, INK, 2.6);
     for (const t of rims || [t0, t1]) cut(q, a, b, t, INK, 3.8);
+  }
+  /** Grevas (a peça das pernas, metal). Antes eram a MESMA placa lisa da caneleira que a armadura média/pesada já pinta sozinha
+   *  (pedido: "as grevas/calça ficam invisíveis nos personagens"): com armadura média ou pesada, comprar grevas não mudava nada no
+   *  boneco, e com a leve o bronze do nível 0 sumia na pele morena. Agora a greva tem o desenho dela, que a caneleira não tem:
+   *  joelheira em cúpula, forro de couro escuro aparecendo nas bordas (separa o metal da pele em qualquer cor e nível),
+   *  crista no meio da canela e duas correias atrás da panturrilha. */
+  function greave(q, kn, an, col, dk) {
+    const lin = dk(GLOVE_D), back = shade(col, -0.32);
+    seg(q, kn, an, -0.02, 0.9, lin);                                               // forro: a faixa escura que sobra embaixo da placa
+    seg(q, kn, an, 0.03, 0.84, col); side(q, kn, an, 0.03, 0.84, 8, back);           // placa da canela, sombra dura atrás
+    shine(q, kn, an, 0.12, 0.74, -24, shade(col, 0.5));
+    const dx = an[0] - kn[0], dy = an[1] - kn[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    q.strokeStyle = INK; q.lineWidth = 2.6; q.lineCap = 'round';                   // crista: o vinco da frente da canela
+    q.beginPath(); q.moveTo(kn[0] + dx * 0.1 - nx * 9, kn[1] + dy * 0.1 - ny * 9); q.lineTo(kn[0] + dx * 0.78 - nx * 9, kn[1] + dy * 0.78 - ny * 9); q.stroke();
+    for (const t of [0.3, 0.62]) {                                                 // correias de couro atrás da panturrilha (a frente é toda metal)
+      const p0 = mix(kn, an, t), p1 = mix(kn, an, t + 0.07);
+      const P = poly([[p0[0] + nx * 10, p0[1] + ny * 10], [p1[0] + nx * 10, p1[1] + ny * 10], [p1[0] + nx * 90, p1[1] + ny * 90], [p0[0] + nx * 90, p0[1] + ny * 90]]);
+      q.fillStyle = dk(BELT); q.fill(P); q.strokeStyle = INK; q.lineWidth = 2.4; q.stroke(P);
+    }
+    cut(q, kn, an, 0.03, INK, 3.6); cut(q, kn, an, 0.84, INK, 3.6); cut(q, kn, an, 0.9, INK, 3);
+    kneeCop(q, kn, an, col);
+  }
+  /** Joelheira: cúpula de metal sobre o joelho, um pouco para a frente (o lado da luz). Pintada nas duas peças da perna (coxa e canela),
+   *  cada uma recortada pela própria silhueta: a cúpula fica inteira qualquer que seja a peça que desenha por cima. */
+  function kneeCop(q, kn, an, col) {
+    const dx = an[0] - kn[0], dy = an[1] - kn[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, cx = kn[0] - nx * 6, cy = kn[1] - ny * 6;
+    const r = Math.max(24, L * 0.15), ang = Math.atan2(dy, dx);
+    q.beginPath(); q.ellipse(cx, cy, r * 1.05, r * 0.92, ang, 0, Math.PI * 2);
+    q.fillStyle = col; q.fill(); q.strokeStyle = INK; q.lineWidth = 3.4; q.stroke();
+    q.beginPath(); q.ellipse(cx, cy, r * 0.62, r * 0.5, ang, Math.PI * 0.9, Math.PI * 1.45); q.strokeStyle = shade(col, 0.5); q.lineWidth = 3.2; q.stroke();   // brilho da cúpula
   }
   /** Faixa de pano (pulso): cor do herói com borda escura. */
   function wrap(q, a, b, t0, t1, col) { seg(q, a, b, t0, t1, col); cut(q, a, b, t0, INK, 3); cut(q, a, b, t1, INK, 3); }
@@ -519,11 +555,12 @@
       if (g.legs && g.legs.look === 'leather') { const lc = trouser(g, dk); seg(q, hp, kn, t1, 1.2, lc); side(q, hp, kn, t1, 1.2, 12, shade(lc, -0.3)); fasciae(q, hp, kn, t1 + 0.08, 1.05, shade(lc, -0.42)); }   // calças: do quadril ao joelho
       seg(q, hp, kn, -0.8, t1, cl); side(q, hp, kn, -0.8, t1, 14, shade(cl, -0.26)); cut(q, hp, kn, t1, INK, 3.8);
       if (g.legs && g.legs.look === 'skirt') pteruges(q, hp, kn, t1 - 0.06, 0.62, dk(METAL[g.legs.t]));   // saiote: tiras de metal sobre a coxa
+      if (g.legs && g.legs.look === 'metal') kneeCop(q, kn, g.J['an' + s], dk(METAL[g.legs.t]));        // grevas: a joelheira também na peça da coxa
     };
     GEAR['leg' + s + '_lo'] = (q, g) => {
       const kn = g.J['kn' + s], an = g.J['an' + s], Lg = g.legs, F = g.feet;
       // a peça das pernas manda na canela: grevas de metal nas duas, ou a calça de couro até o tornozelo; sem ela, a ocrea da armadura (como antes)
-      if (Lg && Lg.look === 'metal') plateSeg(q, kn, an, -0.1, 0.8, dk(METAL[Lg.t]), 30, [0.36], [-0.1, 0.8]);
+      if (Lg && Lg.look === 'metal') greave(q, kn, an, dk(METAL[Lg.t]), dk);
       else if (Lg && Lg.look === 'leather') { const lc = trouser(g, dk); seg(q, kn, an, -0.3, 0.86, lc); side(q, kn, an, -0.3, 0.86, 10, shade(lc, -0.3)); fasciae(q, kn, an, 0.05, 0.8, shade(lc, -0.42)); cut(q, kn, an, 0.86, INK, 3.2); }
       else if (g.kind === 'heavy' || (g.kind === 'medium' && !far)) plateSeg(q, kn, an, -0.1, 0.8, dk(g.mt), 30);       // ocrea: cobre o joelho e a canela (no médio, só a perna de perto)
       if (F && F.look === 'sandal') {      // sandália de gladiador: tiras cruzadas do tornozelo até o meio da canela (a pele aparece entre elas)
@@ -969,7 +1006,7 @@
       const sb = J.shB, k = R.WS / U, bowish = a.art === 'bow' || a.art === 'sopro';
       c.save(); c.translate(sb[0] + 14, sb[1] + (bowish ? 120 : 150));
       c.rotate(bowish ? -0.35 : -Math.PI / 2 - 0.42); c.scale(k, k);
-      RW.draw(c, a.art, a.t, null, null);
+      RW.draw(c, a.art, a.t, R.altPup(this, a), null);         // de osso nas costas continua de osso (R.altPup)
       c.restore();
     },
 

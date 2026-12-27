@@ -1378,6 +1378,97 @@ só pq cheguei no nível 60 antes de fazer a liga élfica".
   coroa do Porto → os 3 rivais da Raiz abertos e a luta começa; nível 15 sem a Clareira → o Pacto espera, com o motivo novo.
 - **Testes**: verify (4 checagens novas na seção encantamentos), walk `ligas`.
 
+### 4.48 Forja anã: a batida lida na hora certa e o Ofício de forja
+
+Pedido do jogador: "As runas para armadura (dos mineiros) estão muito difíceis de pegar grau maior que I, faça o minigame ir ficando
+mais fácil conforme a experiência de forja".
+
+- **Duas causas, medidas**: (1) o botão "Bater" disparava no `click`, que só chega quando o dedo SOBE ou a tecla volta; cada batida
+  era avaliada ~70–100 ms atrasada, e a marca já tinha passado do miolo. (2) As janelas são estreitas: na terceira batida o ponto
+  dourado dura ~70 ms e o miolo ~35 ms.
+- **A batida**: `src/ui/runes.js` lê o `pointerdown`/`keydown` (Espaço, Enter ou a tecla de confirmar) com o carimbo do próprio evento
+  (`e.timeStamp`), que vale se tiver chegado há menos de 250 ms; o `click` que vem depois é ignorado (sem batida dupla — um bug que
+  o walk `runas` pegou na primeira versão: o botão ainda tinha o `onClick` antigo e um clique contava duas vezes).
+- **Ofício de forja** (`D.forgeRanks`, `D.forgeEase`, `D.forgeXp` em `src/data/runes.js`; `Game.forgeRank/forgeEase/forgeXpFor` em
+  `src/game/runes.js`): cada forja dá 3 + a soma das notas (0–2 por batida; errar todas ainda dá 3). Seis postos — Aprendiz (0),
+  Ajudante de Fole (5), Malhador (12), Ferreiro (22), Mestre-Ferreiro (35), Mão de Kharzum (50). Cada posto: ponto dourado +15% e
+  marca +10% mais lenta; no último, ×1,75 e ×1,5. Guardado em `hero.forgeXp` (save antigo começa em 0; lixo ou negativo vira 0).
+- **Na tela**: chip do posto no alto do martelo e na aba da forja (com quanto falta); o resultado mostra "+N de ofício", a barra até o
+  próximo posto e, ao subir, a frase "Agora você é X: o ponto dourado fica Z% maior e a marca P% mais lenta" + o som `levelup`
+  (reusado; legenda própria "Subiu de posto na forja" — `Audio.play` aceita `caption` com texto). Guia, página Runas.
+- **Simulado** (`erro ~ N(0, σ)` + atraso; % de grau II ou melhor / % de grau III):
+
+  | Jogador | antes | depois, Aprendiz | Ferreiro (posto 3) | Mão de Kharzum |
+  |---|---|---|---|---|
+  | iniciante (σ 90 ms) | 37 / 5 | 35 / 4 | 75 / 22 | 92 / 42 |
+  | celular (σ 60, +60 ms) | 34 / 4 | 58 / 12 | 94 / 46 | 99 / 72 |
+  | médio (σ 45) | 58 / 11 | 74 / 21 | 98 / 66 | 100 / 88 |
+  | bom | 86 / 33 | 91 / 40 | 100 / 87 | 100 / 98 |
+
+  ("depois" já sem o atraso do `click`; fica ~20 ms de tela.) Forjas até o posto, simuladas com a experiência real: Ferreiro em
+  3,4 (hábil) a 4,4 (iniciante); Mão de Kharzum em 6,9 a 8,7 — cada forja custa ouro e Ferro-Estrela, então o ofício acompanha o jogo.
+- **Testes**: verify (16 checagens novas em runas: postos, folga, experiência por sessão, save, a batida no `pointerdown`), walk
+  `runas` (batidas 2·1·2 pelo botão e pela tecla), browser com `?qa=1` (largura 0,26 → 0,299 e ciclo 1,8 s → 1,98 s no posto 1;
+  apertar e soltar o mouse conta uma batida só).
+
+### 4.49 Grevas, saiote e calças que aparecem no boneco
+
+Pedido do jogador: "As grevas/ calça ficam invisíveis nos personagens".
+
+- **Causa** (`src/render/body.js`, medida em fotos antes/depois): a peça chegava ao boneco em todas as cenas, mas (1) a greva era a
+  MESMA placa lisa que a armadura média/pesada já pinta na canela quando o espaço das pernas está vazio — com armadura pesada nível 2,
+  com e sem grevas nível 2 davam o mesmo desenho, pixel por pixel; (2) com a leve, o bronze do nível 0 (grevas e saiote) é quase a cor
+  da pele morena.
+- **Agora**: a greva tem o desenho dela (`greave`, `kneeCop`): joelheira em cúpula (pintada na coxa e na canela, inteira em qualquer
+  ordem), forro de couro escuro aparecendo nas bordas, crista no meio da canela e duas correias atrás da panturrilha. O saiote
+  (`pteruges`) virou seis tiras de metal sobre forro escuro, com o vão entre elas. As calças já liam bem (cor do herói escurecida).
+  Tudo é assado no atlas do corpo (uma vez por combinação), sem custo por quadro.
+- **Testes**: verify (6 checagens na seção equipamento), fotos da praça e da luta (herói de pesada + grevas 2 contra Thalassa, que
+  usa grevas 1) e de 4 origens × 2 sexos.
+
+### 4.50 Rei da Cova, porta 1 (segunda versão): três mortos chamam o Rei de verdade
+
+Relato do jogador: "Eu lutei contra três zumbis e mesmo assim não fui forçado a lutar contra o ZUMBERLÊNIO". A cadeia de verdade
+(morto acordado pega o herói → luta → resultado → volta à Necrópole → `U.afterFight` → `kingComes`) foi rodada no navegador.
+O teste de caminhada antigo pulava essa cadeia: chamava `regionWin` três vezes direto. Três causas, todas consertadas:
+
+| Causa | Onde | Antes | Agora |
+| --- | --- | --- | --- |
+| Outro morto pega o herói durante a entrada do Rei (o tremor de ~2 s) | `src/scenes/region.js` | De noite os cinco andam: a cena virava a luta com ele e o Rei desistia de sair | Com o Rei chamado, nenhum morto pega o herói: eles param e olham. A volta de qualquer luta tem 1,2 s de fôlego. Um pulo que começou antes do chamado é desfeito |
+| Cada luta na Necrópole passa 2 h no relógio | `src/game/king.js` | Contava só na MESMA noite (20h–6h): lutas começadas de madrugada viravam o dia e a conta sumia | Os mortos se SOMAM, de dia ou de noite, até o Rei sair |
+| De dia dois mortos andam (três dormem nas covas) | idem | Morto vencido de dia não contava | Conta. No 3º o Rei sai na hora, mesmo com sol |
+
+Regras de agora:
+- **Chamado (pend):** fica guardado até a luta com o Rei acontecer.
+- **Uma luta com o Rei por jornada (6h–6h).** Se ele já lutou nesta, três mortos novos ficam esperando. Ele vem assim que o herói
+  pisar na Necrópole na jornada seguinte (antes da Máscara de Osso).
+- **Depois de cada luta com ele, a conta recomeça do zero.**
+- **Save da primeira versão:** um `call` sem luta vira `pend`, e `kn` sai (`kst`, em king.js).
+
+Medido no navegador (`?qa=1`, 1280×720):
+
+| Início | Lutas | Relógio | Resultado | Erros |
+| --- | --- | --- | --- | --- |
+| 22h | 3 mortos | 22h → 4h | Luta com Zumberlênio, golpe dele primeiro | 0 |
+| 9h (de dia) | 2 acordados + 1 que dormia | 9h → 15h | Luta com Zumberlênio: "Nem o sol me segura" | 0 |
+
+Testes em `tests/verify.js` (seção "Rei da Cova: as duas portas"): 3 de dia chamam; o caso do jogador (2 de dia + 1 de noite);
+a conta soma entre noites; espera na mesma jornada (3h da madrugada seguinte incluída); o save da 1ª versão; os mortos param
+com o Rei chamado.
+
+### 4.51 Arma de osso nas costas continua de osso
+
+Relato: "O martelo de osso, se nas costas, volta a ficar normal". A secundária pendurada (#116) era desenhada sem o boneco
+(`RW.draw(…, null, null)`), e o osso de `R.Weapons.draw` vem de `pup.equip.bone`.
+
+O conserto:
+- `R.equipLook` passa a levar `alt.bone` e `alt.ench` (o encantamento preso, de `hero.enchants`; na luta, de `f.altEnchant`).
+- `R.altPup` monta o "boneco" mínimo que o desenho lê.
+- Os dois desenhos das costas (boneco por código e arte do corpo) pintam a de osso em osso, com as pedras na cor do encantamento.
+- Secundárias que não são de osso seguem como antes.
+
+Antes e depois na praça: o Trovão de ouro nas costas virou o Trovão de osso com o raio roxo.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

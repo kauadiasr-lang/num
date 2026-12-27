@@ -462,7 +462,7 @@
       if (AoB.Engine.sceneId !== 'region' || ctx.id !== 'necropole' || !Game.kingCalled(ctx.state)) return;
       const foe = Game.kingFight(ctx.state); if (!foe) return;
       if (UI.stack.length) UI.closeAll();
-      ctx.say('"HAHAHA! Três dos meus numa noite? Então vem!"', 'Zumberlênio');
+      ctx.say(Game.nightKey(ctx.state) === null ? '"HAHAHA! Três dos meus? Nem o sol me segura. Vem!"' : '"HAHAHA! Três dos meus? Então vem!"', 'Zumberlênio');
       g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') ctx.fight(Object.assign({}, foe, { charged: true }), { stay: true }); }, 900);
     }, 1900);
   }
@@ -495,7 +495,7 @@
     else {
       body.append(tip('crown', `Vencendo: a bênção — a árvore do Morto-Vivo abre inteira e +${K.BONUS} Pontos de Cova.` + (zumbi ? '' : ' Vivo, você fica vivo e leva o Pente de Costela dele.')));
       body.append(tip('lock', zumbi ? 'Perdendo: a meia árvore continua. Ele volta a abrir amanhã à noite.'
-        : `Perdendo (ou desistindo): você continua vivo, mas leva a Mordida Real — toda cura que você recebe cai pela metade por ${K.BITE_DAYS} dias. Ele volta a sair quando você derrubar ${K.CALL_KILLS} dos dele numa noite.`));
+        : `Perdendo (ou desistindo): você continua vivo, mas leva a Mordida Real — toda cura que você recebe cai pela metade por ${K.BITE_DAYS} dias. Ele volta a sair quando você derrubar mais ${K.CALL_KILLS} dos dele.`));
     }
     // a arma de osso: toda vitória deixa cair a cópia que ele usou (src/game/king.js, Game.boneDrop) — dizer qual, e o que ela fixa
     { const bid = K.BONE + foe.weapon, bi = D.item(bid), tag = foe.enchant && D.fixMarks[foe.enchant] ? foe.enchant : 'praga', M = D.fixMarks[tag];
@@ -543,9 +543,12 @@
     const state = ctx.state;
     // porta 1 do Rei: o 3º morto da noite caiu — a terra treme e ele sai (os dois primeiros só contam, para o jogador ver chegando)
     if (ctx.id === 'necropole' && params.won && params.foeRole === 'morto' && Game.kingKill) {
-      const ks = state.hero.king || {}, nk = Game.nightKey(state);
+      const ks = state.hero.king || {};
       if (Game.kingCalled(state)) { kingComes(ctx); return; }
-      if (nk !== null && ks.kn === nk && ks.kc > 0 && state.hero.sub !== 'zumbi' && !ks.beaten && ks.last !== nk) ctx.say(`Embaixo da terra, alguém conta os seus: ${ks.kc} de ${Game.KING.CALL_KILLS}.`);
+      if (state.hero.sub !== 'zumbi' && !ks.beaten) {
+        if (ks.pend) ctx.say('Embaixo da terra, o Rei contou três dos seus. Ele já saiu hoje: a partir das 6h, ele vem cobrar.');
+        else if (ks.kc > 0) ctx.say(`Embaixo da terra, alguém conta os seus: ${ks.kc} de ${Game.KING.CALL_KILLS}.`);
+      }
     }
     if (params.foeRole === 'king' && !params.won && Game.kingBitten(state.hero)) ctx.say('A mão ainda arde onde ele mordeu. Toda cura vai pela metade por uns dias.');
     // venceu o Rei vivo: ele oferece a cova na hora (recusar não fecha: a oferta fica de pé toda noite, sem luta)

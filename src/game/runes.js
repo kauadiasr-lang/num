@@ -112,6 +112,18 @@
     return { ok: true, price, mat, n, cur };
   };
 
+  // ---------- ofício de forja ----------
+  /** Posto do herói no martelo: { r, name, xp, at (xp do posto), next (xp do próximo, ou null no último) }. */
+  Game.forgeRank = function (hero) {
+    const xp = Math.max(0, (hero && hero.forgeXp) | 0), R = D.forgeRanks; let r = 0;
+    while (r + 1 < R.length && xp >= R[r + 1].xp) r++;
+    return { r, name: R[r].name, xp, at: R[r].xp, next: r + 1 < R.length ? R[r + 1].xp : null };
+  };
+  /** Folga do minijogo pelo posto: multiplica a largura do ponto (zone) e o tempo de ida e volta da marca (period). */
+  Game.forgeEase = hero => { const r = Game.forgeRank(hero).r; return { zone: 1 + D.forgeEase.zone * r, period: 1 + D.forgeEase.period * r, r }; };
+  /** Experiência de uma sessão: a base (errar também ensina) e a soma das notas das batidas. */
+  Game.forgeXpFor = hits => D.forgeXp.base + (hits || []).reduce((a, b) => a + Math.max(0, Math.min(2, b | 0)), 0);
+
   /** Nota das três batidas do martelo (0 = fora, 1 = no ponto, 2 = no coração do ponto) → grau 0..2. */
   Game.forgeGrade = hits => { const s = (hits || []).reduce((a, b) => a + Math.max(0, Math.min(2, b | 0)), 0); return s >= 5 ? 2 : s >= 3 ? 1 : 0; };
 
@@ -128,7 +140,10 @@
     if (R.culture === 'anao') {
       const got = Game.forgeGrade(hits), prev = cur && cur.id === runeId ? cur.g : -1, gr = Math.max(got, prev);
       hero.runes[itemId] = { id: runeId, g: gr, w: 0 };
-      return { g: gr, got, prev, up: gr > prev };
+      // o ofício cresce com cada sessão, boa ou ruim (o martelo de hoje facilita o de amanhã)
+      const r0 = Game.forgeRank(hero).r, xp = Game.forgeXpFor(hits); hero.forgeXp = ((hero.forgeXp | 0) + xp);
+      const rk = Game.forgeRank(hero);
+      return { g: gr, got, prev, up: gr > prev, xp, rank: rk, rankUp: rk.r > r0 };
     }
     hero.runes[itemId] = { id: runeId, g: 0, w: 0 };
     return { g: 0, got: 0, prev: -1, up: true };

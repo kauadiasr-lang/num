@@ -241,7 +241,7 @@
             kv.bone.dup ? `${bi.name} igual a esta você já tem: o Rei pagou ${kv.bone.gold} de ouro por ela.` : `Sem espaço na bolsa nem no cofre: ${bi.name} virou ${kv.bone.gold} de ouro.`))); }
         if (kv.won && !kv.first) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('crown', 20) }), el('div', null, 'Revanche vencida. A tampa da cripta abre de novo na semana que vem — venha com outra arma e leve outra cópia.')));
         if (kv.bite) body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.svg('fang', 26) }), el('div', { class: 'grow' },
-          el('div', { class: 'item__name' }, 'Mordida Real'), el('div', { class: 'item__meta' }, `Toda cura que você recebe cai pela metade por ${kv.bite} dias. O Rei volta a sair quando você derrubar ${K.CALL_KILLS} dos dele numa noite.`))));
+          el('div', { class: 'item__name' }, 'Mordida Real'), el('div', { class: 'item__meta' }, `Toda cura que você recebe cai pela metade por ${kv.bite} dias. O Rei volta a sair quando você derrubar mais ${K.CALL_KILLS} dos dele.`))));
         if (!kv.won && kv.door === 'rite') body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('skull', 20) }), el('div', null, 'A meia árvore continua. A tampa abre de novo amanhã à noite.'))); }
       // subregiões: a aposta dos capitães, o palco dos Touros e o caçador de recompensa (src/game/regionverbs.js)
       { const rg = rw.region || {}, rl = rw.regionLost || {}, tip = (icon, text) => body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(icon, 20) }), el('div', null, text)));
