@@ -100,7 +100,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       v: AoB.SAVE_VERSION, seed, rngState: seed, createdAt: Date.now(), savedAt: Date.now(), playSeconds: 0,
       hero: { name: String(o.name || 'Gladiador').trim().slice(0, 18) || 'Gladiador', origin: origin.id, culture, look: Object.assign({ sex: 'm', skin: D.looks.skin[2], hair: D.looks.hair[1], hairStyle: 0, beard: origin.id === 'anao' ? 2 : 0, tint: D.looks.tint[0], plume: D.looks.plume[0] }, o.look || {}),
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
-        inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null }, bag: [], rested: 0,
+        inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null, alt: null }, bag: [], rested: 0,
         hpf: 1, fatigue: 0, awake: 0,          // vida entre lutas e fadiga (src/game/vitals.js)
         enchants: {}, runes: {}, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
         renown: 0, trials: { done: [], owned: [], marks: [] } },
@@ -146,6 +146,8 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       body: eq.body === null ? null : cleanId(eq.body, slotOk('body'), O.body), head: eq.head === null ? null : cleanId(eq.head, slotOk('head'), null), charm: eq.charm === null ? null : cleanId(eq.charm, slotOk('charm'), null) };
     // os cinco espaços novos (luvas, calças, botas, arremesso, anel): saves de antes chegam sem eles e começam vazios
     for (const k of ['hands', 'legs', 'feet', 'ranged', 'ring']) equipment[k] = cleanId(eq[k], slotOk(k), null);
+    // arma secundária (#116): saves de antes chegam sem ela e começam vazios; uma espada posta ali na mão (save editado) cai
+    equipment.alt = cleanId(eq.alt, id => D.altOk(D.item(id)), null);
     const styleId = h.styleId === null ? null : cleanId(h.styleId, valid.style, O.suggest);
     const nodes = Array.isArray(h.styleNodes) ? h.styleNodes.filter((n, i, a) => typeof n === 'string' && D.styleNodes[n] && a.indexOf(n) === i) : [];
     const skills = Array.isArray(h.skills) ? h.skills.filter((n, i, a) => typeof n === 'string' && valid.skill(n) && !D.skills[n].enemyOnly && a.indexOf(n) === i) : [O.skill, 'power_strike'];
@@ -261,9 +263,19 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
   Game.setLoadout = function (hero, list) { const known = new Set(Game.knownSkills(hero)); hero.loadout = list.filter((id, i, a) => known.has(id) && a.indexOf(id) === i).slice(0, 6); };
 
   // ---------- equipamento e dinheiro ----------
-  Game.equip = function (hero, itemId) {
+  /** Veste a peça da bolsa no espaço dela. slot = 'alt' manda um arco, uma besta ou uma peça única para a mão secundária (#116). */
+  Game.equip = function (hero, itemId, slot) {
     const it = D.item(itemId), i = hero.bag.indexOf(itemId); if (!it || i < 0 || it.slot === 'consumable' || it.slot === 'book') return false;
-    const cur = hero.equipment[it.slot]; hero.bag.splice(i, 1); if (cur) hero.bag.push(cur); hero.equipment[it.slot] = itemId; return true;
+    slot = slot || it.slot;
+    if (slot === 'alt' ? !D.altOk(it) : slot !== it.slot) return false;
+    const cur = hero.equipment[slot]; hero.bag.splice(i, 1); if (cur) hero.bag.push(cur); hero.equipment[slot] = itemId; return true;
+  };
+  /** Troca a arma da mão com a secundária fora da luta (sem custo: o turno só pesa na luta). A da mão só vai para as costas se couber
+   *  lá (arco, besta, peça única); senão a troca não sai. Mão vazia: a secundária vem para a mão e as costas ficam vazias. */
+  Game.swapHands = function (hero) {
+    const eq = hero.equipment, a = eq.alt, w = eq.weapon; if (!a) return false;
+    if (w && !D.altOk(D.item(w))) return false;
+    eq.weapon = a; eq.alt = w || null; return true;
   };
   Game.unequip = function (hero, slot) { const cur = hero.equipment[slot]; if (!cur) return false; hero.equipment[slot] = null; hero.bag.push(cur); return true; };
   Game.canAfford = (hero, price) => hero.gold >= price;
@@ -345,7 +357,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     const poolOf = filter => Object.keys(all).filter(id => filter(all[id]) && !all[id].excl && !sold.has(id));
     const take = (pool, n, tierFn) => { const left = pool.slice(); for (let i = 0; i < n && left.length; i++) { const id = r.weighted(left, x => tierFn(all[x])); left.splice(left.indexOf(id), 1); picks.push(id); } };
     const tierW = it => (it.tier === lg ? 4 : it.tier === lg - 1 ? 3 : it.tier === lg + 1 ? 1.2 : it.tier < lg - 1 ? 0.5 : 0.1);
-    if (shop === 'smith') take(poolOf(it => it.slot === 'weapon' && it.tier <= maxT && it.id !== 'w_fist_0'), 6, it => tierW(it) * (city.specialty.includes(it.cls) ? 2 : 1));
+    if (shop === 'smith') take(poolOf(it => it.slot === 'weapon' && it.cls !== 'xbow' && it.tier <= maxT && it.id !== 'w_fist_0'), 6, it => tierW(it) * (city.specialty.includes(it.cls) ? 2 : 1));
     else if (shop === 'armorer') { take(poolOf(it => it.slot === 'body' && it.tier <= maxT), 3, tierW); take(poolOf(it => it.slot === 'head' && it.tier <= maxT), 2, tierW); take(poolOf(it => it.slot === 'offhand' && it.tier <= maxT), 3, it => tierW(it) * (city.specialty.includes(it.kind) ? 2 : 1)); }
     else if (shop === 'arcane') {
       const unknown = list => list.map(b => 'book_' + b).filter(id => !sold.has(id) && !state.hero.skills.includes(all[id].skill) && !(Game.knownSkills(state.hero).includes(all[id].skill)));
@@ -355,16 +367,22 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // item "raro do dia": um passo acima da liga, mais caro
     const stock = picks.map(id => ({ id, price: Game.shopPrice(state, all[id]) }));
     if (shop === 'smith' || shop === 'armorer') {
-      const rare = poolOf(it => (shop === 'smith' ? it.slot === 'weapon' : it.slot === 'body') && it.tier === Math.min(4, lg + 1) && !stock.some(s => s.id === it.id)); if (rare.length) { const id = r.pick(rare); stock.push({ id, price: Math.round(all[id].price * 1.25), featured: true }); }
+      const rare = poolOf(it => (shop === 'smith' ? it.slot === 'weapon' && it.cls !== 'xbow' : it.slot === 'body') && it.tier === Math.min(4, lg + 1) && !stock.some(s => s.id === it.id)); if (rare.length) { const id = r.pick(rare); stock.push({ id, price: Math.round(all[id].price * 1.25), featured: true }); }
     }
     // Peças dos espaços novos: sorteio com um gerador à parte, DEPOIS de tudo, para o estoque de sempre do dia não mudar
     // (os saves em andamento veem as mesmas armas e armaduras; só ganham as prateleiras novas).
     const r2 = AoB.dailyRng(state.seed, w.day, 'shop2:' + shop + ':' + w.city), more = [];
     const take2 = (pool, n, tierFn) => { const left = pool.slice(); for (let i = 0; i < n && left.length; i++) { const id = r2.weighted(left, x => tierFn(all[x])); left.splice(left.indexOf(id), 1); more.push(id); } };
     if (shop === 'smith') take2(poolOf(it => it.slot === 'ranged' && it.tier <= maxT), 2, tierW);
+    // bestas (#116): uma por dia na ferraria, com o gerador à parte e DEPOIS do resto (o estoque de sempre do dia não muda)
+    if (shop === 'smith') { const r3 = AoB.dailyRng(state.seed, w.day, 'shop3:' + w.city); const pool = poolOf(it => it.cls === 'xbow' && it.tier <= maxT); if (pool.length) more.push(r3.weighted(pool, x => tierW(all[x]))); }
     else if (shop === 'armorer') for (const sl of ['hands', 'legs', 'feet']) take2(poolOf(it => it.slot === sl && it.tier <= maxT), 2, tierW);
     else if (shop === 'arcane') take2(poolOf(it => it.slot === 'ring' && it.tier <= maxT + 1), 1, () => 1);
     for (const id of more) stock.push({ id, price: Game.shopPrice(state, all[id]) });
+    // peça única da mão secundária desta cidade (Chicote em Gorkhal, Tocha no Porto, Sopro em Sylvaneth): sempre na prateleira, até ser
+    // comprada (uma por herói: vendida, volta)
+    const h = state.hero, owned = id => h.bag.includes(id) || Object.values(h.equipment).includes(id);
+    for (const id in all) { const it = all[id]; if (it.unique && it.city === w.city && it.shop === shop && !owned(id)) stock.push({ id, price: Game.shopPrice(state, it) }); }
     return stock.sort((a, b) => all[a.id].tier - all[b.id].tier || all[a.id].price - all[b.id].price);
   };
   Game.supplyStock = (state) => ['pot_hp_s', 'pot_hp_m', 'pot_hp_l', 'pot_mp_s', 'antidote', 'smoke', 'scroll_barrier', 'bomb'].map(id => ({ id, price: D.consumables[id].price }));

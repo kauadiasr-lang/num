@@ -8,8 +8,10 @@
   // chefes cuja entrada (faixas, silêncio, cartão) já passou nesta sessão: a revanche e o "tentar de novo" entram direto
   const SEEN_BOSS = new Set();
 
-  const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', throw: 'swing_light' };
-  const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', throw: 'fire_hit' };
+  // #116: a besta solta o virote com o mesmo estalo de corda do arco (mais grave, ver 'attack'); o chicote corta o ar; a tocha pesa e queima
+  const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', xbow: 'arrow_shot', whip: 'swing_light', torch: 'swing_heavy', throw: 'swing_light' };
+  const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', xbow: 'hit_arrow', whip: 'hit_flesh', torch: 'fire_hit', throw: 'fire_hit' };
+  const SHOOTS = { bow: 1, xbow: 1 };
   const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge',
     blink: 'whiff', gravity_well: 'drum_deep', arcane_storm: 'thunder', time_anchor: 'ui_tick', mirror_image: 'reveal_uncommon' };
   // cor do brilho de quem conjura, por feitiço (o resto usa o dourado de sempre)
@@ -174,6 +176,28 @@
 
     // ---------- barra de ações ----------
     function skillSub(sk) { const bits = []; if (sk.cost && sk.cost.mp) bits.push(sk.cost.mp + ' PM'); if (sk.hpCost) bits.push(Math.round(sk.hpCost * 100) + '% vida'); if (sk.cost && sk.cost.res) bits.push(sk.cost.res + ' ' + (RES_NAME[(D.styles[hero.style] || { res: {} }).res.id] || 'rec.')); return bits.join(' · '); }
+    /** Munição da arma da mão (#116): arco 10, besta 3 por luta; null para quem não atira (ou para o Arco do Sopro, que gasta mana). */
+    function ammoOf(f) {
+      const raw = D.item(f.equip && f.equip.weapon), max = raw ? D.ammoOf(raw) : 0;
+      return max && f.ammo && f.ammo.w != null && !f.disarmed ? { left: f.ammo.w, max, word: raw.cls === 'xbow' ? 'virotes' : 'flechas' } : null;
+    }
+    function strikeSub() {
+      const wr = B.p.d.range, rng = `alcance ${wr[0] === wr[1] ? wr[0] : wr[0] + '–' + wr[1]}`, am = ammoOf(B.p);
+      if (am) return am.left ? `${am.left}/${am.max} ${am.word} · ${rng}` : `sem ${am.word} · porrete`;
+      const mc = Game.breathCost ? Game.breathCost(B.p) : 0; return mc ? `${Math.round(mc)} PM · ${rng}` : rng;
+    }
+    /** O que vem para a mão na troca: o nome curto e a munição que ela ainda tem nesta luta. */
+    function swapInfo() {
+      const f = B.p; if (f.disarmed) { const w = D.item(f.equip.weapon); return { pickup: true, it: w, label: 'Pegar a arma', sub: w ? 'do chão' : '', icon: w ? w.icon || w.cls : 'fist' }; }
+      const a = f.equip.alt, it = a && a !== 'bare' ? D.item(a) : null, max = it ? D.ammoOf(it) : 0, q = f.ammo && f.ammo.a;
+      const left = max ? `${q == null ? max : q}/${max}` : '';
+      return { it, label: 'Trocar', sub: it ? `${(D.weaponClasses[it.cls] || {}).name || it.name}${left ? ' · ' + left : ''}` : 'punhos', icon: it ? it.cls : 'fist' };
+    }
+    function swapTip() {
+      const f = B.p, si = swapInfo(), cur = D.item(f.equip.weapon);
+      if (si.pickup) return `<b>Pegar a arma</b><br>O chicote arrancou ${cur ? cur.name : 'a arma'} da sua mão. Pegar do chão gasta a vez; até lá você luta de punhos.`;
+      return `<b>Trocar de arma</b><br>${si.it ? si.it.name : 'Os punhos'} vem para a mão; ${cur ? cur.name : 'a mão vazia'} vai para as costas.${si.it && D.ammoOf(si.it) ? ` Munição: ${si.sub.split(' · ')[1]} nesta luta.` : ''}<br><i>Gasta a vez (nem "Age de novo!" deixa de graça).</i>`;
+    }
     function throwSub() { const T = B.p.d.thr; return `${B.p.throws}/${T.uses} · alc. ${T.range[0]}–${T.range[1]}`; }
     function throwTip(T) {
       // a pistola (src/game/regiontools.js) não volta cheia: um tiro e só recarrega dormindo num quarto
@@ -196,10 +220,14 @@
       const group = (title, ...kids) => el('div', { class: 'cb-grp' }, el('div', { class: 'cb-grp__t' }, title), el('div', { class: 'cb-grp__b' }, ...kids));
       const mk = (type, id, o) => { const op = find(type, id), b = actBtn(Object.assign({ action: { type, id: id || type } }, o)); b._op = op; hud.btns.push(b); return b; };
       const wr = B.p.d.range; const move = group('Posição', mk('retreat', null, { icon: 'retreat', label: 'Recuar', key: 'left', tip: `Anda ${Math.max(1, B.p.d.moveRet)} casas para trás. Sai do alcance de golpes pesados.` }), mk('advance', null, { icon: 'advance', label: 'Avançar', key: 'right', tip: `Anda ${B.p.d.moveAdv} casas para a frente.` }), mk('hold', null, { icon: 'hold', label: 'Segurar', key: 'up', tip: 'Não faz nada: recupera um pouco de mana e acumula o recurso do seu estilo.' }));
-      const atk = group('Ataque', mk('strike', null, { icon: B.p.d.W.cls, label: 'Golpear', key: 'confirm', cls: 'act--hero', big: true, sub: `alcance ${wr[0] === wr[1] ? wr[0] : wr[0] + '–' + wr[1]}`, tip: 'Golpe básico com a arma. Só acerta se o rival estiver dentro do alcance.' }));
+      const am = ammoOf(B.p), shooting = !!am && am.left > 0 || (B.p.d.W.rule === 'sopro' && !B.p.d.W.dry);
+      const atk = group('Ataque', mk('strike', null, { icon: B.p.d.W.dry ? 'staff' : B.p.d.W.cls, label: shooting ? 'Atirar' : 'Golpear', key: 'confirm', cls: 'act--hero', big: true, sub: strikeSub(),
+        tip: am ? `${am.left ? `Dispara: ${am.left} de ${am.max} ${am.word} nesta luta.` : `Sem ${am.word}: a peça bate como um porrete fraco, colado no rival.`} Troque de arma para voltar ao corpo a corpo.` : 'Golpe básico com a arma. Só acerta se o rival estiver dentro do alcance.' }));
       // arremesso: botão próprio ao lado do golpe (a arma da mão continua a mesma); a linha de baixo conta o que resta nesta luta
       const T = B.p.d.thr;
       if (T) { const it = D.item(T.id); atk.querySelector('.cb-grp__b').append(mk('throw', null, { icon: it.icon, label: T.wet ? 'Atirar' : 'Arremessar', key: 'throw', sub: throwSub(), tip: `<b>${T.name}</b><br>${throwTip(T)}` })); }
+      // arma secundária (#116): trocar gasta a vez; com a arma arrancada pelo chicote, o mesmo botão pega do chão
+      if (find('swap')) { const si = swapInfo(); const sb = mk('swap', null, { icon: si.icon, label: si.label, key: 'swap', sub: si.sub, tip: swapTip(), cls: si.pickup ? 'act--alert' : '' }); atk.querySelector('.cb-grp__b').append(sb); }
       B.p.skills.forEach((id, i) => { const sk = D.skills[id]; if (!sk || sk.kind === 'passive' || i > 5) return; atk.querySelector('.cb-grp__b').append(mk('skill', id, { icon: sk.icon, label: sk.name, key: 'skill' + (i + 1), sub: skillSub(sk), tip: `<b>${sk.name}</b><br>${sk.desc}${sk.cd ? `<br><i>Recarga: ${sk.cd} turnos</i>` : ''}` })); });
       const oth = group('Defesa', mk('guard', null, { icon: 'guard', label: 'Guardar', key: 'down', tip: 'Reduz muito o dano do próximo golpe e impede críticos. É a resposta ao golpe pesado avisado.' }), actBtn({ action: { type: 'items' }, icon: 'bag', label: 'Itens', key: 'item', tip: 'Poções e itens de combate.' }), actBtn({ action: { type: 'yield' }, icon: 'flag', label: 'Render', cls: 'act--quiet', tip: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }));
       bar.append(move, atk, oth); hud.btns.push(...[...oth.querySelectorAll('.act')].filter(b => !hud.btns.includes(b)));
@@ -215,6 +243,11 @@
           const sub = b.querySelector('.act__s'); if (sub) sub.textContent = throwSub();
           let n = b.querySelector('.act__n'); if (!n) { n = el('b', { class: 'act__n' }); b.append(n); }
           if (n.textContent !== String(B.p.throws)) { if (n.textContent) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } n.textContent = String(B.p.throws); }
+        }
+        if (a.type === 'strike') {        // munição (#116): número no canto, como no arremesso; some com a arma que não atira
+          const am = ammoOf(B.p), sub = b.querySelector('.act__s'); if (sub) sub.textContent = strikeSub();
+          let n = b.querySelector('.act__n'); if (am && !n) { n = el('b', { class: 'act__n' }); b.append(n); }
+          if (n) { const v = am ? String(am.left) : ''; if (n.textContent !== v) { if (n.textContent && v) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } n.textContent = v; } n.hidden = !am; n.classList.toggle('is-empty', !!am && !am.left); }
         }
         if (a.type === 'retreat') {       // na borda com o rival colado, o mesmo botão empurra: nome, ícone e dica trocam juntos
           const kick = !!(op && op.shove), lab = b.querySelector('.act__t');
@@ -305,7 +338,9 @@
         else { fx.slash(h.x, h.y, tg.x, tg.y, { life: 0.2, width: 7, bend: 0.08, color: `rgb(${col})` }); fx.spark(tg.x, tg.y, { n: 10, color: `rgb(${col})`, speed: 220, gravity: 200 }); }
         fx.glow(tg.x, tg.y, { r: 70, life: 0.35, color: col }); return;
       }
-      if (ev.cls === 'bow') { fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: kind === 'aim' ? 5 : 3, bend: 0 }); return; }
+      if (SHOOTS[ev.cls] && !ev.dry) {        // virote da besta: risco mais grosso e claro, poeira no peito (pesa 1,6 golpe)
+        const xb = ev.cls === 'xbow'; fx.slash(t.x, t.y, tg.x, tg.y, { life: xb ? 0.11 : 0.14, width: xb ? 6 : kind === 'aim' ? 5 : 3, bend: 0, color: xb ? '#f3e6c4' : undefined });
+        if (xb) { fx.spark(tg.x, tg.y, { n: 8, color: '#d6c8a8', speed: 220, gravity: 260 }); AoB.Engine.shake(0.18); } return; }
       const tr = TRAIL[kind];
       if (tr) fx.slash(t.x + bk * tr[0], t.y + tr[1], t.x, t.y + 6, { life: 0.2, width: heavy ? 14 : 9, bend: tr[2], color: '#fff6dc' });
       else fx.slash(t.x - bk * 54, t.y + 2, t.x, t.y, { life: 0.14, width: heavy ? 8 : 5, bend: 0, color: '#fff6dc' });
@@ -314,7 +349,7 @@
     /** Tempos intermediários de um golpe de vários tempos: cada facada, cada flecha e o primeiro corte do X aparecem e soam. */
     function swingBeat(p, side, kind, ev) {
       const t = p.anchor('tip', 1), tg = chestOf(side === 'p' ? 'e' : 'p'), bk = p.facing;
-      if (ev.cls === 'bow') { fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: 3, bend: 0 }); AoB.Audio.play('arrow_shot', { vol: 0.7, rate: 0.95 + Math.random() * 0.1 }); return; }
+      if (SHOOTS[ev.cls] && !ev.dry) { fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: 3, bend: 0 }); AoB.Audio.play('arrow_shot', { vol: 0.7, rate: (ev.cls === 'xbow' ? 0.72 : 0.95) + Math.random() * 0.1 }); return; }
       if (kind === 'xcut') fx.slash(t.x - bk * 60, t.y - 60, t.x, t.y + 6, { life: 0.2, width: 9, bend: 0.35, color: '#fff6dc' });
       else { fx.slash(t.x - bk * 44, t.y + 2, t.x, t.y, { life: 0.12, width: 5, bend: 0, color: '#fff6dc' }); fx.spark(t.x, t.y, { n: 4, speed: 160, life: 0.25 }); }
       AoB.Audio.play(SWING_SND[ev.cls] || 'swing_light', { vol: 0.55, rate: 1.05 + Math.random() * 0.15 });
@@ -342,8 +377,10 @@
         case 'attack': {
           if (ev.cls === 'throw') { throwEvent(ev, p, side); break; }
           impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
-          const magic = SPELL_KINDS.has(kind); if (magic) incant(p, side, ev.skill); const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[ev.cls] || 'swing_light'));
-          AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: side === 'p' ? -0.2 : 0.2 }); if (magic) AoB.Audio.play('cast', { vol: 0.5 });
+          const magic = SPELL_KINDS.has(kind); if (magic) incant(p, side, ev.skill); const scls = ev.dry ? 'staff' : ev.cls;
+          const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[scls] || 'swing_light'));
+          AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: side === 'p' ? -0.2 : 0.2, rate: scls === 'xbow' ? 0.72 : 1 }); if (magic) AoB.Audio.play('cast', { vol: 0.5 });
+          if (scls === 'xbow') AoB.Audio.play('latch', { vol: 0.55, rate: 1.7 });       // a trava da besta solta antes da corda (som de trinco, agudo)
           if (sk && sk.dash) fx.dust(p.anchor('feet', 1).x, p.y, 8);
           p.attack(kind, { speed: heavy && !SKILL_SWING[ev.skill] && kind !== R.HEAVY_SWING[ev.cls] ? 0.78 : 1, heavy, onDone: () => { p.spell = null; }, onBeat: () => swingBeat(p, side, kind, ev), onHit: () => { impacted = true; swingFx(p, side, kind, ev, heavy, magic); } });
           waitFor = () => impacted || p.state !== 'swing'; hitCount = 0; break;
@@ -415,7 +452,21 @@
         case 'thorns': { disp[ev.dst].hp = ev.hp; syncSide(ev.dst); fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: '#ffb36a', size: 22 }); break; }
         // troca de arma no meio da luta (fase de chefe: a Almirante larga o tridente e saca sabre e broquel): o boneco faz o gesto de usar,
         // a arma nova aparece na mão com um brilho de metal e o som de equipar; o resto do equipamento fica como estava
-        case 'swap': { const f = ev.side === 'p' ? hero : foe, ench = p.equip.ench; p.equip = Object.assign(R.equipLook(f.equip, null, f.runes), { ench });
+        // arma secundária (#116): a mão de trás busca a peça nas costas (ou no chão, depois do chicote) e o nome dela sobe curto
+        case 'ammo': { const am = ev.max; if (ev.left === 0) p.equip.dry = true; if (ev.left > 0 && (am <= 3 || ev.left <= 3)) fx.text(headOf(ev.side).x + p.facing * 34, headOf(ev.side).y - 14, `${ev.left} ${ev.cls === 'xbow' ? (ev.left > 1 ? 'virotes' : 'virote') : (ev.left > 1 ? 'flechas' : 'flecha')}`, { color: '#e6d9b8', size: 15, life: 0.8 }); break; }
+        case 'swap': if (ev.alt !== undefined || ev.pickup) {
+          const f = ev.side === 'p' ? hero : foe; p.equip = Object.assign(R.equipLook(f.equip, null, f.runes), { ench: f.enchant || null, dry: !!f.dry });
+          p.attack('use', {}); const c0 = chestOf(side), w = D.item(f.equip.weapon);
+          fx.spark(c0.x + p.facing * 20, c0.y - 10, { n: 10, color: '#e8eef6', speed: 140, gravity: 220, life: 0.45, spread: 2.6, dir: -1.57 });
+          if (ev.pickup) { fx.dust(p.anchor('feet', 1).x + p.facing * 18, p.y, 6); AoB.Audio.play('pickup', { vol: 0.8 }); AoB.Audio.play('equip', { vol: 0.9, delay: 0.12 }); }
+          else { AoB.Audio.play('bag_rummage', { vol: 0.55 }); AoB.Audio.play('equip', { vol: 0.95, delay: 0.1 }); }
+          const nm = ev.pickup ? 'Pegou a arma' : w ? (D.weaponClasses[w.cls] || {}).name || w.name : 'Punhos';
+          fx.text(headOf(side).x, headOf(side).y - 10, nm + (ev.max && ev.ammo != null ? ` ${ev.ammo}/${ev.max}` : ''), { color: '#e8eef6', size: 20 });
+          if (side === 'p' && AoB.Tips) AoB.Tips.done('combat_swap');
+          wait = 0.5; break;
+        } // sem alt/pickup: a troca de fase de chefe (abaixo), que já existia
+        // falls through
+        case 'swap_phase': { const f = ev.side === 'p' ? hero : foe, ench = p.equip.ench; p.equip = Object.assign(R.equipLook(f.equip, null, f.runes), { ench });
           p.attack('use', {}); const c0 = chestOf(side); fx.spark(c0.x + p.facing * 26, c0.y, { n: 16, color: '#e8eef6', speed: 160, gravity: 220, life: 0.5, spread: 3.2, dir: -1.57 }); fx.glow(c0.x + p.facing * 26, c0.y, { r: 60, life: 0.4, color: '230,236,246' });
           AoB.Audio.play('equip', { vol: 1 }); AoB.Audio.play('swing_light', { vol: 0.5, rate: 0.85 }); wait = 0.55; break; }
         case 'phase': { setTelegraph(false); UI.banner(ev.banner, ev.sub, { kind: 'crimson', ms: 2400, sound: 'drum_deep' }); fx.flash('#ff3a2a', 0.2, 260); AoB.Engine.shake(0.6); AoB.Engine.punchZoom(1); arena.roar(1); AoB.Audio.play('gasp', { vol: 0.8 }); wait = 1.1; break; }
@@ -628,6 +679,21 @@
       if (ev.id === 'espelho_solar') { const c0 = chestOf(ev.side), t0 = headOf(ev.dst); fx.flash('#fff6d0', 0.35, 260); fx.glow(c0.x, c0.y, { r: 140, life: 0.5, color: '255,236,170' });
         fx.slash(c0.x, c0.y - 20, t0.x, t0.y, { color: '#fff3c4', life: 0.3 }); AoB.Audio.play('mirror_chime', { vol: 0.7, rate: 1.35 }); puppetOf(ev.dst).setState('hurt'); wait = Math.max(wait, 0.5); return; }
       if (LIN_FX[ev.id]) { LIN_FX[ev.id](ev); return; }
+      // Chicote (#116): a arma do rival voa da mão; ele luta de punhos até gastar uma vez para pegar do chão
+      if (ev.id === 'desarme') { const pt = puppetOf(ev.foe), c0 = chestOf(ev.foe), h0 = headOf(ev.foe), w = D.item(ev.weapon);
+        pt.equip = Object.assign({}, pt.equip, { cls: 'fist', wArt: 'fist', wId: null, wTier: 0, ench: null }); pt.setState('hurt');
+        fx.spark(c0.x, c0.y - 10, { n: 14, color: '#e8eef6', speed: 300, gravity: 420, life: 0.55, spread: 1.4, dir: -1.57 - pt.facing * 0.6 });
+        fx.dust(pt.anchor('feet', 1).x - pt.facing * 46, pt.y, 8);
+        fx.text(h0.x, h0.y - 30, 'Desarmado!', { color: '#ffb36a', size: 24 }); AoB.Audio.play('clash', { vol: 0.8, rate: 1.2 }); AoB.Audio.play('whiff', { vol: 0.6, delay: 0.05 });
+        AoB.Audio.play('rubble', { vol: 0.35, rate: 1.3, delay: 0.32 }); UI.caption((ev.foe === 'p' ? 'Você perdeu ' : 'O rival perdeu ') + (w ? w.name : 'a arma'));
+        wait = Math.max(wait, 0.5); return; }
+      // Tocha (#116): acesa diante de uma criatura da noite, a criatura recua do fogo e perde a regra dela enquanto a chama estiver na mão
+      if (ev.id === 'tocha' || ev.id === 'tocha_off') { const h = puppetOf(ev.side).anchor('tip', 1), c0 = chestOf(ev.foe), on = ev.id === 'tocha';
+        if (on) { fx.glow(h.x, h.y, { r: 110, life: 0.6, color: '255,160,70' }); fx.spark(h.x, h.y, { n: 12, color: '#ffb35a', dir: -1.57, spread: 1, speed: 160, gravity: -80 });
+          puppetOf(ev.foe).setState('dodge'); fx.text(headOf(ev.foe).x, headOf(ev.foe).y - 26, 'Recua do fogo', { color: '#ffb35a', size: 20 }); AoB.Audio.play('fire', { vol: 0.7 }); AoB.Audio.play('growl', { vol: 0.45, rate: 1.2, delay: 0.1 });
+          UI.caption('A criatura perde a força dela perto da chama'); wait = Math.max(wait, 0.45); }
+        else { fx.text(c0.x, headOf(ev.foe).y - 26, 'Sem o fogo por perto', { color: '#cfc4ad', size: 16 }); }
+        return; }
       // Encantamento Fixo: o disparo deixou mais uma Marca do Osso — anel cor de osso e a contagem acima da cabeça
       if (ev.id === 'fixo') { const t0 = headOf(ev.dst), c0 = chestOf(ev.dst), col = FIX_COL[ev.tag] || '#e6dcc2';
         fx.ring(c0.x, c0.y, { r1: 70, color: '#e6dcc2', life: 0.35, width: 3 }); fx.text(t0.x + 30, t0.y - 34, `Marca ×${ev.n || 1}`, { color: col, size: 16 });
@@ -643,7 +709,7 @@
     }
     function hitEvent(ev) {
       const d = puppetOf(ev.dst), a = puppetOf(ev.src), dd = disp[ev.dst], sk = D.skills[ev.skill] || { id: 'strike' };
-      const cls = (ev.src === 'p' ? hero : foe).d.W.cls, magic = sk.stat === 'int' || sk.kind === 'cast';
+      const W0 = (ev.src === 'p' ? hero : foe).d.W, cls = W0.dry ? 'staff' : W0.cls, magic = sk.stat === 'int' || sk.kind === 'cast';
       const frac = ev.real / Math.max(1, dd.hpMax), heavy = !!sk.heavy || frac > 0.2, weight = clamp(frac * 3.2 + (ev.crit ? 0.35 : 0) + (sk.heavy ? 0.3 : 0), 0.15, 1);
       const c = chestOf(ev.dst);
       // multi-golpe: cada golpe extra espera um instante, com sua própria batida
@@ -751,7 +817,7 @@
       // entrada
       if (phase === 'input') {
         const I = AoB.Input; if (I.blocked) return;
-        const map = [['confirm', { type: 'strike', id: 'strike' }], ['left', { type: 'retreat', id: 'retreat' }], ['right', { type: 'advance', id: 'advance' }], ['up', { type: 'hold', id: 'hold' }], ['down', { type: 'guard', id: 'guard' }], ['throw', { type: 'throw', id: 'throw' }]];
+        const map = [['confirm', { type: 'strike', id: 'strike' }], ['left', { type: 'retreat', id: 'retreat' }], ['right', { type: 'advance', id: 'advance' }], ['up', { type: 'hold', id: 'hold' }], ['down', { type: 'guard', id: 'guard' }], ['throw', { type: 'throw', id: 'throw' }], ['swap', { type: 'swap', id: 'swap' }]];
         for (const [act, a] of map) if (I.pressed(act)) { doAction(a, hud.btns.find(b => b._o.action.type === a.type)); return; }
         B.p.skills.forEach((id, i) => { if (i < 6 && I.pressed('skill' + (i + 1))) doAction({ type: 'skill', id }, hud.btns.find(b => b._o.action.id === id)); });
         if (I.pressed('item')) doAction({ type: 'items' });
@@ -764,6 +830,9 @@
         T.first('combat_range');
         if (B.e.charging) T.first('combat_telegraph');
         if (B.e.status && B.e.status.exposed) T.first('combat_exposed');
+        // arma secundária (#116): a dica de trocar só quando a troca está valendo; sem munição e desarmado, na hora
+        { const sw = C().options(B, B.p).find(o => o.type === 'swap');
+          if (B.p.disarmed) T.first('combat_disarmed'); else if (B.p.dry) T.first('combat_dry'); else if (sw && sw.ok && B.round >= 1) T.first('combat_swap'); }
         { const rt = C().options(B, B.p).find(o => o.type === 'retreat'); if (rt && rt.shove && rt.ok) T.first('combat_shove'); }
         const st = B.p.style && D.styles[B.p.style]; if (st && st.res && st.res.max && B.p.res >= st.res.max) T.first('combat_resource', { res: st.res.name, how: st.res.desc });
         const bag = B.p.bag || {};

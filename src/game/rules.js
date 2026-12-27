@@ -68,7 +68,7 @@
   /** Estatísticas derivadas do lutador (sem estados temporários; o combate soma o que for dinâmico). */
   Game.derive = function (f) {
     const pass = Game.passives(f), eq = f.equip || {};
-    const W = Game.item(eq.weapon) || BARE, off = Game.item(eq.offhand), body = Game.item(eq.body), head = Game.item(eq.head), charm = Game.item(eq.charm);
+    const W = Game.handWeapon(f), off = Game.item(eq.offhand), body = Game.item(eq.body), head = Game.item(eq.head), charm = Game.item(eq.charm);
     // os cinco espaços que vieram depois (luvas, calças, botas, arremesso, anel): saves e rivais antigos chegam sem eles
     const hands = Game.item(eq.hands), legs = Game.item(eq.legs), feet = Game.item(eq.feet), thrown = Game.item(eq.ranged), ring = Game.item(eq.ring);
     const at = {}; for (const k of D.attrs) at[k] = (f.attrs[k] || 0) + (pass.attrs[k] || 0) + ((off && off.attrs && off.attrs[k]) || 0);
@@ -79,7 +79,8 @@
     // arma de osso do Rei da Cova (src/game/king.js) sem encantamento: a Praga do Rei fica no lugar dele
     else if (W.bone && Game.ITEM_RULES.osso_praga) rules.push({ id: 'osso_praga', rt: W.tier || 0, item: W.id, ench: true });
     // criatura (vampiro...) e, mais tarde, linhagem: a regra própria entra como as de item
-    if (f.creature && Game.ITEM_RULES['cr_' + f.creature]) rules.push({ id: 'cr_' + f.creature, rt: 0 });
+    // lit: a Tocha de Guerra do oponente está acesa (src/game/arsenal.js) — a regra da criatura da noite some enquanto ela queimar
+    if (f.creature && !f.lit && Game.ITEM_RULES['cr_' + f.creature]) rules.push({ id: 'cr_' + f.creature, rt: 0 });
     if (f.lineage && Game.ITEM_RULES['ln_' + f.lineage]) rules.push({ id: 'ln_' + f.lineage, rt: 0 });         // src/game/lineage.js
     // vertente (sublinhagem, src/game/sublineages.js): a regra dela vem por cima da linhagem de onde ela brotou
     if (f.sub && Game.ITEM_RULES['sl_' + f.sub]) rules.push({ id: 'sl_' + f.sub, rt: 0 });
@@ -111,9 +112,12 @@
     if (passive && passive.id === 'pes_de_folha') m.moveRet += 1;
     const armor = ((body && body.armor) || 0) + ((head && head.armor) || 0) + ((off && off.armor) || 0) + ((hands && hands.armor) || 0) + ((legs && legs.armor) || 0) + ((feet && feet.armor) || 0);
     const range = W.range.slice(); range[1] += m.rangeMax + (range[1] >= 4 ? m.rangeMaxLong : 0);
+    const shooter = !W.dry && (W.cls === 'bow' || W.cls === 'xbow');      // arco e besta com munição: o tiro (sem munição, é porrete)
     const stat = W.stat || 'for';
     const d = {
       at, W, off, body, head, charm, hands, legs, feet, ring, rules, m, armor, range, stat,
+      // a arma secundária (#116) não vale nada enquanto está nas costas: nem regra, nem dano. Fica aqui só para a interface e a IA
+      alt: Game.item(eq.alt) || null,
       // arremesso: o dano é o da peça + Precisão (a mão que mira), não o da arma; alcance e quantidade crescem com as luvas certas
       // a pistola (src/game/regiontools.js): um tiro só (luva nenhuma dá outro), dano pelo nível de quem atira, falha na chuva (wet)
       thr: thrown ? { id: thrown.id, kind: thrown.kind, name: thrown.name, range: [thrown.range[0], thrown.range[1] + m.throwRange], uses: thrown.single ? 1 : thrown.uses + m.throwsBonus, wet: !!thrown.wet,
@@ -128,8 +132,8 @@
       atk: ((W.dmg || 0) + (at[stat] || 0) * 1.3) * DMG_SCALE,
       spellBase: (6 + f.level * 1.4 + at.int * 1.6) * DMG_SCALE,
       guardRed: 0.5 + ((off && off.guardBonus) || 0) + m.guardBonus + (pass.guardBonus || 0),
-      moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet + (W.cls === 'bow' || W.cls === 'spear' ? 1 : 0),   // armas de distância recuam 3: sem isso é impossível "atirar e sair" (todos andam 2)
-      pass, isShield: !!(off && off.kind === 'shield'), isBow: W.cls === 'bow',
+      moveAdv: 2 + m.moveAdv, moveRet: 2 + m.moveRet + (shooter || W.cls === 'spear' ? 1 : 0),   // armas de distância recuam 3: sem isso é impossível "atirar e sair" (todos andam 2)
+      pass, isShield: !!(off && off.kind === 'shield'), isBow: W.cls === 'bow' && !W.dry,
       // fraquezas: criaturas da noite e linhagens sofrem +25% do elemento oposto (D.weakness)
       // a vertente pode mudar a fraqueza herdada (a Brasa deixa de temer o fogo; o Morto-Vivo passa a temer): src/game/sublineages.js
       weak: (Game.subWeak ? Game.subWeak(f, (D.weakness && D.weakness[f.creature || (f.lineage && D.lineages && D.lineages[f.lineage] && D.lineages[f.lineage].creature)]) || []) : (D.weakness && D.weakness[f.creature || (f.lineage && D.lineages && D.lineages[f.lineage] && D.lineages[f.lineage].creature)]) || []),
@@ -140,12 +144,32 @@
   // ---------- construção de lutadores ----------
   const baseFighter = (side, o) => ({ side, name: o.name, level: o.level, origin: o.origin, culture: o.culture || null, attrs: o.attrs, equip: o.equip, style: o.style || null, nodes: o.nodes || [], skills: o.skills || [], look: o.look || null,
     pos: side === 'p' ? 2 : 7, hp: 0, mp: 0, res: 0, stored: 0, status: {}, cd: {}, guard: false, charging: null, flags: {}, bag: o.bag || {}, ai: o.ai || null, dmgMul: o.dmgMul || 1, hpMul: o.hpMul || 1, defMul: 1, aggr: 0, onHitStatus: null, id: o.id || null, champion: !!o.champion, phases: o.phases || [] });
+  /** A arma que está NA MÃO agora, como a conta da luta a vê: punhos se o Chicote a arrancou; porrete se o arco/besta ficou sem
+   *  munição; a peça única com o dano do nível de quem segura. (src/game/arsenal.js monta o porrete e as peças únicas.) */
+  Game.handWeapon = function (f) {
+    const W = Game.item(f.equip && f.equip.weapon) || BARE;
+    if (f.disarmed) return BARE;
+    if (f.dry && D.ammoOf(W) && Game.dryClub) return Game.dryClub(W);
+    if (W.scale) return Object.assign({}, W, { dmg: Math.max(W.dmg, Math.round(D.weaponDmg[Game.tierOf(f.level || 1)] * W.scale)) });
+    return W;
+  };
+  /** Refaz a conta no meio da luta (troca de arma, arma arrancada, munição acabou, fase de chefe) sem mexer no resto: a vida que
+   *  falta continua faltando, a mana não passa do teto, a esquiva perdida para a fadiga continua perdida e as regras do LUGAR
+   *  (covil, subregião, presságio, aliado — empurradas pela cena, place: true) continuam valendo. */
+  Game.rederive = function (f) {
+    const old = f.d, lost = old.hpMax - f.hp, keep = old.rules.filter(r => r.place);
+    f.d = Game.derive(f); f.d.hpMax = Math.round(f.d.hpMax * f.hpMul); f.hp = Math.max(1, f.d.hpMax - lost); f.mp = Math.min(f.mp, f.d.mpMax);
+    for (const r of keep) if (!f.d.rules.some(x => x.id === r.id)) f.d.rules.push(r);
+    if (f.dodgeK) f.d.dodge *= f.dodgeK;
+    return f;
+  };
   Game.finalize = function (f) { f.d = Game.derive(f); f.d.hpMax = Math.round(f.d.hpMax * f.hpMul); f.hp = f.hp > 0 ? Math.min(f.hp, f.d.hpMax) : f.d.hpMax; f.mp = f.mp > 0 ? Math.min(f.mp, f.d.mpMax) : f.d.mpMax; return f; };
 
   Game.fighterFromHero = function (hero) {
     const f = baseFighter('p', { name: hero.name, level: hero.level, origin: hero.origin, culture: hero.culture || null, attrs: AoB.clone(hero.attrs), equip: AoB.clone(hero.equipment), style: hero.styleId, nodes: (hero.styleNodes || []).slice(), skills: Game.loadoutOf(hero), look: hero.look, bag: AoB.clone(hero.inventory || {}) });
     f.hp = 0; f.mp = 0; f.rested = !!(hero.rested > 0);
     f.enchant = Game.enchantOf ? Game.enchantOf(hero, hero.equipment.weapon) : null;
+    f.altEnchant = Game.enchantOf && hero.equipment.alt ? Game.enchantOf(hero, hero.equipment.alt) : null;   // vai para a mão na troca (Game.Combat: swap)
     f.runes = Game.heroRunes ? Game.heroRunes(hero) : [];
     f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice(); f.blessed = (hero.blessed || 0) > 0;
     f.sub = hero.sub || null; f.fx = (hero.fx || []).map(x => x.id);
@@ -174,9 +198,11 @@
     // rival da linhagem do Sangue (Krag): árvore sorteada pelo id, igual em todo save (a liga é a mesma para todos)
     if (Game.foeTree && def.lineage === 'sangue' && !def.linNodes && D.rivals && D.rivals[def.id]) def = Game.foeTree(null, Object.assign({}, def, { skills: def.skills.slice() }), 'sangue', def.id);
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin, def.culture);
-    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null }, style: def.style || null,
+    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null,
+        // arma secundária: a do def (rivais escolhidos à mão) ou a que o montador sorteia pela força (src/game/arsenal.js); null = nenhuma
+        alt: def.alt !== undefined ? def.alt : (Game.autoAlt ? Game.autoAlt(def) : null) }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [], bag: Game.foeBag(def) });
-    f.hpBonus = 0; f.enchant = def.enchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice();
+    f.hpBonus = 0; f.enchant = def.enchant || null; f.altEnchant = def.altEnchant || null; f.creature = def.creature || null; f.runes = (def.runes || []).slice();
     // linhagem do rival (o druida da Clareira é da Natureza, a xamã do Fosso das Sombras): só o dom da linhagem (a regra ln_*), sem nós
     f.lineage = def.lineage || null; f.linNodes = (def.linNodes || []).slice();
     f.sub = def.sub || null;          // guardião de rito de vertente (src/game/sublineages.js): a regra sl_* vem com ele

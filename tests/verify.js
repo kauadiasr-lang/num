@@ -1943,12 +1943,12 @@ section('armas desenhadas', () => {
     set: (o, k, v) => { if ((k === 'shadowBlur' && v > 0) || (k === 'filter' && v !== 'none')) bad.push(k); log.push(k + '=' + v); o[k] = v; return true; } });
     return { c, log, fills, bad }; };
   const W = Object.values(D.items).filter(i => i.slot === 'weapon');
-  ok('40 armas no catálogo (8 tipos × 5 níveis)', W.length === 40);
+  ok('48 armas no catálogo (9 tipos × 5 níveis + 3 peças únicas da mão secundária)', W.length === 48, W.length);
   const sigs = new Map(), noArt = [], grad = [], tips = {};
   for (const it of W) {
     const f = fake();
     if (it.cls === 'fist') RW.fist(f.c, it.tier, { x: 0, y: 0, kx: -17, ky: 0 }, false);
-    else { if (!RW.has(it.cls, it.tier)) noArt.push(it.id); tips[it.id] = RW.draw(f.c, it.cls, it.tier, { t: 1.3 }, { glow: 0, draw: 0, wa: 0 }); }
+    else { const art = it.art || it.cls; if (!RW.has(art, it.tier)) noArt.push(it.id); tips[it.id] = RW.draw(f.c, art, it.tier, { t: 1.3 }, { glow: 0, draw: 0, wa: 0 }); }   // art: desenho próprio da peça única
     if (f.fills.length < 3) noArt.push(it.id + '(' + f.fills.length + ' peças)');
     if (f.bad.length) grad.push(it.id + ':' + f.bad.join('/'));
     const shape = f.fills.map(q => q.p.map(v => v.map(n => Math.round(n * 2)).join(',')).join(' ')).join('|');   // só a forma (pontos dos contornos), sem cor
@@ -1959,7 +1959,7 @@ section('armas desenhadas', () => {
     }
   }
   ok('toda arma tem desenho próprio com 3+ peças pintadas', noArt.length === 0, noArt);
-  ok('40 desenhos diferentes (nenhum repete outro com outra cor)', sigs.size === 40, [...sigs.values()].filter(v => v.length > 1));
+  ok('48 desenhos diferentes (nenhum repete outro com outra cor)', sigs.size === 48, [...sigs.values()].filter(v => v.length > 1));
   ok('traço do rascunho: nenhum degradê, sombra borrada ou filtro', grad.length === 0, grad);
   const sp = W.filter(i => i.cls === 'spear');
   ok('lança: a peça mais à frente começa depois de x=45 (a ponta de metal no fim da haste, não na mão)', sp.every(i => tips[i.id + ':ponta'].x0 > 45), sp.map(i => tips[i.id + ':ponta']));
@@ -1969,7 +1969,7 @@ section('armas desenhadas', () => {
   ok('espadas crescem com o nível (gládio de treino o menor)', [0, 1, 2, 3].every(t => tips['w_sword_' + t] <= tips['w_sword_' + (t + 1)]));
   // ligações no desenho do lutador: o desenho novo é o usado, e as armas de punho aparecem nas DUAS mãos
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), glad = src('src/render/gladiator.js'), body = src('src/render/body.js'), boot = src('src/boot.js'), ico = src('src/core/icons.js');
-  ok('_weapon desenha pelo arquivo novo', /RW && RW\.has\(cls, wt\)\) tipX = RW\.draw\(/.test(glad));
+  ok('_weapon desenha pelo arquivo novo (pelo desenho da peça, que pode não ser o da classe)', /RW && RW\.has\(art, wt\)\) tipX = RW\.draw\(c, art/.test(glad) && /const art = this\.equip\.wArt \|\| cls/.test(glad));
   ok('equipLook leva o id da arma (sem arma: mão nua, sem peça de punho)', /wId: w \? w\.id : null/.test(glad) && /eq\.cls === 'fist' && eq\.wId/.test(body));
   ok('peças de punho nos dois antebraços', /n === 'armB_lo' \|\| n === 'armF_lo'/.test(body) && /rig\.hand : rig\.bhand/.test(body));
   ok('boot carrega weapons.js depois de hair.js e antes de fx.js', /'src\/render\/hair\.js', 'src\/render\/weapons\.js', 'src\/render\/fx\.js'/.test(boot));
@@ -2147,7 +2147,8 @@ section('subregiões e vertentes', () => {
   G.grantSub(st, 'zumbi');
   ok('Morto-Vivo: ninguém ataca, o mercado abre e a compra cobra', cast.every(c => !G.regionHostile(st, 'necropole', c)) && !G.regionShop(st, 'mortos').gated && (g0 => G.regionBuy(st, 'mortos', 3).ok && st.hero.gold < g0)(st.hero.gold));
   // (as que são prêmio — o Pente de Costela do Rei da Cova — não se compram: saem de quem as dá, e dizem quem é)
-  ok('as peças "excl" só se compram nas lojas das subregiões (prêmio não se compra em lugar nenhum)', Object.keys(D.items).filter(k => D.items[k].excl).every(k => D.items[k].prize ? !Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k)) : Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
+  // (as peças únicas da mão secundária também são excl — nunca entram em sorteio —, mas têm prateleira própria numa cidade: seção #116)
+  ok('as peças "excl" só se compram nas lojas das subregiões (prêmio não se compra em lugar nenhum)', Object.keys(D.items).filter(k => D.items[k].excl && !D.items[k].unique).every(k => D.items[k].prize ? !Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k)) : Object.values(D.regionShops).some(S => S.stock.some(e => e.id === k))));
   // os dons prometidos no texto
   st = mk('natureza'); st.world.day = (() => { for (let d = 1; d < 40; d++) { st.world.day = d; if (G.wolfNight(st)) return d; } return 1; })();
   const wolves = G.regionCast(st, 'uivos'); const hostileBefore = wolves.some(c => G.regionHostile(st, 'uivos', c));
@@ -2737,18 +2738,21 @@ section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio 
   const nn = mk(); kills(nn, 2); nn.world.day += 1; const kn = kill(nn);
   ok('Porta 1: a contagem recomeça na noite seguinte', kn.king.kills === 1 && !kn.king.called, kn);
   ok('Porta 1: o morto vencido por um Morto-Vivo não conta', kill(mk({ zumbi: true })).king === undefined);
-  // quem não pode carregar a vertente: Ajoelhar não existe; perder dá Mordida Real (cura pela metade por 3 dias)
-  ok('Ajoelhar: sem Sangue nem Sombras, o Rei não aceita (null)', G.kingKneel(a) === null && !G.kingCanTurn(a.hero));
+  // pedido do jogador: "se você matar 3 zumbis não deveria ser possível negar a luta com ele" — sem Ajoelhar, sem Fugir: ele sai batendo
+  ok('Porta 1: não há como recusar (nem Ajoelhar nem Fugir); perder dá Mordida Real (cura pela metade por 3 dias)', G.kingKneel === undefined && !G.kingCanTurn(a.hero));
+  { const rsrc = fs.readFileSync(path.join(__dirname, '..', 'src/ui/regions.js'), 'utf8');
+    ok('Porta 1: depois do 3º morto o Rei vem direto para a luta, com o primeiro golpe (charged), sem janela de escolha',
+      /if \(Game\.kingCalled\(state\)\) \{ kingComes\(ctx\); return; \}/.test(rsrc) && /ctx\.fight\(Object\.assign\(\{\}, foe, \{ charged: true \}\), \{ stay: true \}\)/.test(rsrc)
+      && /if \(w\.ok && w\.door === 'kills'\) \{ kingComes\(ctx\); return; \}/.test(rsrc) && !/'Ajoelhar'|'Fugir'/.test(rsrc)); }
   const lose = G.kingAfter(a, G.kingFight(a), 'lose');
   const fb = G.fighterFromHero(a.hero);
   ok('Derrota (vivo, não pode virar): Mordida Real por 3 dias, a cura cai pela metade', lose.bite === 3 && !a.hero.sub && fb.d.rules.some(r => r.id === 'mordida_real') && fb.d.m.healMul <= -0.5, [lose, fb.d.m.healMul]);
   ok('Uma luta por noite: depois dela a tampa só abre na próxima', !G.kingWhy(a).ok && /esta noite/.test(G.kingWhy(a).why), G.kingWhy(a));
   a.world.day += 3; G.refreshWorld(a); const still = G.kingBitten(a.hero); a.world.day += 1; G.refreshWorld(a);
   ok('Mordida Real: ainda vale no 3º dia, passa no 4º', still && !G.kingBitten(a.hero) && !G.fighterFromHero(a.hero).d.rules.some(r => r.id === 'mordida_real'));
-  // quem pode: Ajoelhar vira Morto-Vivo de graça (sem gastar Terra de Cova), com a meia árvore
-  const s = mk({ lin: 'sombras' }); s.hero.mats.terra_cova = 3; kills(s, 3); const tc0 = s.hero.mats.terra_cova;      // 3 + 1 por morto vencido
-  const kn2 = G.kingKneel(s), lockE = G.subNodeLock(s.hero, D.linNodes.zb_estouro), lockC = G.subNodeLock(s.hero, D.linNodes.zb_carne);
-  ok('Ajoelhar (Sombras): vira Morto-Vivo sem rito e sem custo (as 3 Terras de Cova ficam)', kn2 && kn2.sub === 'zumbi' && s.hero.sub === 'zumbi' && s.hero.mats.terra_cova === tc0 && tc0 === 6, [kn2, s.hero.mats, tc0]);
+  // Morto-Vivo pelo rito da Rainha (sem a bênção do Rei): a meia árvore
+  const s = mk({ lin: 'sombras' }); const kn2 = G.grantSub(s, 'zumbi', { free: true }), lockE = G.subNodeLock(s.hero, D.linNodes.zb_estouro), lockC = G.subNodeLock(s.hero, D.linNodes.zb_carne);
+  ok('Rito da Rainha (Sombras): vira Morto-Vivo com a meia árvore', kn2 && s.hero.sub === 'zumbi' && G.kingHalf(s.hero), [kn2, s.hero.sub]);
   // pedido do jogador: quem chega pela porta dos 3 mortos e PERDE não vira zumbi — nem quem poderia carregar a Carne Morta
   { const sl = mk({ lin: 'sombras' }); kills(sl, 3); const r = G.kingAfter(sl, G.kingFight(sl), 'lose'), sy = mk({ lin: 'sangue' }); kills(sy, 3); const ry = G.kingAfter(sy, G.kingFight(sy), 'yield');
     ok('Porta 1, derrota (Sombras, que poderia virar): continua vivo, sem vertente e sem meia árvore; leva a Mordida Real', !r.sub && !sl.hero.sub && !G.kingHalf(sl.hero) && r.bite === 3, r);
@@ -2878,6 +2882,173 @@ section('Arma de osso do Rei: a cópia, a queda e o Encantamento Fixo', () => {
   // vender a última cópia leva o encantamento junto (comprar de novo… não dá: osso não se vende em loja)
   const sv = mk(); G.kingAfter(sv, G.kingFoe(sv), 'win'); sv.hero.bag.splice(sv.hero.bag.indexOf('ob_w_sword_2'), 1); G.forgetItem(sv.hero, 'ob_w_sword_2');
   ok('Venda: sem a peça, o encantamento e a runa dela somem', !sv.hero.enchants.ob_w_sword_2 && !sv.hero.runes.ob_w_sword_2);
+});
+
+section('Arma secundária: espaço, troca que gasta o turno, munição, peças únicas e os oponentes', () => {
+  // ---- dados ----
+  ok('Espaço: aceita arco, besta e peça única; recusa espada, martelo, escudo e nada', D.altOk(D.items.w_bow_2) && D.altOk(D.items.w_xbow_0) && D.altOk(D.items.ua_chicote)
+    && !D.altOk(D.items.w_sword_2) && !D.altOk(D.items.w_hammer_4) && !D.altOk(D.items.s_1) && !D.altOk(null));
+  ok('Munição: arco 10, besta 3; o Arco do Sopro e as armas de perto não contam', D.ammoOf(D.items.w_bow_3) === 10 && D.ammoOf(D.items.w_xbow_2) === 3 && D.ammoOf(D.items.ua_sopro) === null && D.ammoOf(D.items.w_sword_1) === null);
+  const xb = [0, 1, 2, 3, 4].map(t => D.items['w_xbow_' + t]);
+  ok('Besta: 5 níveis, dano subindo, alcance 2–6, tiro ×1,6 e 35% de perfuração', xb.every(Boolean) && xb.every((it, i) => !i || it.dmg > xb[i - 1].dmg) && xb.every(it => it.range[0] === 2 && it.range[1] === 6 && it.shot === 1.6 && it.pierce === 0.35), xb.map(i => i && i.dmg));
+  const U = ['ua_chicote', 'ua_tocha', 'ua_sopro'].map(id => D.items[id]);
+  ok('Peças únicas: 3, exclusivas (fora de saque e sorteio), cada uma com cidade, loja e regra próprias', U.every(it => it && it.unique && it.excl && it.alt && it.city && it.shop && G.ITEM_RULES[it.rule]) && new Set(U.map(u => u.rule)).size === 3);
+
+  // ---- save, equipar e lojas ----
+  const st0 = bots.heroAt('danca', 20, 31), h0 = st0.hero;
+  ok('Herói novo: espaço da secundária vazio', G.newHero({ name: 'Teste', origin: 'humano', alloc: { for: 2, agi: 2, int: 1, def: 1, pre: 1, sor: 1 } }).hero.equipment.alt === null);
+  const old = JSON.parse(JSON.stringify(st0)); delete old.hero.equipment.alt;
+  ok('Save antigo (sem o espaço): carrega com a secundária vazia', G.sanitize(old).hero.equipment.alt === null);
+  h0.equipment.alt = 'w_xbow_2'; ok('Save: a besta nas costas volta igual', G.sanitize(JSON.parse(JSON.stringify(st0))).hero.equipment.alt === 'w_xbow_2');
+  h0.equipment.alt = 'w_sword_2'; ok('Save editado: espada nas costas cai (o espaço só leva o que pode)', G.sanitize(JSON.parse(JSON.stringify(st0))).hero.equipment.alt === null);
+  h0.equipment.alt = null; h0.bag.push('w_bow_2', 'w_sword_3');
+  ok('Equipar: arco vai para as costas; espada não', G.equip(h0, 'w_bow_2', 'alt') && h0.equipment.alt === 'w_bow_2' && !G.equip(h0, 'w_sword_3', 'alt') && h0.bag.includes('w_sword_3'));
+  const w0 = h0.equipment.weapon;
+  ok('Trocar fora da luta: a da mão só vai para as costas se couber lá', D.altOk(D.item(w0)) ? G.swapHands(h0) : !G.swapHands(h0) && h0.equipment.weapon === w0 && h0.equipment.alt === 'w_bow_2');
+  const shopAt = (city, kind, own) => { const s = bots.heroAt('colosso', 40, 5); s.world.city = city; if (own) s.hero.bag.push(own); return G.shopStock(s, kind).map(e => e.id); };
+  const gk = shopAt('gorkhal', 'smith'), pt = shopAt('porto', 'smith'), sy = shopAt('sylvaneth', 'arcane');
+  ok('Lojas: o Chicote em Gorkhal, a Tocha no Porto, o Sopro no Mercado de Sylvaneth — e só lá', gk.includes('ua_chicote') && !gk.includes('ua_tocha') && pt.includes('ua_tocha') && !pt.includes('ua_chicote') && sy.includes('ua_sopro'), [gk, pt, sy]);
+  ok('Lojas: peça única comprada sai da prateleira', !shopAt('gorkhal', 'smith', 'ua_chicote').includes('ua_chicote'));
+  ok('Lojas: uma besta por dia na ferraria, depois do estoque de sempre', gk.filter(id => /^w_xbow_/.test(id)).length === 1 && gk.slice(0, 6).every(id => !/^w_xbow_/.test(id)), gk);
+
+  // ---- a luta ----
+  // a troca pelo motor (o ajudante act() de cima só conhece golpe, guarda, segurar e habilidade)
+  const actSwap = Bx => { Bx.turnOf = 'p'; Bx.turnStarted = true; Bx.waiting = true; return C.act(Bx, { type: 'swap', id: 'swap' }); };
+  const fightWith = (eq, foe, seed = 3) => {
+    const s = bots.heroAt('danca', 20, 41), h = s.hero; Object.assign(h.equipment, eq); h.enchants = Object.assign({}, h.enchants, eq.ench || {}); delete h.equipment.ench;
+    const def = foe || G.quickDuels(s)[1], B = C.create({ hero: G.fighterFromHero(h), foe: G.fighterFromFoe(def), seed, foeDef: def });
+    B.out = []; C.begin(B); C.advance(B); B.out = null; return B;
+  };
+  const mine = () => ({ name: 'Treino', level: 20, origin: 'humano', weapon: 'w_sword_2', body: 'b_light_2', profile: { for: 3, agi: 1, def: 3, pre: 2, int: 0, sor: 1 }, skills: [], ai: 'bruto', alt: null });
+  let B = fightWith({ weapon: 'w_sword_2', alt: 'w_bow_2', ench: { w_sword_2: 'fogo' } }, mine());
+  const sw = C.options(B, B.p).find(o => o.type === 'swap');
+  ok('Luta: com secundária, o botão Trocar aparece e está livre', sw && sw.ok && sw.to === 'w_bow_2', sw);
+  const r0 = B.round; B.extraUsed.p = false; B.p.d.m.extraAct = 999;            // Agilidade de sobra: mesmo assim a troca encerra a vez
+  let out = actSwap(B) || [];
+  ok('Troca: a arco vem para a mão, a espada vai para as costas, e a vez passa (sem "Age de novo!")', B.p.equip.weapon === 'w_bow_2' && B.p.equip.alt === 'w_sword_2' && B.p.d.W.id === 'w_bow_2' && !B.waiting && !out.some(e => e.t === 'initiative'), [B.p.equip, out.map(e => e.t)]);
+  ok('Troca: o encantamento viaja com a peça (a espada leva o fogo para as costas)', B.p.enchant === null && B.p.altEnchant === 'fogo', [B.p.enchant, B.p.altEnchant]);
+  ok('Troca: a aljava cheia (10) vem com o arco', B.p.ammo.w === 10 && B.p.ammo.a === null, B.p.ammo);
+  const noAlt = fightWith({ weapon: 'w_sword_2', alt: null }, mine());
+  ok('Sem secundária: nada de botão Trocar', !C.options(noAlt, noAlt.p).some(o => o.type === 'swap'));
+  noAlt.p.equip.alt = 'w_bow_1'; noAlt.p.status.stun = { turns: 1, stacks: 1 };
+  ok('Atordoado: a troca fica travada (e diz por quê)', !C.swapLegal(noAlt, noAlt.p).ok && /Atordoado/.test(C.swapLegal(noAlt, noAlt.p).why));
+
+  // munição: cada tiro gasta, o último vira porrete
+  const shoot = (Bx, n) => { const evs = []; for (let i = 0; i < n && !Bx.over; i++) { Bx.e.hp = Bx.e.d.hpMax; evs.push(...act(Bx, 'strike', { p: 0, e: 4 })); } return evs; };
+  B = fightWith({ weapon: 'w_bow_2', alt: 'w_sword_2' }, mine());
+  let evs = shoot(B, 9);
+  ok('Arco: 9 tiros deixam 1 flecha (o tiro conta mesmo errando)', B.p.ammo.w === 1 && evs.filter(e => e.t === 'ammo').length === 9, B.p.ammo);
+  evs = shoot(B, 1);
+  ok('Arco: a 10ª flecha esvazia — "Sem flechas!" e a arma vira porrete (1 casa, Força, sem regra de tiro)', B.p.dry && B.p.d.W.dry && B.p.d.range[0] === 1 && B.p.d.range[1] === 1 && B.p.d.W.stat === 'for' && !B.p.d.isBow && evs.some(e => e.t === 'text' && /Sem flechas/.test(e.text)), [B.p.d.range, B.p.d.W.stat]);
+  ok('Porrete: 45% do dano do arco', B.p.d.W.dmg === Math.max(1, Math.round(D.items.w_bow_2.dmg * 0.45)));
+  ok('Porrete: de longe não atira mais', !C.strikeLegal(B, B.p).ok);
+  actSwap(B);
+  ok('Arco vazio + troca: a espada volta e o arco vazio vai para as costas (0 flechas guardadas)', B.p.equip.weapon === 'w_sword_2' && !B.p.dry && B.p.ammo.a === 0 && B.p.ammo.w === null, B.p.ammo);
+  const X = fightWith({ weapon: 'w_xbow_2', alt: null }, mine());
+  shoot(X, 3);
+  ok('Besta: 3 virotes e acabou', X.p.ammo.w === 0 && X.p.dry);
+  const X2 = fightWith({ weapon: 'w_xbow_2', alt: null }, mine()); X2.e.status = {}; X2.e.hp = X2.e.d.hpMax;
+  const hitX = act(X2, 'strike', { p: 0, e: 4 }).find(e => e.t === 'hit' && e.dst === 'e');
+  ok('Besta: o tiro sai com a força dela (mult 1,6) e recuo 3', X2.p.d.moveRet === 3 && (!hitX || hitX.skill === 'strike'));
+
+  // Chicote: arranca a arma; pegar do chão gasta a vez
+  B = fightWith({ weapon: 'ua_chicote', alt: null }, mine());
+  const ctx = { B, f: B.p, t: B.e, dmg: 5, skill: { id: 'strike' }, rt: 0 }; B.out = [];
+  G.ITEM_RULES.desarme.onHit(ctx);
+  ok('Chicote: golpe que acerta arranca a arma — o outro luta de punhos', B.e.disarmed && B.e.d.W.cls === 'fist' && B.out.some(e => e.t === 'ench' && e.id === 'desarme'), B.e.d.W.id);
+  const pick = C.options(B, B.e).find(o => o.type === 'swap');
+  ok('Chicote: o botão do desarmado vira "Pegar a arma"', pick && pick.ok && pick.pickup);
+  B.e.disarmed = false; G.rederive(B.e); B.out = []; G.ITEM_RULES.desarme.onHit(ctx);
+  ok('Chicote: arrancou, espera 3 turnos para arrancar de novo', !B.e.disarmed);
+  B.round += 3; G.ITEM_RULES.desarme.onHit(ctx); B.out = null;
+  ok('Chicote: 3 turnos depois arranca de novo', B.e.disarmed);
+  const fistFoe = Object.assign(mine(), { weapon: 'w_fist_2' }), Bf = fightWith({ weapon: 'ua_chicote', alt: null }, fistFoe);
+  G.ITEM_RULES.desarme.onHit({ B: Bf, f: Bf.p, t: Bf.e, dmg: 5, skill: { id: 'strike' }, rt: 0 });
+  ok('Chicote: manopla não sai da mão', !Bf.e.disarmed);
+  const Bp = fightWith({ weapon: 'w_sword_2', alt: null }, mine()); Bp.p.disarmed = true; G.rederive(Bp.p);
+  actSwap(Bp);
+  ok('Pegar a arma: a espada volta para a mão e a vez passa', !Bp.p.disarmed && Bp.p.d.W.id === 'w_sword_2' && !Bp.waiting);
+
+  // Tocha: apaga a regra da criatura da noite; contra gente, nada
+  const vamp = Object.assign(mine(), { name: 'Vampiro de Treino', creature: 'vampiro' });
+  const Bt = fightWith({ weapon: 'ua_tocha', alt: 'w_bow_1' }, vamp);
+  ok('Tocha: acesa na mão, o vampiro perde Sede e Névoa', Bt.e.lit && !Bt.e.d.rules.some(r => r.id === 'cr_vampiro'), Bt.e.d.rules.map(r => r.id));
+  actSwap(Bt);
+  ok('Tocha: guardada nas costas, a regra do vampiro volta', !Bt.e.lit && Bt.e.d.rules.some(r => r.id === 'cr_vampiro'));
+  const Bh = fightWith({ weapon: 'ua_tocha', alt: null }, Object.assign(mine(), { creature: 'cacador' }));
+  ok('Tocha: o caçador da trilha é gente — os laços dele continuam', !Bh.e.lit && Bh.e.d.rules.some(r => r.id === 'cr_cacador'));
+
+  // Arco do Sopro: a mana no lugar da aljava
+  const Bs = fightWith({ weapon: 'ua_sopro', alt: null }, mine()); Bs.p.pos = 0; Bs.e.pos = 4;
+  const cost = G.breathCost(Bs.p);
+  ok('Sopro: cada tiro custa 10% da mana máxima', cost === Math.max(1, Math.round(Bs.p.d.mpMax * 0.1)) && Bs.p.ammo.w === null, [cost, Bs.p.d.mpMax]);
+  Bs.p.mp = cost - 1;
+  ok('Sopro: sem mana, não atira (e diz quanto falta)', !C.strikeLegal(Bs, Bs.p).ok && /Sem fôlego/.test(C.strikeLegal(Bs, Bs.p).why));
+  Bs.p.mp = cost + 5; Bs.p.cd = {}; Bs.turnOf = 'p'; Bs.turnStarted = true; Bs.waiting = true; Bs.e.hp = Bs.e.d.hpMax; C.act(Bs, { type: 'strike', id: 'strike' });
+  ok('Sopro: o tiro paga a mana', Bs.p.mp === 5, Bs.p.mp);
+
+  // rederive: troca não cura nem apaga o lugar
+  const Br = fightWith({ weapon: 'w_sword_2', alt: 'w_bow_2' }, mine());
+  Br.p.d.rules.push({ id: 'en_fogo', rt: 0, place: true }); Br.p.hp = Br.p.d.hpMax - 30; Br.p.dodgeK = 0.5; const dodge0 = Br.p.d.dodge;
+  G.rederive(Br.p);
+  ok('Troca: a vida perdida continua perdida, a regra do lugar fica e o cansaço da esquiva também', Br.p.hp === Br.p.d.hpMax - 30 && Br.p.d.rules.some(r => r.place) && Br.p.d.dodge <= dodge0 * 0.5 + 0.01, [Br.p.hp, Br.p.d.hpMax, Br.p.d.dodge, dodge0]);
+
+  // ---- oponentes ----
+  const pool = []; for (let i = 0; i < 400; i++) pool.push({ id: 'd' + i, name: 'Duelista ' + i, level: 10 + (i % 60), weapon: ['w_sword_2', 'w_axe_2', 'w_hammer_2', 'w_spear_2'][i % 4], league: i % 5 });
+  const byL = [0, 1, 2, 3, 4].map(L => { const g = pool.filter(d => d.league === L); return g.filter(d => G.autoAlt(d)).length / g.length; });
+  ok('Oponentes: Bronze nunca leva secundária; quanto mais forte a categoria, mais levam', byL[0] === 0 && byL[1] < byL[2] && byL[2] < byL[3] && byL[3] < byL[4] && byL[4] > 0.6, byL.map(x => x.toFixed(2)));
+  ok('Oponentes: a mesma secundária para o mesmo oponente (sem sorteio a cada luta)', pool.every(d => G.autoAlt(d) === G.autoAlt(Object.assign({}, d))));
+  ok('Oponentes: só arco ou besta do nível da categoria', pool.every(d => { const a = G.autoAlt(d); return !a || new RegExp(`^w_(bow|xbow)_${d.league}$`).test(a); }));
+  ok('Oponentes: criatura, vertente, súdito, arqueiro e mago de cajado não ganham secundária',
+    [{ creature: 'vampiro' }, { sub: 'zumbi' }, { minion: true }, { weapon: 'w_bow_3' }, { weapon: 'w_staff_3' }].every(x => G.autoAlt(Object.assign({ id: 'z', name: 'Z', level: 60, weapon: 'w_sword_3', league: 4 }, x)) === null));
+  const vex = G.fighterFromFoe(D.rivals.vex);
+  ok('Rivais: Vex leva uma besta nas costas (escrita à mão, como as runas)', vex.equip.alt === 'w_xbow_1' && vex.ammo === undefined);
+  // a IA troca quando o arco da mão secou e há uma lâmina nas costas
+  const dryFoe = Object.assign(mine(), { weapon: 'w_bow_2', alt: 'w_sword_2', ai: 'cauteloso' });
+  const Ba = fightWith({ weapon: 'w_sword_2', alt: null }, dryFoe); Ba.e.ammo.w = 0; Ba.e.dry = true; G.rederive(Ba.e); Ba.p.pos = 3; Ba.e.pos = 4;
+  ok('IA: arco seco e espada nas costas — ela troca', G.AI.choose(Ba, Ba.e).type === 'swap');
+  const Bb = fightWith({ weapon: 'w_sword_2', alt: null }, Object.assign(mine(), { weapon: 'w_hammer_2', alt: 'w_xbow_2', ai: 'cacador' }));
+  Bb.p.pos = 0; Bb.e.pos = 6; Bb.e.flags.swapRound = undefined;            // 6 casas: dentro do alcance da besta (2–6)
+  ok('IA: o caçador de martelo, com o herói longe, troca para a besta', G.AI.choose(Bb, Bb.e).type === 'swap');
+  Bb.p.pos = 6; Bb.e.pos = 7;
+  ok('IA: colado, ele não troca para a besta (ela não atira a 1 casa)', G.AI.choose(Bb, Bb.e).type !== 'swap');
+  // dois arcos (Aelin): colado, com o arco da mão carregado e o das costas seco, ela NÃO troca (o seco é um porrete de 45%)
+  { let swaps = 0; for (let k = 0; k < 20; k++) { const Bc = fightWith({ weapon: 'w_sword_2', alt: null }, Object.assign(mine(), { weapon: 'w_bow_2', alt: 'w_bow_2', ai: 'cacador' }));
+      Bc.e.ammo = { w: 9, a: 0 }; Bc.p.pos = 5; Bc.e.pos = 6; Bc.e.flags.swapRound = undefined; if (G.AI.choose(Bc, Bc.e).type === 'swap') swaps++; }
+    ok('IA: arco carregado na mão e arco seco nas costas, colado — não troca para o seco', swaps === 0, swaps); }
+});
+
+section('Arma secundária na tela: espaço no inventário, botão Trocar, munição, tecla, ícones, avisos e a cena', () => {
+  const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const inv = read('src/ui/inventory.js'), sc = read('src/scenes/combat.js'), inp = read('src/core/input.js'), css = read('css/game.css');
+  // inventário: o espaço fica logo embaixo da Arma, e a grade do boneco tem 6 linhas (no computador e no celular deitado)
+  const slots = eval(inv.match(/const SLOTS = (\[[\s\S]*?\n  \]);/)[1]), at = id => slots.find(x => x.id === id);
+  ok('Inventário: 11 espaços, a Secundária embaixo da Arma na mesma coluna', slots.length === 11 && at('alt') && at('alt').col === at('weapon').col && at('alt').row === at('weapon').row + 1);
+  const cells = new Set(slots.map(x => x.col + ':' + x.row));
+  ok('Inventário: nenhum espaço em cima do outro, todos dentro das 6 linhas', cells.size === slots.length && slots.every(x => x.row >= 1 && x.row <= 6));
+  ok('Inventário: o CSS do boneco tem 6 linhas nos dois tamanhos', (css.match(/grid-template-rows: repeat\(6, /g) || []).length >= 2 && !/inv__doll[^}]*repeat\(5,/.test(css));
+  ok('Inventário: "Nas costas", "Trocar de mão" e soltar no espaço usam as regras do jogo', /equip\(sel\.idx, 'alt'\)/.test(inv) && /Game\.swapHands\(hero\)/.test(inv) && /dataset\.slot === 'alt' && D\.altOk\(it\)/.test(inv));
+  // tecla: Q no teclado, L3 no controle, sem colidir com nenhuma outra
+  const acts = eval(inp.match(/const ACTIONS = (\[[^\]]*\])/)[1]), pad = eval('(' + inp.match(/const PAD_MAP = (\{[^}]*\})/)[1] + ')'), keys = eval('(' + inp.match(/const DEFAULT_BINDINGS = (\{[\s\S]*?\n  \})/)[1] + ')');
+  const others = Object.entries(keys).filter(([a]) => a !== 'swap').flatMap(([, ks]) => ks);
+  ok('Tecla: Trocar de arma em Q (livre) e L3 no controle', acts.includes('swap') && keys.swap[0] === 'KeyQ' && !others.includes('KeyQ') && pad[10] === 'swap' && Object.values(pad).filter(a => a === 'swap').length === 1);
+  ok('Tecla: a luta lê a ação "swap" (não a tecla crua)', /\['swap', \{ type: 'swap', id: 'swap' \}\]/.test(sc) && !/KeyQ/.test(sc));
+  // ícones das peças novas (o botão e a loja usam o ícone da classe)
+  ok('Ícones: besta, chicote e tocha existem', ['xbow', 'whip', 'torch'].every(n => iconNames.has(n) && iconNames.has(D.weaponClasses[n].icon)));
+  // avisos de primeira vez: trocar, sem munição, desarmado — cada um com a tecla e o texto de toque
+  ok('Avisos: trocar, sem munição e desarmado, com a tecla {swap} e o texto de toque', ['combat_swap', 'combat_dry', 'combat_disarmed'].every(id => D.firstTips[id] && /\{swap\}/.test(D.firstTips[id].text) && D.firstTips[id].touch && !/\{/.test(D.firstTips[id].touch)));
+  // a cena responde a cada evento novo do motor
+  ok('Cena: munição, troca (normal e do chão), desarme, tocha e tiro da besta têm resposta própria',
+    /case 'ammo':/.test(sc) && /ev\.pickup/.test(sc) && /ev\.id === 'desarme'/.test(sc) && /ev\.id === 'tocha'/.test(sc) && /SHOOTS\[ev\.cls\] && !ev\.dry/.test(sc) && /xbow: 'arrow_shot'/.test(sc));
+  ok('Cena: a troca da fase de chefe (sem alt) continua no caminho antigo', /case 'swap': if \(ev\.alt !== undefined \|\| ev\.pickup\)/.test(sc) && /case 'swap_phase':/.test(sc));
+  ok('Cena: sem munição, o golpe vira pancada (som e gesto de porrete)', /const scls = ev\.dry \? 'staff' : ev\.cls/.test(sc) && /W0\.dry \? 'staff'/.test(sc) && /equip\.dry \? 'staff'/.test(read('src/render/gladiator.js')));
+  // desenho: a secundária aparece nas costas; o boneco recebe o desenho certo dela (o Sopro é arco nas regras e 'sopro' no desenho)
+  const eqSrc = read('src/render/gladiator.js'), bodySrc = read('src/render/body.js');
+  ok('Desenho: equipLook leva a secundária (desenho e nível) e os dois bonecos a penduram nas costas',
+    /alt: a \? \{ art: a\.art \|\| a\.cls, t: a\.tier \| 0 \} : null/.test(eqSrc) && /this\._altArt\(c, J\)/.test(bodySrc) && /this\.equip\.alt/.test(eqSrc));
+  ok('Desenho: besta, chicote e tocha têm golpe próprio (não caem no golpe da espada)', ['xbow', 'whip', 'torch'].every(k => new RegExp(k + ": \\['").test(eqSrc)));
+  // botão: Golpear vira Atirar com munição, mostra a contagem, e Trocar diz o que vem para a mão
+  ok('Botão: Atirar com munição, Pegar a arma quando desarmado, contagem no canto', /label: shooting \? 'Atirar' : 'Golpear'/.test(sc) && /'Pegar a arma'/.test(sc) && /a\.type === 'strike'/.test(sc) && /\.act__n\.is-empty/.test(css));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

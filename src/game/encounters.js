@@ -553,7 +553,7 @@
   RULES.om_serra = { name: D.omens.serra.name, desc: () => D.omens.serra.text, onStart(c) { c.B.addStatus(c.f, 'ward', 3, { src: c.f }); c.B.addStatus(c.f, 'guard', 1, { src: c.f }); c.B.emit({ t: 'ench', id: 'omen', side: c.f.side, omen: 'serra' }); } };
   /** Prepara o lutador do herói para uma luta: aliado da viagem, presságio do altar, emboscada. (A cena de luta chama; os testes também.) */
   Game.encPrepare = function (state, hf, foe) {
-    const add = id => { if (RULES[id] && !hf.d.rules.some(r => r.id === id)) hf.d.rules.push({ id, rt: 0 }); };
+    const add = id => { if (RULES[id] && !hf.d.rules.some(r => r.id === id)) hf.d.rules.push({ id, rt: 0, place: true }); };   // place: sobrevive à troca de arma
     const a = Game.encAlly(state); if (a) { hf.allyName = a.name; add('aliado'); }
     const o = state.hero.omen; if (o && o.n > 0 && D.omens[o.id]) add('om_' + o.id);
     if (foe && foe.ambushed) add('emboscada');

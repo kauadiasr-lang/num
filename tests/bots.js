@@ -40,6 +40,8 @@ function hpr(f) { return f.hp / f.d.hpMax; }
 // a poção também passa pelas opções do motor: numa prova sem itens (Mestre do Fosso) ela fica travada, como na interface
 function bestPotion(f, B) { const opts = B ? C.options(B, f) : null; for (const id of ['pot_hp_l', 'pot_hp_m', 'pot_hp_s']) if (f.bag[id] > 0 && (!opts || opts.some(o => o.type === 'item' && o.id === id && o.ok))) return id; return null; }
 function inReach(B, f, range) { const d = C.dist(B); return d >= range[0] && d <= range[1]; }
+// arma secundária (#116): o arco da mão ficou sem flecha e há outra nas costas — trocar (a tela grita "Sem flechas!"; até o descuidado vê)
+function wantSwap(B, p, opts) { const sw = opts.find(o => o.type === 'swap' && o.ok); return !!sw && (sw.pickup || (p.dry && p.ammo && p.ammo.a !== 0 && !B.e.charging)); }   // as costas vazias também: trocar porrete por porrete só perde turno
 
 function chooseSkilled(B) {
   const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok);
@@ -60,6 +62,7 @@ function chooseSkilled(B) {
   // sandálias a Dança chegava ao alcance da Nyx um turno antes, atacava com 48% queimando e morria, 88% -> 25%)
   if (hpr(p) < ((p.status.burn || p.status.bleed) ? 0.5 : 0.38)) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; if (ok('skill', 'mend')) return { type: 'skill', id: 'mend' }; }
   if (p.status.bleed && p.bag.antidote > 0 && hpr(p) < 0.6 && ok('item', 'antidote')) return { type: 'item', id: 'antidote' };
+  if (wantSwap(B, p, opts)) return { type: 'swap', id: 'swap' };
   // 3) assinatura do estilo
   const S = D.styles[p.style];
   if (S) {
@@ -99,6 +102,7 @@ function chooseAverage(B) {
   const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
   if (hpr(p) < 0.25) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; }
   if (e.charging && B.rng.chance(0.5)) return { type: 'guard', id: 'guard' };
+  if (wantSwap(B, p, opts) && B.rng.chance(0.7)) return { type: 'swap', id: 'swap' };
   const S = D.styles[p.style]; if (S && ok('skill', S.signature) && p.res >= 4 && B.rng.chance(0.7)) return { type: 'skill', id: S.signature };
   if (ok('strike')) { if (B.rng.chance(0.3)) { const sk = opts.filter(o => o.type === 'skill' && o.ok && !D.skills[o.id].special && ['attack', 'cast'].includes(D.skills[o.id].kind)); if (sk.length) return { type: 'skill', id: B.rng.pick(sk).id }; } if (B.rng.chance(0.12) && ok('guard')) return { type: 'guard', id: 'guard' }; return { type: 'strike', id: 'strike' }; }
   if (wantThrow(B, p, opts) && B.rng.chance(0.5)) return { type: 'throw', id: 'throw' };
@@ -109,6 +113,7 @@ function chooseAverage(B) {
 function chooseCareless(B) {
   const p = B.p, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
   if (hpr(p) < 0.12 && bestPotion(p, B) && B.rng.chance(0.5)) return { type: 'item', id: bestPotion(p, B) };
+  if (wantSwap(B, p, opts) && B.rng.chance(0.4)) return { type: 'swap', id: 'swap' };
   if (ok('strike')) return { type: 'strike', id: 'strike' };
   if (d < p.d.range[0] && ok('retreat')) return { type: 'retreat', id: 'retreat' };
   if (ok('advance')) return { type: 'advance', id: 'advance' };
@@ -163,7 +168,12 @@ function manage(state, style, botName) {
     const stock = Game.shopStock(state, shop).filter(s => D.items[s.id].slot === slot && pred(D.items[s.id])); stock.sort((a, b) => D.items[b.id].tier - D.items[a.id].tier);
     for (const s of stock) { const cur = D.item(hero.equipment[slot]), it = D.items[s.id]; if ((cur ? cur.tier : -1) >= it.tier) break; if (hero.gold - s.price >= reserve && Game.buy(state, s.id, s.price)) { Game.equip(hero, s.id); break; } }
   };
+  const oldW = hero.equipment.weapon;
   buyBest('smith', 'weapon', it => B.weapons.includes(it.cls));
+  // o Predador guarda o arco velho nas costas quando compra um novo (a secundária dele é o segundo arco)
+  if (!NO_ALT && style === 'predador' && oldW && oldW !== hero.equipment.weapon && D.altOk(D.item(oldW)) && hero.bag.includes(oldW)) {
+    const cur = D.item(hero.equipment.alt); if (!cur || cur.tier < D.item(oldW).tier) Game.equip(hero, oldW, 'alt');
+  }
   buyBest('armorer', 'body', it => it.kind === B.body || it.tier > 1);
   buyBest('armorer', 'head', () => true);
   if (B.shield) buyBest('armorer', 'offhand', it => it.kind === 'shield');
@@ -333,6 +343,7 @@ function summarize(results) {
 }
 // ---------- retrato do herói num nível, com equipamento do nível certo (mede paridade sem depender da economia) ----------
 // pieces: veste também luvas, pernas, botas e arremesso do nível (a paridade usa: um jogador no nível do rival já passou pela armaria)
+const NO_ALT = process.argv.includes('--no-alt');      // --no-alt: o herói sem arma secundária (mede quanto ela vale)
 const HERO_RUNES = (() => { const i = process.argv.indexOf('--hero-runes'); return i > 0 ? (process.argv[i + 1] || 'cerco,canto').split(',') : null; })();
 function heroAt(style, level, seed = 1, tier, pieces = false) {
   const state = Game.newHero({ name: 'Bot', origin: ORIGIN_OF[style], alloc: BUILD[style].alloc, styleId: style, seed }), hero = state.hero, B = BUILD[style];
@@ -341,6 +352,7 @@ function heroAt(style, level, seed = 1, tier, pieces = false) {
   for (const n of D.styles[style].tree) Game.learnNode(hero, n.id);
   const W = style === 'colosso' ? `w_fist_${tier}` : `w_${B.weapons[0]}_${tier}`; hero.equipment.weapon = style === 'colosso' && tier === 0 ? null : W;
   hero.equipment.body = `b_${B.body}_${tier}`; hero.equipment.head = `h_${tier}`; hero.equipment.offhand = B.shield ? `s_${tier}` : null;
+  if (style === 'predador' && !NO_ALT) hero.equipment.alt = `w_bow_${tier}`;      // o segundo arco: mais 10 flechas por um turno de troca
   if (pieces) for (const sl in PIECES[style]) hero.equipment[sl] = `${{ hands: 'lu', legs: 'gr', feet: 'bo', ranged: 'ar' }[sl]}_${PIECES[style][sl]}_${tier}`;
   hero.inventory = { pot_hp_s: 2, pot_hp_m: tier >= 1 ? 2 : 0, pot_hp_l: tier >= 2 ? 2 : 0 };
   hero.loadout = Game.loadoutOf(hero); for (const id of ['power_strike']) if (!hero.loadout.includes(id) && hero.loadout.length < 6) hero.loadout.push(id);

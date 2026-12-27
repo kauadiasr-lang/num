@@ -11,19 +11,21 @@
   const AoB = g.AoB, D = AoB.Data, Game = AoB.Game, el = AoB.el, P = AoB.Panels, Run = AoB.Run, R = AoB.Render, I = () => AoB.Icons, doc = g.document;
   const BAG_MAX = 60;
   // lado e linha de cada espaço no boneco (o herói olha para a direita: a arma fica na mão da frente, do lado direito).
-  // Dez espaços, cinco de cada lado, cada um na altura da parte do corpo: à esquerda o que se VESTE (cabeça → pés),
-  // à direita o que se SEGURA e as joias (pescoço, mão da arma, mão de trás, dedo, cinto do arremesso).
+  // Onze espaços em seis linhas, cada um perto da parte do corpo: à esquerda o que se VESTE (cabeça → pés),
+  // à direita o que se SEGURA e as joias (pescoço, mão da arma, a secundária nas costas, mão de trás, dedo, cinto do arremesso).
+  // A secundária (#116) fica logo embaixo da arma: as duas trocam de lugar na luta, e o olho lê o par junto.
   const SLOTS = [
     { id: 'head', name: 'Elmo', icon: 'helm', col: 1, row: 1 },
     { id: 'body', name: 'Armadura', icon: 'armor', col: 1, row: 2 },
     { id: 'hands', name: 'Luvas', icon: 'glove', col: 1, row: 3 },
-    { id: 'legs', name: 'Pernas', icon: 'greaves', col: 1, row: 4 },
-    { id: 'feet', name: 'Botas', icon: 'boot', col: 1, row: 5 },
+    { id: 'legs', name: 'Pernas', icon: 'greaves', col: 1, row: 5 },
+    { id: 'feet', name: 'Botas', icon: 'boot', col: 1, row: 6 },
     { id: 'charm', name: 'Amuleto', icon: 'charm', col: 3, row: 1 },
     { id: 'weapon', name: 'Arma', icon: 'sword', col: 3, row: 2 },
-    { id: 'offhand', name: 'Outra mão', icon: 'shield', col: 3, row: 3 },
-    { id: 'ring', name: 'Anel', icon: 'ring', col: 3, row: 4 },
-    { id: 'ranged', name: 'Arremesso', icon: 'javelin', col: 3, row: 5 },
+    { id: 'alt', name: 'Secundária', icon: 'bow', col: 3, row: 3 },
+    { id: 'offhand', name: 'Outra mão', icon: 'shield', col: 3, row: 4 },
+    { id: 'ring', name: 'Anel', icon: 'ring', col: 3, row: 5 },
+    { id: 'ranged', name: 'Arremesso', icon: 'javelin', col: 3, row: 6 },
   ];
   const SLOT_ORDER = { weapon: 0, ranged: 1, offhand: 2, body: 3, head: 4, hands: 5, legs: 6, feet: 7, charm: 8, ring: 9, consumable: 10 };
   const FILTERS = [
@@ -113,7 +115,8 @@
         box.innerHTML = it ? I().item(it, 28) : I().svg(s.icon, 24);
         runeDot(box, id);
         b.setAttribute('aria-label', `${s.name}: ${it ? it.name : s.id === 'weapon' ? 'punhos (sem arma)' : 'vazio'}`);
-        b.dataset.tip = it ? `${s.name}: ${it.name}` : `${s.name} — ${s.id === 'weapon' ? 'punhos' : 'vazio'}`;
+        b.dataset.tip = it ? `${s.name}: ${it.name}${s.id === 'alt' ? ' (nas costas: trocar na luta gasta a vez)' : ''}`
+          : s.id === 'alt' ? 'Secundária — vazio. Arco, besta ou peça única: trocar na luta gasta a vez' : `${s.name} — ${s.id === 'weapon' ? 'punhos' : 'vazio'}`;
       }
       const nCons = Object.keys(hero.inventory).reduce((a, k) => a + (D.consumables[k] ? hero.inventory[k] : 0), 0);
       const cc = chipEls.cons; let nb = cc.querySelector('.inv__chipn'); if (!nb) { nb = el('b', { class: 'inv__chipn' }); cc.append(nb); } nb.textContent = nCons ? String(nCons) : '';
@@ -157,9 +160,16 @@
         const cur = D.item(hero.equipment[it.slot]);
         acts.append(el('span', { class: 'muted inv__cmp' }, cur ? `No lugar de ${cur.name}` : `Espaço vazio: ${SLOTS.find(s => s.id === it.slot).name}`));
         acts.append(AoB.UI.btn('Vestir', { variant: 'primary', cls: 'btn--sm', icon: 'check', sfx: 'none', onClick: () => equip(sel.idx) }));
+        // arco, besta e peça única também vão para as costas (a secundária, #116)
+        if (D.altOk(it)) { const ca = D.item(hero.equipment.alt);
+          acts.append(AoB.UI.btn('Nas costas', { variant: 'quiet', cls: 'btn--sm', icon: 'bow', sfx: 'none', tip: ca ? `Secundária no lugar de ${ca.name}` : 'Vai para a secundária (trocar na luta gasta a vez)', onClick: () => equip(sel.idx, 'alt') })); }
       } else if (sel.from === 'slot') {
         const full = hero.bag.length >= BAG_MAX;
-        acts.append(el('span', { class: 'muted inv__cmp' }, 'Vestido agora'));
+        acts.append(el('span', { class: 'muted inv__cmp' }, sel.slot === 'alt' ? 'Nas costas: na luta, o botão Trocar a traz para a mão' : 'Vestido agora'));
+        if ((sel.slot === 'alt' || sel.slot === 'weapon') && hero.equipment.alt) {
+          const okSwap = !hero.equipment.weapon || D.altOk(D.item(hero.equipment.weapon));
+          acts.append(AoB.UI.btn('Trocar de mão', { variant: 'quiet', cls: 'btn--sm', icon: 'swap', sfx: 'none', disabled: !okSwap, why: 'A arma da mão não cabe nas costas (lá só vai arco, besta ou peça única).', onClick: swapHands }));
+        }
         acts.append(AoB.UI.btn('Tirar', { variant: 'quiet', cls: 'btn--sm', icon: 'bag', sfx: 'none', disabled: full, why: full ? 'A bolsa está cheia (60). Venda algo na ferraria.' : '', onClick: () => unequip(sel.slot) }));
       } else if (it.use && it.use.heal && AoB.Game.drinkOutside) {
         // poção de vida também vale fora da luta: a vida fica de uma luta para a outra (src/game/vitals.js)
@@ -200,11 +210,19 @@
       if ((touch && again) || dbl) { if (s.from === 'bag') return equip(s.idx); if (s.from === 'slot') return unequip(s.slot); }
       sel = s; AoB.Audio.play('ui_click', { vol: 0.6 }); renderAll(); hint(s);
     }
-    function equip(idx) {
-      const id = hero.bag[idx], it = D.item(id); if (!it) return;
+    function equip(idx, slot) {
+      const id = hero.bag[idx], it = D.item(id); if (!it) return; slot = slot || it.slot;
       const before = derived(hero);
-      if (!Game.equip(hero, id)) { deny(slotEls[it.slot]); return; }
-      AoB.Audio.play('equip'); sel = { from: 'slot', slot: it.slot }; changed(before, it.slot);
+      if (!Game.equip(hero, id, slot)) { deny(slotEls[slot]); return; }
+      AoB.Audio.play('equip'); if (slot === 'alt') AoB.Audio.play('bag_rummage', { vol: 0.45, delay: 0.06 });
+      sel = { from: 'slot', slot }; changed(before, slot);
+    }
+    /** A arma da mão e a secundária trocam de lugar (fora da luta não custa nada). */
+    function swapHands() {
+      const before = derived(hero); if (!Game.swapHands(hero)) { deny(slotEls.alt); return; }
+      AoB.Audio.play('equip', { rate: 1.1 }); AoB.Audio.play('bag_rummage', { vol: 0.45, delay: 0.05 });
+      sel = { from: 'slot', slot: 'weapon' }; changed(before, 'weapon');
+      const b = slotEls.alt; b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
     }
     function unequip(slot) {
       if (hero.bag.length >= BAG_MAX) { deny(slotEls[slot]); AoB.UI.toast('A bolsa está cheia (60). Venda algo na ferraria.', { icon: 'lock', kind: 'warn' }); return; }
@@ -231,7 +249,7 @@
     }
     function hint(s) {   // passar o mouse numa peça acende o espaço onde ela vai
       const it = s && s.from === 'bag' ? D.item(hero.bag[s.idx]) : null;
-      for (const k in slotEls) slotEls[k].classList.toggle('is-hint', !!it && it.slot === k);
+      for (const k in slotEls) slotEls[k].classList.toggle('is-hint', !!it && (it.slot === k || (k === 'alt' && D.altOk(it))));
     }
 
     // ---------- arrastar (mouse e caneta; no toque, tocar escolhe e tocar de novo veste) ----------
@@ -249,7 +267,7 @@
         drag.moved = true; const it = selItem(drag.s);
         ghost = el('div', { class: `inv-ghost rar rar--${it.rarity || 'common'}`, html: I().item(it, 28) }); doc.body.append(ghost);
         root.classList.add('is-dragging'); drag.srcEl.classList.add('is-lift');
-        if (drag.s.from === 'bag') for (const k in slotEls) slotEls[k].classList.toggle('is-target', k === it.slot);
+        if (drag.s.from === 'bag') for (const k in slotEls) slotEls[k].classList.toggle('is-target', k === it.slot || (k === 'alt' && D.altOk(it)));
         else grid.classList.add('is-target');
         AoB.Audio.play('ui_tick', { rate: 0.9, vol: 0.6 });
       }
@@ -262,7 +280,8 @@
         const over = doc.elementFromPoint(e.clientX, e.clientY), it = selItem(d.s);
         if (d.s.from === 'bag') {
           const slotEl = over && over.closest('.inv-slot'), onDoll = over && over.closest('.inv__doll');
-          if (slotEl && slotEl.dataset.slot && slotEl.dataset.slot !== it.slot) deny(slotEl);           // espaço errado: avisa
+          if (slotEl && slotEl.dataset.slot === 'alt' && D.altOk(it)) equip(d.s.idx, 'alt');               // nas costas (secundária)
+          else if (slotEl && slotEl.dataset.slot && slotEl.dataset.slot !== it.slot) deny(slotEl);      // espaço errado: avisa
           else if (onDoll) equip(d.s.idx);                                                               // no espaço certo ou em cima do boneco: veste
         } else if (over && over.closest('.inv__side')) unequip(d.s.slot);
         if (ghost) ghost.remove(); ghost = null; root.classList.remove('is-dragging'); grid.classList.remove('is-target'); d.srcEl.classList.remove('is-lift');

@@ -389,6 +389,9 @@
     bow_1: { h: 27, col: '#7a4a28', x: t => { const r = Math.max(0, (Math.abs(t) - 0.7) / 0.3); return 2 + 7 * (1 - t * t) + 3.6 * r * r; }, w: t => 2.4 - 1.2 * Math.abs(t), tipCol: '#2a1e18', grip: WRAP, arrow: IRN, fl: RED },
     bow_2: { h: 27, col: BONE, x: t => { const r = Math.max(0, (Math.abs(t) - 0.62) / 0.38); return 2 + 7.4 * (1 - t * t) + 5 * r * r; }, w: t => 2.8 - 1.4 * Math.abs(t), tipCol: '#5a4030', grip: LEATH, arrow: STL, fl: '#3a3a3a', bands: true },
     bow_3: { h: 31, col: '#dccba2', x: t => { const r = Math.max(0, (Math.abs(t) - 0.75) / 0.25); return 2 + 6.8 * (1 - t * t) + 2.6 * r * r; }, w: t => 2.1 - 1.1 * Math.abs(t), tipCol: '#5fae4a', grip: '#cfd6de', arrow: MTH, fl: '#5fae4a', leaf: true },
+    // Arco do Sopro (peça única de Sylvaneth, item.art = 'sopro'): madeira clara de vento, recurvo duplo, sem flecha de verdade —
+    // a "flecha" puxada é de ar (ciano translúcido) e espirais de vento correm pelos braços
+    sopro_3: { h: 30, col: '#d9eef2', x: t => { const a = Math.abs(t), r = Math.max(0, (a - 0.55) / 0.45); return 2 + 5.4 * (1 - t * t) + 6.2 * r * r - 1.8 * Math.sin(a * Math.PI) * (a < 0.55 ? 1 : 0); }, w: t => 2.2 - 1.1 * Math.abs(t), tipCol: '#7fd8e8', grip: '#5f8ea3', arrow: 'rgba(160,240,255,.85)', fl: 'rgba(220,250,255,.8)', wind: true },
     bow_4: { h: 29, col: '#d4dce4', x: t => { const r = Math.max(0, (Math.abs(t) - 0.7) / 0.3); return 2 + 7.2 * (1 - t * t) + 3.4 * r * r; }, w: t => 2.4 - 1.2 * Math.abs(t), tipCol: GLD, grip: GLD, arrow: GLD, fl: '#fff2c0', sun: true },
   };
   function bowDraw(id) {
@@ -403,9 +406,10 @@
       });
       const tx = B.x(1), sx = tx - pull;
       // corda (atrás do braço) e flecha
-      c.lineCap = 'round'; c.strokeStyle = B.sun ? '#fff6d8' : '#efe6cf'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke();
+      c.lineCap = 'round'; c.strokeStyle = B.sun ? '#fff6d8' : B.wind ? '#bdf4ff' : '#efe6cf'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke();
       if (B.sun) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,230,160,.35)'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke(); c.restore(); }
       cel(c, g.out, B.col, { sh: g.sh, shk: -0.26 });
+      if (B.wind) { c.strokeStyle = '#7fb8c8'; c.lineWidth = 0.6; c.beginPath(); for (const t of [-0.62, -0.3, 0.3, 0.62]) { const x = B.x(t) - bend * (1 - t * t), y = t * h; c.moveTo(x - 1.2, y - 1.6); c.quadraticCurveTo(x + 1.6, y, x - 1.2, y + 1.6); } c.stroke(); }
       if (B.bands) { c.strokeStyle = shade(B.col, -0.5); c.lineWidth = 0.7; c.beginPath(); for (const t of [-0.75, -0.5, -0.25, 0.25, 0.5, 0.75]) { const x = B.x(t) - bend * (1 - t * t), y = t * h, w = B.w(t); c.moveTo(x - w, y); c.lineTo(x + w, y); } c.stroke(); }
       // pontas
       for (const s of [-1, 1]) {
@@ -425,6 +429,93 @@
     } };
   }
   for (const id in BOWS) W[id] = bowDraw(id);
+
+  // ===== bestas (arma secundária, #116): seguradas como uma arma de punho, a coronha atrás da mão e o arco atravessado na frente =====
+  // Quadro igual ao das outras armas: a mão no meio da empunhadura (x≈0), +x para a frente. O arco (a "verga") fica em pé na ponta
+  // da coronha, curvado para a frente; a corda vem das pontas até a noz armada; o virote deitado em cima. Lê-se de longe pela
+  // silhueta em T, que nenhuma outra arma tem. O nível se lê como nas outras: madeira → ferro → aço de cerco → mithril → dragão negro.
+  const XBOWS = [
+    { tip: 31, stock: WOOD, prod: WOOD_D, pw: 1.5, ph: 11, px: 22, string: '#efe6cf', head: BRZ, fl: '#d8c9a2', wrap: '#c9b07a' },                         // de Caça
+    { tip: 32, stock: '#6a4a30', prod: IRN, pw: 1.4, ph: 12, px: 23, string: '#e6dccb', head: IRN, fl: RED, bands: [IRN, -4, 9, 17] },                   // Ferrada
+    { tip: 34, stock: WOOD_D, prod: STL, pw: 2.1, ph: 13.5, px: 24, string: '#dcd2c0', head: STL, fl: '#3a3a3a', bands: [STL, -6, 6, 15], stirrup: true, crank: true },   // de Cerco
+    { tip: 33, stock: '#dccba2', prod: MTH, pw: 1.2, ph: 12.5, px: 23.5, string: '#e8fff4', head: MTH, fl: '#5fae4a', leaf: true, gemc: EMER },          // de Mithril
+    { tip: 35, stock: '#2e2a28', prod: '#474b58', pw: 1.7, ph: 13, px: 24, string: '#f2e6c8', head: GLD, fl: '#c8383a', bands: [GLD, -5, 8, 16], dragon: true },   // do Dragão Negro
+  ];
+  function xbowDraw(i) {
+    const X = XBOWS[i], id = 'xbow_' + i;
+    return { tip: X.tip, draw(c) {
+      // coronha: um bloco atrás da mão que desce (encosta no ombro) e a haste fina até a verga
+      cel(c, pc(id + 'b', () => poly([[-13.5, -1.6], [-4, -2.2], [-4, 2.2], [-9.5, 5.8], [-13.8, 5.2]])), X.stock, { sh: pc(id + 'bs', () => rect(-14, 2, 11, 5)) });
+      cel(c, pc(id + 'h', () => rr(-4.6, -1.9, X.px - 0.5 + 4.6, 3.8, 1)), X.stock, { sh: pc(id + 'hs', () => rect(-5, 0.5, X.px + 6, 2)), hi: pc(id + 'hh', () => rect(-3, -1.9, X.px, 0.7)), hik: 0.2 });
+      grip(c, id + 'g', -3.2, 3.2, 2.15, X.wrap || LEATH, WRAP);
+      // gatilho: alavanca longa por baixo, o jeito antigo
+      c.strokeStyle = INK; c.lineWidth = 1.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(5.6, 1.6); c.quadraticCurveTo(3.4, 6.6, -2.8, 7.4); c.stroke();
+      c.strokeStyle = shade(X.prod, 0.1); c.lineWidth = 0.6; c.stroke();
+      if (X.bands) for (const x of X.bands.slice(1)) band(c, id + 'r' + x, x, 1.2, 2.2, X.bands[0]);
+      if (X.crank) {                                  // manivela de cerco (o carretel que arma a corda) na coronha
+        cel(c, pc(id + 'k', () => circ(-8.6, -3.6, 2.2)), STL, { sh: pc(id + 'ks', () => rect(-9, -3.4, 4, 3)) });
+        c.strokeStyle = INK; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-8.6, -3.6); c.lineTo(-12.6, -7.4); c.stroke();
+      }
+      // a verga: dois braços curvos saindo da ponta da haste, as pontas para trás
+      const prod = pc(id + 'p', () => { const L = [], Rr = [], M = [], N = 16;
+        for (let k = 0; k <= N; k++) { const t = -1 + 2 * k / N, x = X.px + 2.2 * (1 - t * t) - 0.4, y = t * X.ph, w = X.pw * (1 - 0.45 * Math.abs(t)); L.push([x + w, y]); Rr.push([x - w, y]); M.push([x, y]); }
+        return { out: poly(L.concat(Rr.slice().reverse())), sh: poly(M.concat(Rr.slice().reverse())) }; });
+      // corda (atrás da verga) armada na noz
+      const nut = X.px - 13;
+      c.strokeStyle = X.string; c.lineWidth = 0.75; c.beginPath(); c.moveTo(X.px - 0.4, -X.ph); c.lineTo(nut, 0); c.lineTo(X.px - 0.4, X.ph); c.stroke();
+      cel(c, prod.out, X.prod, { sh: prod.sh, shk: -0.28 });
+      for (const sgn of [-1, 1]) {
+        if (X.leaf) { c.save(); c.translate(X.px - 0.4, sgn * X.ph); c.rotate(sgn * 1.9); cel(c, pc('xbLf', () => { const p = new Path2D(); p.moveTo(0, 0); p.quadraticCurveTo(1.6, -1.2, 3.6, 0); p.quadraticCurveTo(1.6, 1.2, 0, 0); return p; }), '#5fae4a', { lw: LW * 0.75 }); c.restore(); }
+        else cel(c, pc(id + 'tp' + sgn, () => circ(X.px - 0.4, sgn * X.ph, X.dragon ? 1.5 : 1.1)), X.dragon ? GLD : shade(X.prod, -0.25), { lw: LW * 0.8 });
+      }
+      cel(c, pc(id + 'n', () => rr(nut - 1.4, -2.6, 2.8, 2.4, 0.8)), X.dragon ? GLD : IRN, { lw: LW * 0.8 });
+      // o virote deitado em cima da haste: haste, penas e a ponta passando a verga
+      c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(nut, -2.6); c.lineTo(X.tip - 4, -2.6); c.stroke();
+      c.strokeStyle = '#cdb88a'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(nut, -2.6); c.lineTo(X.tip - 4, -2.6); c.stroke();
+      cel(c, pc(id + 'vf', () => poly([[nut + 0.4, -2.6], [nut + 4.4, -2.6], [nut + 2.2, -5.2], [nut - 0.4, -4.8]])), X.fl, { lw: LW * 0.7 });
+      cel(c, pc(id + 'vh', () => poly([[X.tip - 4.6, -4.6], [X.tip, -2.6], [X.tip - 4.6, -0.6], [X.tip - 3.6, -2.6]])), X.head, { lw: LW * 0.8 });
+      if (X.stirrup) cel(c, pc(id + 'st', () => { const p = new Path2D(); p.moveTo(X.px + 1.6, -2.4); p.quadraticCurveTo(X.px + 7.4, -3.4, X.px + 7.4, 0); p.quadraticCurveTo(X.px + 7.4, 3.4, X.px + 1.6, 2.4); p.lineTo(X.px + 1.6, 1.1); p.quadraticCurveTo(X.px + 5.8, 1.8, X.px + 5.8, 0); p.quadraticCurveTo(X.px + 5.8, -1.8, X.px + 1.6, -1.1); p.closePath(); return p; }), STL, {});
+      if (X.gemc) gem(c, 1, -3.6, 1.2, X.gemc);
+      if (X.dragon) {                                 // cabeça de dragão na ponta da haste, debaixo do virote, com olho de rubi
+        cel(c, pc(id + 'dg', () => poly([[X.px - 2, -1.6], [X.px + 5.6, -0.4], [X.px + 7.4, 1.4], [X.px + 4.6, 2.2], [X.px + 5.8, 3.6], [X.px + 1.6, 3.2], [X.px - 2, 2.2]])), '#2e2a28', { sh: pc(id + 'dgs', () => rect(X.px - 3, 1.4, 12, 3)) });
+        gem(c, X.px + 2.6, 0.6, 0.8, RED);
+      }
+    }, live: XBOWS[i].dragon ? (c, k) => {           // a boca do dragão solta brasa devagar
+      const pul = 0.45 + Math.sin(k.t * 3.6) * 0.2 + k.glow * 0.5; glow(c, XBOWS[4].px + 7, 1.8, 5, '255,120,60', pul);
+    } : null };
+  }
+  for (let i = 0; i < 5; i++) W['xbow_' + i] = xbowDraw(i);
+
+  // ===== peças únicas da mão secundária =====
+  // Chicote do Domador (Gorkhal): cabo trançado com pomo de nó e a tira de couro caída em S, afinando até o estalo da ponta.
+  // A tira é desenhada parada (carimbo): balançar por quadro custava refazer o contorno a cada quadro e não lia melhor de longe.
+  const WHIP_PATH = () => { const P = [[8, 0], [15, -2.6], [21, 0.4], [26.5, 4.8], [31, 3.2], [34.6, -1.2]]; const top = [], bot = [], N = 30;
+    const at = u => { const f = u * (P.length - 1), i = Math.min(P.length - 2, Math.floor(f)), t = f - i, a = P[i], b = P[i + 1]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+    for (let k = 0; k <= N; k++) { const u = k / N, q = at(u), q2 = at(Math.min(1, u + 0.02)), q1 = at(Math.max(0, u - 0.02)), dx = q2[0] - q1[0], dy = q2[1] - q1[1], l = Math.hypot(dx, dy) || 1, w = 1.35 * (1 - u) + 0.25;
+      top.push([q[0] + dy / l * w, q[1] - dx / l * w]); bot.push([q[0] - dy / l * w, q[1] + dx / l * w]); }
+    return { out: poly(top.concat(bot.reverse())), sh: poly(bot.slice()) }; };
+  W.whip_2 = { tip: 36, draw(c) {
+    const L = pc('wpL', WHIP_PATH); cel(c, L.out, '#6a4428', { lw: LW * 0.85 });
+    cel(c, pc('wpp', () => circ(-8.2, 0, 2.3)), '#3b2a1e', { sh: pc('wpps', () => rect(-11, 0.4, 6, 3)) });
+    grip(c, 'wpg', -6.2, 6.6, 1.75, '#8a6038', '#3b2a1e');
+    cel(c, pc('wpk', () => rr(6.2, -2.1, 2.6, 4.2, 1)), '#3b2a1e', {});          // o nó onde o cabo vira tira
+    cel(c, pc('wpt', () => poly([[34, -1.8], [37.4, -2.8], [35.2, -0.4]])), '#d8c9a2', { lw: LW * 0.7 });   // a ponteira (o estalo)
+  } };
+  // Tocha de Guerra (Porto): cabo de madeira, gaiola de ferro e pano de piche; o fogo é ao vivo (tremula e ilumina)
+  W.torch_1 = { tip: 34, draw(c) {
+    pole(c, 'tcH', -9, 22, 1.6, WOOD);
+    grip(c, 'tcG', -4.5, 4.5, 1.8, LEATH, WRAP);
+    cel(c, pc('tcR', () => rr(20.4, -3.4, 7.4, 6.8, 2.4)), '#3a2c24', { sh: pc('tcRs', () => rect(20, 0.6, 9, 4)), ln: pc('tcRl', () => { const p = new Path2D(); for (const x of [22, 24.2, 26.4]) { p.moveTo(x, -3.4); p.lineTo(x + 1, 3.4); } return p; }), lnw: 0.5 });
+    cel(c, pc('tcC', () => { const p = new Path2D(); p.rect(19.2, -4, 1.6, 8); p.rect(27.2, -3.6, 1.4, 7.2); return p; }), IRN, { lw: LW * 0.8 });   // gaiola: dois aros (um caminho só; addPath falta em navegador antigo)
+  }, live(c, k) {
+    // três línguas de fogo (laranja, amarela, miolo claro) que mudam de altura no tempo — luz somada, sem degradê
+    const f = (a, b) => 0.5 + 0.5 * Math.sin(k.t * a + b);
+    c.save(); c.globalCompositeOperation = 'lighter';
+    const tongue = (len, w, col, ph) => { c.fillStyle = col; c.beginPath(); c.moveTo(27.4, -w); c.quadraticCurveTo(27.4 + len * 0.55, -w * 1.4 + Math.sin(k.t * 9 + ph) * 1.2, 27.4 + len, Math.sin(k.t * 7 + ph) * 1.6); c.quadraticCurveTo(27.4 + len * 0.55, w * 1.4 + Math.sin(k.t * 8 + ph) * 1.2, 27.4, w); c.closePath(); c.fill(); };
+    tongue(8 + f(6, 0) * 3, 3.6, 'rgba(240,110,40,.8)', 0); tongue(6 + f(8, 1) * 2.4, 2.4, 'rgba(255,190,70,.85)', 1.7); tongue(3.6 + f(11, 2) * 1.6, 1.3, 'rgba(255,245,200,.9)', 3.1);
+    c.restore();
+    glow(c, 30, 0, 14, '255,150,60', 0.45 + f(5, 0.4) * 0.2 + k.glow * 0.4);
+  } };
 
   // ===== punhos (por cima das mãos do desenho; quadro do antebraço, em unidades do mundo) =====
   // origem no meio do punho fechado, +x do cotovelo para os nós dos dedos; o punho do desenho vai de x≈-5 a x≈4.5, y≈-5..5.
@@ -467,7 +558,7 @@
   // e depois só carimbada (um drawImage, girado junto com o braço); o que se mexe vai ao vivo por cima.
   // Tamanhos em degraus de √2 (a imagem nunca é menor que a tela, então não borra): uma arma que cresce ou encolhe com a câmera
   // gera no máximo uns 3 carimbos, não um por quadro. Canvas na memória comum (AoB.canvas): ver src/core/util.js.
-  const BB = { sword: [-13, -11, 2, 11], dagger: [-12, -8, 2, 8], axe: [-13, -18, 2, 36], hammer: [-14, -16, 3, 16], spear: [-30, -8, 2, 8], staff: [-16, -10, 2, 10], bow: [-6, -36, 16, 36], fist: [-13, -8, 14.5, 9] };   // [x0, y0, x1, y1]; x1 a contar da ponta (menos arco e punho)
+  const BB = { sword: [-13, -11, 2, 11], dagger: [-12, -8, 2, 8], axe: [-13, -18, 2, 36], hammer: [-14, -16, 3, 16], spear: [-30, -8, 2, 8], staff: [-16, -10, 2, 10], bow: [-6, -36, 16, 36], sopro: [-6, -36, 16, 36], xbow: [-15, -15, 3, 15], whip: [-11, -7, 3, 7], torch: [-10, -5, -4, 5], fist: [-13, -8, 14.5, 9] };   // [x0, y0, x1, y1]; x1 a contar da ponta (menos arco e punho)
   const BAKED = new Map();
   let useStamp = !!(g.document && AoB.canvas);
   function stamp(c, key, bb, paint) {
@@ -515,11 +606,13 @@
   // ---------- ícones (loja, inventário, espólio): a própria arma, na diagonal ----------
   // Arma comprida inteira numa caixa de 45 px vira um risco fino; o ícone mostra a parte que diz o que ela é (a cabeça do machado,
   // a ponta da lança, o topo do cajado) e deixa o cabo sair pela quina de baixo, como nos ícones de loja de RPG.
-  const ICON_FROM = { sword: -11, dagger: -10, axe: 13, hammer: 11 }, ICON_TIP = { spear: 30, staff: 27 };   // janela: de x até a ponta (ou as últimas N unidades)
+  const ICON_FROM = { sword: -11, dagger: -10, axe: 13, hammer: 11, xbow: -14, whip: -10, torch: 8 }, ICON_TIP = { spear: 30, staff: 27 };   // janela: de x até a ponta (ou as últimas N unidades)
   const ICONS = new Map();
   /** URL de imagem da arma do item (id = 'w_sword_2'...) para um <img> de px CSS (a imagem tem px × a densidade da tela). */
   function iconURL(id, px) {
-    const m = /^w_([a-z]+)_(\d)$/.exec(id || ''); if (!m) return null;
+    let m = /^w_([a-z]+)_(\d)$/.exec(id || '');
+    if (!m) { const it = AoB.Data && AoB.Data.item && AoB.Data.item(id); if (it && it.slot === 'weapon' && it.unique) m = [id, it.art || it.cls, String(it.tier | 0)]; }   // peças únicas (#116)
+    if (!m) return null;
     const cls = m[1], t = +m[2], d = W[`${cls}_${t}`];
     if (cls === 'fist' ? !FISTS[t] : !d) return null;
     const key = id + '@' + px; if (ICONS.has(key)) return ICONS.get(key);
@@ -530,7 +623,7 @@
       let paint;
       if (cls === 'fist') paint = () => { c.scale(11, 11); c.rotate(-0.55); c.translate(-1, 0);      // um punho fechado de pele, com a peça por cima
         cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); };
-      else if (cls === 'bow') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); d.draw(c, k0); };     // sem flecha: o arco enche a diagonal e se lê melhor
+      else if (cls === 'bow' || cls === 'sopro') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); d.draw(c, k0); };     // sem flecha: o arco enche a diagonal e se lê melhor
       else { const x0 = ICON_TIP[cls] ? d.tip - ICON_TIP[cls] : (ICON_FROM[cls] || 0), len = d.tip - x0 + 4;
         paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } d.draw(c, k0); if (d.live) d.live(c, k0); }; }
       // 1ª passada (só a janela) mede o quadro; 2ª pinta a arma inteira, e o cabo que passar da janela sai pela quina
@@ -539,7 +632,7 @@
       const data = c.getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = -1, y1 = -1;
       for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) if (data[(y * S + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (x1 < 0) return null;
-      if (cls !== 'fist' && cls !== 'bow') pass(false);
+      if (cls !== 'fist' && cls !== 'bow' && cls !== 'sopro') pass(false);
       const side = Math.max(x1 - x0, y1 - y0) / 0.9, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
       const dpr = Math.min(3, Math.max(2, g.devicePixelRatio || 1)), N = Math.round(px * dpr), out = document.createElement('canvas'); out.width = out.height = N;
       const o = out.getContext('2d'); o.imageSmoothingQuality = 'high';

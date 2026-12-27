@@ -18,11 +18,45 @@
   // quanto de vida sobra quando cada personalidade bebe: o cauteloso cedo, o bruto só quase caindo
   const DRINK = { bruto: 0.22, cauteloso: 0.45, cacador: 0.32, duelista: 0.3, mago: 0.35, tatico: 0.38 };
   const idealRange = f => {
-    const r = f.d.range, cls = f.d.W.cls;
-    if (cls === 'bow') return [3, 6]; if (cls === 'staff') return [2, 4]; if (cls === 'spear') return [2, 3];
+    const r = f.d.range, cls = f.d.W.dry ? 'club' : f.d.W.cls;
+    if (cls === 'bow' || cls === 'xbow') return [3, 6]; if (cls === 'staff') return [2, 4]; if (cls === 'spear') return [2, 3];
     return [Math.max(1, r[0]), r[1]];
   };
 
+  /** Vale a pena gastar o turno trocando de arma (#116)? A troca é uma decisão de posição: tiro quando o outro está longe e não vem
+   *  já, lâmina quando ele colou, a arma de verdade quando a munição acabou. O caçador e o mago (kite alto) trocam para o arco cedo; o
+   *  bruto prefere andar. Quem acabou de trocar não destroca no turno seguinte (sem vaivém). */
+  function swapScore(B, f, o, op, d, W) {
+    if (op.pickup) return d <= 2 ? 88 : 70;                                       // arma no chão (Chicote): pegar quase sempre
+    const alt = op.to === 'bare' ? Game.BARE : Game.item(op.to); if (!alt) return 0;
+    const cur = f.d.W, altAmmo = f.ammo ? f.ammo.a : null, again = f.flags.swapRound !== undefined && B.round - f.flags.swapRound <= 1 ? 0.25 : 1;
+    const altShoots = (alt.cls === 'bow' || alt.cls === 'xbow') && altAmmo !== 0 && !(alt.rule === 'sopro' && f.mp < f.d.mpMax * 0.1);
+    const curShoots = !cur.dry && (cur.cls === 'bow' || cur.cls === 'xbow');
+    const altReach = d >= alt.range[0] && d <= alt.range[1];
+    // a Tocha: acende contra a criatura da noite, guarda contra gente
+    if (alt.rule === 'tocha') return Game.nightCreature && Game.nightCreature(o.creature) && !o.lit ? 74 * again : 0;
+    if (cur.rule === 'tocha' && !(Game.nightCreature && Game.nightCreature(o.creature))) return 60 * again;
+    // a arma da mão virou porrete (sem flecha, sem virote): a secundária de verdade
+    if (cur.dry && !(alt.cls === 'bow' || alt.cls === 'xbow') ) return 84 * again;
+    if (cur.dry && altShoots) return 70 * again;
+    // atirando e o outro colou: a lâmina — só se nas costas houver arma de perto de verdade. Um arco seco nas costas bate como porrete
+    // (45%): trocar o arco carregado por ele era o vaivém que a Aelin fazia (3 trocas por luta, 9 tiros em vez de 20)
+    const altMelee = !(alt.cls === 'bow' || alt.cls === 'xbow');
+    if (curShoots && altMelee && d <= 1) return (58 + 30 * (1 - W.kite)) * again;
+    // lutando de perto e com tiro nas costas: quantos turnos ele leva para me alcançar? Os estados descontam um turno no começo da vez
+    // de quem os carrega (src/game/combat.js), então uma rede com 1 turno restante já solta antes de ele agir: presos de verdade são
+    // turns - 1. Depois do laço, os passos até a arma dele. A troca gasta um turno e cada tiro sai depois de uma vez dele; colado (a
+    // besta não atira a 1 casa) é hora de destrocar. Vale a pena com 2 tiros ou mais antes do contato. O caçador (kite alto) abre a luta
+    // assim; o tático prende com a rede e então troca; o bruto quase nunca (prefere andar).
+    if (!curShoots && altShoots && altReach) {
+      let pinT = 0; for (const id in o.status) if (D.statuses[id] && D.statuses[id].pin) pinT = Math.max(pinT, (o.status[id].turns || 0) - 1);
+      const steps = Math.ceil(Math.max(0, d - Math.max(o.d.range[1], alt.range[0] - 1)) / Math.max(1, o.d.moveAdv - (o.status.slow ? 1 : 0)));
+      const shots = pinT + steps - 1, myReach = d <= f.d.range[1] && d >= f.d.range[0];
+      if (shots >= 2) return (myReach ? 40 : 58 + 4 * Math.min(3, shots - 2)) * (0.55 + W.kite) * again;
+      if (!myReach && d - f.d.moveAdv > f.d.range[1] && shots >= 1) return 26 * (0.55 + W.kite) * again;   // nem um passo me põe no alcance
+    }
+    return 0;
+  }
   function choose(B, f) {
     const C = Game.Combat, o = f.side === 'p' ? B.e : B.p, W = PERS[f.ai] || PERS.tatico, aggr = W.aggr + f.aggr;
     const d = C.dist(B), hpr = f.hp / f.d.hpMax, ohpr = o.hp / o.d.hpMax, ideal = idealRange(f), sc = [];
@@ -81,6 +115,7 @@
         else s = 24 * aggr;
         push(op, s * atkMul);
       }
+      else if (op.type === 'swap') push(op, swapScore(B, f, o, op, d, W));
       else if (op.type === 'item') {
         // poção de vida: bebe abaixo do ponto da personalidade; prefere a que não desperdiça cura (a pequena quando falta pouco) e
         // vale menos com um golpe carregado do oponente para sair (aí guardar ou sair do alcance costuma salvar mais)

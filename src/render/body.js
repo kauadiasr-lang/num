@@ -955,9 +955,22 @@
           c.restore();
         }
         if (this.equip.thr) this._thrArt(c, J);
+        if (this.equip.alt) this._altArt(c, J);
         if (this.style === 'danca') { const pts = [[nk[0] - 6, nk[1] + 12], [nk[0] - 34, nk[1] + 28 + sw], [nk[0] - 58, nk[1] + 52 - sw * 0.6], [nk[0] - 76, nk[1] + 84 + sw * 1.4]]; for (const [lw, col] of [[34, INK], [24, '#7fc6ff']]) for (let i = 0; i < 3; i++) { c.strokeStyle = col; c.lineWidth = lw * (1 - i * 0.22); c.lineCap = 'round'; c.beginPath(); c.moveTo(pts[i][0], pts[i][1]); c.lineTo(pts[i + 1][0], pts[i + 1][1]); c.stroke(); } }
         if (this.champion) { const n = [nk[0] - 18, nk[1] + 14]; fs(c, smooth([[n[0], n[1]], [n[0] - 40 - sw, n[1] + 70], [n[0] - 36 - sw, n[1] + 190], [n[0] + 10, n[1] + 176], [n[0] + 12, n[1] + 70]]), '#8a1f28', 4); }
       });
+    },
+
+    /** Arma secundária nas costas (#116), no quadro do tronco: o cabo no meio das costas e a ponta saindo por cima do ombro de trás,
+     *  como se leva uma besta ou um segundo arco a tiracolo. O rival lê o que vem antes da troca. A escala sai do quadro do tronco
+     *  (U) para a das armas na mão (WS): o mesmo desenho, do mesmo tamanho, só que pendurado. */
+    _altArt(c, J) {
+      const RW = R.Weapons, a = this.equip.alt; if (!RW || !a || !RW.has(a.art, a.t)) return;
+      const sb = J.shB, k = R.WS / U, bowish = a.art === 'bow' || a.art === 'sopro';
+      c.save(); c.translate(sb[0] + 14, sb[1] + (bowish ? 120 : 150));
+      c.rotate(bowish ? -0.35 : -Math.PI / 2 - 0.42); c.scale(k, k);
+      RW.draw(c, a.art, a.t, null, null);
+      c.restore();
     },
 
     /** Arma de arremesso nas costas (atrás do tronco, no quadro dele): o oponente vê o que vem antes de vir.

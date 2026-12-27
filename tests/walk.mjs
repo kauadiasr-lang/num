@@ -736,8 +736,8 @@ const STEPS = [
     // os 10 espaços: o boneco mostra as peças, a bolsa veste uma peça nova, e na luta o botão Arremessar lança e conta o que resta
     await newRun(p, { level: 12, equip: { hands: 'lu_esgrima_2', legs: 'gr_calcas_2', feet: 'bo_sandalias_2', ranged: 'ar_rede_2', ring: 'an_eco' }, bag: ['lu_manoplas_2', 'ar_dardos_2', 'w_spear_3'] });
     await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900);
-    await p.evaluate(() => AoB.Panels.sheet('gear')); await p.waitForTimeout(500); await t.layout('inventário 10 espaços'); await t.shot('inventario');
-    t.check('10 espaços no boneco', await p.locator('.inv-slot[data-slot]').count() === 10);
+    await p.evaluate(() => AoB.Panels.sheet('gear')); await p.waitForTimeout(500); await t.layout('inventário 11 espaços'); await t.shot('inventario');
+    t.check('11 espaços no boneco (com a Secundária)', await p.locator('.inv-slot[data-slot]').count() === 11);
     // armas com o próprio desenho (src/render/weapons.js) no boneco e na bolsa; luvas e dardos seguem com o ícone de linha
     const art = await p.evaluate(() => { const ok = im => !!im && im.complete && im.naturalWidth >= 96; const k = 'b' + AoB.Run.state.hero.bag.indexOf('w_spear_3');
       return { slot: ok(document.querySelector('.inv-slot[data-slot="weapon"] img.ico--art')), bag: ok(document.querySelector(`.inv-cell[data-k="${k}"] img.ico--art`)),
@@ -760,6 +760,38 @@ const STEPS = [
     await p.waitForFunction(() => __aob.combat.phase === 'input' || __aob.combat.B.over, null, { timeout: 15000 });
     t.check('arremessar gasta um', await p.evaluate(() => __aob.combat.B.p.throws) === before - 1);
     t.check('luta com peças termina', await fightToEnd(p));
+  }],
+  ['secundaria', async (p, t) => {
+    // a arma secundária (#116): besta para as costas pela bolsa, "Trocar de mão" só quando a da mão também cabe nas costas,
+    // e na luta o botão Trocar (tecla Q) gasta a vez e vira Atirar com os virotes contados
+    const btns = () => p.evaluate(() => [...document.querySelectorAll('.inv__acts button')].map(b => b.textContent.trim() + (b.disabled || b.getAttribute('aria-disabled') === 'true' ? '·off' : '')));
+    await newRun(p, { level: 12, bag: ['w_xbow_2', 'w_bow_1'] });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    await p.evaluate(() => AoB.Panels.sheet('gear')); await p.waitForTimeout(500);
+    t.check('espaço Secundária no boneco', await p.locator('.inv-slot[data-slot="alt"]').count() === 1);
+    const kx = await p.evaluate(() => 'b' + AoB.Run.state.hero.bag.indexOf('w_xbow_2'));
+    await p.locator(`.inv-cell[data-k="${kx}"]`).click(); await p.waitForTimeout(300);
+    t.check('besta na bolsa: Vestir e Nas costas', (await btns()).includes('Vestir') && (await btns()).includes('Nas costas'), await btns());
+    await p.locator('.inv__acts button:has-text("Nas costas")').click(); await p.waitForTimeout(400);
+    t.check('Nas costas: a besta vai para a secundária', await p.evaluate(() => AoB.Run.state.hero.equipment.alt) === 'w_xbow_2');
+    await p.locator('.inv-slot[data-slot="alt"]').click(); await p.waitForTimeout(300);
+    await t.layout('inventário/secundária'); await t.shot('secundaria_inventario');
+    t.check('Trocar de mão fechado com espada na mão (espada não vai às costas)', (await btns()).includes('Trocar de mão·off'), await btns());
+    const kb = await p.evaluate(() => 'b' + AoB.Run.state.hero.bag.indexOf('w_bow_1'));
+    await p.locator(`.inv-cell[data-k="${kb}"]`).dblclick(); await p.waitForTimeout(400);
+    await p.locator('.inv-slot[data-slot="alt"]').click(); await p.waitForTimeout(300);
+    await p.locator('.inv__acts button:has-text("Trocar de mão")').click(); await p.waitForTimeout(400);
+    t.check('Trocar de mão: besta na mão, arco nas costas', await p.evaluate(() => { const e = AoB.Run.state.hero.equipment; return e.weapon === 'w_xbow_2' && e.alt === 'w_bow_1'; }));
+    // de volta: espada na mão e besta nas costas, para a luta
+    await p.evaluate(() => { const h = AoB.Run.state.hero; h.equipment.weapon = 'w_sword_2'; h.equipment.alt = 'w_xbow_2'; AoB.UI.closeAll(); });
+    await go(p, 'combat', "G.quickDuels(window.__st)[1]"); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p);
+    await p.waitForFunction(() => __aob.combat && __aob.combat.phase === 'input', null, { timeout: 15000 }); await p.waitForTimeout(200);
+    t.check('botão Trocar na barra, dizendo Besta e os virotes', await p.locator('.act:has-text("Trocar"):has-text("Besta")').count() === 1);
+    await p.keyboard.press('KeyQ'); await p.waitForTimeout(500); await t.shot('secundaria_troca');
+    await p.waitForFunction(() => __aob.combat.phase === 'input' || __aob.combat.B.over, null, { timeout: 15000 }); await p.waitForTimeout(200);
+    t.check('Q troca (gasta a vez): besta na mão e o golpe vira Atirar', await p.evaluate(() => { const B = __aob.combat.B; return B.p.d.W.cls === 'xbow'; }) && await p.locator('.act:has-text("Atirar")').count() === 1);
+    await closeTips(p); await t.layout('luta/besta na mão');
+    t.check('luta com a besta termina', await fightToEnd(p));
   }],
   ['runas', async (p, t) => {
     // Forja de Kharzum: aba só lá, minijogo de 3 batidas (mira por ?qa=1, bate pelo botão e pela tecla), runa gravada e paga
@@ -949,8 +981,9 @@ const STEPS = [
     t.check('Tiro: a luta termina depois do tiro', await fightToEnd(p));
   }],
   ['rei', async (p, t) => {
-    // O Rei da Cova (src/game/king.js): a cripta fechada (conta 0/3), os 3 mortos da noite chamando o Rei (a volta da luta abre a
-    // janela sozinha), Ajoelhar (vira Morto-Vivo pela metade), a porta 2 na noite seguinte e a luta começando.
+    // O Rei da Cova (src/game/king.js): a cripta fechada (conta 0/3), os 3 mortos da noite chamando o Rei — a volta da luta traz o
+    // Rei batendo, direto para a luta (pedido do jogador: não dá para recusar), com o primeiro golpe dele; depois, o Morto-Vivo pelo
+    // rito da Rainha (meia árvore), a porta 2 na noite seguinte e a luta começando.
     await newRun(p, { level: 30, time: 22, city: 'porto' });              // a estrada sai do Porto para Gorkhal (a mesma cidade nas duas pontas não abre estrada)
     const enter = (at, extra) => p.evaluate(([at, extra]) => { const st = window.__st, G = AoB.Game; st.hero.lineage = 'sombras'; G.startRoad(st, 'gorkhal');
       G.regionState(st, 'necropole').v.bone = 1;                         // a máscara: os mortos não atacam enquanto a câmera olha a cripta
@@ -962,19 +995,19 @@ const STEPS = [
     await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(500);
     t.check('Cripta fechada: diz a contagem da noite (0/3)', await p.locator('.panel :text("0/3")').count() > 0);
     await t.layout('necrópole/cripta fechada'); await t.shot('rei_cripta_fechada');
-    // 3 mortos na noite → a volta da luta abre a janela do Rei sozinha (o caminho de verdade: U.afterFight)
+    // 3 mortos na noite → a volta da luta traz o Rei direto para a luta (o caminho de verdade: U.afterFight → kingComes)
     await p.evaluate(() => { const st = window.__st; for (let i = 0; i < 3; i++) AoB.Game.regionWin(st, { region: 'necropole', role: 'morto', ri: i }); AoB.UI.closeAll(); });
     await enter(2600, { from: 'combat', won: true, foeRole: 'morto' }); await t.scene('region', 8000);
-    await p.waitForFunction(() => AoB.UI.stack.some(s => s.id === 'rg-king'), null, { timeout: 8000 }).catch(() => {});
-    t.check('3º morto da noite: a janela do Rei abre sozinha com Lutar, Ajoelhar e Fugir', await p.evaluate(() => AoB.UI.stack.some(s => s.id === 'rg-king') && ['Lutar', 'Ajoelhar', 'Fugir'].every(w => [...document.querySelectorAll('.panel button')].some(b => b.textContent.trim() === w && !b.disabled))));
-    await t.layout('necrópole/o Rei chama'); await t.shot('rei_chamado');
-    // Ajoelhar → confirmar → vira Morto-Vivo (pele e olhar mudam, a meia árvore fecha a coluna 3)
-    await p.evaluate(() => [...document.querySelectorAll('.panel button')].find(b => b.textContent.trim() === 'Ajoelhar').click()); await p.waitForTimeout(450);
-    await t.layout('necrópole/ajoelhar'); await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === 'Ajoelhar').pop().click()); await p.waitForTimeout(900);   // o da confirmação: o último na página
-    t.check('Ajoelhar: virou Morto-Vivo com a meia árvore', await p.evaluate(() => { const h = AoB.Run.state.hero; return h.sub === 'zumbi' && AoB.Game.kingHalf(h) && /Meia árvore/.test(AoB.Game.subNodeLock(h, AoB.Data.linNodes.zb_estouro) || ''); }));
-    await t.shot('rei_ajoelhou');
+    await p.waitForTimeout(1300); await t.shot('rei_chamado');
+    t.check('3º morto da noite: nenhuma janela com Ajoelhar ou Fugir', await p.evaluate(() => ![...document.querySelectorAll('.panel button')].some(b => ['Ajoelhar', 'Fugir'].includes(b.textContent.trim()))));
+    await t.scene('combat', 12000); await p.waitForTimeout(1200);
+    t.check('3º morto da noite: o Rei vem batendo — luta com Zumberlênio, primeiro golpe dele', await p.evaluate(() => { const c = window.__aob && window.__aob.combat, B = c && c.B; return !!(B && B.e && B.e.name === 'Zumberlênio' && B.foeDef && B.foeDef.charged); }));
+    await t.shot('rei_vem_batendo');
+    // sai da luta (render) e vira Morto-Vivo pelo rito da Rainha (meia árvore) para ver a faixa e a porta 2
+    await p.evaluate(() => { const st = window.__st; AoB.Game.grantSub(st, 'zumbi', { free: true }); st.hero.king.last = AoB.Game.nightKey(st); AoB.Engine.go('plaza', { state: st, slot: 1 }, { instant: true }); });
+    await t.scene('plaza', 8000); await p.waitForTimeout(600);
+    t.check('Rito da Rainha: Morto-Vivo com a meia árvore', await p.evaluate(() => { const h = AoB.Run.state.hero; return h.sub === 'zumbi' && AoB.Game.kingHalf(h) && /Meia árvore/.test(AoB.Game.subNodeLock(h, AoB.Data.linNodes.zb_estouro) || ''); }));
     // a árvore mostra a faixa da meia árvore
-    await p.waitForTimeout(2200);                                                    // a faixa "Vertente: Morto-Vivo" sai antes de abrir a Ficha
     await p.evaluate(() => { AoB.UI.closeAll(); AoB.Panels.sheet('lin'); }); await p.waitForTimeout(700);
     t.check('Ficha/Linhagem: a faixa "Meia árvore" aparece', await p.locator('.panel :text("Meia árvore")').count() > 0);
     await t.layout('ficha/meia árvore'); await t.shot('rei_meia_arvore'); await p.evaluate(() => AoB.UI.closeAll());

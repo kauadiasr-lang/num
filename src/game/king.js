@@ -109,17 +109,18 @@
 
   // ---------- as duas portas, a meia árvore, a Mordida Real, o prêmio e a revanche ----------
   // hero.king guarda só números: kn/kc = a noite (Game.nightKey) e quantos mortos o herói VIVO derrubou nela; call = a noite em que
-  // o Rei foi chamado (porta 1); last = a última noite em que houve luta ou joelho (uma por noite); wk = a semana dessa luta (a
+  // o Rei foi chamado (porta 1); last = a última noite em que houve luta (uma por noite); wk = a semana dessa luta (a
   // revanche, depois da bênção, é semanal); beaten = venceu (a bênção: árvore inteira); bite = Mordida Real até o fim deste dia.
-  // Porta 1: vivo derruba 3 mortos numa noite → Lutar / Ajoelhar / Fugir (perder a luta não transforma: só o joelho põe na cova). Porta 2: quem já é Morto-Vivo (pelo rito da Rainha, ou
-  // pelo joelho) e não venceu o Rei tem a árvore pela metade, e a tampa da cripta abre para ele toda noite.
+  // Porta 1: vivo derruba 3 mortos numa noite → o Rei sai batendo, luta obrigatória (pedido do jogador: "se você matar 3 zumbis não
+  // deveria ser possível negar a luta com ele"; antes havia Lutar / Ajoelhar / Fugir). Perder não transforma. Porta 2: quem já é
+  // Morto-Vivo (pelo rito da Rainha) e não venceu o Rei tem a árvore pela metade, e a tampa da cripta abre para ele toda noite.
   // Regra única: a árvore só abre inteira com a bênção. A meia árvore fecha da coluna 3 em diante (Estouro, Sem Dor, Devorar e as
   // 3 coroas); os nós já aprendidos ficam — o Morto-Vivo de antes desta versão não perde nada, só não compra o que falta.
   Object.assign(K, { CALL_KILLS: 3, BITE_DAYS: 3, BONUS: 2, HALF_FROM: 3 });
   D.subs.zumbi.points.halfFrom = K.HALF_FROM;
   const kst = hero => (hero.king = hero.king || {});
   const night = state => Game.nightKey(state);
-  /** Quem pode carregar a Carne Morta (a linhagem certa e nenhuma outra vertente): só esse pode se ajoelhar e virar Morto-Vivo. */
+  /** Quem pode carregar a Carne Morta (a linhagem certa e nenhuma outra vertente): só esse recebe a cova de presente do Rei. */
   Game.kingCanTurn = hero => !hero.sub && !!hero.lineage && D.subs.zumbi.from.includes(hero.lineage);
   /** Meia árvore: Morto-Vivo sem a bênção do Rei. */
   Game.kingHalf = hero => hero.sub === 'zumbi' && !(hero.king && hero.king.beaten);
@@ -133,7 +134,7 @@
     const called = ks.kc >= K.CALL_KILLS && ks.call !== nk && ks.last !== nk; if (called) ks.call = nk;
     return { kills: ks.kc, need: K.CALL_KILLS, called };
   };
-  /** O Rei foi chamado esta noite e ainda espera (a porta 1 ainda não foi respondida com luta ou joelho). */
+  /** O Rei foi chamado esta noite e ainda não lutou (a luta é obrigatória: ele sai batendo; ver src/ui/regions.js, kingComes). */
   Game.kingCalled = state => { const ks = kst(state.hero), nk = night(state); return nk !== null && ks.call === nk && ks.last !== nk; };
   /** A tampa da cripta abre? → { ok, door: 'kills' | 'rite' | 'rematch', why }. Uma luta por noite; a revanche, uma por semana. */
   Game.kingWhy = function (state) {
@@ -148,13 +149,6 @@
   };
   /** O oponente pronto para a porta que está aberta (null se fechada). */
   Game.kingFight = function (state) { const w = Game.kingWhy(state); return w.ok ? Game.kingFoe(state, { door: w.door, rematch: w.door === 'rematch' }) : null; };
-  /** Ajoelhar (porta 1, só quem pode carregar a vertente): vira Morto-Vivo com a meia árvore, sem luta, sem rito e sem custo.
-   *  É o ÚNICO jeito de o Rei pôr um vivo na cova: perder a luta não transforma ninguém (Game.kingAfter). */
-  Game.kingKneel = function (state) {
-    const h = state.hero, ks = kst(h); if (!Game.kingCalled(state) || !Game.kingCanTurn(h)) return null;
-    if (!Game.grantSub(state, 'zumbi', { free: true })) return null;
-    ks.last = night(state); delete ks.call; return { sub: 'zumbi', half: true };
-  };
   /** A cova de presente: o vivo que venceu o Rei pode pedi-la a qualquer noite, sem lutar de novo, e ela já vem com a árvore
    *  inteira (a bênção é dele, para sempre). Pedido do jogador: "se você derrotar ele, não quiser pegar a linhagem e depois
    *  quiser, você não vai lutar com ele de novo". Logo depois da vitória ele oferece (U.afterFight); recusar não fecha a porta.

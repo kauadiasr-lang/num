@@ -322,7 +322,7 @@
     onStart(c) { const B = c.B, o = B.p === c.f ? B.e : B.p; B.addStatus(c.f, 'slow', 2, { src: o }); B.addStatus(o, 'slow', 2, { src: c.f }); B.text(c.f.side, 'Frio!', 'snow'); } };
   Game.regionPrepare = function (hf, foe) {
     const id = foe && foe.regionRule && 'rgr_' + foe.regionRule; if (!id || !RULES[id]) return hf;
-    if (!hf.d.rules.some(x => x.id === id)) hf.d.rules.push({ id, rt: 0 }); return hf;
+    if (!hf.d.rules.some(x => x.id === id)) hf.d.rules.push({ id, rt: 0, place: true }); return hf;
   };
 
   // ---------- lojas ----------

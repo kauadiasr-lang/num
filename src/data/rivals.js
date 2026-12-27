@@ -18,7 +18,7 @@
   rv('dagna', { feet: 'bo_cravadas_0',  name: 'Dagna Pés-de-Pedra', title: 'Martelo da Mina', div: 0, level: 3, origin: 'anao', weapon: 'w_hammer_0', offhand: null, body: 'b_heavy_0', head: 'h_0',
     profile: { for: 4, def: 3, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush'], ai: 'bruto', hpMul: 1.08, dmgMul: 1.08, taughtBy: 'Ensina: ela é lenta — recuar da pancada carregada deixa ela exposta.',
     look: { skin: '#d0a07a', hair: '#8a3a1a', tint: '#6a6a7a', plume: '#e0933a', scale: 0.92 }, intro: 'Dagna bate o martelo no chão: a areia treme.', defeat: 'Ha! Que cabeça dura. Gostei.', reward: { xp: 1.0 } });
-  rv('kael', { name: 'Kael, o Arqueiro de Aluguel', title: 'Mercenário', div: 0, level: 5, origin: 'elfo', weapon: 'w_bow_0', offhand: null, body: 'b_light_0', head: null,
+  rv('kael', { alt: 'w_bow_0', name: 'Kael, o Arqueiro de Aluguel', title: 'Mercenário', div: 0, level: 5, origin: 'elfo', weapon: 'w_bow_0', offhand: null, body: 'b_light_0', head: null,
     profile: { pre: 4, agi: 3, for: 1, def: 1, int: 0, sor: 1 }, skills: ['h_volley'], ai: 'cacador', hpMul: 1.32, dmgMul: 1.47, taughtBy: 'Ensina: arqueiros fogem de você — encurte a pista e a vantagem some.',
     look: { skin: '#e4c9a8', hair: '#6a5a3a', tint: '#4a7a5a', plume: '#6dbb8a', scale: 1.02 }, intro: 'Kael confere a corda e sorri de longe.', defeat: 'Hm. Quem paga mais, perde mais. Boa luta.', reward: { xp: 1.0 }, drop: { item: 'book_volley', chance: 0.5 } });
   rv('brutus', { name: 'Brutus, o Touro', title: 'Campeão da Areia', div: 0, level: 6, origin: 'orc', weapon: 'w_axe_1', offhand: null, body: 'b_medium_1', head: 'h_0', champion: true,
@@ -33,8 +33,8 @@
   rv('thorin', { runes: [{ id: 'cerco', g: 0 }], name: 'Thorin Escudo-de-Ferro', title: 'O Muro de Kharzum', div: 1, level: 10, origin: 'anao', weapon: 'w_sword_1', offhand: 's_1', body: 'b_heavy_1', head: 'h_1',
     profile: { def: 5, for: 3, agi: 0, pre: 2, int: 0, sor: 1 }, skills: ['bash', 'h_cleave'], ai: 'cauteloso', hpMul: 0.89, dmgMul: 2.3, taughtBy: 'Ensina: ele guarda quase sempre — fintas e magia passam pelo escudo.',
     look: { skin: '#d9ae88', hair: '#5a3a1a', tint: '#7a7a8a', plume: '#b8873a', scale: 0.95 }, intro: 'Thorin cruza o escudo à frente e espera. Ele tem a vida inteira.', defeat: 'O muro cai... uma vez. Uma só.', reward: { xp: 1.0 } });
-  rv('vex', { ranged: 'ar_rede_1',  name: 'Vex, o Armadilheiro', title: 'Caçador de Presas', div: 1, level: 11, origin: 'humano', weapon: 'w_spear_1', offhand: null, body: 'b_light_1', head: 'h_1',
-    profile: { pre: 4, agi: 3, for: 2, def: 1, int: 1, sor: 2 }, skills: ['set_trap', 'h_pierce'], ai: 'tatico', hpMul: 2, dmgMul: 2.47, taughtBy: 'Ensina: olhe a pista — armadilhas esperam nas casas entre vocês.',
+  rv('vex', { alt: 'w_xbow_1', ranged: 'ar_rede_1',  name: 'Vex, o Armadilheiro', title: 'Caçador de Presas', div: 1, level: 11, origin: 'humano', weapon: 'w_spear_1', offhand: null, body: 'b_light_1', head: 'h_1',
+    profile: { pre: 4, agi: 3, for: 2, def: 1, int: 1, sor: 2 }, skills: ['set_trap', 'h_pierce'], ai: 'tatico', hpMul: 2, dmgMul: 2.47, taughtBy: 'Ensina: olhe a pista — armadilhas esperam nas casas entre vocês. E a besta nas costas dele: longe, ele troca e atira; cole nele e ela não serve.',
     look: { skin: '#b98660', hair: '#2a2a2a', tint: '#5a4a2a', plume: '#e0933a', scale: 1.0 }, intro: 'Vex ajusta uma corda no chão sem tirar os olhos de você.', defeat: 'Quem pisa nas minhas armadilhas costuma não perguntar.', reward: { xp: 1.0 }, drop: { item: 'book_set_trap', chance: 0.5 } });
   rv('selene', { name: 'Selene, Sombra de Ferro', title: 'Campeã do Bronze', div: 1, level: 12, origin: 'humano', weapon: 'w_dagger_2', offhand: null, body: 'b_light_2', head: null, champion: true,
     profile: { agi: 5, pre: 3, for: 2, def: 1, int: 0, sor: 3 }, skills: ['h_knives', 'shadow_step', 'deep_cut'], ai: 'duelista', hpMul: 0.76, dmgMul: 0.73,
@@ -59,7 +59,7 @@
     ], taughtBy: 'Chefe: três lutas numa só. Tridente de longe, sabre e escudo de perto, e a pista cheia de armadilhas no fim.', look: { skin: '#c99a73', hair: '#1a2a3a', tint: '#1f4f8a', plume: '#eadfc6', scale: 1.06 },
     intro: 'Os sinos do porto tocam. A Almirante entra pelo portão do mar, de tridente na mão.', defeat: 'O porto é seu. Cuide bem dele quando zarpar.', reward: { xp: 2.0 }, drop: { item: 'c_louro', chance: 1 } });
   // ===== CLAREIRA (Sylvaneth) · RAIZ: lanças, raízes e fogo (20–25) =====
-  rv('isolde', { runes: [{ id: 'espinheiro', g: 1 }], name: 'Isolde Fio-de-Prata', title: 'Lança do Santuário', div: 3, level: 20, origin: 'elfo', weapon: 'w_spear_2', offhand: null, body: 'b_light_2', head: 'h_2',
+  rv('isolde', { alt: 'w_bow_2', runes: [{ id: 'espinheiro', g: 1 }], name: 'Isolde Fio-de-Prata', title: 'Lança do Santuário', div: 3, level: 20, origin: 'elfo', weapon: 'w_spear_2', offhand: null, body: 'b_light_2', head: 'h_2',
     profile: { pre: 5, agi: 3, for: 3, def: 1, int: 0, sor: 2 }, skills: ['h_pierce', 'shoulder_charge'], ai: 'cacador', hpMul: 1.44, dmgMul: 3.01, taughtBy: 'Ensina: a lança não acerta colado — passe do alcance dela, não fique no meio.',
     look: { skin: '#eadcc4', hair: '#b8c8e0', tint: '#5a6a8a', plume: '#8db4ec', scale: 1.05 }, intro: 'Isolde fixa a lança na altura exata do seu peito.', defeat: 'Tão perto... ninguém chega tão perto.', reward: { xp: 1.0 } });
   rv('faelan', { lineage: 'natureza', name: 'Faelan Casca-Viva', title: 'Druida da Clareira', div: 3, level: 22, origin: 'elfo', weapon: 'w_staff_2', offhand: 'f_2', body: 'b_light_2', head: null,
@@ -74,7 +74,7 @@
     taughtBy: 'Campeão: escudo que atordoa e investida; na metade vira casca, com barreira e cura por 3 turnos. Bata forte e sem parar nessa hora.', look: { skin: '#eadcc4', hair: '#4a3a2a', tint: '#3a5a3a', plume: '#8db46a', scale: 1.1 },
     intro: 'Thalion finca a lança e o escudo como se fossem um tronco só.', defeat: 'O bosque deixa você passar.', reward: { xp: 1.6 }, drop: { item: 'c_semente', chance: 1 } });
   // ===== CLAREIRA · COPA: paciência, dança e o tempo que volta (26–30) =====
-  rv('eldrin', { runes: [{ id: 'canto', g: 0 }], name: 'Eldrin Folha-Cortante', title: 'O Paciente', div: 4, level: 26, origin: 'elfo', weapon: 'w_bow_2', offhand: null, body: 'b_light_2', head: 'h_2', style: 'predador',
+  rv('eldrin', { alt: 'w_bow_2', runes: [{ id: 'canto', g: 0 }], name: 'Eldrin Folha-Cortante', title: 'O Paciente', div: 4, level: 26, origin: 'elfo', weapon: 'w_bow_2', offhand: null, body: 'b_light_2', head: 'h_2', style: 'predador',
     profile: { pre: 6, agi: 4, for: 2, def: 1, int: 0, sor: 2 }, skills: ['patience_shot', 'h_volley'], ai: 'cacador', hpMul: 1.13, dmgMul: 2.37, taughtBy: 'Ensina: ele acumula Tensão parado — não o deixe respirar, avance sempre.',
     look: { skin: '#eadcc4', hair: '#9ab88a', tint: '#2a5a4a', plume: '#6dbb8a', scale: 1.06 }, intro: 'Eldrin não se move. Isso é pior que se mover.', defeat: 'Paciência... é uma arma que também cansa.', reward: { xp: 1.0 } });
   rv('zara', { hands: 'lu_bracadeiras_2', feet: 'bo_areia_2',  name: 'Zara, a Duelista', title: 'Dama das Lâminas', div: 4, level: 28, origin: 'humano', weapon: 'w_sword_2', offhand: null, body: 'b_light_2', head: null, style: 'danca',
@@ -89,7 +89,7 @@
     taughtBy: 'Campeão: na metade da vida, encadeia duas magias telegrafadas.', look: { skin: '#e8dcc4', hair: '#d8e0f0', tint: '#3a3a7a', plume: '#8db4ec', scale: 1.05 },
     intro: 'Mithras ergue o cajado e o ar se curva.', defeat: 'O espelho quebrou. Que raro.', reward: { xp: 1.6 }, drop: { item: 'c_cadeia', chance: 1 } });
   // ===== CLAREIRA · LUA: sombras, lampejos e a Senhora da Clareira (31–35) =====
-  rv('aelin', { feet: 'bo_areia_2', name: 'Aelin Voo-de-Coruja', title: 'Arqueira do Lampejo', div: 5, level: 31, origin: 'elfo', weapon: 'w_bow_2', offhand: null, body: 'b_light_2', head: 'h_2',
+  rv('aelin', { alt: 'w_bow_2', feet: 'bo_areia_2', name: 'Aelin Voo-de-Coruja', title: 'Arqueira do Lampejo', div: 5, level: 31, origin: 'elfo', weapon: 'w_bow_2', offhand: null, body: 'b_light_2', head: 'h_2',
     profile: { pre: 6, agi: 4, for: 1, def: 1, int: 2, sor: 2 }, skills: ['blink', 'precise_shot', 'h_volley'], ai: 'cacador', hpMul: 1.13, dmgMul: 2.3, taughtBy: 'Ensina: ela some quando você chega. Correr atrás só gasta turnos: prenda com rede ou arremesso, ou espere o Lampejo voltar a recarregar.',
     look: { skin: '#eadcc4', hair: '#e8e0d0', tint: '#3a4a6a', plume: '#c8d8f0', scale: 1.0 }, intro: 'Aelin pisca. Está do outro lado da arena.', defeat: 'Até a coruja pousa.', reward: { xp: 1.0 } });
   rv('nimue', { lineage: 'sombras', name: 'Nimue Véu-de-Neblina', title: 'A Que Não Se Vê', div: 5, level: 33, origin: 'elfo', weapon: 'w_dagger_2', offhand: null, body: 'b_light_2', head: null,
@@ -98,7 +98,7 @@
   rv('seraphine', { name: 'Seraphine, a Tecelã', title: 'Mãos de Tempestade', div: 5, level: 34, origin: 'humano', weapon: 'w_staff_2', offhand: 'f_2', body: 'b_light_2', head: 'h_2',
     profile: { int: 7, pre: 3, agi: 2, def: 1, for: 0, sor: 2 }, skills: ['frost_lance', 'fireball', 'arcane_storm'], ai: 'mago', hpMul: 1.34, dmgMul: 1.58, taughtBy: 'Ensina: cada estado ruim em você soma dano na Tempestade. Antídoto e Santuário antes dela, ou feche a distância e não deixe ela tecer.',
     look: { skin: '#e0bd9b', hair: '#b0b8d0', tint: '#3a5a8a', plume: '#9fc8ff', scale: 1.0 }, intro: 'Fios de gelo e fogo se enrolam nos dedos de Seraphine.', defeat: 'O tear... rasgou.', reward: { xp: 1.0 } });
-  rv('elare', { lineage: 'natureza', name: 'Elarë, a Senhora da Clareira', title: 'Voz das Árvores Antigas', div: 5, level: 35, origin: 'elfo', weapon: 'w_bow_2', offhand: null, body: 'b_light_2', head: 'h_2', champion: true, boss: true,
+  rv('elare', { alt: 'w_bow_2', lineage: 'natureza', name: 'Elarë, a Senhora da Clareira', title: 'Voz das Árvores Antigas', div: 5, level: 35, origin: 'elfo', weapon: 'w_bow_2', offhand: null, body: 'b_light_2', head: 'h_2', champion: true, boss: true,
     profile: { pre: 5, int: 5, agi: 3, def: 2, for: 0, sor: 2 }, skills: ['precise_shot', 'h_volley', 'nt_root'], ai: 'cacador', hpMul: 0.81, dmgMul: 2.1,
     phases: [
       { at: 0.66, banner: 'LUA CHEIA', sub: 'Elarë se divide em imagens: espere as imagens caírem antes do golpe forte', apply: { self: [{ id: 'mirror', turns: 5, stacks: 2 }], skills: ['mirror_image'] } },
@@ -109,10 +109,10 @@
   rv('brokk', { enchant: 'fogo', name: 'Brokk Fole-Quente', title: 'Ferreiro de Brasas', div: 6, level: 40, origin: 'anao', weapon: 'w_hammer_3', offhand: null, body: 'b_heavy_3', head: 'h_3',
     profile: { for: 5, def: 4, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush', 'warcry', 'power_strike'], ai: 'bruto', hpMul: 0.65, dmgMul: 1.23, taughtBy: 'Ensina: cada golpe dele junta Brasa e ela explode. Guarde os golpes em sequência; o Antídoto tira a queimadura.',
     look: { skin: '#d0a07a', hair: '#c84a1a', tint: '#5a3a2a', plume: '#ff8a3a', scale: 0.93 }, intro: 'Brokk bate o martelo na bigorna da arena. Faíscas caem na areia.', defeat: 'Esfriei. Raro.', reward: { xp: 1.0 } });
-  rv('hilda', { ranged: 'ar_rede_3', feet: 'bo_cravadas_3', name: 'Hilda Corrente-Dupla', title: 'A Que Prende', div: 6, level: 42, origin: 'anao', weapon: 'w_hammer_3', offhand: null, body: 'b_heavy_3', head: 'h_3',
+  rv('hilda', { alt: 'w_xbow_3', ranged: 'ar_rede_3', feet: 'bo_cravadas_3', name: 'Hilda Corrente-Dupla', title: 'A Que Prende', div: 6, level: 42, origin: 'anao', weapon: 'w_hammer_3', offhand: null, body: 'b_heavy_3', head: 'h_3',
     profile: { for: 5, def: 4, pre: 2, agi: 0, int: 0, sor: 1 }, skills: ['h_crush', 'shoulder_charge'], ai: 'tatico', hpMul: 0.69, dmgMul: 2.41, taughtBy: 'Ensina: a rede prende e o martelo atordoa logo depois. Preso, guarde; solto, saia do alcance antes da próxima rede.',
     look: { skin: '#d9ae88', hair: '#e0c070', tint: '#6a6a7a', plume: '#e0933a', scale: 0.92 }, intro: 'Hilda gira a rede acima da cabeça, devagar.', defeat: 'Escapou da rede. Ninguém escapa da rede.', reward: { xp: 1.0 } });
-  rv('orin', { name: 'Orin Engrenagem', title: 'O Engenheiro', div: 6, level: 44, origin: 'anao', weapon: 'w_spear_3', offhand: null, body: 'b_medium_3', head: 'h_3',
+  rv('orin', { alt: 'w_xbow_3', name: 'Orin Engrenagem', title: 'O Engenheiro', div: 6, level: 44, origin: 'anao', weapon: 'w_spear_3', offhand: null, body: 'b_medium_3', head: 'h_3',
     profile: { int: 4, pre: 4, def: 3, for: 2, agi: 0, sor: 1 }, skills: ['set_trap', 'gravity_well', 'h_pierce'], ai: 'tatico', hpMul: 1.17, dmgMul: 2.03, taughtBy: 'Ensina: ele arma estacas e PUXA você por cima delas com o Poço. Olhe as casas entre vocês: com estaca no meio, não fique ao alcance do Poço.',
     look: { skin: '#c99a73', hair: '#7a7a7a', tint: '#8a6a3a', plume: '#e0b45c', scale: 0.94 }, intro: 'Orin calcula alguma coisa nos dedos e sorri para o chão.', defeat: 'Errei a conta. Refaço.', reward: { xp: 1.0 } });
   rv('gunnar', { hands: 'lu_bracadeiras_3', runes: [{ id: 'cerco', g: 1 }], name: 'Gunnar Bigorna-Viva', title: 'Campeão da Bigorna', div: 6, level: 45, origin: 'anao', weapon: 'w_sword_3', offhand: 's_3', body: 'b_heavy_3', head: 'h_3', champion: true,
@@ -129,7 +129,7 @@
   rv('durin', { lineage: 'luz', name: 'Irmão Durin', title: 'O Penitente da Luz', div: 7, level: 48, origin: 'anao', weapon: 'w_hammer_3', offhand: 's_3', body: 'b_heavy_3', head: 'h_3',
     profile: { def: 5, for: 4, int: 2, pre: 1, agi: 0, sor: 1 }, skills: ['l_smite', 'l_blind', 'power_strike'], ai: 'cauteloso', hpMul: 0.77, dmgMul: 2.01, taughtBy: 'Ensina: o Castigo apaga Barreira, Fúria e Esquiva, não gaste proteções na frente dele. Cego, você erra: guarde até a luz passar.',
     look: { skin: '#d0a07a', hair: '#e8e0d0', tint: '#c8b878', plume: '#fff1b0', scale: 0.95 }, intro: 'Durin reza baixinho. O martelo dele brilha.', defeat: 'A luz... também se põe.', reward: { xp: 1.0 } });
-  rv('freya', { enchant: 'gelo', name: 'Freya Brasa-Fria', title: 'A Forja de Gelo', div: 7, level: 49, origin: 'anao', weapon: 'w_axe_3', offhand: null, body: 'b_medium_3', head: 'h_3',
+  rv('freya', { alt: 'w_bow_3', enchant: 'gelo', name: 'Freya Brasa-Fria', title: 'A Forja de Gelo', div: 7, level: 49, origin: 'anao', weapon: 'w_axe_3', offhand: null, body: 'b_medium_3', head: 'h_3',
     profile: { for: 4, agi: 2, def: 3, pre: 2, int: 3, sor: 1 }, skills: ['frost_lance', 'h_cleave', 'power_strike'], ai: 'tatico', hpMul: 0.82, dmgMul: 2.7, taughtBy: 'Ensina: cada golpe dela gela; lento, você não foge do pesado. Guarde o recuo para quando estiver livre e use a guarda quando estiver preso no gelo.',
     look: { skin: '#d9ae88', hair: '#b8d8f0', tint: '#5a7a9a', plume: '#9fd8ff', scale: 0.93 }, intro: 'O hálito de Freya sai branco, mesmo na câmara quente.', defeat: 'Derreteu. Que pena.', reward: { xp: 1.0 } });
   rv('magna', { legs: 'gr_saiote_3', runes: [{ id: 'crisol', g: 1 }], name: 'Magna, a Mestra-Forjadora', title: 'Campeã da Forja', div: 7, level: 50, origin: 'anao', weapon: 'w_hammer_3', offhand: null, body: 'b_heavy_3', head: 'h_3', champion: true,
@@ -138,10 +138,10 @@
     taughtBy: 'Campeã: na metade, todo golpe dela queima. Antídoto e guarda viram ouro.', look: { skin: '#c99a73', hair: '#8a2a1a', tint: '#5a4a3a', plume: '#ff8a3a', scale: 0.96 },
     intro: 'Magna limpa o suor da testa com a luva de couro e aponta o martelo para você.', defeat: 'Boa têmpera. A sua.', reward: { xp: 1.6 }, drop: { item: 'c_garrafa', chance: 1 } });
   // ===== CÂMARA DE FOGO · CORAÇÃO DA MONTANHA: o Rei sob a Montanha (51–55) =====
-  rv('cassius', { legs: 'gr_grevas_3', ranged: 'ar_dardos_3',  name: 'Cassius, o Invicto', title: 'Trinta Vitórias', div: 8, level: 51, origin: 'humano', weapon: 'w_sword_3', offhand: 's_3', body: 'b_medium_3', head: 'h_3',
+  rv('cassius', { alt: 'w_xbow_3', legs: 'gr_grevas_3', ranged: 'ar_dardos_3',  name: 'Cassius, o Invicto', title: 'Trinta Vitórias', div: 8, level: 51, origin: 'humano', weapon: 'w_sword_3', offhand: 's_3', body: 'b_medium_3', head: 'h_3',
     profile: { for: 4, def: 4, agi: 3, pre: 3, int: 1, sor: 2 }, skills: ['power_strike', 'feint', 'bash', 'h_cleave'], ai: 'tatico', hpMul: 0.84, dmgMul: 2.08, taughtBy: 'Ensina: um lutador completo — varie guarda, fuga e golpe.',
     look: { skin: '#c99a73', hair: '#2a2a2a', tint: '#aa8a3a', plume: '#e6bf5a', scale: 1.05 }, intro: 'Cassius ainda não perdeu. Quer manter assim.', defeat: 'Trinta e uma... não é um bom número.', reward: { xp: 1.0 } });
-  rv('ravna', { ranged: 'ar_funda_3', runes: [{ id: 'olho', g: 1 }], name: 'Ravna Olho-de-Runa', title: 'Besteira da Muralha', div: 8, level: 53, origin: 'anao', weapon: 'w_bow_3', offhand: null, body: 'b_medium_3', head: 'h_3',
+  rv('ravna', { alt: 'w_bow_3', ranged: 'ar_funda_3', runes: [{ id: 'olho', g: 1 }], name: 'Ravna Olho-de-Runa', title: 'Besteira da Muralha', div: 8, level: 53, origin: 'anao', weapon: 'w_bow_3', offhand: null, body: 'b_medium_3', head: 'h_3',
     profile: { pre: 6, def: 3, agi: 1, for: 2, int: 0, sor: 2 }, skills: ['patience_shot', 'precise_shot', 'h_volley'], ai: 'cacador', hpMul: 1.15, dmgMul: 1.21, taughtBy: 'Ensina: ela junta Tensão parada, como o Eldrin, mas aguenta golpe. Chegue logo e fique colado: de longe ela não erra.',
     look: { skin: '#d0a07a', hair: '#2a2a2a', tint: '#5a5a6a', plume: '#e0b45c', scale: 0.92 }, intro: 'Ravna nem levanta os olhos da besta. Já mirou.', defeat: 'Errei. Anote o dia.', reward: { xp: 1.0 } });
   rv('sigrun', { lineage: 'sombras', ranged: 'ar_facas_3', name: 'Sigrun Dedo-Leve', title: 'Ladra da Mina', div: 8, level: 54, origin: 'anao', weapon: 'w_dagger_3', offhand: null, body: 'b_light_3', head: null,
@@ -173,7 +173,7 @@
   rv('orgrim', { hands: 'lu_manoplas_4',  name: 'Orgrim Quebra-Ossos', title: 'Martelo de Gorkhal', div: 10, level: 66, origin: 'orc', weapon: 'w_hammer_4', offhand: null, body: 'b_heavy_4', head: 'h_4',
     profile: { for: 6, def: 3, agi: 0, pre: 1, int: 0, sor: 1 }, skills: ['h_crush', 'h_cleave'], ai: 'bruto', hpMul: 1.28, dmgMul: 4.02, taughtBy: 'Ensina: atordoar é a melhor defesa contra golpes lentos e enormes.',
     look: { skin: '#5f7f42', hair: '#2a1a1a', tint: '#4a3a3a', plume: '#d6483f', scale: 1.15 }, intro: 'Orgrim arrasta o martelo pela areia, rasgando um sulco.', defeat: 'Os ossos... são seus. Os meus doem mais.', reward: { xp: 1.0 } });
-  rv('zagra', { ranged: 'ar_rede_4', name: 'Zagra Caça-Cabeças', title: 'A Que Coleciona', div: 10, level: 68, origin: 'orc', weapon: 'w_bow_4', offhand: null, body: 'b_medium_4', head: 'h_4',
+  rv('zagra', { alt: 'w_xbow_4', ranged: 'ar_rede_4', name: 'Zagra Caça-Cabeças', title: 'A Que Coleciona', div: 10, level: 68, origin: 'orc', weapon: 'w_bow_4', offhand: null, body: 'b_medium_4', head: 'h_4',
     profile: { pre: 5, for: 3, agi: 3, def: 2, int: 0, sor: 1 }, skills: ['volley', 'precise_shot', 'set_trap'], ai: 'cacador', hpMul: 1.32, dmgMul: 1.39, taughtBy: 'Ensina: ela prende com a rede e atira enquanto você está preso. Preso, guarde; solto, chegue colado antes da próxima rede.',
     look: { skin: '#5f7f42', hair: '#2a1a1a', tint: '#4a3a2a', plume: '#e0b45c', scale: 1.04 }, intro: 'Zagra conta as cabeças penduradas no cinto. Há um gancho vazio.', defeat: 'O gancho... fica vazio mais um dia.', reward: { xp: 1.0 } });
   rv('titan', { legs: 'gr_saiote_4',  name: 'Titã Pé-de-Trovão', title: 'O Colosso de Gorkhal', div: 10, level: 69, origin: 'orc', weapon: 'w_hammer_4', offhand: null, body: 'b_heavy_4', head: 'h_4',
@@ -191,7 +191,7 @@
   rv('varg', { name: 'Varg, o Que Não Cai', title: 'O Imortal do Fosso', div: 11, level: 73, origin: 'orc', weapon: 'w_axe_4', offhand: null, body: 'b_heavy_4', head: 'h_4',
     profile: { def: 5, for: 5, agi: 0, pre: 1, int: 1, sor: 1 }, skills: ['time_anchor', 'h_cleave', 'bull_charge'], ai: 'bruto', hpMul: 1.17, dmgMul: 3.7, taughtBy: 'Ensina: a Âncora devolve a vida dele no 2º turno. Não gaste o golpe forte logo depois da âncora; e fique fora das 3 casas da investida.',
     look: { skin: '#5f7f42', hair: '#7a7a7a', tint: '#3a3a3a', plume: '#8be070', scale: 1.15 }, intro: 'Varg mostra as cicatrizes. Todas fecharam.', defeat: 'Caí. Conte para alguém, que ninguém vai acreditar.', reward: { xp: 1.0 } });
-  rv('ghora', { ranged: 'ar_dardos_4', name: 'Ghora Mãe-da-Guerra', title: 'A Estrategista', div: 11, level: 74, origin: 'orc', weapon: 'w_spear_4', offhand: null, body: 'b_medium_4', head: 'h_4',
+  rv('ghora', { alt: 'w_xbow_4', ranged: 'ar_dardos_4', name: 'Ghora Mãe-da-Guerra', title: 'A Estrategista', div: 11, level: 74, origin: 'orc', weapon: 'w_spear_4', offhand: null, body: 'b_medium_4', head: 'h_4',
     profile: { for: 4, def: 4, pre: 3, agi: 2, int: 1, sor: 2 }, skills: ['set_trap', 'warcry', 'shoulder_charge', 'h_pierce'], ai: 'tatico', hpMul: 1.37, dmgMul: 3.41, taughtBy: 'Ensina: uma luta completa, com armadilhas, dardos, grito e investida. Leia a pista e não repita o mesmo passo.',
     look: { skin: '#6a8a4a', hair: '#e8e0d0', tint: '#6a4a2a', plume: '#e6bf5a', scale: 1.06 }, intro: 'Ghora desenha a arena no chão com a ponta da lança. Você está no desenho.', defeat: 'O desenho estava errado. Refaço amanhã.', reward: { xp: 1.0 } });
   rv('urzog', { hands: 'lu_manoplas_4', legs: 'gr_saiote_4', name: 'Urzog Coroa-de-Ossos', title: 'Senhor do Fosso', div: 11, level: 75, origin: 'orc', weapon: 'w_axe_4', offhand: null, body: 'b_heavy_4', head: 'h_4', champion: true, boss: true, style: 'colosso',
@@ -202,7 +202,7 @@
     ], taughtBy: 'Chefe: carga de longe, estacas no meio, e no fim cura e sangramento. Guarde o Antídoto para a última fase.', look: { skin: '#5a7a3a', hair: '#e8e0d0', tint: '#3a2a2a', plume: '#e8e2d4', scale: 1.3 },
     intro: 'O Fosso fica em silêncio. Urzog sobe os degraus de ossos devagar, arrastando o machado.', defeat: 'O Fosso... é seu. Ninguém nunca subiu de volta.', reward: { xp: 2.0 }, drop: { item: 'c_gota', chance: 1 } });
   // ===== COROA DAS QUATRO ARENAS (Porto): o Imperador desce do camarote (75) =====
-  rv('valerius', { legs: 'gr_grevas_4',  name: 'Imperator Valerius', title: 'Senhor das Quatro Arenas', div: 12, level: 75, origin: 'humano', weapon: 'w_sword_4', offhand: 's_4', body: 'b_medium_4', head: 'h_4', champion: true, final: true, style: 'muralha',
+  rv('valerius', { alt: 'w_xbow_4', legs: 'gr_grevas_4',  name: 'Imperator Valerius', title: 'Senhor das Quatro Arenas', div: 12, level: 75, origin: 'humano', weapon: 'w_sword_4', offhand: 's_4', body: 'b_medium_4', head: 'h_4', champion: true, final: true, style: 'muralha',
     profile: { for: 5, def: 5, agi: 3, pre: 4, int: 2, sor: 3 }, skills: ['power_strike', 'feint', 'bash', 'h_judgement', 'h_cleave', 'retained_fury'], ai: 'tatico', hpMul: 0.88, dmgMul: 1.7,
     phases: [
       { at: 0.66, banner: 'A ARENA OBEDECE', sub: 'Armadilhas brotam da areia entre vocês', apply: { traps: 3, aggr: 0.2 } },

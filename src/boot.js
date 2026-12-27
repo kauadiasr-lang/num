@@ -7,7 +7,7 @@
   // Ordem importa: dados puros → regras puras (rodam também no Node) → desenho → cenas.
   AoB.GAME_SCRIPTS = [
     'src/data/items.js', 'src/data/skills.js', 'src/data/world.js', 'src/data/rivals.js', 'src/data/tips.js', 'src/data/arcana.js', 'src/data/runes.js', 'src/data/trials.js',
-    'src/game/itemrules.js', 'src/game/enchant.js', 'src/game/runes.js', 'src/game/cultures.js', 'src/game/trials.js', 'src/game/renown.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/progression.js', 'src/game/night.js', 'src/game/lineage.js', 'src/game/forest.js', 'src/game/road.js', 'src/game/encounters.js', 'src/game/prowl.js', 'src/game/cave.js', 'src/game/journey.js', 'src/game/unlocks.js', 'src/game/worldmap.js', 'src/game/vitals.js', 'src/game/bank.js', 'src/game/mount.js', 'src/game/side.js', 'src/game/arena.js', 'src/game/regions.js', 'src/game/regionverbs.js', 'src/game/sublineages.js', 'src/game/king.js', 'src/game/regiontools.js', 'src/data/cityquests.js', 'src/game/cityquests.js',
+    'src/game/itemrules.js', 'src/game/enchant.js', 'src/game/runes.js', 'src/game/cultures.js', 'src/game/trials.js', 'src/game/renown.js', 'src/game/rules.js', 'src/game/combat.js', 'src/game/ai.js', 'src/game/arsenal.js', 'src/game/progression.js', 'src/game/night.js', 'src/game/lineage.js', 'src/game/forest.js', 'src/game/road.js', 'src/game/encounters.js', 'src/game/prowl.js', 'src/game/cave.js', 'src/game/journey.js', 'src/game/unlocks.js', 'src/game/worldmap.js', 'src/game/vitals.js', 'src/game/bank.js', 'src/game/mount.js', 'src/game/side.js', 'src/game/arena.js', 'src/game/regions.js', 'src/game/regionverbs.js', 'src/game/sublineages.js', 'src/game/king.js', 'src/game/regiontools.js', 'src/data/cityquests.js', 'src/game/cityquests.js',
     'src/render/gladiator.js', 'assets/art/body-meta.js', 'src/render/body.js', 'src/render/hair.js', 'src/render/weapons.js', 'src/render/fx.js', 'src/render/sky.js', 'src/render/arena.js',
     'src/ui/result.js', 'src/scenes/combat.js',
     // praça e criação: sem estes o "Novo jogo" caía em "Cena inexistente: creation" (os arquivos existiam, mas não eram carregados)
@@ -16,7 +16,7 @@
     'src/render/region.js', 'src/render/regionscape.js', 'src/ui/regions.js', 'src/ui/cityquests.js', 'src/scenes/region.js',
   ];
 
-  /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus[&time=22&weather=rain&weapon=w_sword_2&ench=fogo] abre uma luta direto, sem passar pela criação. */
+  /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus[&time=22&weather=rain&weapon=w_sword_2&ench=fogo&alt=w_xbow_2] abre uma luta direto, sem passar pela criação. */
   function qaStart() {
     const q = new URLSearchParams(g.location.search), go = q.get('go'); if (!AoB.qa || !go) return;
     AoB.gameReady.then(() => {
@@ -28,6 +28,7 @@
       if (lvl > 1) { st.hero.level = lvl; st.hero.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 0, def: 3, pre: 3, sor: 1 }, lvl, origin); st.hero.stylePoints = lvl; }
       if (q.get('weapon') && D.item(q.get('weapon'))) st.hero.equipment.weapon = q.get('weapon');           // &weapon=w_sword_2
       if (q.get('ench') && D.enchants[q.get('ench')]) st.hero.enchants[st.hero.equipment.weapon] = q.get('ench');   // &ench=fogo
+      if (q.get('alt') && D.altOk(D.item(q.get('alt')))) st.hero.equipment.alt = q.get('alt');                // &alt=w_xbow_2 (arma secundária)
       if (go === 'combat') {
         const foe = D.rivals[q.get('foe') || 'marcus'] || D.rivals[D.rivalOrder[0]];
         AoB.Engine.go('combat', { state: st, foe, slot: 1, assist: q.get('assist') === '1' }, { instant: true });

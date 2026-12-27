@@ -25,6 +25,10 @@
     bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21a2 2 0 0 0 4 0"/><path d="M12 3v2"/>',
     paw: '<circle cx="7" cy="10" r="1.6"/><circle cx="10.5" cy="6.8" r="1.6"/><circle cx="14.5" cy="6.8" r="1.6"/><circle cx="18" cy="10" r="1.6"/><path d="M12.5 11c-3 0-5.5 3.4-5.5 5.6 0 1.7 1.4 2.4 3 2.4 1 0 1.7-.5 2.5-.5s1.5.5 2.5.5c1.6 0 3-.7 3-2.4 0-2.2-2.5-5.6-5.5-5.6z"/>',
     bow: '<path d="M6 3c11 3 11 15 0 18"/><path d="M6 3v18"/><path d="M6 12h14"/><path d="M17 9l3 3-3 3"/>',
+    // arma secundária (#116): besta (coronha com o arco atravessado e o virote), chicote (cabo e a tira em S), tocha (pano em chama)
+    xbow: '<path d="M4 20l11-11"/><path d="M8.5 6.5c4 0 9 5 9 9"/><path d="M8.5 6.5l9 9"/><path d="M15 9l3.5-3.5"/><path d="M16.5 4h2.5v2.5"/><path d="M7 15l2 2"/>',
+    whip: '<path d="M4 20l4-4"/><path d="M8 16c3-3 1-6 4-8s6 1 8-3"/><path d="M20 5l1-1.5"/>',
+    torch: '<path d="M10 21l2.5-9"/><path d="M10.5 12h4"/><path d="M12.5 3c2.5 2.5 3.5 4.5 1.5 7.5h-3C9.5 8 10.5 6 12.5 3z"/><path d="M12.6 7.5c.8 1 .8 2 .2 3"/>',
     fist: '<path d="M6 12.5V9.5a1.5 1.5 0 013 0V12"/><path d="M9 11.5v-3a1.5 1.5 0 013 0v3"/><path d="M12 11.5V8a1.5 1.5 0 013 0v3.5"/><path d="M15 11.5v-2a1.5 1.5 0 013 0v7a5 5 0 01-5 5h-2a5 5 0 01-5-5v-4"/>',
     shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9.5C7.5 20 4 17 4 12V6z"/><path d="M12 7v11"/>',
     helm: '<path d="M5 14a7 7 0 0114 0v6H5z"/><path d="M5 14h14"/><path d="M12 14v6"/>',

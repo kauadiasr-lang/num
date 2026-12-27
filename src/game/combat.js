@@ -98,6 +98,8 @@
   const veiled = (B, f) => has(other(B, f), 'veil') && dist(B) >= 2;
   function strikeLegal(B, f) {
     if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
+    const mc = Game.breathCost ? Game.breathCost(f) : 0;          // Arco do Sopro (src/game/arsenal.js): o tiro custa mana, não flecha
+    if (mc && f.mp < mc) return { ok: false, why: `Sem fôlego: o tiro do Sopro pede ${mc} de mana` };
     const r = weaponRange(f);
     if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance — avance' };
     if (veiled(B, f)) return { ok: false, why: 'Alvo no Véu — chegue perto' };
@@ -114,11 +116,21 @@
     if (veiled(B, f)) return { ok: false, why: 'Alvo no Véu' };
     return { ok: true };
   }
+  /** Trocar de arma (#116): a da mão vai para as costas e a secundária vem para a mão. Gasta o turno, como no jogo antigo, mas aqui a
+   *  troca é uma decisão de posição (a besta abre a luta de longe, a espada fecha) e não um imposto. Com a arma arrancada pelo
+   *  Chicote, o mesmo botão vira "Pegar a arma" (pickup). */
+  function swapLegal(B, f) {
+    if (f.disarmed) return has(f, 'stun') ? { ok: false, why: 'Atordoado' } : { ok: true, pickup: true };
+    if (!f.equip || !f.equip.alt) return { ok: false, why: 'Sem arma secundária' };
+    if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
+    return { ok: true };
+  }
   /** Lista de ações para a interface e para os bots, cada uma com { ok, why }. */
   function options(B, f) {
     f = f || B.p; const out = [];
     const s = strikeLegal(B, f); out.push({ type: 'strike', id: 'strike', ok: s.ok, why: s.why });
     if (f.d.thr) { const l = throwLegal(B, f); out.push({ type: 'throw', id: 'throw', ok: l.ok, why: l.why, left: f.throws || 0 }); }
+    if (f.disarmed || (f.equip && f.equip.alt)) { const l = swapLegal(B, f); out.push({ type: 'swap', id: 'swap', ok: l.ok, why: l.why, pickup: !!l.pickup, to: l.pickup ? f.equip.weapon : f.equip.alt }); }
     for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
     const tr = trialOf(B, f);
     out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? `${tr.label || 'Prova'}: sem guardar` : undefined });
@@ -468,7 +480,7 @@
       // troca de arma (a Almirante larga o tridente e saca o sabre): o alcance e o jeito de lutar mudam; a vida que falta continua faltando
       if (ap.weapon !== undefined || ap.offhand !== undefined) {
         if (ap.weapon !== undefined) f.equip.weapon = ap.weapon; if (ap.offhand !== undefined) f.equip.offhand = ap.offhand;
-        const lost = f.d.hpMax - f.hp; f.d = Game.derive(f); f.d.hpMax = Math.round(f.d.hpMax * f.hpMul); f.hp = Math.max(1, f.d.hpMax - lost);
+        Game.rederive(f);
         emit(B, { t: 'swap', side: f.side, weapon: f.equip.weapon, offhand: f.equip.offhand });
       }
       if (ap.ai) f.ai = ap.ai;                                                                // muda o jeito de ocupar a pista
@@ -568,8 +580,9 @@
     }
   }
   // "Age de novo!" (Agilidade) só depois de golpe, arremesso, movimento, guarda ou segurar: poção, item e habilidade sempre
-  // encerram o turno, para os dois lados. Antes qualquer ação podia ganhar a segunda, e beber e bater no mesmo turno acontecia
-  const ENDS_TURN = { item: 1, skill: 1 };
+  // encerram o turno, para os dois lados. Antes qualquer ação podia ganhar a segunda, e beber e bater no mesmo turno acontecia.
+  // A troca de arma (#116) também: "gasta um turno para trocar" — com o "Age de novo!", trocar e atirar na mesma vez a tornaria grátis
+  const ENDS_TURN = { item: 1, skill: 1, swap: 1 };
   function afterAction(B, f, noExtra, type) {
     if (B.over) return;
     // Garrafa do Contrabandista (relíquia): o primeiro item da luta não gasta o turno — bebe e age de novo, como o "Age de novo!"
@@ -584,9 +597,37 @@
 
   // ---------- ações ----------
   function doStrike(B, f) {
-    const t = other(B, f), sk = { id: 'strike', mult: 1, status: [], kind: 'attack', hits: 1 };
-    emit(B, { t: 'attack', side: f.side, skill: 'strike', cls: f.d.W.cls });
-    resolveHit(B, f, t, sk, {}); unveil(B, f);
+    const W = f.d.W, t = other(B, f), sk = { id: 'strike', mult: W.shot || 1, pierce: W.pierce || 0, status: [], kind: 'attack', hits: 1 };
+    const mc = Game.breathCost ? Game.breathCost(f) : 0; if (mc) { f.mp = Math.max(0, f.mp - mc); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
+    // dry: arco/besta sem munição batendo como porrete (a cena troca o tiro por uma pancada com a peça)
+    emit(B, { t: 'attack', side: f.side, skill: 'strike', cls: W.cls, dry: !!W.dry });
+    resolveHit(B, f, t, sk, {}); unveil(B, f); spendShot(B, f);
+  }
+  /** Um disparo a menos (arco 10, besta 3 por luta). O último deixa a peça como porrete: a conta da luta é refeita na hora. */
+  function spendShot(B, f) {
+    const raw = Game.item(f.equip && f.equip.weapon), max = D.ammoOf(raw);
+    if (!max || f.dry || f.disarmed || !f.ammo || f.ammo.w == null) return;
+    f.ammo.w = Math.max(0, f.ammo.w - 1);
+    emit(B, { t: 'ammo', side: f.side, left: f.ammo.w, max, cls: raw.cls });
+    if (f.ammo.w > 0) return;
+    f.dry = true; Game.rederive(f);
+    emit(B, { t: 'text', side: f.side, text: raw.cls === 'xbow' ? 'Sem virotes!' : 'Sem flechas!', icon: raw.cls === 'xbow' ? 'xbow' : 'bow' });
+  }
+  /** A troca: arma da mão ↔ secundária, com o encantamento e a munição de cada uma. Mão vazia guarda 'bare' nas costas, para dar para
+   *  voltar aos punhos. Com a arma arrancada (Chicote), pega do chão a mesma arma. */
+  function doSwap(B, f) {
+    if (f.disarmed) {
+      f.disarmed = false; Game.rederive(f);
+      emit(B, { t: 'swap', side: f.side, weapon: f.equip.weapon, offhand: f.equip.offhand, alt: f.equip.alt || null, pickup: true });
+      if (Game.torchCheck) Game.torchCheck(B); return;
+    }
+    const a = f.equip.alt; f.equip.alt = f.equip.weapon || 'bare'; f.equip.weapon = a === 'bare' ? null : a;
+    const e = f.enchant || null; f.enchant = f.altEnchant || null; f.altEnchant = e;
+    const q = f.ammo || {}; f.ammo = { w: q.a == null ? null : q.a, a: q.w == null ? null : q.w }; f.dry = f.ammo.w === 0;
+    Game.rederive(f);
+    f.flags.swaps = (f.flags.swaps || 0) + 1; f.flags.swapRound = B.round;
+    emit(B, { t: 'swap', side: f.side, weapon: f.equip.weapon, offhand: f.equip.offhand, alt: f.equip.alt, ammo: f.ammo.w, max: D.ammoOf(Game.item(f.equip.weapon)) });
+    if (Game.torchCheck) Game.torchCheck(B);
   }
   function unveil(B, f) { if (f.flags.unveil) { f.flags.unveil = false; f.flags.veilStrike = false; removeStatus(B, f, 'veil'); } }
   function doThrow(B, f) {
@@ -612,11 +653,13 @@
   function releaseCharge(B, f) {
     const ch = f.charging; f.charging = null; if (!ch) return; const sk = D.skills[ch.skill];
     emit(B, { t: 'release', side: f.side, skill: sk.id });
-    f.cd[sk.id] = sk.cd; castSkill(B, f, sk, { released: true });
+    f.cd[sk.id] = sk.cd; castSkill(B, f, sk, { released: true }); if (usesShot(sk)) spendShot(B, f);
     { const t = other(B, f); if (!B.over) for (const r of t.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeSkill && !B.over) def.onFoeSkill({ B, f: t, a: f, sk, rt: r.rt }); } }   // o golpe avisado também volta no Espelho
     // segundo golpe telegrafado em seguida (fases de campeões)
     if (!B.over && f.flags.doubleTelegraph && !ch.second) { const nxt = ch.skill; f.charging = { skill: nxt, second: true }; emit(B, { t: 'telegraph', side: f.side, skill: nxt, tell: D.skills[nxt].tell, second: true }); }
   }
+  // técnica que sai pela arma (alcance da arma, golpe ou disparo) gasta um disparo do arco/besta, como o golpe comum
+  const usesShot = sk => !!sk && sk.range === 'weapon' && sk.kind !== 'buff' && sk.kind !== 'heal' && sk.kind !== 'move' && sk.kind !== 'trap';
   function castSkill(B, f, sk, o = {}) {
     const t = other(B, f), d0 = dist(B);
     // Imitar (vertente Máscara, src/game/sublineages.js): vira a última habilidade que o oponente usou nesta luta
@@ -697,13 +740,14 @@
     switch (a.type) {
       case 'strike': { const l = strikeLegal(B, f); if (!l.ok) throw new Error('golpe ilegal: ' + l.why); doStrike(B, f); break; }
       case 'throw': { const l = throwLegal(B, f); if (!l.ok) throw new Error('arremesso ilegal: ' + l.why); doThrow(B, f); break; }
+      case 'swap': { const l = swapLegal(B, f); if (!l.ok) throw new Error('troca ilegal: ' + l.why); doSwap(B, f); break; }
       case 'skill': {
         const l = skillLegal(B, f, a.id); if (!l.ok) throw new Error('habilidade ilegal: ' + a.id + ' — ' + l.why);
         const sk = D.skills[a.id];
         if (sk.cost.mp) payMana(B, f, sk);
         if (sk.hpCost) { const n = Math.round(f.d.hpMax * sk.hpCost); f.hp = Math.max(1, f.hp - n); emit(B, { t: 'selfcost', side: f.side, n, hp: f.hp, skill: sk.id }); }
         if (sk.heavy && !a.released) { f.charging = { skill: sk.id }; emit(B, { t: 'telegraph', side: f.side, skill: sk.id, tell: sk.tell }); break; }
-        f.cd[sk.id] = sk.cd; castSkill(B, f, sk);
+        f.cd[sk.id] = sk.cd; castSkill(B, f, sk); if (usesShot(sk)) spendShot(B, f);
         // quem recebeu a técnica reage depois dela (Máscara do Espelho, src/game/regiontools.js: devolve a técnica)
         if (!B.over) for (const r of t.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onFoeSkill && !B.over) def.onFoeSkill({ B, f: t, a: f, sk, rt: r.rt }); }
         if (f.d.m.oath && isSpell(sk) && !B.over) { f.flags.oath = Math.min(3, (f.flags.oath || 0) + 1); emit(B, { t: 'ench', id: 'juramento', side: f.side, n: f.flags.oath }); }
@@ -787,9 +831,12 @@
     if (B.charged) emit(B, { t: 'text', side: 'e', text: 'Investida!', icon: 'sword' });
     for (const f of [B.p, B.e]) {
       f.throws = f.d.thr && !f.thrEmpty ? f.d.thr.uses : 0;  // os arremessos voltam cheios a cada luta (nada de comprar munição); a pistola só se carrega na taverna
+      // flechas e virotes também voltam cheios a cada luta (#116): um contador para a arma da mão (w) e um para a secundária (a)
+      f.ammo = { w: D.ammoOf(Game.item(f.equip && f.equip.weapon)), a: D.ammoOf(Game.item(f.equip && f.equip.alt)) }; f.dry = false; f.disarmed = false;
       const pass = f.d.pass; if (pass.startBarrier) addBarrier(B, f, pass.startBarrier);
       for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onStart) def.onStart({ B, f, rt: r.rt }); }
     }
+    if (Game.torchCheck) Game.torchCheck(B);          // quem já entra com a Tocha na mão apaga a regra da criatura desde o começo
     const o = B.out; B.out = null; return o;
   }
   function advance(B) {
@@ -821,5 +868,5 @@
   /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */
   function step(B, action) { const ev = act(B, action); if (!B.over) ev.push(...advance(B)); return ev; }
 
-  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, shoveLegal, checkPhases, MAX_ROUNDS };   // checkPhases: os testes conferem os verbos de fase sem jogar a luta inteira
+  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, swapLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, shoveLegal, checkPhases, MAX_ROUNDS };   // checkPhases: os testes conferem os verbos de fase sem jogar a luta inteira
 })(typeof window !== 'undefined' ? window : globalThis);

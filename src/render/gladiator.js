@@ -242,10 +242,11 @@
       return { fx: lerp(lerp(15, 9, a), 22, E(s)) * (1 - r) + 15 * r, fy: lerp(lerp(7, 4, a), -14, E(s)) * (1 - r) + 7 * r, bx: lerp(lerp(9, 8, a), -4, E(s)) * (1 - r) + 9 * r, by: lerp(lerp(11, 6, a), -12, E(s)) * (1 - r) + 11 * r,
         wa: lerp(-0.95, -2.2, s), lean: lerp(lerp(0.05, 0.25, a), -0.2, s) * (1 - r) + 0.05 * r, tilt: lerp(0.1 * a, -0.34, s) * (1 - r), breath: lerp(a, 1, s) * (1 - r), crouch: 2.5 * a * (1 - s), shake: 0.9 * s * (1 - ph(k, 0.5, 0.72)) }; } },
   });
-  const ATTACK_KIND = { sword: 'slash', dagger: 'thrust', axe: 'chop', hammer: 'chop', spear: 'thrust', staff: 'slash', bow: 'shoot', fist: 'punch' };
+  const ATTACK_KIND = { sword: 'slash', dagger: 'thrust', axe: 'chop', hammer: 'chop', spear: 'thrust', staff: 'slash', bow: 'shoot', xbow: 'shoot', whip: 'flick', torch: 'slash', fist: 'punch' };
   // Golpe comum: cada arma tem dois e alterna (corte descendo e subindo, varredura e machadada…); o pesado é o golpe de força da arma.
-  const CLASS_SWINGS = { sword: ['slash', 'slash_up'], dagger: ['stab2', 'flick'], axe: ['sweep', 'chop'], hammer: ['smash', 'hupper'], spear: ['lunge', 'spear_sweep'], staff: ['twirl', 'slash'], bow: ['shoot', 'shoot'], fist: ['jab', 'cross'] };
-  const HEAVY_SWING = { sword: 'overhead', dagger: 'flurry', axe: 'sweep', hammer: 'smash', spear: 'lunge', staff: 'twirl', bow: 'aim', fist: 'uppercut' };
+  // besta atira como o arco (mira e solta); chicote estala (flick, o golpe de pulso da adaga); tocha bate e varre como espada curta (#116)
+  const CLASS_SWINGS = { sword: ['slash', 'slash_up'], dagger: ['stab2', 'flick'], axe: ['sweep', 'chop'], hammer: ['smash', 'hupper'], spear: ['lunge', 'spear_sweep'], staff: ['twirl', 'slash'], bow: ['shoot', 'shoot'], xbow: ['shoot', 'shoot'], whip: ['flick', 'sweep'], torch: ['slash', 'slash_up'], fist: ['jab', 'cross'] };
+  const HEAVY_SWING = { sword: 'overhead', dagger: 'flurry', axe: 'sweep', hammer: 'smash', spear: 'lunge', staff: 'twirl', bow: 'aim', xbow: 'aim', whip: 'flick', torch: 'overhead', fist: 'uppercut' };
   R.CLASS_SWINGS = CLASS_SWINGS; R.HEAVY_SWING = HEAVY_SWING;
 
   /** Puppet: um gladiador em cena. Dono do estado, do tempo de animação e da posição interpolada. */
@@ -269,7 +270,7 @@
     /** A pistola está na mão enquanto dura o gesto de mirar (o tempo do gesto é o da cena, que pode ir mais devagar). */
     gunInHand() { return this.equip.thr === 'pistola' && this.state === 'swing' && !!this.swing && this.swing.kind === 'aim'; }
     /** Próximo golpe comum da arma: alterna as duas variantes (nunca o mesmo gesto duas vezes seguidas). heavy: o golpe de força. */
-    nextSwing(heavy) { const cls = this.equip.cls; if (heavy) return HEAVY_SWING[cls] || 'overhead'; this.combo = ((this.combo | 0) + 1) % 2; return (CLASS_SWINGS[cls] || CLASS_SWINGS.sword)[this.combo]; }
+    nextSwing(heavy) { const cls = this.equip.dry ? 'staff' : this.equip.cls; if (heavy) return HEAVY_SWING[cls] || 'overhead'; this.combo = ((this.combo | 0) + 1) % 2; return (CLASS_SWINGS[cls] || CLASS_SWINGS.sword)[this.combo]; }
     die() { if (this.dead) return; this.from = Object.assign({}, this.pose); this.state = 'dead'; this.stT = 0; this.mix = 0; this.dead = true; this.swing = null; }
     moveTo(x) { this.tx = x; }
     update(dt) {
@@ -441,6 +442,9 @@
     /** Coisas penduradas nas costas: aljava (arco), cachecol do estilo Dança, pano de campeão. Ficam atrás do torso. */
     _back(c, P, o, Wp) {
       const b = Wp(-8.5 * o.tk, -17), sw = Math.sin(this.t * 4.2 + this.x * 0.02) * 2.2;
+      // secundária pendurada nas costas (#116); o desenho do usuário faz o mesmo em render/body.js (_altArt)
+      { const RW = R.Weapons, a = this.equip.alt; if (RW && a && RW.has(a.art, a.t)) { const bw = a.art === 'bow' || a.art === 'sopro';
+        c.save(); c.translate(b.x, b.y + (bw ? 4 : 10)); c.rotate(P.lean + (bw ? -0.35 : -Math.PI / 2 - 0.42)); c.scale(WS, WS); RW.draw(c, a.art, a.t, null, null); c.restore(); } }
       if (this.equip.cls === 'bow' || this.style === 'predador') {
         c.save(); c.translate(b.x, b.y); c.rotate(P.lean - 0.45);
         c.fillStyle = INK; c.beginPath(); c.roundRect(-5.2, -4, 10.4, 25, 3); c.fill(); c.fillStyle = '#6a4a2e'; c.beginPath(); c.roundRect(-4, -3, 8, 23, 2.4); c.fill(); c.fillStyle = shade(o.tint, 0.05); c.fillRect(-4, 4, 8, 3.4);
@@ -636,7 +640,8 @@
       let tipX = 0;
       // as 40 armas desenhadas uma a uma (src/render/weapons.js); o desenho simples abaixo fica de reserva (e para os punhos do boneco por código)
       const RW = R.Weapons, wt = this.equip.wTier | 0;
-      if (RW && RW.has(cls, wt)) tipX = RW.draw(c, cls, wt, this, P);
+      const art = this.equip.wArt || cls;                 // peça única com desenho próprio (o Arco do Sopro é arco nas regras, não no desenho)
+      if (RW && RW.has(art, wt)) tipX = RW.draw(c, art, wt, this, P);
       else if (cls === 'sword') { blade(40, 2.6, true); c.fillStyle = INK; c.fillRect(-2, -6, 5, 12); c.fillStyle = '#c9a24a'; c.fillRect(-1, -5, 3, 10); c.fillStyle = '#4a3320'; c.fillRect(-9, -1.6, 8, 3.2); tipX = 42; }
       else if (cls === 'dagger') { blade(21, 2.2, true); c.fillStyle = INK; c.fillRect(-1, -4.4, 4, 8.8); c.fillStyle = '#c9a24a'; c.fillRect(0, -3.6, 2.2, 7.2); c.fillStyle = '#4a3320'; c.fillRect(-7, -1.5, 6, 3); tipX = 23; }
       else if (cls === 'axe' || cls === 'hammer') {
@@ -785,10 +790,11 @@
   R.beardBase = i => { i = i | 0; const L = AoB.Data.beards; return i < 3 ? i : ((L && L[i]) || {}).base | 0; };
   R.equipLook = function (equip, enchants, runes) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
-    const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged);
-    return { cls: w ? w.cls : 'fist', wTier: w ? w.tier : 0, wId: w ? w.id : null, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
+    const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged), a = it(equip.alt);
+    return { cls: w ? w.cls : 'fist', wArt: w ? w.art || w.cls : 'fist', wTier: w ? w.tier : 0, wId: w ? w.id : null, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
       hands: pc(equip.hands), legs: pc(equip.legs), feet: pc(equip.feet), thr: th ? th.kind : null, thrTier: th ? th.tier : 0,     // peças dos espaços novos: aparecem no corpo
-      ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes) };
+      ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes),
+      alt: a ? { art: a.art || a.cls, t: a.tier | 0 } : null };     // secundária (#116): pendurada nas costas, o rival vê o que vem
   };
   /** runes: hero.runes (peça → runa) ou a lista de um rival ([{ id, g }]). Vira só "tem runa anã / élfica": a anã brilha na placa do
    *  cinto, a élfica na arma (o desenho não muda por runa: o que importa na luta é o efeito, com cor e som próprios). */

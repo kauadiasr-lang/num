@@ -145,7 +145,7 @@
   /** Prepara o lutador do herói para uma luta no covil (a cena de luta chama; os bots e os testes também). */
   Game.cavePrepare = function (hf, foe) {
     const C = foe && foe.cave && D.caves[foe.cave.id]; if (!C) return hf;
-    const id = 'cave_' + C.rule; if (!hf.d.rules.some(x => x.id === id)) hf.d.rules.push({ id, rt: 0 });
+    const id = 'cave_' + C.rule; if (!hf.d.rules.some(x => x.id === id)) hf.d.rules.push({ id, rt: 0, place: true });   // place: sobrevive à troca de arma (Game.rederive)
     return hf;
   };
 

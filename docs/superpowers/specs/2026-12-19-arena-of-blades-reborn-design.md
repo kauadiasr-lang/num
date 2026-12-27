@@ -1294,6 +1294,55 @@ Regras em `src/game/sublineages.js` (`Game.rollTree`, `Game.foeTree`, `Game.foeT
   prêmio), faixas, fileira favorita, mesma árvore em dias diferentes, regras sem dobra, Névoa só com o nó, bots e a tela.
   `walk.mjs` passo "rua": o cartão com um chip por nó, sem nada vazando, nos dois tamanhos.
 
+### 4.44 Arma secundária (arco, besta e peças únicas nas costas)
+
+Pedido do jogador: "Adicione arma secundária no jogo, para arcos, bestas e itens únicos, gasta um turno para trocar de arma, inimigos
+também devem poder trocar de arma e devem ter estratégias quanto mais fortes [...] arcos devem ter limites de 10 disparos por partida
+e bestas 3". Escolhas confirmadas com "tudo recomendado": o arremesso segue com o próprio botão; arco na mão é permitido, com 10
+flechas, e sem flecha bate como porrete fraco; os feitiços básicos ficam num grupo próprio, fora da barra de 6 (§4.45, próxima etapa).
+Regras em `src/data/items.js` (classe `xbow`, `AMMO`, `DRY_CLUB`, `UNIQUE_ALT`, `D.altOk`, `D.ammoOf`), `src/game/arsenal.js`
+(regras das peças únicas, secundária dos oponentes), `src/game/combat.js` (opção `swap`), `src/game/ai.js` (`swapScore`).
+
+- **Espaço novo:** "Secundária" no boneco (11 espaços, 6 linhas). Só cabe arco, besta ou peça única (`D.altOk`). Na bolsa, o botão
+  "Nas costas" a põe lá; no boneco, "Trocar de mão" troca mão e costas (fechado se a arma da mão não cabe nas costas). Arrastar
+  para o espaço também vale.
+- **Trocar gasta a vez** (`ENDS_TURN.swap`): botão "Trocar" na barra de ataque, tecla Q, L3 no controle (LB e RB são Correr).
+  A barra mostra o que vem e a munição ("Besta · 3/3").
+- **Munição por luta:** arco 10 flechas, besta 3 virotes, cheia de novo na luta seguinte (como os arremessos). Golpe comum e técnica
+  de alcance gastam um disparo; o pesado gasta quando sai. Sem munição, a peça vira porrete de 1 casa, com Força e 45% do dano
+  (`DRY_CLUB`); o botão diz "sem virotes · porrete" e o número fica vermelho.
+- **Besta (5 níveis, na ferraria como 3ª oferta do dia):** a arma de abrir a luta. Alcance 2–6, tiro 1,6× e atravessa 35% da
+  armadura, recua 3 casas. Por que tiro forte e não só dano alto na peça: do nível 15 em diante o atributo pesa mais que o dano da
+  peça, e a besta viraria um arco qualquer; o multiplicador do disparo vale em todo nível.
+- **Peças únicas (só na secundária ou na mão):** Chicote do Domador (Gorkhal, 720) arranca a arma do oponente com golpe comum que
+  acerta; ele luta de punhos até gastar um turno com "Pegar a arma" (o botão pulsa em brasa); volta a arrancar 3 turnos depois.
+  Tocha de Guerra (Porto, 240): acesa na mão, a criatura da noite à frente perde a regra própria (Névoa, Fome, Abraço...) e o golpe
+  tem 30% de queimar. Arco do Sopro (Sylvaneth, 1500): sem flecha, cada tiro custa 10% da mana máxima.
+- **Oponentes:** quanto mais alta a categoria, mais gente leva secundária (bronze 0%, depois 25/45/60/75%); 14 rivais têm uma
+  escolhida à mão (7 com arco, como Kael e Aelin; 7 com besta, como Vex e Hilda). A IA troca para atirar quando o herói está longe e volta para a
+  arma da mão quando ele cola. Bug achado nos bots e corrigido: Aelin trocava um arco carregado por um arco seco das costas quando
+  colada (2,96 trocas e 9,6 tiros por luta → 0,63 trocas e 12,1 tiros).
+- **Tela e cena:** a peça das costas aparece desenhada nas costas (corpo do rascunho e boneco antigo); o golpe vira "Atirar" com o
+  alcance; texto flutuante quando a munição fica baixa; "Desarmado!" com faíscas e o punho na mão; avisos na primeira vez
+  (`combat_swap`, `combat_dry`, `combat_disarmed`); guia "Combate → Arma secundária" (7 verbetes).
+- **Sons:** reaproveitados, nenhum gravado novo: `arrow_shot` mais grave (0,72) e `latch` (1,7) para a besta; `bag_rummage` para
+  as costas; `clash`/`whiff`/`rubble` no desarme; `fire`/`growl` na tocha; `pickup`/`equip` ao pegar a arma.
+- **Bots (`tests/bots.js --parity --runs 20`, 44 rivais, vitórias do herói antes → depois):** hábil 74,7 → 73,9%, médio 59,7 →
+  58,5%, descuidado 32,8 → 32,1% (os rivais ficaram um pouco mais duros com a secundária). Tabela de paridade (72 casas): diferença
+  média de 2,4 pontos.
+- **Testes:** `verify.js` seções da arma secundária (regras, IA, tela; 62 verificações) e a da IA com arco seco nas costas.
+  `walk.mjs` passo "secundaria": Nas costas, Trocar de mão fechado/aberto, botão Trocar com a munição, Q gasta a vez e vira
+  Atirar, luta até o fim, nos tamanhos de computador e celular; o boneco de 6 linhas cabe sem rolar a janela em 1280×720.
+
+### 4.45 Rei da Cova: a porta dos 3 mortos é luta obrigatória
+
+Pedido do jogador: "Se você matar 3 zumbis não deveria ser possível negar a luta com ele". Antes, o 3º morto da noite abria uma
+janela com Lutar / Ajoelhar / Fugir. Agora (`src/ui/regions.js`, `kingComes`) a terra treme, o Rei fala uma linha e a luta começa
+sozinha, como a do morador que alcança o herói: o primeiro golpe é dele (`charged`), seja qual for a agilidade. Se o herói sair da
+Necrópole antes (a tampa fica chamada até o sol nascer), bater na cripta traz o Rei batendo do mesmo jeito. Ajoelhar saiu (era outra
+forma de recusar a luta); o Morto-Vivo continua vindo pelo rito da Rainha ou pela cova de presente depois de vencer o Rei. Perder
+continua sem transformar: Mordida Real por 3 dias.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

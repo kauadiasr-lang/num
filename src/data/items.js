@@ -23,8 +23,18 @@
     hammer: { name: 'Martelo',  icon: 'hammer', range: [1, 2], acc: -8, crit: 0,  mult: 1.28, stat: 'for', desc: 'O maior dano por golpe; atordoa em críticos.' },
     spear:  { name: 'Lança',    icon: 'spear',  range: [2, 3], acc: 2,  crit: 0,  mult: 1.0,  stat: 'for', desc: 'Domina a distância média e recua 3 casas. Colado no alvo, perde dano e precisão.' },
     staff:  { name: 'Cajado',   icon: 'staff',  range: [1, 4], acc: 0,  crit: 2,  mult: 0.95, stat: 'int', desc: 'Golpes e magias usam Inteligência.' },
-    bow:    { name: 'Arco',     icon: 'bow',    range: [3, 7], acc: -2, crit: 3,  mult: 0.95, stat: 'pre', desc: 'Atira de longe e recua 3 casas. Colado no alvo, o tiro perde dano e precisão.' },
+    bow:    { name: 'Arco',     icon: 'bow',    range: [3, 7], acc: -2, crit: 3,  mult: 0.95, stat: 'pre', desc: 'Atira de longe e recua 3 casas. 10 flechas por luta; sem flecha, bate como um porrete fraco. Colado no alvo, o tiro perde dano e precisão.' },
+    // besta (arma secundária, #116): o contrário do arco. Três virotes por luta, cada um vale 1,6 golpe e atravessa 35% da armadura.
+    // É a arma de ABRIR a luta: três tiros enquanto o oponente atravessa a pista, e depois gastar um turno para trocar pela arma da
+    // mão. Por que o tiro mais forte e não só "mais dano na peça": a partir do nível 15 o atributo pesa mais que o dano da peça na
+    // conta do ataque, e uma besta de dano alto viraria um arco qualquer; o multiplicador do disparo (shot) vale em todo nível
+    xbow:   { name: 'Besta',    icon: 'xbow',   range: [2, 6], acc: 4,  crit: 2,  mult: 1.25, stat: 'pre', shot: 1.6, pierce: 0.35, desc: '3 virotes por luta, cada um forte (1,6 golpe) e atravessa 35% da armadura. Recua 3 casas. Sem virote, bate como um porrete fraco.' },
   };
+  // munição por luta (pedido do jogador: "arcos devem ter limites de 10 disparos por partida e bestas 3"). Volta cheia na luta seguinte,
+  // como os arremessos. Golpe comum e técnica que usa o alcance da arma gastam um disparo cada; o golpe pesado gasta quando sai.
+  const AMMO = { bow: 10, xbow: 3 };
+  // arco ou besta sem munição: o jogador escolheu "bate como um porrete fraco" — a peça vira um pau de 1 casa, com Força, 45% do dano
+  const DRY_CLUB = { mult: 0.45, range: [1, 1], acc: -6, crit: 0, stat: 'for' };
 
   // nomes por classe e nível (cinco por classe)
   const NAMES = {
@@ -36,6 +46,7 @@
     spear:  ['Lança de Caça', 'Lança Ferrada', 'Lança de Falange', 'Lança de Mithril', 'Lança do Sol Poente'],
     staff:  ['Cajado de Carvalho', 'Cajado Gravado', 'Cajado de Cristal', 'Cajado Rúnico', 'Cajado do Eclipse'],
     bow:    ['Arco de Caça', 'Arco Composto', 'Arco de Chifre', 'Arco Élfico', 'Arco da Aurora Prateada'],
+    xbow:   ['Besta de Caça', 'Besta Ferrada', 'Besta de Cerco', 'Besta de Mithril', 'Besta do Dragão Negro'],
   };
   const BODY = {
     light:  { name: 'Leve',   armorMul: 0.6, dodge: 6,  names: ['Túnica Reforçada', 'Couraça de Couro', 'Gibão Cravejado', 'Manto de Escamas Élficas', 'Veste da Brisa Dourada'] },
@@ -68,7 +79,28 @@
       const id = `w_${cls}_${t}`;
       const rule = t === 0 ? null : (cls === 'hammer' && t === 1 ? 'ressonante' : pickRule(RULE_POOL.weapon, id, t, 'w'));
       add({ id, slot: 'weapon', cls, tier: t, name: NAMES[cls][t], icon: C.icon, dmg: Math.round(WEAPON_DMG[t] * C.mult), range: C.range.slice(), acc: C.acc, crit: C.crit, stat: C.stat, rule, pm: cls === 'fist' ? 0.9 : 1 });
+      if (C.shot) items[id].shot = C.shot; if (C.pierce) items[id].pierce = C.pierce;
     }
+  }
+  // ----- peças únicas da mão secundária (#116: "arma secundária para arcos, bestas e itens únicos") -----
+  // Uma de cada, cada uma vendida numa cidade só, e cada uma com um verbo que só faz sentido porque existe a troca de arma:
+  //  - o Chicote tira a arma da mão do oponente (ele gasta um turno para pegar de volta, ou luta de punhos);
+  //  - a Tocha apaga a regra da criatura da noite enquanto está acesa na sua mão (a Névoa do vampiro, a Fome do carniçal...);
+  //  - o Arco do Sopro não tem aljava: cada tiro custa mana, e o limite das flechas não vale para ele.
+  // O dano cresce com o nível de quem segura (scale × dano de peça do nível dele): sem isso uma peça única viraria lixo na
+  // cidade seguinte, e o jogador perderia o verbo por causa de um número.
+  WEAPON_CLASSES.whip = { name: 'Chicote', icon: 'whip', range: [1, 3], acc: 4, crit: 0, mult: 0.7, stat: 'agi', desc: 'Peça única da mão secundária. Alcança 3 casas; o golpe que acerta pode arrancar a arma do oponente.' };
+  WEAPON_CLASSES.torch = { name: 'Tocha', icon: 'torch', range: [1, 1], acc: 0, crit: 0, mult: 0.6, stat: 'for', desc: 'Peça única da mão secundária. Acesa na mão, apaga a regra própria das criaturas da noite; o golpe pode queimar.' };
+  const UNIQUE_ALT = [
+    { id: 'ua_chicote', cls: 'whip', tier: 2, name: 'Chicote do Domador', rule: 'desarme', price: 720, city: 'gorkhal', shop: 'smith' },
+    { id: 'ua_tocha', cls: 'torch', tier: 1, name: 'Tocha de Guerra', rule: 'tocha', price: 240, city: 'porto', shop: 'smith' },
+    { id: 'ua_sopro', cls: 'bow', art: 'sopro', tier: 3, name: 'Arco do Sopro', rule: 'sopro', price: 1500, city: 'sylvaneth', shop: 'arcane', noAmmo: true },   // art: desenho próprio (src/render/weapons.js)
+  ];
+  for (const u of UNIQUE_ALT) {
+    const C = WEAPON_CLASSES[u.cls];
+    add({ id: u.id, slot: 'weapon', cls: u.cls, tier: u.tier, name: u.name, icon: C.icon, dmg: Math.round(WEAPON_DMG[u.tier] * C.mult), scale: C.mult, range: C.range.slice(), acc: C.acc, crit: C.crit,
+      stat: C.stat, rule: u.rule, price: u.price, rarity: 'epic', alt: true, unique: true, city: u.city, shop: u.shop, noAmmo: !!u.noAmmo,
+      art: u.art, excl: true });     // art: desenho próprio (src/render/weapons.js) quando a classe não basta; excl: nunca entra em sorteio (loja do dia, achado da estrada, presente de subregião) — só na prateleira da cidade dela
   }
   // ----- armaduras, elmos, escudos, focos -----
   for (const k in BODY) for (let t = 0; t < 5; t++) { const id = `b_${k}_${t}`, B = BODY[k]; add({ id, slot: 'body', kind: k, tier: t, name: B.names[t], icon: 'armor', armor: Math.round(ARMOR_BASE[t] * B.armorMul), dodge: B.dodge, rule: t === 0 ? null : pickRule(RULE_POOL.body, id, t, 'b'), pm: 1.1 }); }
@@ -171,6 +203,11 @@
   for (const id in consumables) { const c = consumables[id]; c.slot = 'consumable'; c.tier = c.tier || 0; c.rarity = 'common'; c.sell = Math.round(c.price * 0.4); }
 
   D.rarities = RARITIES; D.rarityNames = RARITY_NAMES; D.rarityIcon = RARITY_ICON; D.tierNames = TIER_NAMES;
-  D.weaponClasses = WEAPON_CLASSES; D.items = items; D.consumables = consumables; D.weaponDmg = WEAPON_DMG; D.armorBase = ARMOR_BASE;
+  D.weaponClasses = WEAPON_CLASSES; D.ammo = AMMO; D.dryClub = DRY_CLUB;
+  /** Pode ir no espaço da arma secundária? Arcos, bestas e as peças únicas da mão secundária (inclusive a cópia de osso de um arco). */
+  D.altOk = it => !!it && it.slot === 'weapon' && (it.cls === 'bow' || it.cls === 'xbow' || !!it.alt);
+  /** Munição por luta da peça (null = não usa: arma comum ou o Arco do Sopro, que gasta mana). */
+  D.ammoOf = it => (it && !it.noAmmo && AMMO[it.cls]) || null;
+  D.items = items; D.consumables = consumables; D.weaponDmg = WEAPON_DMG; D.armorBase = ARMOR_BASE;
   D.item = id => items[id] || consumables[id] || null;
 })(typeof window !== 'undefined' ? window : globalThis);

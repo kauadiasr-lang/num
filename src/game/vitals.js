@@ -60,7 +60,7 @@
   Game.applyVitals = function (f, hero) {
     f.hp = Math.max(1, Math.round(f.d.hpMax * Game.hpf(hero)));
     const fat = Game.fatigue(hero); f.fatigue = fat;
-    if (fat) { const k = 1 - V.FAT_STEP * fat; f.dmgMul = +(f.dmgMul * k).toFixed(4); f.d.dodge = f.d.dodge * k; }
+    if (fat) { const k = 1 - V.FAT_STEP * fat; f.dmgMul = +(f.dmgMul * k).toFixed(4); f.d.dodge = f.d.dodge * k; f.dodgeK = k; }   // dodgeK: a troca de arma refaz a conta (Game.rederive) e reaplica
     return f;
   };
 
