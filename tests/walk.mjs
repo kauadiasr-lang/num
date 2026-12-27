@@ -1095,6 +1095,53 @@ const STEPS = [
     await p.locator('.panel button:has-text("Clarão da lanterna")').click(); await p.waitForTimeout(500); await t.shot('clarao');
     await use(Q.hoods[Q.ronda.vamp] - 46); await p.locator('.panel button:has-text("É o vampiro")').click(); await t.scene('combat', 12000);
   }],
+  ['reiluta', async (p, t) => {
+    // A luta com o Rei da Cova em cena (src/render/gladiator.js, body.js; src/scenes/combat.js): o Rei sai da terra, a coroa de ossos
+    // está na cabeça, o súdito sai do chão no meio do caminho (o nível 38 já chama um), leva os golpes no lugar dele e a cabeça
+    // que rola após "Perdeu a Cabeça" aparece no chão. Nada disso é texto: são as peças desenhadas e o estado da luta.
+    await newRun(p, { level: 38, time: 22, city: 'porto', equip: { weapon: 'w_hammer_4' } });
+    await p.evaluate(() => { const h = window.__st.hero; h.lineage = 'sombras'; AoB.Save.write(1, window.__st); });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(700); await closeTips(p);
+    await go(p, 'combat', 'G.kingFoe(window.__st, { door: "kills" })'); await t.scene('combat', 12000);
+    await p.waitForTimeout(350); await t.shot('surge');
+    t.check('o Rei sai da terra no começo (subida em andamento)', await p.evaluate(() => { const e = __aob.combat.pu.e; return e.rise < 1 && e.riseDur > 0; }));
+    await p.waitForTimeout(1500); await closeTips(p);
+    t.check('o Rei tem a coroa de ossos (look.crown)', await p.evaluate(() => __aob.combat.pu.e.look.crown === 'osso'));
+    t.check('um súdito saiu do chão no meio do caminho', await p.evaluate(() => { const m = __aob.combat.minion; return !!m && m.x > Math.min(__aob.combat.pu.e.x, __aob.combat.pu.p.x) && m.x < Math.max(__aob.combat.pu.e.x, __aob.combat.pu.p.x); }));
+    await t.shot('sudito');
+    // o súdito só apanha golpes de perto (duas casas, src/game/combat.js shielded): as raízes do Rei prendem o herói a cinco casas,
+    // então o teste põe o herói na casa ao lado do Rei; o resto é a luta de verdade
+    await p.evaluate(() => { const B = __aob.combat.B; B.p.pos = B.e.pos - 1; });
+    // golpes do herói até o súdito cair ou a vida do Rei acabar (o primeiro golpe pega o súdito, que está na frente)
+    let minionHit = false, last = null, iters = 0;
+    for (let i = 0; i < 160; i++) {
+      iters = i;
+      const s = await p.evaluate(() => { const c = window.__aob && __aob.combat; return c ? { phase: c.phase, over: c.B.over, hp: c.B.e.minion ? c.B.e.minion.hp : null, max: c.B.e.minion ? c.B.e.minion.hpMax : null, fell: !!c.B.e.flags.minionFell } : { gone: true }; });
+      if (s.gone || s.over) break;
+      last = s;
+      if (s.hp != null && s.hp < s.max) minionHit = true;
+      if (s.fell) break;
+      if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
+      await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = Math.max(B.e.hp, B.e.d.hpMax * 0.5); });   // o Rei não cai antes do súdito (a prova é o súdito)
+      // uma dica aberta come as teclas (a dica de alcance abre logo no primeiro turno): fecha e espera ela sair da tela antes do golpe
+      await closeTips(p); await p.waitForFunction(() => !document.querySelector('.tip-card, .coach'), null, { timeout: 1500, polling: 50 }).catch(() => {});
+      const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
+      // age pelo mesmo caminho de tecla (doAction, com as mesmas checagens); a tecla pode cair numa dica ou num botão focado
+      const tipo = opts.includes('strike') ? 'strike' : opts.includes('advance') ? 'advance' : 'guard';
+      await p.evaluate(tipo => __aob.combat.act({ type: tipo }), tipo); await p.waitForTimeout(90);
+    }
+    t.check('o súdito leva os golpes no lugar do Rei', minionHit || await p.evaluate(() => !!__aob.combat.B.e.flags.minionFell), { iters, ultimo: last });
+    await p.waitForTimeout(900); await t.shot('sudito_golpe');
+    // "Perdeu a Cabeça": a cabeça sai do pescoço e rola (o desenho; a regra é a do estado headless)
+    await p.evaluate(() => __aob.combat.pu.e.loseHead()); await p.waitForTimeout(260); await t.shot('cabeca_caindo');
+    // espera a cabeça parar (quica até três vezes e depois rola freando): a amostra fixa pegava um pulo no meio do caminho
+    const settled = await p.waitForFunction(() => { const h = __aob.combat.pu.e.headOff; return !!h && h.vy === 0 && Math.abs(h.vx) < 1; }, null, { timeout: 6000, polling: 100 }).then(() => true, () => false);
+    const rest = await p.evaluate(() => { const h = __aob.combat.pu.e.headOff; return h ? { x: Math.round(h.x), y: h.y } : null; });
+    t.check('a cabeça do Rei rolou para o chão e parou perto do corpo', settled && rest && rest.y === -13 && Math.abs(rest.x) < 90, { settled, rest });
+    await t.shot('cabeca_rolou');
+    await t.layout('luta com o Rei'); 
+    await fightToEnd(p);
+  }],
   ['osso', async (p, t) => {
     // A arma de osso do Rei (src/game/king.js, Encantamento Fixo): a linha da peça no inventário, o arcanista recusando, a luta
     // com marcas e o cartão de resultado de uma vitória sobre o Rei (pelo caminho de verdade: Game.applyFightResult).

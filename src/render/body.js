@@ -598,6 +598,21 @@
     return L;
   }
 
+  R.drawBoneCrown = drawBoneCrown;
+  /** Coroa de ossos do Rei da Cova (look.crown === 'osso'), no quadro do crânio: um aro de osso sobre o alto da cabeça, com cinco
+   *  espinhos, rebites escuros e uma rachadura. Desenhada assim, serve tanto na cabeça do boneco quanto na cabeça que rola depois
+   *  de "Perdeu a Cabeça" (gladiator.js, loseHead). Cores de osso e contorno de tinta, como o resto do desenho. */
+  function drawBoneCrown(c, sx) {
+    const bone = '#ece2c6', ink = '#17121c';
+    const band = poly(skullArc(sx, -166, -14, 11).concat(skullArc(sx, -14, -166, 2)));
+    cel(c, band, bone, { shadow: poly(skullArc(sx, -158, -22, 3).concat(skullArc(sx, -22, -158, -2))) });
+    for (const a of [-150, -120, -90, -60, -30]) cel(c, poly([onSkull(sx, a - 9, 9), onSkull(sx, a, 30), onSkull(sx, a + 9, 9)]), bone);
+    c.fillStyle = ink;
+    for (const a of [-135, -105, -75, -45]) { const q = onSkull(sx, a, 7); c.beginPath(); c.arc(q[0], q[1], 4.2, 0, 6.283); c.fill(); }
+    const r0 = onSkull(sx, -102, 12), r1 = onSkull(sx, -97, 3);
+    c.strokeStyle = ink; c.lineWidth = 2.2; c.beginPath(); c.moveTo(r0[0], r0[1]); c.lineTo(r1[0], r1[1]); c.stroke();
+  }
+
   Object.assign(R.Puppet.prototype, {
     /** Corpo feito do desenho do usuário. Mesma assinatura do _body procedural: o resto do Puppet (poses, ataques, âncoras) não muda. */
     _bodyArt(c, P, B) {
@@ -622,6 +637,7 @@
           else this._weapon(c, h.x * wx, h.y, P, wmt, shade(wmt, -0.4), skin, rig.bhand.x * wx, rig.bhand.y, rig.sh.x * wx, rig.sh.y);
           c.restore();
         }
+        if (n === 'head' && this.headOff) continue;          // a cabeça caiu: quem rola é outro desenho (loseHead)
         part(c, S, atlas, lvl, T, n);
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
         if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons) {
@@ -782,8 +798,12 @@
       // A boca do rosto atual (no orc: o focinho, que é do desenho do usuário) volta por cima da barba.
       // Os olhos em "X" de quem cai saíram: o rosto "tonto" desenhado pelo usuário faz esse papel.
       if (beard) this._faceArt(c, ctx, 'fronts');
+      // a coroa de ossos (Rei da Cova) fica direto no crânio: sem cabelo por baixo, que ela cobriria de qualquer jeito
+      // o cabelo fica por baixo da coroa de ossos (o Rei tem a crista loira e a coroa vai por cima dela, não no lugar)
       this._headFrame(c, ctx, () => { if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw); });
+      if (lk.crown && !helm) this._boneCrownArt(c, ctx);
     },
+    _boneCrownArt(c, ctx) { this._headFrame(c, ctx, () => drawBoneCrown(c, ctx.sx)); },
     _hairBack(c, ctx) {                                         // cabelo comprido e rabo de cavalo: caem por trás do tronco, desenhados antes dele
       let hs = this.look.hairStyle | 0;
       const { hair, sx } = ctx, E = ctx.fe ? 0.9 : 1, sw = Math.sin(this.t * 3.2) * 6 + this.pose.lean * -20, X = (x, y) => [x * E, y];

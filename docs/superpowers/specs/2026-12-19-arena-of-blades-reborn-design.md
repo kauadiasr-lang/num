@@ -1628,6 +1628,20 @@ Conde (cura maior e Névoa de graça): o perfil cuidadoso fazia 50–75% e o des
 O ponto mais duro é o descuidado de nível 45 nos lampiões com o estilo Colosso (27%). Os vampiros da rua, medidos do mesmo
 jeito, ficam em 35–100% para o descuidado.
 
+### 4.58 Rei da Cova: a luta em cena (coroa, súditos, arma e cabeça)
+
+Proposta aprovada: "Fechar o Rei": o que a luta mostra, não só o que ela faz. Regras e portas estão em 4.50 e nos itens 115a–115c do histórico; aqui o desenho e o som.
+
+Desenho: `src/render/body.js` (`drawBoneCrown`, a coroa de ossos com cinco pontas e rebites; o cabelo fica por baixo dela) e `src/render/gladiator.js` (`riseAt`, `loseHead`, `_headStep`, `_drawLostHead`). Cena: `src/scenes/combat.js` (`minionEvent`, `headFalls`, e a subida do Rei no começo da luta).
+
+- **Subida:** o Rei sai da terra no começo da luta (1,25 s, recorte no chão e poeira); o rumble de `rubble` acompanha.
+- **Súdito:** sai do chão no meio do caminho entre os dois e leva os golpes de perto no lugar do Rei (o evento `minion`: `rise`, `hit`, `fall`, `bite`). Cai com o osso partido e some depois de 1,4 s. Só desenhado pela cena; a regra mora em `src/game/combat.js` (`shielded`).
+- **Perdeu a Cabeça:** o estado `headless` solta a cabeça do pescoço: ela voa para trás, quica até três vezes e rola freando; para no chão, perto do corpo.
+- **Sons novos:** `bone_crack` (osso que estala quando o súdito é atingido e quando a cabeça se solta), `bone_fall` (osso que cai) e `head_thud` (a cabeça que para no chão, Kenney `impactSoft_heavy`). `rubble` é reaproveitado para a terra que se abre.
+- **Guia:** a seção "O Rei da Cova" ganha "Na luta" (`src/ui/lineage.js`).
+
+Teste: `tests/walk.mjs`, passo `reiluta`: o Rei sobe, a coroa está na cabeça, um súdito sai do chão, leva golpes e cai, e a cabeça para no chão perto do corpo. Passa em 1280×720 e 844×390.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

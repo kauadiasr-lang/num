@@ -100,6 +100,7 @@
       else AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
       buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
       pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;
+      if (P.foe.king) { pu.e.riseAt(1.25); AoB.Audio.play('rubble', { vol: 0.7 }); fx.dust(pu.e.x, L.gy, 16); }   // o Rei da Cova sai da cripta, de baixo da terra
       // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
       phase = 'intro'; introT = 0; arena.roar(0.6);
       // investida (foeDef.charged): a legenda diz por que ele bate primeiro, mesmo quando quem cria a luta não escreveu intro
@@ -121,7 +122,7 @@
         bossT = g.setTimeout(() => { if (hud.root) UI.banner(P.foe.name, P.foe.title + edgeSub, { kind: 'gold', ms: 2100, sound: 'fanfare_boss' }); }, 2000);
       } else UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : riteFx ? 'owl' : 'whistle' });
       if (!wild && !bossIntro) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
-      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, act: doAction };
+      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, get minion() { return minionPup; }, act: doAction };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
       cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
     };
@@ -341,6 +342,35 @@
     // ---------- resposta visual aos eventos ----------
     const tipOf = side => puppetOf(side).anchor('tip', 1);
     const chestOf = side => puppetOf(side).anchor('chest', 1);
+    // Súdito do Rei da Cova (src/game/king.js, f.minion): sai do chão no meio do caminho entre os dois, leva os golpes no lugar do
+    // Rei e cai com o osso partido. Só um de cada vez: quando ele cai, o Rei chama outro. O boneco é desenhado aqui, fora dos dois.
+    let minionPup = null;
+    const minionMid = () => (pu.p.x + pu.e.x) / 2;
+    function minionEvent(ev) {
+      if (ev.what === 'rise') {
+        if (minionPup && !minionPup.dead) return;
+        const look = Object.assign({}, P.foe.look, { skin: '#d9d0b6', hair: '#ece2c6', beard: 0, hairStyle: 0, crown: null, plume: null, mask: false });
+        minionPup = new R.Puppet({ fight: true, look, origin: 'humano', equip: Object.assign({}, pu.e.equip, { ench: null }), x: minionMid(), y: L.gy, scale: L.sc, facing: pu.e.facing });
+        minionPup.driven = true; minionPup.riseAt(0.7); AoB.Audio.play('rubble', { vol: 0.4 }); fx.dust(minionPup.x, L.gy, 10);
+        return;
+      }
+      if (!minionPup) return;
+      if (ev.what === 'hit') {
+        minionPup.setState('hurt'); const c0 = minionPup.anchor('chest', 1);
+        fx.spark(c0.x, c0.y, { n: 12, color: '#f4ecd4', speed: 130, gravity: 420 }); AoB.Audio.play('bone_crack', { vol: 0.9 });
+        fx.text(c0.x, c0.y - 26, String(ev.dmg), { color: ev.crit ? '#ffe08a' : '#f4ecd4', size: ev.crit ? 26 : 20 });
+      } else if (ev.what === 'bite') {
+        minionPup.attack('lunge', { speed: 1 });
+      } else if (ev.what === 'fall') {
+        minionPup.die(); AoB.Audio.play('bone_fall', { vol: 0.8 }); fx.dust(minionPup.x, L.gy, 12); minionPup.fadeT = 1.4;
+      }
+    }
+    // Perdeu a Cabeça: a cabeça do Rei sai do pescoço, quica e rola; o estalo é do pescoço, o baque é quando ela para no chão
+    function headFalls(side) {
+      const who = puppetOf(side); if (!who || !who.loseHead || who.headOff) return;
+      who.loseHead(); AoB.Audio.play('bone_crack', { vol: 0.9 });
+      g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') AoB.Audio.play('head_thud', { vol: 0.85 }); }, 420);
+    }
     const headOf = side => { const p = puppetOf(side); return { x: p.anchor('chest', 1).x, y: p.y - p.height * 1.08 }; };
     /** Arremesso: o braço lança, o projétil voa até o peito do rival e só então o acerto é resolvido (o dano cai quando ele chega).
      *  As costas ficam vazias quando acabam os arremessos (puppet.thrLeft). */
@@ -498,6 +528,7 @@
           } });
           waitFor = () => fired || pp.state !== 'swing'; break; }
         case 'hit': hitEvent(ev); break;
+        case 'minion': minionEvent(ev); break;
         case 'miss': {
           const d = puppetOf(ev.dst); if (ev.evaded) { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Esquivou', { color: '#9fd0ff', size: 24 }); } else { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, 'Errou', { color: '#cfc4ad', size: 24 }); }
           d.setState('dodge'); AoB.Audio.play('dodge', { vol: 0.8 }); AoB.Audio.play('whiff', { vol: 0.5 }); fx.dust(d.anchor('feet', 1).x, d.y, 4); wait = 0.22; break;
@@ -535,7 +566,7 @@
         case 'heal': { disp[ev.side].hp = ev.hp; syncSide(ev.side); AoB.Audio.play('heal', { vol: 0.9 }); fx.text(headOf(ev.side).x, headOf(ev.side).y, '+' + ev.amount, { color: '#7ee2a0', size: 30, kind: 'heal' }); fx.spark(chestOf(ev.side).x, chestOf(ev.side).y, { n: 12, color: '#9fe0b6', speed: 90, gravity: -80, life: 0.8, size: 3, dir: -1.57, spread: 1.4 }); fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 70, life: 0.5, color: '140,230,170' }); wait = 0.3; break; }
         case 'mana': disp[ev.side].mp = ev.mp; syncSide(ev.side); break;
         case 'res': { const d = disp[ev.side]; const up = ev.value > d.res; d.res = ev.value; d.resMax = ev.max; syncSide(ev.side); const bar = (ev.side === 'p' ? hud.pp : hud.pe).res; if (bar) { bar.classList.remove('heal'); void bar.offsetWidth; if (up) bar.classList.add('heal'); } if (up && ev.side === 'p') AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.9 + ev.value * 0.06 }); break; }
-        case 'status': { setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def && !(def.kind === 'good' && lastCast.side === ev.side && time - lastCast.t < 0.5)) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
+        case 'status': { if (ev.id === 'headless' && ev.on) headFalls(ev.side); setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def && !(def.kind === 'good' && lastCast.side === ev.side && time - lastCast.t < 0.5)) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
         case 'text': fx.text(headOf(side).x, headOf(side).y, ev.text, { color: '#ffe08a', size: 22 }); wait = 0.2; break;
         case 'ench': enchEvent(ev); break;
         case 'selfcost': {    // Pacto de Sangue: a vida paga sai em gotas vermelhas do peito
@@ -934,6 +965,10 @@
     // ---------- laço ----------
     S.update = function (dt) {
       time += dt; arena.update(dt); fx.update(dt); pu.p.update(dt); pu.e.update(dt);
+      if (minionPup) {
+        minionPup.x = minionPup.tx = minionMid(); minionPup.y = L.gy; minionPup.scale = L.sc; minionPup.update(dt);
+        if (minionPup.fadeT > 0 && (minionPup.fadeT -= dt) <= 0) minionPup = null;
+      }
       // câmera: acompanha o ponto médio com atraso e aproxima quando os dois estão perto (nunca prende no alvo)
       const mid = (pu.p.x + pu.e.x) / 2, dst = Math.abs(pu.p.x - pu.e.x) / L.cell; cam.x = damp(cam.x, mid, 5, dt); cam.z = damp(cam.z, clamp(1.17 - dst * 0.012, 1.07, 1.17), 3, dt);
       if (riteFx) {
@@ -1017,6 +1052,7 @@
         if (st.root) drawRoots(c, p);
         if (st.net) drawNet(c, p);
       }
+      if (minionPup) minionPup.draw(c, alpha);
       drawCandles(c);
       drawTraps(c);
       c.restore();

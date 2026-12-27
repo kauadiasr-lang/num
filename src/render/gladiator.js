@@ -257,6 +257,7 @@
       this.x = this.px = o.x || 0; this.tx = this.x; this.y = o.y || 0; this.state = 'idle'; this.t = Math.random() * 5; this.stT = 0; this.prev = null; this.mix = 1;
       this.swing = null; this.pose = Object.assign({}, BASE); this.from = Object.assign({}, BASE); this.hitCb = null; this.doneCb = null; this.tip = { x: 0, y: 0, a: 0 };
       this.walkDir = 1; this.dead = false; this.blink = 0; this.champion = !!o.champion; this.statusFx = {};
+      this.rise = 1; this.riseDur = 0; this.headOff = null; this.fadeT = 0;   // rise: 1 = inteiro; sai do chão em riseAt(); headOff: cabeça que caiu (loseHead)
       this.fight = !!o.fight; this.emb = []; this.embT = 0; this.spell = null;   // emb: partículas do encantamento da arma; spell: cor do feitiço sendo proferido
       if (R.Body && R.Body.ready) R.Body.warm(this);                                  // pinta o corpo agora (≈6 ms), não no primeiro quadro da luta
       const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench];   // e a aura da arma encantada, pelo mesmo motivo
@@ -277,6 +278,8 @@
     moveTo(x) { this.tx = x; }
     update(dt) {
       this.px = this.x; this.t += dt; this.stT += dt;
+      if (this.riseDur) { this.rise = Math.min(1, this.rise + dt / this.riseDur); if (this.rise >= 1) this.riseDur = 0; }
+      if (this.headOff) this._headStep(dt);
       if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / 0.11);
       // driven = quem move é a cena (a praça anda em velocidade constante); sem isso o boneco desliza até tx e volta sozinho ao repouso
       if (!this.driven) {
@@ -313,14 +316,46 @@
       const wx = lerp(this.px, this.x, alpha);
       const sh = P.shake ? (Math.random() - 0.5) * P.shake : 0;
       c.save(); c.translate(wx + sh, this.y); c.scale(face * sc, sc);
+      if (this.rise < 1) {                                  // saindo da terra: só o que está acima do chão aparece
+        const e = this.rise * this.rise * (3 - 2 * this.rise); c.beginPath(); c.rect(-600, -600, 1200, 600); c.clip(); c.translate(0, (1 - e) * 60);
+      }
       this._shadow(c, P);
       if (this.lift) c.translate(0, -this.lift / sc);       // descendo do céu: a sombra fica no chão
       c.translate(P.ox, P.oy);
       if (P.rot) { c.translate(0, -4); c.rotate(P.rot); c.translate(0, 4); }
       this._body(c, P, B);
+      if (this.headOff) this._drawLostHead(c);
       if (this.emb.length) this._embDraw(c);
       if (this.spell && P.glow > 0.04) this._spellCircle(c, P);
       // posição da ponta da arma no mundo (para faíscas e rastro), a partir da matriz atual
+      c.restore();
+    }
+    /** Sai da terra: o boneco sobe de baixo do chão em `dur` segundos (suavizado). Só desenho; a cena manda o som e a poeira. */
+    riseAt(dur) { this.rise = 0; this.riseDur = dur; }
+    /** Perdeu a Cabeça (o Rei da Cova): a cabeça sai do pescoço, voa para trás, quica no chão e rola até parar. Só desenho; a regra
+     *  está em king.js (estado headless). As unidades são as do boneco: 140 de altura, cabeça a ~0,915 da base. */
+    loseHead() {
+      if (this.headOff) return;
+      const S = this._artSet(), H = this._bodyH();
+      this.headOff = { x: 6, y: -((S && S.headF) || 0.915) * H, vx: -30, vy: -170, rot: 0, vr: -5.5, bounces: 0 };
+    }
+    _headStep(dt) {
+      const h = this.headOff, r = 13, g = 520;
+      h.vy += g * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.vr * dt;
+      if (h.y >= -r) {                                       // no chão: quica duas ou três vezes e depois rola freando
+        h.y = -r;
+        if (Math.abs(h.vy) > 40 && h.bounces < 3) { h.vy = -h.vy * 0.38; h.vx *= 0.6; h.vr *= 0.5; h.bounces++; }
+        else { h.vy = 0; h.vx *= Math.max(0, 1 - dt * 3.2); h.vr *= Math.max(0, 1 - dt * 3); }
+      }
+    }
+    /** A cabeça que rola: crânio de origem humana, olhos e a coroa de ossos quando ele tem uma. Desenhada em px do crânio (escala U). */
+    _drawLostHead(c) {
+      const h = this.headOff, k = (R.Body && R.Body.U) || 140 / 629, skin = this.look.skin || '#b4c6a2', sx = this.look.sex === 'f' ? 'f' : 'm';
+      c.save(); c.translate(h.x, h.y); c.rotate(h.rot); c.scale(k, k);
+      c.fillStyle = skin; c.strokeStyle = R.INK || '#17121c'; c.lineWidth = 5; c.beginPath(); c.ellipse(0, 0, 50, 55, 0, 0, 6.283); c.fill(); c.stroke();
+      c.fillStyle = '#f7e35a'; c.lineWidth = 3;
+      for (const ex of [-19, 19]) { c.beginPath(); c.ellipse(ex, -6, 8, 6, 0, 0, 6.283); c.fill(); c.stroke(); }
+      if (this.look.crown && R.drawBoneCrown) R.drawBoneCrown(c, sx);
       c.restore();
     }
     _shadow(c, P) {
@@ -355,7 +390,7 @@
       this._skirt(c, P, ctx, hipY);
       // pescoço e cabeça
       const nk = Wp(1.5, -29); tubeSet(c, [[nk.x, nk.y, 6.2 * k, hd.x - 1.5, hd.y + 8, 4.9 * k, shade(skin, -0.1)]]);
-      this._head(c, hd.x, hd.y, P, B, ctx);
+      if (!this.headOff) this._head(c, hd.x, hd.y, P, B, ctx);
       if (eq.shield) { this._arm(c, farS, jBA, ctx, true); this._shield(c, jBA.x + 5 + P.shield * 4, jBA.y - 1 - P.shield * 3, mt, mtd, tint, P); }
       // braço da frente + arma
       const jFA = ik(nearS.x, nearS.y, fhx, fhy, L1, L2, 1);

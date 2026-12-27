@@ -247,8 +247,16 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `hourglass_1.mp3` | Freesound | Hourglass - Sand flow light (Vrymaa) — [página](https://freesound.org/people/Vrymaa/sounds/825859/) (fs:825859; a partir de 4 s; até 2,6 s) | CC0 | 1,127,760 | 21,359 |
 | `hourglass_2.mp3` | Freesound | Hourglass - Sand flow light (Vrymaa) — [página](https://freesound.org/people/Vrymaa/sounds/825859/) (fs:825859; a partir de 16 s; até 2,6 s) | CC0 | 1,127,760 | 21,359 |
 | `hourglass_3.mp3` | Mixkit | Sand swish — [página](https://mixkit.co/free-sound-effects/discover/sand/) (mk:1494; até 1,2 s) | Mixkit SFX Free | 62,840 | 10,075 |
+| `bone_crack_1.mp3` | Mixkit | Bone breaking with echo — [página](https://mixkit.co/free-sound-effects/discover/bones/) (mk:2937; até 0,9 s; passa-alta 180 Hz) | Mixkit SFX Free | 38,520 | 7,776 |
+| `bone_crack_2.mp3` | Freesound | Bone Crack (cb9382) — [página](https://freesound.org/people/cb9382/sounds/872378/) (fs:872378; até 0,9 s; passa-alta 180 Hz) | CC0 | 8,640 | 2,760 |
+| `bone_crack_3.mp3` | Freesound | Bone Snap/Break (Ryanz-Official) — [página](https://freesound.org/people/Ryanz-Official/sounds/641074/) (fs:641074; até 0,9 s; passa-alta 180 Hz) | CC0 | 12,336 | 5,268 |
+| `bone_fall_1.mp3` | Freesound | Small Bones Breaking.wav (ProductionNow) — [página](https://freesound.org/people/ProductionNow/sounds/234235/) (fs:234235; a partir de 0,2 s; até 1,8 s) | CC0 | 140,193 | 14,881 |
+| `bone_fall_2.mp3` | Freesound | Small Bones Breaking.wav (ProductionNow) — [página](https://freesound.org/people/ProductionNow/sounds/234235/) (fs:234235; a partir de 1,5 s; até 1,6 s) | CC0 | 140,193 | 13,418 |
+| `head_thud_1.mp3` | Kenney | kenney-impact-sounds/impactSoft_heavy_000.ogg | CC0 | 6,570 | 4,850 |
+| `head_thud_2.mp3` | Kenney | kenney-impact-sounds/impactSoft_heavy_001.ogg | CC0 | 6,689 | 5,059 |
+| `head_thud_3.mp3` | Kenney | kenney-impact-sounds/impactSoft_heavy_002.ogg | CC0 | 6,749 | 5,059 |
 
-**Total:** 34,101,364 → 3,828,409 bytes (88.8% menor).
+**Total:** 34,461,254 → 3,887,480 bytes (88.7% menor).
 
 ## Sons próprios das subregiões (`src/render/regionscape.js` CALLS, tocados por `src/scenes/region.js`)
 Antes, cada subregião tinha só o ambiente em laço (mar, vento, gente, pássaros, grilos). Agora cada uma tem um ou dois sons do que se vê
