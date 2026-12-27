@@ -195,8 +195,10 @@
       if ((rs.did.ate || []).includes(p.slot)) { ctx.say('Essa mancha já foi colhida hoje.'); return; }
       const s = Game.shrooms(state)[p.slot], known = Game.shroomKnown(state, s.color), M = D.mats['cog_' + s.color]; let h;
       const prop = { rubro: 'Força', anil: 'Vento', ouro: 'Pedra', violeta: 'Tontura', musgo: 'Fraqueza', osso: 'Podridão' }[s.color];
+      const art = AoB.Render.Potions && AoB.Render.Potions.url(M.id, 80);   // o mesmo desenho do ingrediente na Destilaria
       const body = el('div', { class: 'stack' },
-        prose(known ? `Comido hoje, o ${s.name.toLowerCase()} faz isto: ${D.fx[s.fx].text}` : `Ninguém sabe o que o ${s.name.toLowerCase()} faz hoje se for comido — cada dia as cores mudam de efeito. Vale na próxima luta. (A fada conta, por uma Seiva.)`),
+        el('div', { class: 'rg-shroom' }, art ? el('img', { src: art, alt: '', draggable: 'false' }) : null,
+          prose(known ? `Comido hoje, o ${s.name.toLowerCase()} faz isto: ${D.fx[s.fx].text}` : `Ninguém sabe o que o ${s.name.toLowerCase()} faz hoje se for comido — cada dia as cores mudam de efeito. Vale na próxima luta. (A fada conta, por uma Seiva.)`)),
         tip('potion', `Colhido, é sempre ${prop}: serve de ingrediente na Destilaria do Vale. Você tem ${state.hero.mats[M.id] || 0}.`));
       const eat = () => {
         h.close(); if (AoB.Engine.sceneId !== 'region') return;

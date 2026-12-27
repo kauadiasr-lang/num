@@ -123,8 +123,9 @@
     item(it, size = 20, cls = '') {
       if (!it) return Icons.svg('bag', size, cls);
       const W = AoB.Render && AoB.Render.Weapons, F = AoB.Render && AoB.Render.Potions;   // uma imagem só por item (64 px × tela), o CSS encaixa na caixa
-      const url = W && it.slot === 'weapon' && W.iconURL ? W.iconURL(it.id, 64) : F && it.slot === 'consumable' ? F.url(it.id, 64) : null;
-      return url ? `<img class="ico ico--art ${cls}" src="${url}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">` : Icons.svg(it.icon || 'bag', size, cls);
+      const pot = F && it.slot === 'consumable' ? F.url(it.id, 64) : null;
+      const url = W && it.slot === 'weapon' && W.iconURL ? W.iconURL(it.id, 64) : pot;
+      return url ? `<img class="ico ico--art ${pot ? 'ico--pot' : ''} ${cls}" src="${url}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">` : Icons.svg(it.icon || 'bag', size, cls);
     },
   };
   AoB.Icons = Icons;
