@@ -216,6 +216,17 @@ section('encantamentos', () => {
     const f = G.fighterFromHero(h); ok('o lutador leva o encantamento', f.enchant === first, f.enchant);
     const sv = G.sanitize(JSON.parse(JSON.stringify(st))); ok('save guarda o encantamento', G.enchantOf(sv.hero, w) === first);
   }
+  // pedido do jogador: "Você deve poder fazer ligas mesmo se passar o nível delas, estou bloqueado de fazer encantamentos das
+  // sombras só pq cheguei no nível 60 antes de fazer a liga élfica". A força conta, não a ordem.
+  const mk = (lvl, porto) => { const s2 = G.newHero({ name: 'Rena', origin: 'humano', styleId: 'danca' }); s2.hero.level = lvl; s2.hero.gold = 99999;
+    for (const m in D.mats) G.addMat(s2.hero, m, 20); if (porto) for (const i of D.cityLeagues.porto.divs) for (const id of G.divRivals(i)) s2.ladder.defeated.push(id); return s2; };
+  const s60 = mk(60, false), s15 = mk(15, false), s60p = mk(60, true), w60 = s60.hero.equipment.weapon;
+  ok('nível 60 sem liga nenhuma: o arcanista faz o Pacto Sombrio e a Bênção Solar (a divisão ainda é a Areia)', G.unlockedDiv(s60) === 0 && G.canEnchant(s60, w60, 'profano').ok && G.canEnchant(s60, w60, 'sagrado').ok);
+  const c15 = G.canEnchant(s15, s15.hero.equipment.weapon, 'profano');
+  ok('nível 15 sem a Clareira: o Pacto espera, e o motivo diz a divisão OU o nível', !c15.ok && /Raiz/.test(c15.why) && /nível 20/.test(c15.why), c15.why);
+  ok('nível 60 com a coroa do Porto: a Raiz abre (liga nunca tranca por nível alto) e os 3 rivais estão de pé para lutar',
+    G.divGate(s60p, 3).ok && G.divRivals(3).filter(id => G.rivalState(s60p, id) === 'open').length === 3);
+  ok('arena: acima do nível o chip diz "liga aberta" (sem cadeado)', /Acima do nível: liga aberta/.test(fs.readFileSync(path.join(__dirname, '..', 'src/ui/sheet.js'), 'utf8')));
 });
 
 section('equipamento', () => {

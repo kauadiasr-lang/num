@@ -11,7 +11,12 @@
     const hero = state.hero, cap = Game.arenaCap(state), bank = hero.xpBank || 0, lg = D.divisions[Game.unlockedDiv(state)];
     if (cap >= Game.MAX_LEVEL || (hero.level < cap && !bank)) return null;
     const tip = `Na divisão ${lg.name}, a arena (escada e duelos rápidos) não leva além do nível ${cap}. O que passar fica guardado e entra quando você abrir a próxima divisão. Treino, bicos, cartaz, torneio, a estrada, a floresta e os covis não têm teto: é com eles que se chega ao nível mínimo da liga da cidade seguinte.`;
-    return [hero.level >= cap ? UI.chip('lock', `Teto da arena: nível ${cap}`, '', tip) : null, bank ? UI.chip('hourglass', `${AoB.fmt(bank)} XP guardada`, 'chip--gold', tip) : null];
+    // acima do teto (subiu fora da arena antes de fazer a liga): o cadeado lia como "nível alto demais para esta liga" e o jogador
+    // achou que estava trancado ("Você deve poder fazer ligas mesmo se passar o nível delas"). A liga nunca tranca por nível alto:
+    // o chip diz que está aberta e para onde vai a experiência
+    const over = hero.level > cap, tipOver = `Você já passou do nível da divisão ${lg.name} (${lg.levels[0]}–${lg.levels[1]}), e a liga continua aberta: lute, ganhe a coroa e o que ela destrava. A experiência da arena fica guardada e entra quando a divisão aberta alcançar o seu nível; a estrada, a floresta, os covis, o cartaz e o torneio seguem sem teto.`;
+    return [over ? UI.chip('sword', 'Acima do nível: liga aberta', 'chip--gold', tipOver) : hero.level >= cap ? UI.chip('lock', `Teto da arena: nível ${cap}`, '', tip) : null,
+      bank ? UI.chip('hourglass', `${AoB.fmt(bank)} XP guardada`, 'chip--gold', over ? tipOver : tip) : null];
   };
   P.capChips = capChips;
   // as quatro ligas (e a Coroa) numa trilha: cidade, faixa de níveis e o estado (coroa, aberta, trancada). A de agora brilha; a desta

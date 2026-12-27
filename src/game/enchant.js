@@ -70,13 +70,20 @@
   /** Encantamento da arma equipada (ou null). */
   Game.enchantOf = (hero, itemId) => (hero && hero.enchants && itemId && D.enchants[hero.enchants[itemId]] ? hero.enchants[itemId] : null);
   Game.enchantPrice = (it) => D.enchantPrice[Math.max(0, Math.min(4, (it && it.tier) || 0))];
-  /** Pode encantar? { ok, why } — mostra o motivo exato (liga, ouro, material). */
+  /** O arcanista faz este encantamento? Pela divisão aberta OU pelo nível do herói (o nível em que essa divisão começa).
+   *  Pedido do jogador: "estou bloqueado de fazer encantamentos das sombras só pq cheguei no nível 60 antes de fazer a liga
+   *  élfica". A força conta, não a ordem: quem subiu fora da arena (estrada, covis, floresta) não fica preso esperando a liga. */
+  Game.enchantOpen = function (state, E) {
+    if (!E) return false; if (Game.openTier(state) >= E.league) return true;
+    return (state.hero.level | 0) >= Game.tierDiv(E.league).levels[0];
+  };
+  /** Pode encantar? { ok, why } — mostra o motivo exato (liga ou nível, ouro, material). */
   Game.canEnchant = function (state, itemId, enchId) {
     const hero = state.hero, it = Game.item(itemId), E = D.enchants[enchId];
     if (!it || it.slot !== 'weapon' || itemId === 'bare') return { ok: false, why: 'Só armas podem ser encantadas.' };
     if (!E) return { ok: false, why: 'Encantamento desconhecido.' };
     if (it.bone) return { ok: false, why: 'Arma de osso do Rei: o encantamento dela é fixo — nem o arcanista mexe.' };
-    if (Game.openTier(state) < E.league) { const dv = Game.tierDiv(E.league); return { ok: false, why: `O arcanista só faz este depois que você chegar à divisão ${dv.name} (${D.cityLeagues[dv.city].name}).` }; }
+    if (!Game.enchantOpen(state, E)) { const dv = Game.tierDiv(E.league); return { ok: false, why: `O arcanista só faz este para quem chegou à divisão ${dv.name} (${D.cityLeagues[dv.city].name}) ou ao nível ${dv.levels[0]}.` }; }
     if (Game.enchantOf(hero, itemId) === enchId) return { ok: false, why: 'Esta arma já tem este encantamento.' };
     const price = Game.enchantPrice(it); if (hero.gold < price) return { ok: false, why: `Faltam ${price - hero.gold} de ouro.` };
     for (const m in E.mats || {}) if ((hero.mats[m] || 0) < E.mats[m]) return { ok: false, why: `Precisa de ${E.mats[m]} × ${D.mats[m].name} (tem ${hero.mats[m] || 0}).` };

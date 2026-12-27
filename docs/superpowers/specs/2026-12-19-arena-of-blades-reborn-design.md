@@ -1362,6 +1362,22 @@ igual à arma de origem (só o nome mudava) e no inventário caía no ícone de 
 - **Testes**: verify (faíscas, brilho e raio roxos só na cópia; tons do osso; marca no `equipLook`), walk `rei` (o Rei segura o
   Trovão em osso, o herói o de ouro — falha no código anterior), walk `osso`.
 
+### 4.47 Ligas nunca trancam por nível alto; o arcanista abre pela divisão OU pelo nível
+
+Pedido do jogador: "Você deve poder fazer ligas mesmo se passar o nível delas, estou bloqueado de fazer encantamentos das sombras
+só pq cheguei no nível 60 antes de fazer a liga élfica".
+
+- **O que estava**: a liga já aceitava herói acima do nível (só pede o nível mínimo e a coroa anterior), mas duas coisas faziam o
+  jogador mais forte parecer trancado: o arcanista só fazia Pacto Sombrio e Bênção Solar depois da divisão Raiz (a ordem, não a
+  força), e a arena mostrava um cadeado com "Teto da arena: nível 25" a um herói de nível 60, que lia como "nível alto demais".
+- **Agora**: `Game.enchantOpen` (`src/game/enchant.js`) abre o encantamento pela divisão aberta OU pelo nível em que essa divisão
+  começa (Raiz → nível 20; Bronze → nível 7). O motivo diz os dois caminhos; o guia diz "a partir de Raiz ou do nível 20". Na arena
+  (`src/ui/sheet.js`), acima do teto o chip vira "Acima do nível: liga aberta" (sem cadeado) e explica que a experiência da arena
+  fica guardada até a divisão aberta alcançar o nível do herói.
+- **Medido**: nível 60 sem liga nenhuma → Pacto e Bênção com o botão ligado (120 de ouro), em 1280×720 e 844×390; nível 60 com a
+  coroa do Porto → os 3 rivais da Raiz abertos e a luta começa; nível 15 sem a Clareira → o Pacto espera, com o motivo novo.
+- **Testes**: verify (4 checagens novas na seção encantamentos), walk `ligas`.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
