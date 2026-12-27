@@ -119,10 +119,11 @@
     has: n => !!P[n],
     /** Ícone de um ITEM: as armas mostram o próprio desenho (o mesmo que o lutador segura, de src/render/weapons.js), para a
      *  loja e o inventário dizerem de longe "gládio de madeira" ou "machado de dois gumes" em vez do mesmo risco de espada para as
-     *  cinco espadas. O resto (armaduras, poções, armas de arremesso) segue com o ícone de linha. */
+     *  cinco espadas; as poções e frascos mostram o vidro pintado (src/render/potions.js). O resto segue com o ícone de linha. */
     item(it, size = 20, cls = '') {
       if (!it) return Icons.svg('bag', size, cls);
-      const W = AoB.Render && AoB.Render.Weapons, url = W && it.slot === 'weapon' && W.iconURL ? W.iconURL(it.id, 64) : null;   // uma imagem só por arma (64 px × tela), o CSS encaixa na caixa
+      const W = AoB.Render && AoB.Render.Weapons, F = AoB.Render && AoB.Render.Potions;   // uma imagem só por item (64 px × tela), o CSS encaixa na caixa
+      const url = W && it.slot === 'weapon' && W.iconURL ? W.iconURL(it.id, 64) : F && it.slot === 'consumable' ? F.url(it.id, 64) : null;
       return url ? `<img class="ico ico--art ${cls}" src="${url}" width="${size}" height="${size}" alt="" aria-hidden="true" draggable="false">` : Icons.svg(it.icon || 'bag', size, cls);
     },
   };

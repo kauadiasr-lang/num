@@ -231,7 +231,7 @@
           el('div', { class: 'item__meta' }, t.won ? `+${t.xp} de experiência. O próximo torneio abre na semana que vem.` : t.out ? 'Sem multa: a inscrição fica com a arena. O próximo abre na semana que vem.' : `Próximo: ${t.next.name}, nível ${t.next.level}. A vida não volta entre as lutas.`)))); }
       // espólio: a poção que o rival não chegou a beber (Game.applyFightResult)
       if (rw.loot && D.consumables[rw.loot]) { const it = D.consumables[rw.loot];
-        body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon || 'potion', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Espólio: ${it.name}`), el('div', { class: 'item__meta' }, 'O rival não chegou a beber. Foi para a sua bolsa.')))); }
+        body.append(el('div', { class: 'res__drop rar--common' }, el('span', { class: 'item__ico', html: AoB.Icons.item(it, 30) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Espólio: ${it.name}`), el('div', { class: 'item__meta' }, 'O rival não chegou a beber. Foi para a sua bolsa.')))); }
       // linhagem despertada (rito vencido): o cartão maior da tela, na cor da linhagem
       if (rw.lineage && D.lineages[rw.lineage]) { const L = D.lineages[rw.lineage];
         body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': L.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(L.icon, 30), style: { color: L.color } }),

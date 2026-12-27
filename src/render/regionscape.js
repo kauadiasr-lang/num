@@ -68,7 +68,9 @@
     },
     cogumelos(c, tw, P, r) {  // cogumelos gigantes perdidos na névoa roxa
       c.fillStyle = hazeCol(P, 0.6); ridge(c, tw, BASE - 120, 40, 2, 0.2, r, 4);
-      for (let x = 90; x < tw; x += 200 + r() * 160) { const hh = 220 + r() * 120, rw = 70 + r() * 60; c.fillStyle = hazeCol(P, 0.5 + r() * 0.12); c.fillRect(x - 9, BASE - hh, 18, hh); c.beginPath(); c.ellipse(x, BASE - hh, rw, rw * 0.42, 0, Math.PI, 0); c.closePath(); c.fill(); }
+      const list = []; for (let x = 90; x < tw; x += 200 + r() * 160) list.push([x, 220 + r() * 120, 70 + r() * 60, 0.5 + r() * 0.12]);
+      for (const dx of [-tw, 0, tw]) for (const [x0, hh, rw, haze] of list) { const x = x0 + dx; if (x + rw < 0 || x - rw > tw) continue;   // o chapéu que passa da beira volta do outro lado
+        c.fillStyle = hazeCol(P, haze); c.fillRect(x - 9, BASE - hh, 18, hh); c.beginPath(); c.ellipse(x, BASE - hh, rw, rw * 0.42, 0, Math.PI, 0); c.closePath(); c.fill(); }
     },
     gelo(c, tw, P, r) {       // geleiras: picos altos, brancos, com a face azul
       for (let x = -60; x < tw + 60; x += 260 + r() * 120) { const hh = 280 + r() * 90, w = 200 + r() * 80; c.fillStyle = hazeCol(P, 0.45); poly(c, [x - w, BASE + 4, x, BASE - hh, x + w, BASE + 4]); c.fill();

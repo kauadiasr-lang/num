@@ -468,6 +468,10 @@ das fadas, salão do copista, Receptador esfriando, Inventário com as ferrament
 boneco elas saíam 55 px da janela), Mestre de Estilos com "Esquecer", revista no portão (com e sem o Saco), tiro, tiro na chuva,
 Máscara do Espelho, Espelho Solar e a Ampulheta (pergunta e "a areia volta").
 
+## 1i. Destilaria, frascos e ingredientes (`src/render/potions.js`, `src/render/region.js`, `src/ui/alchemy.js`)
+
+Desenho em código, no traço do jogo (cor chapada, contorno `#1f170f`, luz da esquerda). Cada peça é pintada numa caixa de 100 × 100 e vira PNG (`data:`) na densidade da tela para as janelas; no mundo, a estante da oficina usa o mesmo desenho direto no canvas. 17 frascos (as 14 receitas e as 3 poções de vida) e 14 ingredientes, cada poção com silhueta própria e um emblema no rótulo, para não depender só da cor. A oficina é um carimbo pintado uma vez (`SIZE.still` 430 × 400); o fogo, o vapor, a fumaça, a gota e a luz dos lampiões são desenhados a cada quadro. No celular simulado (CPU 4×, sem placa de vídeo) o quadro perto dela ficou ~5 ms mais caro que o do alambique anterior; não medido em aparelho de verdade.
+
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**

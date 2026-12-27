@@ -56,7 +56,7 @@
   // tamanho do carimbo: w × h acima do chão (+ 40 abaixo)
   const SIZE = { stage: [420, 300], pirate_ship: [520, 420], tide_cave: [380, 300], mausoleum: [320, 320], crypt_queen: [380, 360], crypt_king: [290, 270], stone_circle: [440, 260], bell_tower: [240, 420],
     hall: [400, 320], obelisk: [140, 460], altar_sun: [320, 260], wagon_silver: [320, 240], tavern_ship: [380, 300], cabin_trapper: [320, 290], hut_elder: [300, 270], hut_lodge: [340, 290],
-    shack_fence: [300, 260], fairy_ring: [320, 200], board_wanted: [200, 240], still: [340, 300] };
+    shack_fence: [300, 260], fairy_ring: [320, 200], board_wanted: [200, 240], still: [430, 400] };
   const ART = {
     // portões de entrada (a saída, à esquerda)
     arch_lantern(c, r, P) { for (const s of [-1, 1]) { box(c, s * 80 - 10, -260, 20, 260, '#8a4a3a'); } box(c, -100, -270, 200, 22, '#b03a2a'); box(c, -86, -240, 172, 12, '#b03a2a', 2); for (let i = 0; i < 4; i++) { const x = -60 + i * 40; strokes(c, [x, -228, x, -210], 1.6, 0.9); c.beginPath(); c.ellipse(x, -198, 9, 12, 0, 0, 6.283); ink(c, ['#e05050', '#e0a83a', '#d0507a', '#50a0e0'][i], 2); } },
@@ -115,26 +115,65 @@
     // Vale dos Cogumelos
     shrooms(c, r) { for (let i = 0; i < 6; i++) { const x = -80 + i * 32 + (r() - 0.5) * 10, hh = 26 + r() * 40, rw = 16 + r() * 14; box(c, x - 4, -hh, 8, hh, '#efe6d0', 2); c.beginPath(); c.ellipse(x, -hh, rw, rw * 0.55, 0, Math.PI, 0); c.closePath(); ink(c, '#cfc6b0', 2.2); } },
     fairy_ring(c, r) { for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, x = Math.cos(a) * 130, y = Math.sin(a) * 22; if (y < -4) continue; box(c, x - 3, y - 18, 6, 18, '#efe6d0', 1.6); c.beginPath(); c.ellipse(x, y - 18, 11, 7, 0, Math.PI, 0); c.closePath(); ink(c, '#e8d0f0', 1.8); } },
-    // a Destilaria: alambique de cobre debaixo de um chapéu de cogumelo gigante — fornalha, cano de pescoço de cisne, barril de
-    // água e o frasco que recebe as gotas (o fogo, o vapor, as bolhas e a gota são vivos, desenhados a cada quadro por _still)
+    // a Destilaria: a oficina do alquimista dentro de um cogumelo gigante — porta e janela acesa no talo, chaminé no chapéu,
+    // lampiões e ervas pendurados nas lamelas, o alambique de cobre à esquerda, a estante de frascos à direita, tudo sobre um piso
+    // de pedra (nada solto no ar). O fogo, o vapor, a fumaça, a gota e a luz dos lampiões são vivos, desenhados por _still.
     still(c, r) {
-      poly(c, [-26, 0, -18, -200, 18, -200, 26, 0]); ink(c, '#efe6d0', 2.8); c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(2, -198, 16, 196);
-      c.beginPath(); c.ellipse(0, -198, 164, 84, 0, Math.PI, 0); c.quadraticCurveTo(84, -182, 0, -186); c.quadraticCurveTo(-84, -182, -164, -198); c.closePath(); ink(c, '#8a3a62', 3);
-      for (let i = 0; i < 9; i++) { c.beginPath(); c.ellipse(-116 + i * 29, -232 - Math.sin((i + 0.5) / 9 * Math.PI) * 30 + (r() - 0.5) * 8, 7 + r() * 5, 5 + r() * 3, 0, 0, 6.283); c.fillStyle = 'rgba(255,240,250,.75)'; c.fill(); }
-      for (const [hx, len] of [[-134, 34], [-104, 52], [138, 30]]) { strokes(c, [hx, -196, hx, -196 + len], 1.6, 0.9); c.beginPath(); c.ellipse(hx, -196 + len, 8, 6, 0, Math.PI, 0); c.closePath(); ink(c, '#d8a05a', 1.6); box(c, hx - 2, -196 + len, 4, 8, '#efe6d0', 1.2); }
-      // prateleira de frascos à direita
-      for (const [sy, cols] of [[-150, ['#6ab05a', '#c84a5a', '#5a7ae0']], [-108, ['#e8c04a', '#a86ad0']]]) { box(c, 66, sy, 84, 7, '#7a5632', 2); cols.forEach((col, i) => { const bx = 78 + i * 26; c.beginPath(); c.ellipse(bx, sy - 11, 9, 11, 0, 0, 6.283); ink(c, col, 1.8); box(c, bx - 3, sy - 29, 6, 9, '#d8d0c0', 1.4); box(c, bx - 4, sy - 33, 8, 5, '#8a6238', 1.2); }); }
-      // fornalha de tijolo com a boca acesa
-      box(c, -132, -58, 88, 58, '#8a4a3a'); for (let i = 0; i < 3; i++) strokes(c, [-132, -44 + i * 15, -44, -44 + i * 15], 1.6, 0.45); box(c, -112, -36, 48, 36, '#2a1610', 2.4);
-      // panela de cobre, capitel e o pescoço de cisne
-      c.beginPath(); c.ellipse(-88, -90, 42, 34, 0, 0, 6.283); ink(c, '#b8693a', 3); c.beginPath(); c.ellipse(-102, -100, 10, 14, -0.5, 0, 6.283); c.fillStyle = 'rgba(255,225,190,.45)'; c.fill();
-      box(c, -102, -130, 28, 12, '#a85a30', 2.4); c.beginPath(); c.ellipse(-88, -132, 20, 15, 0, Math.PI, 0); c.closePath(); ink(c, '#c87a44', 2.6);
-      c.lineCap = 'round'; for (const [w, col] of [[11, INK], [6, '#c87a44']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(-88, -145); c.bezierCurveTo(-60, -172, -10, -160, 20, -104); c.stroke(); }
-      // barril de água (o condensador), a bica e o banquinho com o frasco
-      poly(c, [-2, 0, -8, -52, -2, -104, 46, -104, 52, -52, 46, 0]); ink(c, '#8a6238', 2.8); for (const hy of [-88, -18]) box(c, -6, hy, 56, 7, '#4a4440', 1.8); strokes(c, [12, -100, 10, -4, 32, -100, 34, -4], 1.6, 0.4);
-      for (const [w, col] of [[9, INK], [5, '#c87a44']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(48, -54); c.quadraticCurveTo(92, -58, 96, -42); c.stroke(); }
-      box(c, 78, -16, 40, 7, '#7a5632', 2); box(c, 81, -9, 6, 9, '#5a3a22', 1.6); box(c, 109, -9, 6, 9, '#5a3a22', 1.6);
-      c.beginPath(); c.arc(96, -26, 11, 0, 6.283); ink(c, 'rgba(225,240,250,.8)', 2); c.beginPath(); c.arc(96, -26, 8, 0.1, Math.PI - 0.1); c.closePath(); c.fillStyle = '#b06ae0'; c.fill(); box(c, 92, -44, 8, 9, '#d8d0c0', 1.6);
+      const shade = (path, fill, from) => { path(); c.fillStyle = fill; c.fill(); c.save(); path(); c.clip(); c.fillStyle = sh(fill, -0.2); c.fillRect(from, -520, 640, 540); c.restore(); path(); ink(c, null, 3.2); };
+      const disc = (x, y, rx, ry, col, lw = 2.4, a = 0) => { c.beginPath(); c.ellipse(x, y, rx, ry, a, 0, 6.283); ink(c, col, lw); };
+      const mush = (x, h, w, col) => { box(c, x - w * 0.22, -h, w * 0.44, h, '#efe6d0', 1.8); c.beginPath(); c.ellipse(x, -h, w, w * 0.62, 0, Math.PI, 0); c.closePath(); ink(c, col, 2.2); disc(x - w * 0.3, -h - w * 0.28, w * 0.16, w * 0.12, '#f4e8dc', 0); };
+      // piso de pedra
+      poly(c, [-240, 4, -228, -13, 232, -13, 244, 4]); ink(c, '#948c7c', 2.6); c.fillStyle = 'rgba(255,245,220,.2)'; c.fillRect(-227, -12, 458, 4);
+      for (let i = 0; i < 9; i++) { const x = -196 + i * 49 + (r() - 0.5) * 12; strokes(c, [x, -12, x - 5, 3], 2, 0.5); }
+      // o talo, com a sombra que o chapéu faz nele
+      const stem = () => { c.beginPath(); c.moveTo(-96, -9); c.bezierCurveTo(-74, -40, -70, -90, -68, -140); c.lineTo(-76, -244); c.lineTo(86, -244); c.bezierCurveTo(74, -160, 76, -62, 104, -9); c.quadraticCurveTo(62, -22, 42, -8); c.lineTo(-42, -8); c.quadraticCurveTo(-70, -22, -96, -9); c.closePath(); };
+      shade(stem, '#ecdfc0', 34);
+      c.save(); stem(); c.clip(); c.fillStyle = 'rgba(80,35,55,.26)'; c.fillRect(-110, -250, 230, 54); c.restore();
+      strokes(c, [-54, -188, -52, -158, -50, -66, -54, -34, 60, -116, 58, -88, -46, -128, -46, -112], 2.4, 0.32);
+      // por baixo do chapéu: as lamelas
+      c.beginPath(); c.ellipse(4, -244, 200, 34, 0, 0, Math.PI); c.closePath(); ink(c, '#e0bccb', 3);
+      for (let i = 1; i < 22; i++) { const g0 = i / 22 * Math.PI; strokes(c, [4 + Math.cos(g0) * 74, -242 + Math.sin(g0) * 6, 4 + Math.cos(g0) * 192, -243 + Math.sin(g0) * 31], 1.8, 0.45, '#7a3457'); }
+      // o chapéu: sombra do lado direito, aba escura, brilho e pintas
+      const cap = () => { c.beginPath(); c.moveTo(-200, -244); c.bezierCurveTo(-210, -306, -122, -396, 4, -396); c.bezierCurveTo(130, -396, 218, -306, 208, -244); c.quadraticCurveTo(110, -262, 4, -258); c.quadraticCurveTo(-102, -262, -200, -244); c.closePath(); };
+      cap(); c.fillStyle = '#a0416e'; c.fill(); c.save(); cap(); c.clip();
+      c.fillStyle = '#80305a'; c.beginPath(); c.ellipse(168, -268, 156, 132, -0.45, 0, 6.283); c.fill();
+      c.fillStyle = 'rgba(60,15,45,.34)'; c.fillRect(-220, -270, 440, 30);
+      c.fillStyle = '#bd5a85'; c.beginPath(); c.ellipse(-78, -348, 74, 25, -0.45, 0, 6.283); c.fill();
+      for (const [x, y, rx, ry, g0] of [[-138, -304, 23, 15, -0.6], [-58, -366, 19, 11, -0.2], [26, -326, 29, 18, 0.1], [104, -356, 17, 11, 0.4], [156, -292, 21, 13, 0.7], [-14, -282, 12, 8, 0], [-98, -274, 11, 7, -0.3], [82, -278, 10, 6, 0.2], [-168, -270, 8, 6, -0.7]]) disc(x, y, rx, ry, x > 70 ? '#dcc3c6' : '#f5e7dc', 2.2, g0);
+      c.restore(); cap(); ink(c, null, 3.6);
+      // chaminé torta saindo do chapéu
+      poly(c, [96, -362, 101, -408, 122, -406, 120, -354]); ink(c, '#77645a', 3); strokes(c, [99, -390, 121, -388, 100, -376, 120, -373], 2, 0.5); poly(c, [91, -406, 111, -426, 133, -402]); ink(c, '#4c4642', 3);
+      // janela redonda e porta em arco
+      c.beginPath(); c.arc(4, -164, 29, 0, 6.283); ink(c, '#8a6238', 3.2); c.beginPath(); c.arc(4, -164, 21, 0, 6.283); ink(c, '#ffd87a', 2.4); strokes(c, [4, -185, 4, -143, -17, -164, 25, -164], 3.2, 0.9);
+      const door = m => { c.beginPath(); c.moveTo(-28 - m, -10); c.lineTo(-28 - m, -82); c.arc(4, -82, 32 + m, Math.PI, 0); c.lineTo(36 + m, -10); c.closePath(); };
+      door(7); ink(c, '#8a6238', 3); door(0); ink(c, '#62401f', 2.6); strokes(c, [-12, -109, -12, -10, 4, -114, 4, -10, 20, -109, 20, -10], 2, 0.55);
+      box(c, -28, -80, 40, 7, '#4a4440', 1.6); box(c, -28, -36, 40, 7, '#4a4440', 1.6); disc(27, -54, 4.5, 4.5, '#e8b84a', 2);
+      poly(c, [-44, 0, -38, -13, 46, -13, 52, 0]); ink(c, '#b0a690', 2.4);
+      // pendurados nas lamelas: dois lampiões e maços de ervas
+      const lantern = (x, y) => { strokes(c, [x, y, x, y + 30], 2.4, 1); poly(c, [x - 14, y + 37, x - 7, y + 28, x + 7, y + 28, x + 14, y + 37]); ink(c, '#4a4440', 2.4); box(c, x - 11, y + 37, 22, 26, '#ffd87a', 2.4); strokes(c, [x, y + 37, x, y + 63], 2, 0.55); box(c, x - 14, y + 63, 28, 6, '#4a4440', 2); };
+      const herbs = (x, y, col) => { strokes(c, [x, y, x, y + 16], 2, 1); for (const g0 of [-0.55, -0.18, 0.18, 0.55]) disc(x + Math.sin(g0) * 17, y + 31, 5, 15, col, 1.8, -g0); box(c, x - 6, y + 13, 12, 6, '#c8a05a', 1.6); };
+      herbs(-124, -221, '#7a9c4c'); herbs(-98, -216, '#9c6cb4'); herbs(108, -217, '#c8864a'); lantern(-196, -241); lantern(184, -233);
+      const Pt = R.Potions;
+      // a estante de frascos, com os pés no chão
+      for (const x of [112, 212]) box(c, x - 4, -124, 8, 116, '#6a4a2e', 2.4);
+      for (const [y, ids] of [[-62, ['pot_hp_m', 'elx_forca', 'frasco_veneno']], [-114, ['pot_pura', 'elx_luz', 'pot_essencia']]]) { box(c, 102, y, 120, 8, '#8a6238', 2.4); if (Pt) ids.forEach((id, i) => Pt.draw(c, id, 108 + i * 36, y - 36, 39)); }
+      box(c, 128, -38, 68, 28, '#7a5632', 2.4); strokes(c, [128, -24, 196, -24, 150, -38, 150, -10, 174, -38, 174, -10], 1.8, 0.55);
+      for (const [x, col] of [[144, '#e0554a'], [162, '#e8c04a'], [180, '#5a7ae0']]) { c.beginPath(); c.ellipse(x, -40, 11, 8, 0, Math.PI, 0); c.closePath(); ink(c, col, 2); }
+      // o alambique: fornalha de pedra, panela de cobre, pescoço de cisne até a tina com a serpentina e o frasco que recebe
+      poly(c, [-216, -8, -211, -70, -119, -70, -114, -8]); ink(c, '#8c8474', 3); strokes(c, [-214, -48, -188, -48, -142, -48, -117, -48, -212, -26, -190, -26, -140, -26, -116, -26, -188, -70, -188, -48, -140, -48, -140, -26], 2, 0.5);
+      c.beginPath(); c.moveTo(-189, -9); c.lineTo(-189, -34); c.quadraticCurveTo(-165, -62, -141, -34); c.lineTo(-141, -9); c.closePath(); ink(c, '#2a140c', 2.6);
+      const pot = () => { c.beginPath(); c.ellipse(-165, -106, 48, 39, 0, 0, 6.283); };
+      shade(pot, '#c2723c', -148); c.beginPath(); c.ellipse(-184, -118, 10, 16, -0.5, 0, 6.283); c.fillStyle = 'rgba(255,228,196,.55)'; c.fill();
+      c.save(); pot(); c.clip(); box(c, -220, -103, 112, 9, '#8a4c28', 2); c.restore(); for (let i = 0; i < 6; i++) disc(-200 + i * 14, -98.5, 2.2, 2.2, '#e8b07a', 0);
+      box(c, -180, -154, 30, 13, '#a85a30', 2.6); c.beginPath(); c.ellipse(-165, -155, 22, 18, 0, Math.PI, 0); c.closePath(); ink(c, '#cc8048', 2.8); disc(-165, -175, 5, 5, '#e8b84a', 2.2);
+      c.lineCap = 'round'; for (const [w, col] of [[13, INK], [7, '#cc8048']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(-157, -170); c.bezierCurveTo(-134, -200, -88, -176, -86, -70); c.stroke(); }
+      const tub = () => { c.beginPath(); c.moveTo(-112, -66); c.lineTo(-60, -66); c.lineTo(-64, -9); c.lineTo(-108, -9); c.closePath(); };
+      shade(tub, '#90663a', -84); for (const y of [-56, -24]) box(c, -112, y, 52, 7, '#4a4440', 1.8); strokes(c, [-96, -64, -95, -10, -76, -64, -77, -10], 1.6, 0.45);
+      disc(-86, -66, 26, 7, '#6ab4d8', 2.4); for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(-86, -70 - i * 6, 13, 4.5, 0, 0, 6.283); c.lineWidth = 6; c.strokeStyle = INK; c.stroke(); c.lineWidth = 3; c.strokeStyle = '#cc8048'; c.stroke(); }
+      for (const [w, col] of [[9, INK], [5, '#cc8048']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(-63, -40); c.quadraticCurveTo(-46, -46, -46, -34); c.stroke(); }
+      disc(-46, -22, 12, 12, 'rgba(225,240,250,.85)', 2.2); c.beginPath(); c.arc(-46, -22, 9, 0.05, Math.PI - 0.05); c.closePath(); c.fillStyle = '#b06ae0'; c.fill(); box(c, -50, -41, 8, 9, '#d8d0c0', 1.6);
+      // cogumelinhos no pé de tudo
+      mush(-232, 22, 13, '#e0554a'); mush(-219, 12, 8, '#ece4d0'); mush(228, 27, 15, '#5a7ae0'); mush(241, 13, 8, '#e8c04a'); mush(60, 17, 10, '#a04ae0'); mush(74, 10, 7, '#a04ae0'); mush(-30 - r() * 4, 8, 6, '#5ab04a');
     },
     // Posto do Gelo
     brazier(c, r) { const CA = R.CaveArt && R.CaveArt.P; if (CA) CA.brazier(c, r, 0, 0); else box(c, -20, -60, 40, 60, '#5a5652'); },
@@ -177,7 +216,18 @@
     const m = P.mid;
     const cypress = (x, hh, dead) => { if (dead) { strokes(c, [x, BASE, x, BASE - hh, x, BASE - hh * 0.6, x - 26, BASE - hh * 0.8, x, BASE - hh * 0.4, x + 22, BASE - hh * 0.62], 6, 1, sh(m, -0.3)); return; } c.beginPath(); c.ellipse(x, BASE - hh / 2, 18, hh / 2, 0, 0, 6.283); ink(c, m, 2.4); };
     if (id === 'necropole') { for (let x = 30; x < tw; x += 70 + r() * 60) cypress(x, 140 + r() * 80, r() < 0.5); for (let x = 50; x < tw; x += 50 + r() * 50) { c.beginPath(); c.moveTo(x - 10, BASE); c.lineTo(x - 10, BASE - 26); c.quadraticCurveTo(x, BASE - 38, x + 10, BASE - 26); c.lineTo(x + 10, BASE); c.closePath(); ink(c, sh(m, 0.2), 1.8); } return; }
-    if (id === 'cogumelos') { for (let x = 40; x < tw; x += 160 + r() * 120) { const hh = 120 + r() * 120, rw = 60 + r() * 50, col = ['#7a4a8a', '#4a5a8a', '#8a4a5a'][Math.floor(r() * 3)]; box(c, x - 10, BASE - hh, 20, hh, sh(m, 0.3), 2); c.beginPath(); c.ellipse(x, BASE - hh, rw, rw * 0.5, 0, Math.PI, 0); c.closePath(); ink(c, col, 2.4); } return; }
+    if (id === 'cogumelos') {
+      const list = []; for (let x = 40; x < tw; x += 160 + r() * 120) list.push([x, 120 + r() * 120, 60 + r() * 50, ['#7a4a8a', '#4a5a8a', '#8a4a5a'][Math.floor(r() * 3)]]);
+      // quem passa da beira do ladrilho é pintado de novo do outro lado: sem isso o chapéu saía cortado numa linha reta
+      for (const dx of [-tw, 0, tw]) for (const [x0, hh, rw, col] of list) {
+        const x = x0 + dx; if (x + rw < 0 || x - rw > tw) continue;
+        box(c, x - 10, BASE - hh, 20, hh, sh(m, 0.3), 2);
+        c.beginPath(); c.ellipse(x, BASE - hh, rw, rw * 0.5, 0, Math.PI, 0); c.closePath(); ink(c, col, 2.4);
+        c.fillStyle = sh(col, 0.28); for (const [ox, oy, sr] of [[-0.52, 0.2, 0.11], [-0.06, 0.34, 0.14], [0.42, 0.22, 0.09]]) { c.beginPath(); c.ellipse(x + ox * rw, BASE - hh - oy * rw * 0.9, sr * rw, sr * rw * 0.6, 0, 0, 6.283); c.fill(); }
+        c.beginPath(); c.ellipse(x, BASE - hh, rw * 0.9, rw * 0.11, 0, 0, Math.PI); c.closePath(); ink(c, sh(col, -0.3), 1.8);
+      }
+      return;
+    }
     if (id === 'uivos') { for (let x = 0; x < tw; x += 28) { const hh = 150 + (x % 84 === 0 ? 14 : 0); poly(c, [x, BASE, x, BASE - hh, x + 13, BASE - hh - 16, x + 26, BASE - hh, x + 26, BASE]); ink(c, sh(m, 0.1), 2); } return; }
     if (id === 'gelo' || id === 'mosteiro') { for (let x = 30; x < tw; x += 90 + r() * 70) { const hh = 120 + r() * 70; for (let j = 0; j < 4; j++) { const y = BASE - hh * (0.3 + j * 0.22), w = 46 - j * 9; poly(c, [x - w, y + 24, x, y - 30, x + w, y + 24]); ink(c, id === 'gelo' ? '#5a7a7a' : sh(m, -0.2), 2); if (id === 'gelo') { c.fillStyle = 'rgba(255,255,255,.8)'; poly(c, [x - w * 0.6, y + 6, x, y - 30, x + w * 0.6, y + 6]); c.fill(); } } } if (id === 'mosteiro') for (let x = 0; x < tw; x += 240) { strokes(c, [x, BASE - 220, x + 240, BASE - 190], 1.5, 0.6); for (let i = 0; i < 8; i++) { const fx = x + i * 30, fy = BASE - 218 + i * 3.7; poly(c, [fx, fy, fx + 14, fy + 2, fx + 14, fy + 18, fx, fy + 16]); c.fillStyle = ['#e04a3a', '#e8c04a', '#4a8ac8', '#6aa04a', '#f2f2e8'][i % 5]; c.fill(); } } return; }
     if (id === 'sol') { for (let x = 0; x < tw; x += 220 + r() * 140) { c.beginPath(); c.ellipse(x, BASE + 10, 180, 46, 0, Math.PI, 0); ink(c, sh(m, 0.25), 0); } for (let x = 100; x < tw; x += 300) strokes(c, [x, BASE, x, BASE - 90, x, BASE - 60, x - 20, BASE - 80, x, BASE - 50, x + 18, BASE - 70], 4, 1, sh(m, -0.3)); return; }
@@ -334,12 +384,19 @@
     // a Destilaria trabalhando: fogo na boca da fornalha, vapor do capitel, a gota que cai no frasco. Logo depois de destilar
     // (this.brewT, a cena marca a hora) o alambique ferve mais forte por alguns segundos
     _still(c, p) {
-      const t = this.t, x = p.x, hot = this.brewT != null && t - this.brewT < 2.4 ? 1 - (t - this.brewT) / 2.4 : 0;
-      for (let i = 0; i < 3; i++) { const fx = x - 98 + i * 10, fh = 12 + Math.sin(t * 9 + i * 2) * 4 + hot * 10; c.beginPath(); c.moveTo(fx - 6, BASE - 2); c.quadraticCurveTo(fx - 3, BASE - fh, fx, BASE - fh - 6); c.quadraticCurveTo(fx + 4, BASE - fh, fx + 6, BASE - 2); c.closePath(); c.fillStyle = i === 1 ? '#ffd36a' : '#ff8a2a'; c.fill(); }
-      const n = 5 + Math.round(hot * 9);
-      for (let i = 0; i < n; i++) { const a = (t * (0.35 + hot * 0.5) + i / n) % 1; c.fillStyle = `rgba(235,225,245,${((1 - a) * 0.34).toFixed(3)})`; c.beginPath(); c.arc(x - 88 + Math.sin(t * 2 + i * 1.7) * 9 + a * 14, BASE - 150 - a * 70, 4 + a * 9, 0, 6.283); c.fill(); }
-      const d = (t * (0.9 + hot)) % 1; c.fillStyle = '#b06ae0'; c.beginPath(); c.arc(x + 96, BASE - 46 + d * d * 20, 2.6, 0, 6.283); c.fill();
-      if (hot > 0) for (let i = 0; i < 8; i++) { const a = (t * 1.6 + i / 8) % 1; c.strokeStyle = `rgba(255,220,255,${(hot * (1 - a)).toFixed(3)})`; c.lineWidth = 1.6; c.beginPath(); c.arc(x + 96 + Math.sin(i * 2.3 + t * 3) * 12, BASE - 30 - a * 60, 2 + a * 3, 0, 6.283); c.stroke(); }
+      const t = this.t, x = p.x, hot = this.brewT != null && t - this.brewT < 2.4 ? 1 - (t - this.brewT) / 2.4 : 0, night = this.light.night;
+      // lampiões e janela: o brilho tremula e cresce de noite
+      c.save(); for (const [lx, ly, rad] of [[-196, -191, 40], [184, -183, 40], [4, -164, 46]]) { c.globalAlpha = 0.16 + night * 0.34 + Math.sin(t * 7 + lx) * 0.03 + hot * 0.3; c.drawImage(this.glow, x + lx - rad, BASE + ly - rad, rad * 2, rad * 2); } c.restore();
+      // fogo na boca da fornalha
+      for (let i = 0; i < 3; i++) { const fx = x - 176 + i * 11, fh = 14 + Math.sin(t * 9 + i * 2) * 4 + hot * 12; c.beginPath(); c.moveTo(fx - 7, BASE - 10); c.quadraticCurveTo(fx - 3, BASE - 10 - fh, fx, BASE - 16 - fh); c.quadraticCurveTo(fx + 5, BASE - 10 - fh, fx + 7, BASE - 10); c.closePath(); c.fillStyle = i === 1 ? '#ffd860' : '#ff8a2a'; c.fill(); }
+      // vapor do capitel e fumaça da chaminé
+      const n = 4 + Math.round(hot * 8);
+      for (let i = 0; i < n; i++) { const a = (t * (0.35 + hot * 0.5) + i / n) % 1; c.fillStyle = `rgba(240,230,250,${((1 - a) * 0.34).toFixed(3)})`; c.beginPath(); c.arc(x - 165 + Math.sin(t * 2 + i * 1.7) * 7 - a * 16, BASE - 184 - a * 62, 4 + a * 9, 0, 6.283); c.fill(); }
+      for (let i = 0; i < 5; i++) { const a = (t * 0.22 + i / 5) % 1; c.fillStyle = `rgba(${hot > 0 ? '214,160,255' : '224,214,226'},${((1 - a) * 0.3).toFixed(3)})`; c.beginPath(); c.arc(x + 112 + a * 26 + Math.sin(t + i) * 5, BASE - 432 - a * 56, 6 + a * 13, 0, 6.283); c.fill(); }
+      // a gota que cai no frasco
+      const d = (t * (0.9 + hot)) % 1; c.fillStyle = '#b06ae0'; c.beginPath(); c.arc(x - 46, BASE - 33 + d * d * 12, 2.6, 0, 6.283); c.fill();
+      // logo depois de destilar: bolhas de luz sobem do frasco
+      if (hot > 0) for (let i = 0; i < 10; i++) { const a = (t * 1.5 + i / 10) % 1; c.strokeStyle = `rgba(255,220,255,${(hot * (1 - a)).toFixed(3)})`; c.lineWidth = 1.8; c.beginPath(); c.arc(x - 46 + Math.sin(i * 2.3 + t * 3) * 16, BASE - 30 - a * 90, 2 + a * 4, 0, 6.283); c.stroke(); }
     }
     // os chapéus dos cogumelos na cor do dia (a cena conta as cores: this.caps[slot] = hex); colhidos ficam baixos e apagados
     _caps(c, p) {
@@ -363,7 +420,7 @@
           if (p.art === 'brazier') D.hole(sx(p.x), (BASE - 80) * k, 220 * k, 0.95, 0.6);
           else if (p.kind === 'shop' || p.kind === 'stall' || p.kind === 'oracle' || p.kind === 'elder' || p.kind === 'meditate') D.hole(sx(p.x), (BASE - 110) * k, 170 * k, 0.7, 0.5);
           else if (p.kind === 'rite' || p.kind === 'fairy' || p.kind === 'shroom') D.hole(sx(p.x), (BASE - 90) * k, 150 * k, 0.55, 0.1);
-          else if (p.kind === 'still') D.hole(sx(p.x - 40), (BASE - 80) * k, 200 * k, 0.8, 0.4);
+          else if (p.kind === 'still') D.hole(sx(p.x - 20), (BASE - 120) * k, 250 * k, 0.8, 0.4);
           // o lampião da banca só abre luz de noite e sem tom de fogo no furo (o brilho por cima já é quente): cada furo é pintado de novo
           // a cada quadro em que o herói anda, e 3 furos quentes de dia custavam ~0,8 ms por quadro no celular (medido, CPU 4×)
           if (p.art === 'stall_loot' && L.night > 0.2) D.hole(sx(p.x + 94), (BASE - 128) * k, 120 * k, 0.75 * L.night, 0); }

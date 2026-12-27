@@ -162,3 +162,10 @@ Ambas contam no limite de 3 curas por luta (`Game.HEAL_CAP`, `combat.js:813`).
 
 Não medido: horas até cada posto e faltas de material para os ritos (os bots de campanha não destilam).
 
+## 13. Visual (segunda volta, a pedido: "o design está muito feio")
+
+- **Destilaria no Vale:** oficina dentro de um cogumelo gigante (porta, janela acesa, chaminé, lampiões e ervas nas lamelas, alambique à esquerda, estante à direita, piso de pedra).
+- **Janela:** estante de madeira com um frasco por receita (uma prateleira por posto; trancados em silhueta) e, ao lado, a folha da receita escolhida com os ingredientes desenhados e o botão Destilar. A caixa de confirmação saiu: o que se gasta já está à vista acima do botão. Na destilação, os ingredientes voam para o frasco.
+- **Frascos e ingredientes:** `src/render/potions.js`, desenhados no traço do jogo, um formato por poção. Valem também na bolsa, na lista de itens da luta, na taverna e no espólio.
+- **Fundo do Vale:** os cogumelos gigantes que passavam da beira do ladrilho saíam cortados em linha reta; agora continuam do outro lado.
+

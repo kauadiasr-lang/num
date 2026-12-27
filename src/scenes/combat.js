@@ -321,7 +321,7 @@
         body.append(el('div', { class: 'row cb-potcap' }, el('span', { class: 'cb-pots', html: AoB.Icons.svg('potion', 13) + '<i class="on"></i>'.repeat(cap - used) + '<i></i>'.repeat(used) }),
           el('span', { class: 'prose muted' }, used >= cap ? `Já bebeu ${cap} poções de vida nesta luta.` : `Poções de vida nesta luta: ${cap - used} de ${cap}. Usar um item gasta o turno.`))); }
       const opts = C().options(B, B.p);
-      for (const id of inv) { const it = D.consumables[id], op = opts.find(o => o.type === 'item' && o.id === id); const row = el('button', { class: 'card card--btn row', type: 'button', 'aria-disabled': op && op.ok ? 'false' : 'true', 'data-why': (op && op.why) || '' }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon, 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, it.desc)), UI.chip(null, '×' + B.p.bag[id]));
+      for (const id of inv) { const it = D.consumables[id], op = opts.find(o => o.type === 'item' && o.id === id); const row = el('button', { class: 'card card--btn row', type: 'button', 'aria-disabled': op && op.ok ? 'false' : 'true', 'data-why': (op && op.why) || '' }, el('span', { class: 'item__ico', html: AoB.Icons.item(it, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, it.desc)), UI.chip(null, '×' + B.p.bag[id]));
         row.onclick = () => { if (op && op.ok) { UI.closeAll(); doAction({ type: 'item', id }); } }; body.append(row); }
       UI.open({ id: 'cb-items', title: 'Itens de combate', icon: 'bag', width: '30rem', body });
     }

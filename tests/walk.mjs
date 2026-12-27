@@ -1252,14 +1252,17 @@ const STEPS = [
     // a cor da mancha é sorteada: tira o que foi colhido, para a conferência de "falta ingrediente" não depender da sorte
     await p.evaluate(() => { const m = window.__st.hero.mats; for (const k in m) if (k.startsWith('cog_')) delete m[k]; });
     await at(1680); await t.layout('destilaria/sem ingrediente'); await t.shot('destilaria_vazia');
-    t.check('Destilaria: receitas dos cinco postos, as de cima trancadas', await p.locator('.alch__row').count() === 14 && await p.locator('.alch__row.is-locked').count() === 11, await p.locator('.alch__row').count());
-    t.check('sem ingrediente o Destilar não age e o que falta aparece', await p.evaluate(() => { const r = document.querySelector('.alch__row[data-recipe="r_vento"]'), b = r.querySelector('button'); return !!r.querySelector('.chip.is-miss') && (b.disabled || b.getAttribute('aria-disabled') === 'true'); }));
+    t.check('Destilaria: um frasco por receita numa prateleira por posto, as de cima trancadas', await p.locator('.alch__bottle').count() === 14 && await p.locator('.alch__bottle.is-locked').count() === 11 && await p.locator('.alch__tier').count() === 5, await p.locator('.alch__bottle').count());
+    t.check('os frascos e ingredientes são desenhados', await p.evaluate(() => [...document.querySelectorAll('.alch__bottle img, .alch__hero img')].every(i => i.src.startsWith('data:image/png') && i.naturalWidth > 0) && document.querySelectorAll('.alch__bottle img').length === 14));
+    await p.click('.alch__bottle[data-recipe="r_vento"]'); await p.waitForTimeout(250); await t.layout('destilaria/falta');
+    t.check('sem ingrediente o Destilar não age e o que falta aparece', await p.evaluate(() => { const b = document.querySelector('.alch__bench[data-bench="r_vento"]'); return !!b && !!b.querySelector('.alch__slot.is-miss[data-need="cog_anil"]') && b.querySelector('.btn').getAttribute('aria-disabled') === 'true'; }));
+    await p.click('.alch__bottle[data-recipe="r_seiva"]'); await p.waitForTimeout(250); await t.layout('destilaria/trancada'); await t.shot('destilaria_trancada');
+    t.check('receita trancada mostra o que pede e o posto, sem botão', await p.evaluate(() => { const b = document.querySelector('.alch__bench'); return b.querySelectorAll('.alch__slot').length === 2 && !b.querySelector('.btn') && /Mestre-alquimista/.test(b.textContent); }));
     await p.evaluate(() => AoB.UI.closeAll()); await p.evaluate(() => { const h = window.__st.hero; h.mats.cog_rubro = 1; h.mats.po_fada = 2; }); await p.waitForTimeout(300);
     await at(1680);
-    await p.click('.alch__row[data-recipe="r_forca"] button'); await p.waitForTimeout(450); await t.layout('destilaria/prévia'); await t.shot('destilaria_previa');
-    await click('^Destilar$'); await p.waitForTimeout(700); await t.shot('destilaria_feita'); await t.layout('destilaria/feita');
+    await p.click('.alch__bottle[data-recipe="r_forca"]'); await p.waitForTimeout(250); await t.layout('destilaria/pronta'); await t.shot('destilaria_pronta');
+    await p.click('.alch__bench .btn'); await p.waitForTimeout(260); await t.shot('destilaria_voando'); await p.waitForTimeout(900); await t.shot('destilaria_feita'); await t.layout('destilaria/feita');
     t.check('destilar entrega o elixir e gasta o ingrediente', await p.evaluate(() => { const h = window.__st.hero; return h.inventory.elx_forca === 1 && !(h.mats.cog_rubro > 0) && h.mats.po_fada === 1 && h.alchXp > 0; }), await p.evaluate(() => window.__st.hero.inventory));
-    await p.evaluate(() => { document.querySelector('.alch').closest('.panel').querySelector('.panel__body').scrollTop = 1e6; }); await p.waitForTimeout(300); await t.shot('destilaria_fim'); await t.layout('destilaria/fim');
     await p.evaluate(() => AoB.UI.closeAll()); await p.evaluate(() => AoB.Guide.open('alquimia')); await p.waitForTimeout(500); await t.layout('guia/alquimia'); await t.shot('guia');
     t.check('o guia tem a página de alquimia', await p.locator('.panel :text("A Destilaria do Vale")').count() > 0);
     await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(250);
