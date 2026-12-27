@@ -833,6 +833,7 @@
       else if (kind === 'hand' && this._handLocal) { lx = this._handLocal.x + P.ox; ly = this._handLocal.y + P.oy; }
       else if (kind === 'head') { lx = P.ox + 6; ly = -((S && S.headF) || 0.915) * this._bodyH() + P.oy; }
       else if (kind === 'feet') { lx = 0; ly = 0; }
+      else if (kind === 'lost' && this.headOff) { lx = this.headOff.x; ly = this.headOff.y; }   // a cabeça que rolou para longe do pescoço
       else { lx = P.ox + 6; ly = -((S && S.chestF) || 0.69) * this._bodyH() + P.oy; }
       return { x: wx + lx * sc * f, y: this.y + ly * sc };
     }

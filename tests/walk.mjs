@@ -1150,7 +1150,11 @@ const STEPS = [
     const home = await p.waitForFunction(() => !__aob.combat.crownFly && !__aob.combat.pu.e.crownOff, null, { timeout: 5000, polling: 30 }).then(() => true, () => false);
     t.check('a coroa arremessada voa e volta para a cabeça', flew && home, { flew, home });
     // "Perdeu a Cabeça": a cabeça sai do pescoço e rola (o desenho; a regra é a do estado headless)
-    await p.evaluate(() => __aob.combat.pu.e.loseHead()); await p.waitForTimeout(260); await t.shot('cabeca_caindo');
+    // pelo evento do jogo (não chamando o desenho direto): é por ele que saem o som e a fala da cabeça
+    await p.evaluate(() => __aob.combat.play([{ t: 'status', side: 'e', id: 'headless', on: true, turns: 99 }]));
+    await p.waitForFunction(() => __aob.combat.pu.e.headOff, null, { timeout: 4000, polling: 16 }).catch(() => {}); await p.waitForTimeout(260); await t.shot('cabeca_caindo');
+    const said = await p.waitForFunction(() => __aob.combat.fx.txt.some(x => x.s === 'MINHA CRISTA!' && x.life > 0.35), null, { timeout: 5000, polling: 50 }).then(() => true, () => false);
+    t.check('a cabeça reclama do chão: "MINHA CRISTA!"', said); await t.shot('minha_crista');
     // espera a cabeça parar (quica até três vezes e depois rola freando): a amostra fixa pegava um pulo no meio do caminho
     const settled = await p.waitForFunction(() => { const h = __aob.combat.pu.e.headOff; return !!h && h.vy === 0 && Math.abs(h.vx) < 1; }, null, { timeout: 6000, polling: 100 }).then(() => true, () => false);
     const rest = await p.evaluate(() => { const h = __aob.combat.pu.e.headOff; return h ? { x: Math.round(h.x), y: h.y } : null; });

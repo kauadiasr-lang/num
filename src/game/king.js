@@ -103,7 +103,7 @@
       phases: [{ at: 0.5, banner: 'PERDEU A CABEÇA', sub: 'A cabeça rola no chão e continua mandando: imune a Atordoar, Medo, Cegueira e Silêncio, Fúria, e mais um súdito sai da terra',
         apply: { self: [{ id: 'headless', turns: 99 }, { id: 'fury', turns: 3 }], dropSkills: ['k_breath', 'k_crown'], minion: true } }],
       intro: 'O chão da cripta treme: um rei verde, de crista amarela, sai da terra de mãos vazias. Por pouco tempo.',
-      line: 'HAHAHA! GOSTOU? É SUA.', defeat: 'Minha... crista...', door: o.door || null, rematch: !!o.rematch };
+      line: 'HAHAHA! GOSTOU? É SUA.', headLine: 'MINHA CRISTA!', defeat: 'Minha... crista...', door: o.door || null, rematch: !!o.rematch };
     return def;
   };
 

@@ -124,7 +124,7 @@
         bossT = g.setTimeout(() => { if (hud.root) UI.banner(P.foe.name, P.foe.title + edgeSub, { kind: 'gold', ms: 2100, sound: 'fanfare_boss' }); }, 2000);
       } else UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : riteFx ? 'owl' : 'whistle' });
       if (!wild && !bossIntro) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
-      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, get minion() { return minionPup; }, get kingArm() { return kingArm; }, get crownFly() { return crownFly; }, act: doAction, play: enqueue };
+      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, fx, get minion() { return minionPup; }, get kingArm() { return kingArm; }, get crownFly() { return crownFly; }, act: doAction, play: enqueue };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
       cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
     };
@@ -429,6 +429,12 @@
       if (crownFly && crownFly.p === who) crownFly = null; who.crownOff = false;   // a coroa que estava no ar cai junto com a cabeça
       who.loseHead(); AoB.Audio.play('bone_crack', { vol: 0.9 });
       g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') AoB.Audio.play('head_thud', { vol: 0.85 }); }, 420);
+      // a cabeça fala do chão, já parada: antes disso a faixa "PERDEU A CABEÇA" e o nome do estado ainda estão na tela
+      if (side === 'e' && P.foe.headLine) g.setTimeout(() => {
+        if (AoB.Engine.sceneId !== 'combat' || !who.headOff || who.dead) return;
+        const h = who.anchor('lost', 1); fx.text(h.x + 26 * L.sc, h.y - 40 * L.sc, P.foe.headLine, { up: 8,   // quase parada, colada na cabeça: subindo, parecia fala do corpo
+          color: '#e9d27a', size: clamp(Math.round(18 * L.sc), 16, 25), life: 1.9, kind: 'say' }); AoB.Audio.play('growl', { vol: 0.6, rate: 1.25 });
+      }, 1400);
     }
     const headOf = side => { const p = puppetOf(side); return { x: p.anchor('chest', 1).x, y: p.y - p.height * 1.08 }; };
     /** Arremesso: o braço lança, o projétil voa até o peito do rival e só então o acerto é resolvido (o dano cai quando ele chega).

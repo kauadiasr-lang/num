@@ -1639,7 +1639,7 @@ Desenho: `src/render/body.js` (`drawBoneCrown`, em duas camadas; `_lostHeadArt`)
 - **Súdito:** morto cinza-esverdeado, de trapos e mãos nuas, com aparência própria. Não copia o look do Rei: o focinho é escolha do jogador, e o Zumberlênio é a única exceção. Sai de um monte de terra no meio do caminho e leva os golpes de perto no lugar do Rei (evento `minion`: `rise`, `hit`, `fall`, `bite`); a regra mora em `src/game/combat.js` (`shielded`). Recebe luz como os dois lutadores.
 - **Coroa Bumerangue:** a coroa sai da cabeça, acerta na ida, passa do alvo, acerta na volta e pousa de novo (1,02 s). O segundo golpe da fila espera a coroa voltar.
 - **Bafo Real:** nuvem verde da boca até o alvo, com o gesto de grito (antes saía como golpe de arma).
-- **Perdeu a Cabeça:** o estado `headless` solta a cabeça do pescoço. É a cabeça dele (rosto, cavanhaque, crista e coroa); ela voa para trás, quica até três vezes, rola e termina de pé, meio tombada. No pescoço fica o corte com o osso.
+- **Perdeu a Cabeça:** o estado `headless` solta a cabeça do pescoço. É a cabeça dele (rosto, cavanhaque, crista e coroa); ela voa para trás, quica até três vezes, rola, termina de pé, meio tombada, e reclama do chão: "MINHA CRISTA!". No pescoço fica o corte com o osso.
 - **Sons:** `king_laugh` (duas risadas, Mixkit 421 e 409), `bone_crack`, `bone_fall` e `head_thud`. `rubble`, `equip`, `swing_*` e `growl` são reaproveitados.
 - **Guia:** a seção "O Rei da Cova" tem "Na luta" (`src/ui/lineage.js`).
 
