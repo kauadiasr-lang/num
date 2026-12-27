@@ -47,7 +47,7 @@
     sangue: { id: 'sangue', name: 'Sangue Antigo', icon: 'bat', color: '#d23a4e', creature: 'vampiro', time: 'night', cost: { ess_vamp: 8 },
       oath: 'Beber da noite: viver do sangue de quem você fere.',
       gift: { name: 'Sede', icon: 'drop', text: 'Cada golpe que acerta cura 8% do dano. Seus olhos ficam vermelhos.' },
-      flaw: 'Como todo vampiro, sofre +25% de dano sagrado e de fogo.',
+      flaw: 'Como todo vampiro, sofre +25% de dano sagrado e de fogo, e não bebe poção de cura comum: só a Poção de Essência, da alquimia avançada.',
       rite: { title: 'Ritual de Sangue', when: 'Só à noite (20h–6h).', text: 'O arcanista acende oito velas negras com as suas Essências. Quem atende é o Conde. Vença e o sangue dele passa a ser o seu.',
         tip: 'Ele se cura a cada mordida e some em névoa com pouca vida: bata forte e rápido; fogo e sagrado doem nele.' },
       nodes: [

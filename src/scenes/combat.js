@@ -12,6 +12,7 @@
   const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', xbow: 'arrow_shot', whip: 'swing_light', torch: 'swing_heavy', throw: 'swing_light' };
   const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', xbow: 'hit_arrow', whip: 'hit_flesh', torch: 'fire_hit', throw: 'fire_hit' };
   const SHOOTS = { bow: 1, xbow: 1 };
+  const FLASK = { bomb: '#ff9a3a', po_atordoa: '#ffe08a', po_enfraquece: '#8fbf6a', frasco_veneno: '#7ee06a', frasco_solar: '#ffb030', frasco_cova: '#c8c0a0' };   // cor do que cada frasco leva
   const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge',
     blink: 'whiff', gravity_well: 'drum_deep', arcane_storm: 'thunder', time_anchor: 'ui_tick', mirror_image: 'reveal_uncommon',
     l_mark: 'cast', l_lance: 'fire', l_dawn: 'reveal_rare', l_beacon: 'reveal_uncommon', l_candle: 'fire' };
@@ -156,7 +157,7 @@
       const sts = el('div', { class: 'cb-status' }); parts.push(sts); root.append(...parts);
       return { root, hp, mp, res, sts, name, pots, flame, intent };
     }
-    function potsLeft(f) { let n = 0; for (const id in f.bag) if (D.consumables[id] && D.consumables[id].use.heal) n += f.bag[id]; return Math.max(0, Math.min(n, Game.HEAL_CAP - (f.flags.heals || 0))); }
+    function potsLeft(f) { let n = 0; for (const id in f.bag) if (D.consumables[id] && D.consumables[id].use.heal && !(Game.potionWhy && Game.potionWhy(f, D.consumables[id]))) n += f.bag[id]; return Math.max(0, Math.min(n, Game.HEAL_CAP - (f.flags.heals || 0))); }
     function potsTip(side, n) { return `${side === 'p' ? 'Você pode' : 'O rival pode'} beber mais ${n} poç${n === 1 ? 'ão' : 'ões'} de vida nesta luta (até ${Game.HEAL_CAP} por luta, para os dois).`; }
     function spendPot(side) {
       const box = (side === 'p' ? hud.pp : hud.pe).pots; if (!box) return; const on = box.querySelectorAll('i.on'); if (!on.length) return;
@@ -447,6 +448,26 @@
       p.attack('throw', { onHit: () => { const c0 = p.anchor('chest', 1), h = { x: c0.x + p.facing * 34, y: c0.y - 24 }, tg = chestOf(tgSide); fx.projectile(kind, h.x, h.y, tg.x, tg.y, { life, arc: kind === 'funda' ? 18 : kind === 'rede' ? 60 : 36, color: col }); landAt = time + life; p.thrLeft = ev.left; } });
       waitFor = () => time >= landAt; hitCount = 0;
     }
+    /** Frasco (a bomba e os arremessos da Destilaria): o braço lança, o vidro gira no ar e estoura no peito na cor do que leva.
+     *  Os de fogo estouram em brasa; os outros, numa nuvem da própria cor (o estado aparece no evento seguinte). */
+    function flaskEvent(ev, p, side) {
+      impacted = false; const tgSide = side === 'p' ? 'e' : 'p', pan = side === 'p' ? -0.2 : 0.2, col = FLASK[ev.item] || '#b06ae0', fire = ev.item === 'bomb' || ev.item === 'frasco_solar', life = 0.36;
+      let landAt = Infinity, burst = false;
+      AoB.Audio.play('swing_light', { vol: 0.85, rate: 0.8, pan });
+      p.attack('throw', { onHit: () => { const c0 = p.anchor('chest', 1), h = { x: c0.x + p.facing * 34, y: c0.y - 24 }, tg = chestOf(tgSide); fx.projectile('frasco', h.x, h.y, tg.x, tg.y, { life, arc: 70, color: col }); landAt = time + life; } });
+      waitFor = () => {
+        if (time < landAt) return false;
+        if (!burst) {
+          burst = true; const c1 = chestOf(tgSide);
+          AoB.Audio.play('ice', { vol: 0.6, rate: 1.35, pan: -pan }); AoB.Audio.play(fire ? 'fire_hit' : 'debuff', { vol: fire ? 0.85 : 0.5, pan: -pan, delay: 0.05 });
+          fx.spark(c1.x, c1.y, { n: 16, color: col, speed: 260, life: 0.5, spread: 6.28 }); fx.ring(c1.x, c1.y, { r1: fire ? 96 : 72, color: col, life: 0.34 });
+          for (let i = 0; i < 4; i++) fx.dust(c1.x + (i - 1.5) * 22, c1.y + 10 - (i % 2) * 18, 4, col + '88');
+          AoB.Engine.shake(fire ? 0.35 : 0.16);
+        }
+        return true;
+      };
+      hitCount = 0;
+    }
     /** Pistola de Pederneira: o braço aponta, o cão bate na pederneira e o tiro sai com clarão e fumaça; a bala chega quase na hora.
      *  Na chuva (ev.misfire) só o estalo seco e um fio de fumaça: a pólvora molhou. */
     function gunEvent(ev, p, side) {
@@ -577,7 +598,7 @@
         }
         case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption('Ação extra'); break;
         case 'attack': {
-          if (ev.cls === 'throw') { throwEvent(ev, p, side); break; }
+          if (ev.cls === 'throw') { (ev.item ? flaskEvent : throwEvent)(ev, p, side); break; }
           if ((D.skills[ev.skill] || {}).crownFx && p.look.crown && !p.headOff && R.drawBoneCrown && R.Body && R.Body.ready) { crownEvent(ev, p, side); break; }
           impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
           const magic = SPELL_KINDS.has(kind); if (magic) incant(p, side, ev.skill); const scls = ev.dry ? 'staff' : ev.cls;
@@ -1093,7 +1114,9 @@
         { const rt = C().options(B, B.p).find(o => o.type === 'retreat'); if (rt && rt.shove && rt.ok) T.first('combat_shove'); }
         const st = B.p.style && D.styles[B.p.style]; if (st && st.res && st.res.max && B.p.res >= st.res.max) T.first('combat_resource', { res: st.res.name, how: st.res.desc });
         const bag = B.p.bag || {};
-        if (B.p.hp / B.p.d.hpMax < 0.4 && Object.keys(bag).some(id => bag[id] > 0 && D.consumables[id] && D.consumables[id].use && D.consumables[id].use.heal)) T.first('combat_potion');
+        const mine = Object.keys(bag).filter(id => bag[id] > 0 && D.consumables[id] && D.consumables[id].use && D.consumables[id].use.heal), no = id => Game.potionWhy && Game.potionWhy(B.p, D.consumables[id]);
+        if (mine.some(no)) T.first('undead_potion');                                    // vampiro ou morto-vivo levando poção que não desce
+        if (B.p.hp / B.p.d.hpMax < 0.4 && mine.some(id => !no(id))) T.first('combat_potion');
       }
       refreshBar();
       if (AoB.Input.mode !== 'touch') { const hb = hud.bar.querySelector('.act--hero'); if (hb && !doc.activeElement.closest('.cb-bar')) UI.focusQuiet(hb); }

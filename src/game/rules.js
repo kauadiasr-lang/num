@@ -188,6 +188,12 @@
   // curava 873) e a luta do bot hábil ia a 47 turnos; com no máximo 2 médias, a luta volta para perto do teto do tuner
   const FOE_POT = ['pot_hp_s', 'pot_hp_s', 'pot_hp_s', 'pot_hp_m', 'pot_hp_m'], FOE_POT_N = [1, 1, 2, 2, 2];
   Game.foeBag = function (def) {
+    const bag = foeItems(def);
+    // vampiro e morto-vivo não bebem poção comum (src/game/alchemy.js): nem levam uma — senão viraria espólio certo para o jogador
+    if (def.lineage === 'sangue' || def.creature === 'vampiro' || def.sub === 'zumbi') for (const id in bag) if (D.consumables[id] && D.consumables[id].pocao) delete bag[id];
+    return bag;
+  };
+  function foeItems(def) {
     if (def.bag) return Object.assign({}, def.bag);
     const rival = !!(D.rivals && D.rivals[def.id] && !def.quick);
     if (!rival && !def.quick) return {};
@@ -195,7 +201,7 @@
     const bag = {}; if (n) bag[FOE_POT[tier]] = n;
     if (def.ai === 'mago' && (rival || def.id === 'duel_hard')) bag.pot_mp_s = 1;
     return bag;
-  };
+  }
   Game.fighterFromFoe = function (def) {
     // rival da linhagem do Sangue (Krag): árvore sorteada pelo id, igual em todo save (a liga é a mesma para todos)
     if (Game.foeTree && def.lineage === 'sangue' && !def.linNodes && D.rivals && D.rivals[def.id]) def = Game.foeTree(null, Object.assign({}, def, { skills: def.skills.slice() }), 'sangue', def.id);

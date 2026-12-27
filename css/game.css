@@ -856,3 +856,34 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .cq-grid__cell { display: flex; align-items: center; gap: .45rem; padding: .35rem .6rem; border-radius: 6px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.1); font-size: .88rem; }
 .cq-grid__cell b { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 .cq-grid__cell.is-full { border-color: var(--gold); color: var(--gold); }
+
+/* ---------- Destilaria do Vale (src/ui/alchemy.js): o posto no alto, uma linha por receita, o que falta em vermelho ---------- */
+.alch { gap: .45rem; }
+.alch__head { display: flex; flex-direction: column; gap: .35rem; padding: .55rem .7rem; border-radius: 8px; background: rgba(0,0,0,.28); border: 1px solid rgba(201,150,255,.3); }
+.alch__xpbar { height: .5rem; border-radius: 4px; background: rgba(0,0,0,.45); overflow: hidden; }
+.alch__xpbar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #7a3aa8, #d9a0ff); transition: width .5s ease-out; }
+.alch__sec { display: flex; gap: .6rem; align-items: baseline; margin-top: .25rem; font-family: var(--font-title); letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; }
+.alch__sec small { font-family: var(--font-body); letter-spacing: 0; text-transform: none; opacity: .7; }
+.alch__row { gap: .6rem; padding: .5rem .6rem; border-radius: 8px; background: rgba(255,255,255,.045); border: 1px solid color-mix(in srgb, var(--rc) 40%, transparent); }
+.alch__row .grow { min-width: 0; }
+.alch__row .btn { flex: none; }
+.alch__row.is-locked { border-style: dashed; }
+.alch__row.is-locked .alch__ico, .alch__row.is-locked .item__name, .alch__row.is-locked .item__meta { opacity: .6; }
+.alch__row.is-brewed { animation: alchbrew .9s ease-out; }
+.alch__row.is-brewed .alch__ico { animation: alchpop .7s cubic-bezier(.2, 1.7, .4, 1); }
+@keyframes alchbrew { 25% { background: rgba(190,120,255,.34); box-shadow: 0 0 1.2rem rgba(190,120,255,.45); } }
+@keyframes alchpop { 35% { transform: scale(1.35) rotate(-8deg); } }
+.alch__need { gap: .3rem; flex-wrap: wrap; margin-top: .25rem; }
+.alch__need .chip.is-ok { border-color: rgba(140,220,150,.55); }
+.alch__need .chip.is-miss { border-color: rgba(240,120,108,.7); color: #ffb8ac; }
+.alch__need .chip.is-miss svg { color: #ff9a8a; }
+.alch__new { margin-left: .4rem; color: #ffd36a; }
+@media (max-height: 520px) {
+  .alch { gap: .3rem; }
+  .alch__head { padding: .35rem .55rem; gap: .25rem; }
+  .alch__row { padding: .35rem .5rem; gap: .45rem; }
+  .alch__row .item__meta { font-size: .76rem; line-height: 1.25; }
+  .alch__row .alch__ico { width: 2.2rem; height: 2.2rem; }
+  .alch__need .chip { font-size: .7rem; padding: .04rem .4rem; }
+}
+@media (prefers-reduced-motion: reduce) { .alch__row.is-brewed, .alch__row.is-brewed .alch__ico { animation: none; } .alch__xpbar i { transition: none; } }

@@ -1235,6 +1235,50 @@ const STEPS = [
     t.check('Resultado: a vitória sobre o Rei mostra o Machado de Osso do Rei com Encantamento Fixo', await p.locator(':text("Machado de Osso do Rei")').count() > 0 && await p.locator(':text("Encantamento Fixo")').count() > 0);
     await t.layout('resultado/rei vencido'); await t.shot('osso_resultado');
   }],
+  ['alquimia', async (p, t) => {
+    // A Destilaria do Vale (src/game/alchemy.js): colher em vez de comer, destilar com e sem ingrediente, a receita trancada,
+    // o elixir e o frasco na luta, e o vampiro que não bebe a poção comum.
+    await newRun(p, { level: 12, time: 11, city: 'porto', mats: { po_fada: 2 } });
+    const click = re => p.evaluate(re => { const b = [...document.querySelectorAll('.panel button')].reverse().find(x => new RegExp(re).test(x.textContent.trim()) && !x.disabled); if (b) b.click(); return !!b; }, re);
+    const at = async x => { await p.evaluate(x => AoB.qaRegion.tp(x), x); await p.waitForTimeout(700); await closeTips(p); await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(600); await closeTips(p); };
+    await p.evaluate(() => { const st = window.__st; AoB.Game.startRoad(st, 'gorkhal'); AoB.Engine.go('region', { state: st, slot: 1, id: 'cogumelos' }, { instant: true }); });
+    await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p); await p.evaluate(() => AoB.UI.closeAll());
+    await at(800); await t.layout('cogumelos/mancha'); await t.shot('mancha');
+    t.check('a mancha dá para comer ou colher', await p.locator('.panel button:has-text("Comer")').count() === 1 && await p.locator('.panel button:has-text("Colher")').count() === 1);
+    await click('^Colher'); await p.waitForTimeout(400);
+    t.check('colher dá o cogumelo como ingrediente', await p.evaluate(() => Object.keys(window.__st.hero.mats).some(k => k.startsWith('cog_') && window.__st.hero.mats[k] === 1)));
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(250);
+    await at(1680); await t.layout('destilaria/sem ingrediente'); await t.shot('destilaria_vazia');
+    t.check('Destilaria: receitas dos cinco postos, as de cima trancadas', await p.locator('.alch__row').count() === 14 && await p.locator('.alch__row.is-locked').count() === 11, await p.locator('.alch__row').count());
+    t.check('sem ingrediente o Destilar não age e o que falta aparece', await p.evaluate(() => { const r = document.querySelector('.alch__row[data-recipe="r_vento"]'), b = r.querySelector('button'); return !!r.querySelector('.chip.is-miss') && (b.disabled || b.getAttribute('aria-disabled') === 'true'); }));
+    await p.evaluate(() => AoB.UI.closeAll()); await p.evaluate(() => { const h = window.__st.hero; h.mats.cog_rubro = 1; h.mats.po_fada = 2; }); await p.waitForTimeout(300);
+    await at(1680);
+    await p.click('.alch__row[data-recipe="r_forca"] button'); await p.waitForTimeout(450); await t.layout('destilaria/prévia'); await t.shot('destilaria_previa');
+    await click('^Destilar$'); await p.waitForTimeout(700); await t.shot('destilaria_feita'); await t.layout('destilaria/feita');
+    t.check('destilar entrega o elixir e gasta o ingrediente', await p.evaluate(() => { const h = window.__st.hero; return h.inventory.elx_forca === 1 && !(h.mats.cog_rubro > 0) && h.mats.po_fada === 1 && h.alchXp > 0; }), await p.evaluate(() => window.__st.hero.inventory));
+    await p.evaluate(() => { document.querySelector('.alch').closest('.panel').querySelector('.panel__body').scrollTop = 1e6; }); await p.waitForTimeout(300); await t.shot('destilaria_fim'); await t.layout('destilaria/fim');
+    await p.evaluate(() => AoB.UI.closeAll()); await p.evaluate(() => AoB.Guide.open('alquimia')); await p.waitForTimeout(500); await t.layout('guia/alquimia'); await t.shot('guia');
+    t.check('o guia tem a página de alquimia', await p.locator('.panel :text("A Destilaria do Vale")').count() > 0);
+    await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(250);
+    // na luta: o elixir de força e o frasco
+    const myTurn = async () => { await p.waitForFunction(() => __aob.combat && __aob.combat.phase === 'input', null, { timeout: 30000 }); await p.waitForTimeout(350); await closeTips(p); await p.waitForTimeout(150); };
+    await p.evaluate(() => { const h = window.__st.hero; h.inventory.frasco_veneno = 1; });
+    await go(p, 'combat', 'G.quickDuels(window.__st)[1]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await myTurn();
+    await p.keyboard.press('KeyI'); await p.waitForTimeout(400); await t.layout('luta/itens'); await t.shot('luta_itens');
+    await p.click('.panel .card--btn:has-text("Elixir de Força")'); await p.waitForFunction(() => __aob.combat.B.p.status.fury, null, { timeout: 8000 }).catch(() => {});
+    t.check('beber o elixir dá Fúria', await p.evaluate(() => !!__aob.combat.B.p.status.fury));
+    await myTurn(); await p.evaluate(() => { __aob.combat.B.e.d.statusResist = 0; }); await p.keyboard.press('KeyI'); await p.waitForTimeout(400);
+    await p.click('.panel .card--btn:has-text("Frasco Venenoso")'); await p.waitForTimeout(650); await t.shot('frasco');
+    await p.waitForFunction(() => __aob.combat.B.e.status.poison || __aob.combat.B.over, null, { timeout: 8000 }).catch(() => {});
+    t.check('o frasco envenena o rival', await p.evaluate(() => !!__aob.combat.B.e.status.poison));
+    // o vampiro: a comum aparece apagada com o motivo, a de Essência vale
+    await p.evaluate(() => { const st = window.__st, h = st.hero; h.lineage = 'sangue'; h.inventory = { pot_hp_m: 2, pot_essencia: 1 }; h.hpf = 1; });
+    await go(p, 'combat', 'G.quickDuels(window.__st)[1]'); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await myTurn();
+    await p.keyboard.press('KeyI'); await p.waitForTimeout(450); await t.layout('luta/vampiro'); await t.shot('vampiro_itens');
+    const vamp = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.panel .card--btn')].map(c => [c.textContent.includes('Essência') ? 'ess' : 'comum', [c.getAttribute('aria-disabled'), c.dataset.why]])));
+    t.check('vampiro: a poção comum fica apagada com o motivo e a de Essência não', vamp.comum && vamp.comum[0] === 'true' && /Essência/.test(vamp.comum[1]) && vamp.ess && vamp.ess[0] === 'false', vamp);
+    await p.evaluate(() => AoB.UI.closeAll());
+  }],
 ];
 
 // ---------- execução ----------

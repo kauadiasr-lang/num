@@ -142,7 +142,7 @@
     const sh = shoveLegal(B, f), wall = !canRetreat(B, f);      // na borda e colado, o mesmo botão empurra (shove: a interface troca nome e ícone)
     out.push({ type: 'retreat', id: 'retreat', shove: wall && dist(B) <= 1, ok: (wall ? sh.ok : true) && !rooted && !(tr && tr.noRetreat), why: tr && tr.noRetreat ? `${tr.label || 'Prova'}: sem recuar` : rooted ? rooted.name : sh.why });
     out.push({ type: 'hold', id: 'hold', ok: true });
-    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = `${tr.label || 'Prova'}: sem itens`; } else if (it.use.heal && f.status.feral) { ok = false; why = 'A fera não bebe poção'; } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.heal && potionBan(B, f)) { ok = false; why = potionBan(B, f); } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f) && !litBy(other(B, f), f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
+    for (const id in f.bag) if (f.bag[id] > 0) { const it = D.consumables[id]; if (!it) continue; let ok = true, why; if (tr && tr.noItems) { ok = false; why = `${tr.label || 'Prova'}: sem itens`; } else if (it.use.heal && f.status.feral) { ok = false; why = 'A fera não bebe poção'; } else if (Game.potionWhy && Game.potionWhy(f, it)) { ok = false; why = Game.potionWhy(f, it); } else if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) { ok = false; why = `Já bebeu ${Game.HEAL_CAP} poções de vida nesta luta`; } else if (it.use.heal && potionBan(B, f)) { ok = false; why = potionBan(B, f); } else if (it.use.throw && !inRangeOf(B, f, it.range)) { ok = false; why = 'Fora de alcance'; } else if (it.use.throw && veiled(B, f) && !litBy(other(B, f), f)) { ok = false; why = 'Alvo no Véu'; } out.push({ type: 'item', id, ok, why }); }
     return out;
   }
 
@@ -342,6 +342,7 @@
     if (a.origin === 'orc' && a.hp / A.hpMax < 0.5) bon += 0.10;
     if (has(d, 'marked')) bon += 0.15; if (litBy(d, a)) bon += 0.15; if (has(d, 'exposed')) bon += 0.25;
     if (has(a, 'fear')) bon -= 0.2;
+    if (has(a, 'sapped')) bon -= 0.15;
     if (has(a, 'tired')) bon -= a.status.tired.stacks * (a.status.tired.power || 0.06);      // Runa do Cerco: o braço cansou na guarda
     // peças novas que carregam o próximo golpe da arma: Impulso (avançou antes), Juramento (feitiços antes). Gastam-se no golpe.
     const weaponHit = (sk.id === 'strike' || sk.range === 'weapon') && !o.free && !o.trap;
@@ -813,6 +814,7 @@
   const HEAL_CAP = 3; Game.HEAL_CAP = HEAL_CAP;
   function useItem(B, f, id) {
     const it = D.consumables[id]; if (!it || !(f.bag[id] > 0)) throw new Error('item indisponível: ' + id);
+    const no = Game.potionWhy && Game.potionWhy(f, it); if (no) throw new Error('item ilegal: ' + no);
     if (it.use.heal && (f.flags.heals || 0) >= Game.HEAL_CAP) throw new Error('item ilegal: limite de poções');
     if (it.use.heal && potionBan(B, f)) throw new Error('item ilegal: ' + potionBan(B, f));
     if (it.use.heal && f.status.feral) throw new Error('item ilegal: forma de fera');      // Uivo (vertente Fera): garra não segura frasco
@@ -820,14 +822,18 @@
     f.flags.items = (f.flags.items || 0) + 1;            // o voto do Juramentado (src/game/sublineages.js) quebra com qualquer item
     for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onItem) def.onItem({ B, f, id, rt: r.rt }); }
     emit(B, { t: 'item', side: f.side, id });
+    // limpa antes de curar: uma poção que tira o Veneno não pode ter a própria cura cortada por ele
+    if (u.cleanse) for (const s of u.cleanse) removeStatus(B, f, s);
+    if (u.purge) for (const s of Object.keys(f.status)) if (cleansable(s)) removeStatus(B, f, s);
     if (u.heal) heal(B, f, Math.round(f.d.hpMax * u.heal), id);
     if (u.mana) { f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * u.mana); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
-    if (u.cleanse) for (const s of u.cleanse) removeStatus(B, f, s);
     if (u.status) addStatus(B, f, u.status, u.turns || 1, { src: f });
     if (u.barrier) addBarrier(B, f, u.barrier);
     if (u.throw) {
-      const t = other(B, f); emit(B, { t: 'attack', side: f.side, skill: 'bomb', cls: 'throw' });
-      const dmg = Math.round((14 + f.level * 4) * B.rng.float(0.92, 1.08)); dealDamage(B, f, t, dmg, { skill: { id: 'bomb' } }); if (!B.over) addStatus(B, t, 'burn', 3, { power: 0.08, src: f });
+      // arremesso: dano (se tiver, na escala da bomba) e um estado. Frasco sem dano só leva o estado
+      const t = other(B, f), T = u.throw; emit(B, { t: 'attack', side: f.side, skill: 'bomb', cls: 'throw', item: id });
+      if (T.dmg) { const dmg = Math.round((14 + f.level * 4) * T.dmg * B.rng.float(0.92, 1.08)); dealDamage(B, f, t, dmg, { skill: { id: 'bomb' } }); }
+      if (!B.over && T.status) addStatus(B, t, T.status, T.turns || 1, { src: f, power: T.power, stacks: T.stacks });
     }
   }
 

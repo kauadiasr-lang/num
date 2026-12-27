@@ -226,7 +226,7 @@
           const box = el('div', { class: 'stack' });
           for (const s of Game.supplyStock(state)) {
             const it = D.consumables[s.id], have = hero.inventory[s.id] || 0;
-            box.append(el('div', { class: 'card row' }, el('div', { class: 'grow' }, el('div', { class: 'item' }, el('span', { class: 'item__ico', html: I().svg(it.icon, 22) }), el('div', null, el('div', { class: 'item__name' }, it.name, have ? el('small', { class: 'muted' }, ` · você tem ${have}`) : null), el('div', { class: 'item__meta' }, it.desc)))),
+            box.append(el('div', { class: 'card row' }, el('div', { class: 'grow' }, el('div', { class: 'item' }, el('span', { class: 'item__ico', html: I().svg(it.icon, 22) }), el('div', null, el('div', { class: 'item__name' }, it.name, have ? el('small', { class: 'muted' }, ` · você tem ${have}`) : null), el('div', { class: 'item__meta' }, it.desc), Game.potionWhy && Game.potionWhy(hero, it) ? el('div', { class: 'item__meta muted' }, `${Game.potionWhy(hero, it)}: para você, só serve de ingrediente na Destilaria.`) : null))),
               buyButton(s.price, have >= 9 ? 'Limite de 9 por item.' : '', () => doBuy(s.id, s.price, draw))));
           }
           return box; } },

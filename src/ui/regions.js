@@ -190,16 +190,33 @@
       open(ctx, { id: 'rg-elder', title: 'Cabana da Anciã', icon: 'moon', body, footer: [UI.btn('Obrigado', { variant: 'primary', onClick: () => UI.top().close() })] });
     },
     // ---------- Vale dos Cogumelos ----------
-    async shroom(ctx, p) {
+    shroom(ctx, p) {
       const { state } = ctx, rs = Game.regionState(state, 'cogumelos');
       if ((rs.did.ate || []).includes(p.slot)) { ctx.say('Essa mancha já foi colhida hoje.'); return; }
-      const s = Game.shrooms(state)[p.slot], known = Game.shroomKnown(state, s.color), fx = D.fx[s.fx];
-      const ok = await UI.confirm({ theme: THEME[ctx.id], title: `Cogumelos ${s.name}`, icon: 'shroom', yes: 'Comer', no: 'Deixar', text: known ? `Hoje o ${s.name.toLowerCase()} faz isto: ${fx.text}` : `Ninguém sabe o que o ${s.name.toLowerCase()} faz hoje — cada dia as cores mudam de efeito. Vale na próxima luta. (A fada conta, por uma Seiva.)` });
-      if (!ok || AoB.Engine.sceneId !== 'region') return;
-      const r = Game.eatShroom(state, p.slot); if (!r.ok) { ctx.say(r.why); return; }
-      AoB.Audio.play('pickup', { vol: 0.5 }); AoB.Audio.play(r.fx.good ? 'buff' : 'debuff', { vol: 0.5, delay: 0.3 });
-      save(); ctx.refresh(); ctx.say(`${r.fx.good ? 'Hm! ' : 'Argh... '}${r.fx.name}: ${r.fx.text}`);
+      const s = Game.shrooms(state)[p.slot], known = Game.shroomKnown(state, s.color), M = D.mats['cog_' + s.color]; let h;
+      const prop = { rubro: 'Força', anil: 'Vento', ouro: 'Pedra', violeta: 'Tontura', musgo: 'Fraqueza', osso: 'Podridão' }[s.color];
+      const body = el('div', { class: 'stack' },
+        prose(known ? `Comido hoje, o ${s.name.toLowerCase()} faz isto: ${D.fx[s.fx].text}` : `Ninguém sabe o que o ${s.name.toLowerCase()} faz hoje se for comido — cada dia as cores mudam de efeito. Vale na próxima luta. (A fada conta, por uma Seiva.)`),
+        tip('potion', `Colhido, é sempre ${prop}: serve de ingrediente na Destilaria do Vale. Você tem ${state.hero.mats[M.id] || 0}.`));
+      const eat = () => {
+        h.close(); if (AoB.Engine.sceneId !== 'region') return;
+        const r = Game.eatShroom(state, p.slot); if (!r.ok) { ctx.say(r.why); return; }
+        AoB.Audio.play('pickup', { vol: 0.5 }); AoB.Audio.play(r.fx.good ? 'buff' : 'debuff', { vol: 0.5, delay: 0.3 });
+        save(); ctx.refresh(); ctx.say(`${r.fx.good ? 'Hm! ' : 'Argh... '}${r.fx.name}: ${r.fx.text}`);
+      };
+      const pick = () => {
+        h.close(); if (AoB.Engine.sceneId !== 'region') return;
+        const r = Game.harvestShroom(state, p.slot); if (!r.ok) { ctx.say(r.why); return; }
+        AoB.Audio.play('step_grass', { vol: 0.6 }); AoB.Audio.play('pickup', { vol: 0.6, delay: 0.12 });
+        save(); ctx.refresh(); UI.toast(`+1 ${D.mats[r.mat].name} (você tem ${state.hero.mats[r.mat]}).`, { icon: 'shroom' });
+      };
+      // comer ou colher: a mancha só dá uma coisa por dia
+      h = open(ctx, { id: 'rg-shroom', title: `Cogumelo ${s.name}`, icon: 'shroom', width: '31rem', body, footer: [
+        UI.btn('Deixar', { variant: 'ghost', sfx: 'back', onClick: () => h.close() }),
+        UI.btn('Colher', { variant: 'quiet', icon: 'bag', sfx: 'none', onClick: pick }),
+        UI.btn('Comer', { variant: 'primary', icon: 'shroom', sfx: 'none', onClick: eat })] });
     },
+    still(ctx) { AoB.AlchemyUI.open(ctx); },
     fairy(ctx) {
       const { state } = ctx, r = Game.fairyTrade(state), hasHg = Game.toolN(state.hero, 'ampulheta') > 0;
       // sem a troca de hoje e com a ampulheta já na bolsa, não há o que fazer no anel: só a frase

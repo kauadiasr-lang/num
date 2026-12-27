@@ -80,7 +80,7 @@
     points: { name: 'Pontos de Cova', base: 3, from: 16, every: 4, crownAt: 12, rebury: { terra_cova: 2 } },
     oath: 'Morrer e não parar: a cova devolve quem a Rainha escolhe.',
     gift: { name: 'Carne Morta', icon: 'skull', text: 'Sangramento, Veneno e Praga não pegam em você. Golpes que acertam têm 35% de deixar Praga. Os mortos da Necrópole tratam você como um deles e o Mercado dos Mortos abre.' },
-    flaw: 'Toda cura que você recebe cai pela metade, e o fogo dói +25%.',
+    flaw: 'Toda cura que você recebe cai pela metade, o fogo dói +25% e nenhuma poção de cura desce (a Carne em Conserva continua).',
     rite: { title: 'O Beijo da Rainha', when: 'Só de noite (20h–6h), no trono da Necrópole.', text: 'Três punhados de terra de cova no colo da Rainha. Ela se levanta do trono, e quem ela vence vira pó; quem a vence, vira dela.',
       tip: 'Ela espalha Praga e prende com a Mão da Cova: fique longe das camadas acumularem, e fogo dói nela.' },
     // rede 5 × 3: a Mordida no meio da coluna 0; fileira 0 Praga, 1 Carne, 2 Horda; coluna 4, as coroas (só uma). Cada nó pede

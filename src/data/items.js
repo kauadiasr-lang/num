@@ -193,14 +193,14 @@
 
   // ----- consumíveis -----
   const consumables = {
-    pot_hp_s: { id: 'pot_hp_s', name: 'Poção de Vida Pequena', icon: 'potion', use: { heal: 0.3 }, price: 25, desc: 'Recupera 30% da vida.' },
-    pot_hp_m: { id: 'pot_hp_m', name: 'Poção de Vida', icon: 'potion', use: { heal: 0.5 }, price: 70, desc: 'Recupera 50% da vida.' },
-    pot_hp_l: { id: 'pot_hp_l', name: 'Poção de Vida Grande', icon: 'potion', use: { heal: 0.75 }, price: 180, desc: 'Recupera 75% da vida.' },
+    pot_hp_s: { id: 'pot_hp_s', name: 'Poção de Vida Pequena', icon: 'potion', use: { heal: 0.3 }, pocao: true, price: 25, desc: 'Recupera 30% da vida.' },
+    pot_hp_m: { id: 'pot_hp_m', name: 'Poção de Vida', icon: 'potion', use: { heal: 0.5 }, pocao: true, price: 70, desc: 'Recupera 50% da vida.' },
+    pot_hp_l: { id: 'pot_hp_l', name: 'Poção de Vida Grande', icon: 'potion', use: { heal: 0.75 }, pocao: true, price: 180, desc: 'Recupera 75% da vida.' },
     pot_mp_s: { id: 'pot_mp_s', name: 'Tônico de Mana', icon: 'mana', use: { mana: 0.5 }, price: 45, desc: 'Recupera 50% da mana.' },
     antidote: { id: 'antidote', name: 'Antídoto', icon: 'drop', use: { cleanse: ['bleed', 'burn', 'slow'] }, price: 35, desc: 'Remove sangramento, queimadura e lentidão.' },
     smoke: { id: 'smoke', name: 'Bomba de Fumaça', icon: 'cloud', use: { status: 'evade', turns: 2 }, price: 55, desc: 'Você se esquiva de tudo por 2 turnos.' },
     scroll_barrier: { id: 'scroll_barrier', name: 'Pergaminho de Barreira', icon: 'scroll', use: { barrier: 0.25 }, price: 90, desc: 'Barreira que absorve 25% da sua vida máxima.' },
-    bomb: { id: 'bomb', name: 'Bomba de Pólvora Negra', icon: 'flame', use: { throw: 1 }, range: [2, 5], price: 80, desc: 'Arremesso a 2–5 casas: dano fixo de liga e queimadura.' },
+    bomb: { id: 'bomb', name: 'Bomba de Pólvora Negra', icon: 'flame', use: { throw: { dmg: 1, status: 'burn', turns: 3, power: 0.08 } }, range: [2, 5], price: 80, desc: 'Arremesso a 2–5 casas: dano fixo de liga e queimadura.' },
   };
   for (const id in consumables) { const c = consumables[id]; c.slot = 'consumable'; c.tier = c.tier || 0; c.rarity = 'common'; c.sell = Math.round(c.price * 0.4); }
 

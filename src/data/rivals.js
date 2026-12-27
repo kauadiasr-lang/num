@@ -158,8 +158,10 @@
   rv('grishna', { name: 'Grishna Uivo-Rubro', title: 'Matilha de Um', div: 9, level: 60, origin: 'orc', weapon: 'w_axe_4', offhand: null, body: 'b_medium_4', head: 'h_4',
     profile: { for: 5, agi: 3, def: 2, pre: 2, int: 0, sor: 1 }, skills: ['warcry', 'bull_charge', 'h_bull'], ai: 'bruto', hpMul: 1.3, dmgMul: 1.88, taughtBy: 'Ensina: depois do Grito ela vem correndo com a Investida. Fique fora das 3 casas dela ou guarde o choque; o Grito dura 3 turnos.',
     look: { skin: '#6a8a4a', hair: '#8a1a1a', tint: '#5a2a2a', plume: '#d6483f', scale: 1.08 }, intro: 'Grishna uiva. A arquibancada uiva de volta.', defeat: 'A matilha... sou eu. Fui.', reward: { xp: 1.0 } });
+  // Krag é vampiro e, desde a alquimia, não bebe poção de cura: as duas que ele levava viraram vida e dano nos multiplicadores
+  // (bot médio 55% e hábil 61% contra ele, como antes; só tirando as poções eram 73%)
   rv('krag', { lineage: 'sangue', name: 'Krag Dente-Partido', title: 'O Pacto Vermelho', div: 9, level: 62, origin: 'orc', weapon: 'w_axe_4', offhand: null, body: 'b_medium_4', head: null,
-    profile: { for: 6, agi: 2, def: 2, pre: 1, int: 0, sor: 1 }, skills: ['v_pact', 'deep_cut', 'h_cleave'], ai: 'bruto', hpMul: 1.4, dmgMul: 1.48, taughtBy: 'Ensina: ele paga vida pela Fúria. Deixe ele se ferir sozinho, guarde nos turnos de Fúria e bata quando ela acabar.',
+    profile: { for: 6, agi: 2, def: 2, pre: 1, int: 0, sor: 1 }, skills: ['v_pact', 'deep_cut', 'h_cleave'], ai: 'bruto', hpMul: 1.75, dmgMul: 1.68, taughtBy: 'Ensina: ele paga vida pela Fúria. Deixe ele se ferir sozinho, guarde nos turnos de Fúria e bata quando ela acabar.',
     look: { skin: '#5f7f42', hair: '#1a1a1a', tint: '#6a1a1a', plume: '#e0444a', scale: 1.12 }, intro: 'Krag corta a própria palma e lambe o sangue.', defeat: 'Sangue pago... e ainda devo.', reward: { xp: 1.0 } });
   rv('ushka', { lineage: 'sombras', name: 'Ushka, a Xamã das Cinzas', title: 'Voz dos Ancestrais', div: 9, level: 64, origin: 'orc', weapon: 'w_staff_4', offhand: 'f_4', body: 'b_light_4', head: null,
     profile: { int: 6, def: 2, pre: 2, agi: 2, for: 1, sor: 2 }, skills: ['sb_fear', 'sb_silence', 'fireball'], ai: 'mago', hpMul: 1.06, dmgMul: 1.24, taughtBy: 'Ensina: o Pavor faz você recuar sozinho e bater fraco. Não troque golpe com medo: guarde e espere passar. O Silêncio corta as habilidades.',

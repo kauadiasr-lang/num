@@ -1101,7 +1101,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/ui/cityquests.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
+  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/ui/alchemy.js', 'src/ui/cityquests.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -3424,6 +3424,83 @@ section('vigilia3', () => {
   const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), boot = rd('src/boot.js'), plz = rd('src/scenes/plaza.js');
   ok('o jogo carrega as regras, o desenho, a tela e a cena', ["'src/game/order.js'", "'src/render/order.js'", "'src/ui/order.js'", "'src/scenes/ronda.js'"].every(f => boot.includes(f)) && boot.indexOf("'src/scenes/ronda.js'") < boot.indexOf("'src/scenes/plaza.js'"));
   ok('a praça põe a ronda na rua', ['AoB.Ronda.make', 'ronda.update(dt)', 'ronda.drawBack', 'ronda.drawTop', 'ronda.near()', 'ronda.pointer'].every(x => plz.includes(x)));
+});
+
+section('Alquimia: Destilaria, elixires, arremessos e quem pode beber', () => {
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const mk = (o = {}) => { const st = G.newHero({ name: 'Ana', origin: 'humano', styleId: 'muralha', seed: 77 }), h = st.hero; h.level = o.L || 10;
+    h.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 1, def: 3, pre: 2, sor: 1 }, h.level, 'humano'); h.lineage = o.lin || null; h.sub = o.sub || null; return st; };
+  const give = (st, id) => { for (const k in D.recipes[id].mats) st.hero.mats[k] = (st.hero.mats[k] || 0) + D.recipes[id].mats[k]; for (const k in D.recipes[id].items) st.hero.inventory[k] = (st.hero.inventory[k] || 0) + D.recipes[id].items[k]; };
+  const dummy = Object.assign({}, G.quickDuels(mk())[1], { bag: {}, lineage: undefined });
+  const fight = (st, o = {}) => { const def = Object.assign({}, dummy, o.def); const B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(def), seed: o.seed || 11, foeDef: def }); B.out = []; C.begin(B); C.advance(B); return B; };
+  const turn = B => { B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; };
+  const use = (B, id) => { turn(B); return C.act(B, { type: 'item', id }); };
+  const opt = (B, id) => C.options(B, B.p).find(o => o.type === 'item' && o.id === id);
+  // ---- dados ----
+  ok('toda receita sai num consumível e pede coisas que existem', D.recipeOrder.every(id => { const R = D.recipes[id]; return D.consumables[R.out] && Object.keys(R.mats).every(m => D.mats[m]) && Object.keys(R.items).every(i => D.consumables[i]) && D.alchRanks[R.rank]; }));
+  ok('o que se destila não se compra nem se vende', D.recipeOrder.every(id => { const c = D.consumables[D.recipes[id].out]; return c.excl && c.craft && !c.price && !c.sell; }));
+  ok('cada cor de cogumelo é um ingrediente com ícone', D.shroomColors.every(c => D.mats['cog_' + c.id] && iconNames.has(D.mats['cog_' + c.id].icon)));
+  ok('todo ícone de elixir e frasco existe', D.recipeOrder.every(id => iconNames.has(D.consumables[D.recipes[id].out].icon)));
+  ok('as duas poções de vida avançadas só abrem no último posto', D.recipes.r_essencia.rank === 4 && D.recipes.r_seiva.rank === 4 && D.recipes.r_seiva.mats.seiva === 3 && D.recipes.r_seiva.items.pot_hp_l === 1 && D.recipes.r_essencia.mats.ess_vamp === 1);
+  ok('a Seiva cura mais que a poção grande', D.consumables.pot_seiva.use.heal > D.consumables.pot_hp_l.use.heal);
+  // ---- colher ----
+  let st = mk(); const s0 = G.shrooms(st)[0];
+  let r = G.harvestShroom(st, 0);
+  ok('colher dá o ingrediente da cor', r.ok && r.mat === 'cog_' + s0.color && st.hero.mats[r.mat] === 1, r);
+  ok('a mancha colhida não se colhe nem se come de novo no mesmo dia', !G.harvestShroom(st, 0).ok && !G.eatShroom(st, 0).ok);
+  ok('e colher não conta como comer (pedido da cidade)', !Object.keys(G.regionState(st, 'cogumelos').did).includes('eaten'));
+  // ---- destilar ----
+  st = mk(); let c = G.brewCheck(st, 'r_forca');
+  ok('sem ingrediente, diz o que falta', !c.ok && !c.locked && /^Falta/.test(c.why) && c.need.length === 2 && c.need.every(x => x.have === 0), c);
+  c = G.brewCheck(st, 'r_essencia'); ok('receita de posto alto aparece trancada com o posto', !c.ok && c.locked && /Mestre-alquimista/.test(c.why), c);
+  give(st, 'r_forca'); give(st, 'r_forca'); r = G.brew(st, 'r_forca');
+  ok('destilar gasta e entrega; a primeira vez ensina o dobro', r.ok && st.hero.inventory.elx_forca === 1 && st.hero.mats.po_fada === 1 && st.hero.alchXp === D.alchXp.base + D.alchXp.first && st.world.alch.known.includes('r_forca'), [r, st.hero.alchXp]);
+  r = G.brew(st, 'r_forca'); ok('a segunda vez dá só o básico', r.ok && !r.first && st.hero.alchXp === D.alchXp.base * 2 + D.alchXp.first && !(st.hero.mats.po_fada > 0));
+  give(st, 'r_forca'); st.hero.inventory.elx_forca = 9; const before = st.hero.mats.po_fada;
+  ok('com 9 na bolsa não gasta ingrediente', !G.brew(st, 'r_forca').ok && st.hero.mats.po_fada === before);
+  st = mk(); st.hero.alchXp = D.alchRanks[1].xp - 1; give(st, 'r_forca'); r = G.brew(st, 'r_forca');
+  ok('subir de posto é avisado e abre receitas', r.rankUp === D.alchRanks[1].name && G.alchRank(st.hero).r === 1 && !G.brewCheck(st, 'r_atordoa').locked, r);
+  const san = G.sanitize(JSON.parse(JSON.stringify(st)));
+  ok('o save guarda ofício, receitas, ingredientes e elixires', san.hero.alchXp === st.hero.alchXp && san.world.alch.known.includes('r_forca') && san.hero.inventory.elx_forca === 1);
+  const junk = JSON.parse(JSON.stringify(st)); junk.hero.alchXp = 'muito'; junk.world.alch = { known: ['nada', 3] }; const j = G.sanitize(junk);
+  ok('save mexido à mão não quebra', j.hero.alchXp === 0 && !j.world.alch && G.brew(j, 'r_forca').why !== undefined, [j.hero.alchXp, j.world.alch]);
+  // ---- beber e arremessar na luta ----
+  st = mk(); Object.assign(st.hero.inventory, { elx_forca: 1, elx_vento: 1, elx_pedra: 1, po_atordoa: 1, po_enfraquece: 1, frasco_veneno: 1, pot_vigor: 1, pot_seiva: 1, elx_luz: 1, pot_pura: 1, frasco_solar: 1, frasco_cova: 1 });
+  let B = fight(st); use(B, 'elx_forca'); ok('Elixir de Força: fúria, e gasta o turno', B.p.status.fury && !B.p.bag.elx_forca);
+  B = fight(st); B.p.status.net = { turns: 2 }; use(B, 'elx_vento'); ok('Elixir de Vento: esquiva e solta a rede', B.p.status.evade && !B.p.status.net);
+  B = fight(st); use(B, 'elx_pedra'); ok('Elixir de Pedra: barreira de 30% da vida', B.p.status.barrier && Math.abs((B.p.shield || B.p.status.barrier.amount || 0) / B.p.d.hpMax - 0.3) < 0.02, [B.p.shield, B.p.status.barrier]);
+  for (const [id, stId] of [['po_atordoa', 'stun'], ['po_enfraquece', 'sapped'], ['frasco_veneno', 'poison'], ['frasco_cova', 'plague']]) {
+    B = fight(st); B.e.d.statusResist = 0; const hp = B.e.hp, ev = use(B, id);
+    ok(`${D.consumables[id].name}: aplica o estado sem dano direto`, B.e.status[stId] && B.e.hp >= hp - B.e.d.hpMax * 0.2 && ev.some(e => e.t === 'attack' && e.cls === 'throw' && e.item === id), [stId, Object.keys(B.e.status), hp - B.e.hp]);
+  }
+  B = fight(st); const e0 = B.e.hp; use(B, 'frasco_solar'); ok('Frasco Solar: dano e fogo', B.e.hp < e0 && B.e.status.burn);
+  B = fight(st); B.p.hp = 10; use(B, 'pot_vigor'); ok('Poção de Vigor: cura metade e dá fúria', B.p.hp === 10 + Math.round(B.p.d.hpMax * 0.5) && B.p.status.fury && B.p.flags.heals === 1, [B.p.hp, B.p.d.hpMax]);
+  B = fight(st); B.p.hp = 10; B.p.status.poison = { turns: 3, power: 0.04 }; B.p.status.burn = { turns: 3, power: 0.08 }; use(B, 'elx_luz'); ok('Elixir de Luz: cura e tira os estados ruins', B.p.hp > 10 && !B.p.status.poison && !B.p.status.burn);
+  B = fight(st); B.p.hp = 10; use(B, 'pot_seiva'); ok('Poção de Seiva: 90% da vida', B.p.hp === 10 + Math.round(B.p.d.hpMax * 0.9), [B.p.hp, B.p.d.hpMax]);
+  B = fight(st); B.p.flags.heals = G.HEAL_CAP; ok('a Seiva entra no limite de poções de vida', !opt(B, 'pot_seiva').ok);
+  B = fight(st); B.p.status.sapped = { turns: 2 };
+  const plain = fight(st); const dmgOf = X => { let n = 0; for (let k = 0; k < 40; k++) { X.e.hp = X.e.d.hpMax; X.p.pos = X.e.pos - 1; turn(X); X.p.status = X === B ? { sapped: { turns: 2 } } : {}; C.act(X, { type: 'strike', id: 'strike' }); n += X.e.d.hpMax - X.e.hp; if (X.over) break; } return n; };
+  const a1 = dmgOf(B), a0 = dmgOf(plain); ok('Enfraquecido bate menos (mesma semente)', a1 < a0 && a1 > a0 * 0.7, [a1, a0]);
+  // ---- quem pode beber ----
+  st = mk({ lin: 'sangue' }); Object.assign(st.hero.inventory, { pot_hp_m: 1, pot_essencia: 1, pot_seiva: 1, xp_carne: 1 });
+  B = fight(st); B.p.hp = 10;
+  ok('vampiro não bebe poção comum nem a de Seiva, e a luta diz por quê', !opt(B, 'pot_hp_m').ok && /Essência/.test(opt(B, 'pot_hp_m').why) && !opt(B, 'pot_seiva').ok);
+  ok('vampiro bebe a de Essência', opt(B, 'pot_essencia').ok);
+  let threw = ''; try { use(B, 'pot_hp_m'); } catch (e) { threw = e.message; } ok('e forçar a poção é recusado', /item ilegal/.test(threw), threw);
+  st.hero.hpf = 0.3; ok('fora da luta também não desce', G.drinkOutside(st, 'pot_hp_m') === 0 && st.hero.inventory.pot_hp_m === 1 && G.drinkOutside(st, 'pot_essencia') > 0);
+  st = mk({ sub: 'zumbi' }); Object.assign(st.hero.inventory, { pot_hp_s: 1, pot_essencia: 1, pot_seiva: 1, pot_vigor: 1, xp_carne: 1 });
+  B = fight(st); B.p.hp = 10;
+  ok('Morto-Vivo não bebe nenhuma poção de cura', ['pot_hp_s', 'pot_essencia', 'pot_seiva', 'pot_vigor'].every(id => !opt(B, id).ok));
+  ok('mas come a Carne em Conserva', !D.consumables.xp_carne.pocao && !G.potionWhy(B.p, D.consumables.xp_carne) && opt(B, 'xp_carne').ok, opt(B, 'xp_carne'));
+  // ---- rivais vampiros ----
+  const mortal = Object.assign({}, dummy, { id: 'duel_hard', quick: true, league: 4, sub: null, creature: null }); delete mortal.bag;
+  const vamp = Object.assign({}, mortal, { lineage: 'sangue' }), pots = b => Object.keys(b).filter(id => D.consumables[id].pocao);
+  ok('rival vampiro não leva poção de cura; o mortal igual leva', !pots(G.foeBag(vamp)).length && pots(G.foeBag(mortal)).length > 0, [G.foeBag(vamp), G.foeBag(mortal)]);
+  // ---- telas (conferem o código) ----
+  const boot = rd('src/boot.js'), ui = rd('src/ui/regions.js');
+  ok('o jogo carrega as regras e a tela', boot.includes("'src/game/alchemy.js'") && boot.includes("'src/ui/alchemy.js'") && boot.indexOf("'src/ui/regions.js'") < boot.indexOf("'src/ui/alchemy.js'"));
+  ok('o Vale tem a Destilaria e a mancha dá para colher', rd('src/game/regions.js').includes("id: 'still'") && ui.includes('Game.harvestShroom') && ui.includes('AoB.AlchemyUI.open'));
+  ok('todo cartão de poção de cura do jogo está marcado como poção', Object.values(D.consumables).every(c => !(c.use && c.use.heal) || c.pocao || /^xp_/.test(c.id)), Object.values(D.consumables).filter(c => c.use && c.use.heal && !c.pocao).map(c => c.id));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

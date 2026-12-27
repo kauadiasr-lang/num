@@ -1655,6 +1655,16 @@ No celular não existe "passar por cima". Tocar num botão da luta abria a expli
 
 A barra fina (mana e recurso de estilo) no celular deitado passou de 0,8 para 0,95 rem: o número era cortado. Teste: `tests/walk.mjs`, passo `dedo` (toque de verdade no celular; mouse e teclado no computador).
 
+### 4.60 Alquimia e Destilaria do Vale
+
+Spec própria: `2026-12-27-alquimia-design.md`. Regras em `src/game/alchemy.js`, janela e página do guia em `src/ui/alchemy.js`.
+
+- **Destilaria:** parada nova no Vale dos Cogumelos (verbo **Destilar**). Ofício `hero.alchXp`, cinco postos (Aprendiz, Oficial, Mestre, Grão-mestre, Mestre-alquimista), 14 receitas. A receita de posto mais alto aparece trancada, com o que pede.
+- **Ingredientes:** cada mancha de cogumelos dá para **comer** (efeito sorteado no dia) ou **colher** (a cor tem propriedade fixa). Somam-se Pó de Fada, Seiva, Presa, Essência Vampírica, Ferro-Estrela, Lágrima de Vigília, Terra de Cova e Cinza Solar.
+- **Sai da Destilaria:** elixires, frascos de arremesso (atordoam, enfraquecem, envenenam, queimam, empestam) e poções de cura fortalecidas. Nada disso se compra nem se vende.
+- **Quem bebe:** vampiro (herói ou rival) só bebe a Poção de Essência; o Morto-Vivo não bebe poção de cura nenhuma (a Carne em Conserva é comida e continua).
+- **Testes:** `verify.js`, seção Alquimia; `walk.mjs`, passo `alquimia`.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.
@@ -1674,9 +1684,9 @@ Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para
 
 | Comando | O que prova | Tempo |
 |---|---|---|
-| `node tests/verify.js` | 1685 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
+| `node tests/verify.js` | 2299 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
 | `node tests/bots.js` | campanha inteira jogada por bots (cuidadoso, médio, descuidado) nos 4 estilos | ~11 s |
-| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área). São 34 passos; `--part 1/2` e `--part 2/2` com `--sizes` rodam em processos separados ao mesmo tempo | ~21 min em um processo |
+| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área). O passo `alquimia` cobre a Destilaria do Vale (colher, destilar, o elixir e o frasco na luta, o vampiro). São 35 passos; `--part 1/2` e `--part 2/2` com `--sizes` rodam em processos separados ao mesmo tempo | ~21 min em um processo |
 
 `verify.js` foi conferido quebrando o motor de propósito: sem a ação livre do Lampejo, sem o puxão do Poço, sem o bônus da
 Tempestade e sem a absorção da Imagem, cada um faz o teste falhar. A checagem de layout do `walk.mjs` achou, na primeira rodada,

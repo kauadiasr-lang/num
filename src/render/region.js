@@ -56,7 +56,7 @@
   // tamanho do carimbo: w × h acima do chão (+ 40 abaixo)
   const SIZE = { stage: [420, 300], pirate_ship: [520, 420], tide_cave: [380, 300], mausoleum: [320, 320], crypt_queen: [380, 360], crypt_king: [290, 270], stone_circle: [440, 260], bell_tower: [240, 420],
     hall: [400, 320], obelisk: [140, 460], altar_sun: [320, 260], wagon_silver: [320, 240], tavern_ship: [380, 300], cabin_trapper: [320, 290], hut_elder: [300, 270], hut_lodge: [340, 290],
-    shack_fence: [300, 260], fairy_ring: [320, 200], board_wanted: [200, 240] };
+    shack_fence: [300, 260], fairy_ring: [320, 200], board_wanted: [200, 240], still: [340, 300] };
   const ART = {
     // portões de entrada (a saída, à esquerda)
     arch_lantern(c, r, P) { for (const s of [-1, 1]) { box(c, s * 80 - 10, -260, 20, 260, '#8a4a3a'); } box(c, -100, -270, 200, 22, '#b03a2a'); box(c, -86, -240, 172, 12, '#b03a2a', 2); for (let i = 0; i < 4; i++) { const x = -60 + i * 40; strokes(c, [x, -228, x, -210], 1.6, 0.9); c.beginPath(); c.ellipse(x, -198, 9, 12, 0, 0, 6.283); ink(c, ['#e05050', '#e0a83a', '#d0507a', '#50a0e0'][i], 2); } },
@@ -115,6 +115,27 @@
     // Vale dos Cogumelos
     shrooms(c, r) { for (let i = 0; i < 6; i++) { const x = -80 + i * 32 + (r() - 0.5) * 10, hh = 26 + r() * 40, rw = 16 + r() * 14; box(c, x - 4, -hh, 8, hh, '#efe6d0', 2); c.beginPath(); c.ellipse(x, -hh, rw, rw * 0.55, 0, Math.PI, 0); c.closePath(); ink(c, '#cfc6b0', 2.2); } },
     fairy_ring(c, r) { for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283, x = Math.cos(a) * 130, y = Math.sin(a) * 22; if (y < -4) continue; box(c, x - 3, y - 18, 6, 18, '#efe6d0', 1.6); c.beginPath(); c.ellipse(x, y - 18, 11, 7, 0, Math.PI, 0); c.closePath(); ink(c, '#e8d0f0', 1.8); } },
+    // a Destilaria: alambique de cobre debaixo de um chapéu de cogumelo gigante — fornalha, cano de pescoço de cisne, barril de
+    // água e o frasco que recebe as gotas (o fogo, o vapor, as bolhas e a gota são vivos, desenhados a cada quadro por _still)
+    still(c, r) {
+      poly(c, [-26, 0, -18, -200, 18, -200, 26, 0]); ink(c, '#efe6d0', 2.8); c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(2, -198, 16, 196);
+      c.beginPath(); c.ellipse(0, -198, 164, 84, 0, Math.PI, 0); c.quadraticCurveTo(84, -182, 0, -186); c.quadraticCurveTo(-84, -182, -164, -198); c.closePath(); ink(c, '#8a3a62', 3);
+      for (let i = 0; i < 9; i++) { c.beginPath(); c.ellipse(-116 + i * 29, -232 - Math.sin((i + 0.5) / 9 * Math.PI) * 30 + (r() - 0.5) * 8, 7 + r() * 5, 5 + r() * 3, 0, 0, 6.283); c.fillStyle = 'rgba(255,240,250,.75)'; c.fill(); }
+      for (const [hx, len] of [[-134, 34], [-104, 52], [138, 30]]) { strokes(c, [hx, -196, hx, -196 + len], 1.6, 0.9); c.beginPath(); c.ellipse(hx, -196 + len, 8, 6, 0, Math.PI, 0); c.closePath(); ink(c, '#d8a05a', 1.6); box(c, hx - 2, -196 + len, 4, 8, '#efe6d0', 1.2); }
+      // prateleira de frascos à direita
+      for (const [sy, cols] of [[-150, ['#6ab05a', '#c84a5a', '#5a7ae0']], [-108, ['#e8c04a', '#a86ad0']]]) { box(c, 66, sy, 84, 7, '#7a5632', 2); cols.forEach((col, i) => { const bx = 78 + i * 26; c.beginPath(); c.ellipse(bx, sy - 11, 9, 11, 0, 0, 6.283); ink(c, col, 1.8); box(c, bx - 3, sy - 29, 6, 9, '#d8d0c0', 1.4); box(c, bx - 4, sy - 33, 8, 5, '#8a6238', 1.2); }); }
+      // fornalha de tijolo com a boca acesa
+      box(c, -132, -58, 88, 58, '#8a4a3a'); for (let i = 0; i < 3; i++) strokes(c, [-132, -44 + i * 15, -44, -44 + i * 15], 1.6, 0.45); box(c, -112, -36, 48, 36, '#2a1610', 2.4);
+      // panela de cobre, capitel e o pescoço de cisne
+      c.beginPath(); c.ellipse(-88, -90, 42, 34, 0, 0, 6.283); ink(c, '#b8693a', 3); c.beginPath(); c.ellipse(-102, -100, 10, 14, -0.5, 0, 6.283); c.fillStyle = 'rgba(255,225,190,.45)'; c.fill();
+      box(c, -102, -130, 28, 12, '#a85a30', 2.4); c.beginPath(); c.ellipse(-88, -132, 20, 15, 0, Math.PI, 0); c.closePath(); ink(c, '#c87a44', 2.6);
+      c.lineCap = 'round'; for (const [w, col] of [[11, INK], [6, '#c87a44']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(-88, -145); c.bezierCurveTo(-60, -172, -10, -160, 20, -104); c.stroke(); }
+      // barril de água (o condensador), a bica e o banquinho com o frasco
+      poly(c, [-2, 0, -8, -52, -2, -104, 46, -104, 52, -52, 46, 0]); ink(c, '#8a6238', 2.8); for (const hy of [-88, -18]) box(c, -6, hy, 56, 7, '#4a4440', 1.8); strokes(c, [12, -100, 10, -4, 32, -100, 34, -4], 1.6, 0.4);
+      for (const [w, col] of [[9, INK], [5, '#c87a44']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(48, -54); c.quadraticCurveTo(92, -58, 96, -42); c.stroke(); }
+      box(c, 78, -16, 40, 7, '#7a5632', 2); box(c, 81, -9, 6, 9, '#5a3a22', 1.6); box(c, 109, -9, 6, 9, '#5a3a22', 1.6);
+      c.beginPath(); c.arc(96, -26, 11, 0, 6.283); ink(c, 'rgba(225,240,250,.8)', 2); c.beginPath(); c.arc(96, -26, 8, 0.1, Math.PI - 0.1); c.closePath(); c.fillStyle = '#b06ae0'; c.fill(); box(c, 92, -44, 8, 9, '#d8d0c0', 1.6);
+    },
     // Posto do Gelo
     brazier(c, r) { const CA = R.CaveArt && R.CaveArt.P; if (CA) CA.brazier(c, r, 0, 0); else box(c, -20, -60, 40, 60, '#5a5652'); },
     cabin_trapper(c, r) { house(c, r, 230, 140, '#6a4a2e', '#e8eef2', { lit: true, roofH: 70 }); for (let i = 0; i < 4; i++) strokes(c, [-115, -130 + i * 34, 115, -130 + i * 34], 2, 0.35); box(c, 70, -250, 22, 70, '#5a5652', 2); const CA = R.CaveArt && R.CaveArt.P; if (CA) CA.hide(c, r, -150, 230); },
@@ -297,6 +318,7 @@
         this._stamp(c, p.id, p.x, BASE);
         if (p.kind === 'grave' && this.dug.includes(p.slot)) this._stamp(c, 'dug', p.x, BASE + 18);
         if (p.kind === 'shroom') this._caps(c, p);
+        if (p.kind === 'still') this._still(c, p);
         if (p.kind === 'icechest' && this.chest) { c.fillStyle = 'rgba(255,230,140,.8)'; c.beginPath(); c.ellipse(p.x, BASE - 56, 30, 5, 0, 0, 6.283); c.fill(); }
         if (p.kind === 'tidecave' && this.tide > 0.5) { c.fillStyle = 'rgba(40,110,150,.7)'; c.fillRect(p.x - 90, BASE - 60 * this.tide, 180, 60 * this.tide); }
       }
@@ -308,6 +330,16 @@
       if (this.id === 'mascaras' || this.id === 'feira') { const n = Math.ceil(this.W / 70); for (let i = 0; i < n; i++) { const x = i * 70 + 20; if (x < vl - 20 || x > vr + 20) continue; const y = BASE - 238 + Math.sin(i * 0.9) * 10 + Math.sin(t * 1.3 + i) * 2; c.fillStyle = ['#e05050', '#e0a83a', '#d0507a', '#50a0e0'][i % 4]; c.beginPath(); c.ellipse(x, y, 6, 8, 0, 0, 6.283); c.fill(); } }
       c.restore();
       this.wx.drawFog(c, w, h, (BASE + 18) * k, k, camX);
+    }
+    // a Destilaria trabalhando: fogo na boca da fornalha, vapor do capitel, a gota que cai no frasco. Logo depois de destilar
+    // (this.brewT, a cena marca a hora) o alambique ferve mais forte por alguns segundos
+    _still(c, p) {
+      const t = this.t, x = p.x, hot = this.brewT != null && t - this.brewT < 2.4 ? 1 - (t - this.brewT) / 2.4 : 0;
+      for (let i = 0; i < 3; i++) { const fx = x - 98 + i * 10, fh = 12 + Math.sin(t * 9 + i * 2) * 4 + hot * 10; c.beginPath(); c.moveTo(fx - 6, BASE - 2); c.quadraticCurveTo(fx - 3, BASE - fh, fx, BASE - fh - 6); c.quadraticCurveTo(fx + 4, BASE - fh, fx + 6, BASE - 2); c.closePath(); c.fillStyle = i === 1 ? '#ffd36a' : '#ff8a2a'; c.fill(); }
+      const n = 5 + Math.round(hot * 9);
+      for (let i = 0; i < n; i++) { const a = (t * (0.35 + hot * 0.5) + i / n) % 1; c.fillStyle = `rgba(235,225,245,${((1 - a) * 0.34).toFixed(3)})`; c.beginPath(); c.arc(x - 88 + Math.sin(t * 2 + i * 1.7) * 9 + a * 14, BASE - 150 - a * 70, 4 + a * 9, 0, 6.283); c.fill(); }
+      const d = (t * (0.9 + hot)) % 1; c.fillStyle = '#b06ae0'; c.beginPath(); c.arc(x + 96, BASE - 46 + d * d * 20, 2.6, 0, 6.283); c.fill();
+      if (hot > 0) for (let i = 0; i < 8; i++) { const a = (t * 1.6 + i / 8) % 1; c.strokeStyle = `rgba(255,220,255,${(hot * (1 - a)).toFixed(3)})`; c.lineWidth = 1.6; c.beginPath(); c.arc(x + 96 + Math.sin(i * 2.3 + t * 3) * 12, BASE - 30 - a * 60, 2 + a * 3, 0, 6.283); c.stroke(); }
     }
     // os chapéus dos cogumelos na cor do dia (a cena conta as cores: this.caps[slot] = hex); colhidos ficam baixos e apagados
     _caps(c, p) {
@@ -331,6 +363,7 @@
           if (p.art === 'brazier') D.hole(sx(p.x), (BASE - 80) * k, 220 * k, 0.95, 0.6);
           else if (p.kind === 'shop' || p.kind === 'stall' || p.kind === 'oracle' || p.kind === 'elder' || p.kind === 'meditate') D.hole(sx(p.x), (BASE - 110) * k, 170 * k, 0.7, 0.5);
           else if (p.kind === 'rite' || p.kind === 'fairy' || p.kind === 'shroom') D.hole(sx(p.x), (BASE - 90) * k, 150 * k, 0.55, 0.1);
+          else if (p.kind === 'still') D.hole(sx(p.x - 40), (BASE - 80) * k, 200 * k, 0.8, 0.4);
           // o lampião da banca só abre luz de noite e sem tom de fogo no furo (o brilho por cima já é quente): cada furo é pintado de novo
           // a cada quadro em que o herói anda, e 3 furos quentes de dia custavam ~0,8 ms por quadro no celular (medido, CPU 4×)
           if (p.art === 'stall_loot' && L.night > 0.2) D.hole(sx(p.x + 94), (BASE - 128) * k, 120 * k, 0.75 * L.night, 0); }
@@ -360,6 +393,7 @@
         if (p.art === 'altar_sun') glow(this.glow, p.x, BASE - 180, 70, 0.2 + (this.time >= 12 && this.time < 14 ? 0.4 : 0));
         if (p.art === 'stone_circle') glow(this.glowW, p.x, BASE - 60, 130, this.lit ? 0.35 : 0.06);
         if (p.art === 'stall_loot') glow(this.glow, p.x + 94, BASE - 128, 34 + Math.sin(t * 7 + p.x) * 2, L.night * 0.55);   // aceso só de noite
+        if (p.art === 'still') { glow(this.glow, p.x - 88, BASE - 18, 46 + Math.sin(t * 8) * 4, 0.3 + L.night * 0.4); glow(this.glowV, p.x + 96, BASE - 26, 30, 0.25 + L.night * 0.35); }
         if ((p.kind === 'shop' || p.kind === 'stall' || p.kind === 'elder' || p.kind === 'meditate') && !this.shut[p.id]) glow(this.glow, p.x, BASE - 120, 60, L.night * 0.4);
       }
       if (S) for (const d of this.deco) { const A = S.DECO_ART[d.kind]; if (A && A.light) glow(this.glow, d.x + A.light[0], d.y + A.light[1], 40, 0.1 + L.night * 0.5); }

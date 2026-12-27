@@ -102,7 +102,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
         level: 1, xp: 0, attrs, unspent: 0, styleId: style, stylePoints: 1, styleNodes: [], skills: known, loadout: known.slice(0, 6), gold: 120,
         inventory: { pot_hp_s: 3 }, equipment: { weapon: kit.weapon, offhand: kit.offhand, body: kit.body, head: null, charm: null, hands: null, legs: null, feet: null, ranged: null, ring: null, alt: null }, bag: [], rested: 0,
         hpf: 1, fatigue: 0, awake: 0,          // vida entre lutas e fadiga (src/game/vitals.js)
-        enchants: {}, runes: {}, forgeXp: 0, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
+        enchants: {}, runes: {}, forgeXp: 0, alchXp: 0, mats: {}, lineage: null, linPoints: 0, linNodes: [], blessed: 0, heartWon: false, omen: null,
         renown: 0, trials: { done: [], owned: [], marks: [] } },
       world: { day: 1, time: 8, city: D.startCity, weather: 'clear', contracts: { day: 0, list: [] }, sold: { day: 0, ids: [] }, visited: [D.startCity], duelSeq: 0, encSeen: [] },
       ladder: { league: 0, defeated: [] },
@@ -173,6 +173,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       out.hero.runes[id] = { id: r.id, g: Math.round(num(r.g, 0, 0, 2)), w: Math.round(num(r.w, 0, 0, 999)) };
     }
     out.hero.forgeXp = Math.round(num(h.forgeXp, 0, 0, 99999));      // ofício de forja (src/game/runes.js); saves antigos começam em 0
+    out.hero.alchXp = Math.round(num(h.alchXp, 0, 0, 99999));        // ofício de alquimia (src/game/alchemy.js), igual
     if (h.mats && typeof h.mats === 'object') for (const id in h.mats) if (D.mats[id]) { const n = Math.round(num(h.mats[id], 0, 0, 999)); if (n > 0) out.hero.mats[id] = n; }
     // linhagem (src/game/lineage.js): saves antigos chegam sem ela; nós de outra linhagem ou repetidos caem
     out.hero.lineage = D.lineages && D.lineages[h.lineage] ? h.lineage : null; out.hero.linPoints = Math.round(num(h.linPoints, 0, 0, 999));
@@ -213,6 +214,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // subregiões (src/game/regions.js): moradores vencidos no dia, covas cavadas, máscara vestida, progresso dos ritos
     const rgs = Game.sanitizeRegions && Game.sanitizeRegions(w.regions); if (rgs) out.world.regions = rgs;
     const cqs = Game.sanitizeCq && Game.sanitizeCq(w.cq); if (cqs) out.world.cq = cqs;                 // pedidos (src/game/cityquests.js)
+    const alc = Game.sanitizeAlch && Game.sanitizeAlch(w.alch); if (alc) out.world.alch = alc;          // receitas já destiladas
     if (Game.sanitizeOrder) Game.sanitizeOrder(out.hero, h, out.world, w);                             // Ordem da Vigília (src/game/order.js)
     const map = Game.sanitizeMap && Game.sanitizeMap(w.map); if (map) out.world.map = map;     // o que já saiu das nuvens no mapa do mundo (src/game/worldmap.js)
     if (w.forest && typeof w.forest === 'object') out.world.forest = { day: Math.round(num(w.forest.day, 0, 0, 1e6)), sap: Array.isArray(w.forest.sap) ? w.forest.sap.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 7 && a.indexOf(x) === i) : [],

@@ -257,8 +257,10 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `head_thud_3.mp3` | Kenney | kenney-impact-sounds/impactSoft_heavy_002.ogg | CC0 | 6,749 | 5,059 |
 | `king_laugh_1.mp3` | Mixkit | Evil dwarf laugh — [página](https://mixkit.co/free-sound-effects/evil-laugh/) (mk:421; até 2,6 s) | Mixkit SFX Free | 42,267 | 14,045 |
 | `king_laugh_2.mp3` | Mixkit | Troll warrior laugh — [página](https://mixkit.co/free-sound-effects/laugh/) (mk:409; até 2,6 s) | Mixkit SFX Free | 95,573 | 21,359 |
+| `brew_1.mp3` | Mixkit | Deep water bubbles — [página](https://mixkit.co/free-sound-effects/bubbles/) (mk:1321; até 1,8 s) | Mixkit SFX Free | 57,291 | 14,881 |
+| `brew_2.mp3` | Mixkit | Liquid bubble — [página](https://mixkit.co/free-sound-effects/bubbles/) (mk:3000; inteiro, 1,1 s) | Mixkit SFX Free | 36,328 | 9,030 |
 
-**Total:** 34,599,094 → 3,922,884 bytes (88.7% menor).
+**Total:** 34,692,713 → 3,946,795 bytes (88.6% menor).
 
 ## Sons próprios das subregiões (`src/render/regionscape.js` CALLS, tocados por `src/scenes/region.js`)
 Antes, cada subregião tinha só o ambiente em laço (mar, vento, gente, pássaros, grilos). Agora cada uma tem um ou dois sons do que se vê
@@ -306,6 +308,9 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Roubar Sombra | `debuff` (1.3) | algo tirado do alvo |
 | Corrompido perto (praça da mata) | `drum_deep`, `heartbeat` (legenda própria) | ameaça e o coração da mata |
 | Colher seiva | `pickup` + `reveal_uncommon` | coleta com um brilho |
+| Colher cogumelo | `step_grass` + `pickup` | o pé no mato e a coleta |
+| Destilar | `brew` (novo, acima) + `potion` (1.25, +0,55 s); receita nova: `reveal_uncommon` (+0,8 s); posto novo: `levelup` | o caldo borbulha e o vidro enche |
+| Arremesso de frasco (bomba e Destilaria) | `swing_light` (0.8) ao lançar; no alvo `ice` (1.35) + `fire_hit` (fogo) ou `debuff` | o braço, o vidro estourando e o que ele leva |
 | Lampejo (sumir / aparecer) | `whiff` + `dodge` (1.3) | deslocamento de ar, rápido |
 | Poço de Gravidade | `drum_deep` (0.8) + `debuff` (0.7) | puxão grave |
 | Tempestade Arcana | `thunder` (1.1, volume sobe com os estados consumidos) | raio |

@@ -112,7 +112,7 @@
   /** Poção de vida fora da luta. → fração curada (0 se não deu: sem poção, não é de vida, vida cheia). */
   Game.drinkOutside = function (state, id) {
     const h = state.hero, it = D.consumables[id];
-    if (!it || !it.use || !it.use.heal || !(h.inventory[id] > 0) || Game.hpf(h) >= 1) return 0;
+    if (!it || !it.use || !it.use.heal || !(h.inventory[id] > 0) || Game.hpf(h) >= 1 || (Game.potionWhy && Game.potionWhy(h, it))) return 0;
     const a = Game.hpf(h); h.hpf = +Math.min(1, a + it.use.heal).toFixed(4);
     if (--h.inventory[id] <= 0) delete h.inventory[id];
     return h.hpf - a;

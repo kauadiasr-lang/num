@@ -87,6 +87,11 @@
       } else if (q.kind === 'pistola') {   // bala de chumbo: risco claro e reto (sai rápido demais para fazer arco)
         c.rotate(ang); c.globalAlpha = 0.75; c.strokeStyle = 'rgba(255,236,190,.9)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-70, 0); c.lineTo(-4, 0); c.stroke(); c.globalAlpha = 1;
         c.fillStyle = '#5b5e66'; c.strokeStyle = '#1b130d'; c.lineWidth = 1.6; c.beginPath(); c.arc(0, 0, 3.6, 0, 6.283); c.fill(); c.stroke();
+      } else if (q.kind === 'frasco') {     // frasco de vidro com o caldo na cor dele, girando, com um rastro curto
+        c.rotate(ang); c.globalAlpha = 0.45; c.strokeStyle = q.col; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(-36, 0); c.lineTo(-10, 0); c.stroke(); c.globalAlpha = 1; c.rotate(k * 9 * dir - ang); c.scale(1.45, 1.45);
+        c.fillStyle = 'rgba(225,240,250,.85)'; c.strokeStyle = '#1b130d'; c.lineWidth = 2.2; c.beginPath(); c.arc(0, 2, 8.5, 0, 6.283); c.fill(); c.stroke();
+        c.fillStyle = q.col; c.beginPath(); c.arc(0, 2, 6, 0, Math.PI); c.closePath(); c.fill();
+        c.fillStyle = '#8a6238'; c.fillRect(-3.5, -12, 7, 7); c.strokeRect(-3.5, -12, 7, 7);
       } else if (q.kind === 'rede') {       // rede: abre de um rolo a uma malha larga enquanto voa
         const r = 8 + 46 * Math.min(1, k * 1.3); c.strokeStyle = '#1b130d'; c.lineWidth = 3.4; c.beginPath(); c.ellipse(0, 0, r, r * 0.7, 0, 0, 6.283); c.stroke();
         c.save(); c.beginPath(); c.ellipse(0, 0, r, r * 0.7, 0, 0, 6.283); c.clip(); c.strokeStyle = '#bfa77a'; c.lineWidth = 1.8;

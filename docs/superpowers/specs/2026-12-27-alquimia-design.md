@@ -1,6 +1,6 @@
 # Alquimia e Destilaria do Vale: spec
 
-> **Status:** rascunho para revisão. Não implementado e não commitado.
+> **Status:** implementado (as três fases). O que mudou em relação ao rascunho está na seção 12.
 > **Escopo:** ofício de alquimia, Destilaria do Vale, cogumelos como ingredientes, ingredientes de cenário e as duas poções de cura fortalecidas, com as regras de vampiros e zumbis.
 
 ## 1. Objetivo
@@ -44,13 +44,13 @@ Cada cor tem uma propriedade **fixa**. O sorteio diário (`Game.shrooms`) contin
 | Cor | Propriedade | Elixir ou arremesso |
 |---|---|---|
 | Rubro | Força | Elixir de Força: Fúria por 2 turnos |
-| Anil | Vento | Elixir de Vento: Evasão por 1 turno |
-| Dourado | Pedra | Elixir de Pedra: Barreira de 25% |
+| Anil | Vento | Elixir de Vento: Evasão por 2 turnos e solta Lentidão, Rede e Gravidade |
+| Dourado | Pedra | Elixir de Pedra: Barreira de 30% e estanca o Sangramento |
 | Violeta | Tonto (atordoa) | Pó Atordoante (arremesso): atordoa o rival |
 | Musgo | Fraqueza | Pó Enfraquecedor (arremesso): −15% de dano do rival |
 | Osso | Podre | Frasco Venenoso (arremesso): envenena o rival |
 
-**Ponto em aberto:** o arremesso de hoje só faz dano e queimadura (a bomba). Atordoar, enfraquecer e envenenar pedem uma extensão pequena no motor de arremesso. Confirmar antes de implementar.
+O arremesso deixou de ser só a bomba: qualquer frasco leva um estado (com força e camadas) e, se tiver, dano (`use.throw` em `items.js`).
 
 ## 5. Ingredientes de cenário e materiais que ganham uso
 
@@ -144,3 +144,21 @@ Ambas contam no limite de 3 curas por luta (`Game.HEAL_CAP`, `combat.js:813`).
 - **Seiva para vampiros:** ver seção 7.
 - **Elixir de Luz e as receitas de Terra de Cova e Cinza Solar:** são propostas; os efeitos e os custos precisam ser confirmados.
 - **Números:** cura de 75% e 90%, experiência por destilação e limiares dos postos são propostas, a calibrar pelos bots.
+
+## 12. O que mudou na implementação
+
+| Tema | Rascunho | Ficou | Por quê |
+|---|---|---|---|
+| Elixir de Vento | Evasão 1 turno | 2 turnos, solta Lentidão, Rede e Gravidade | 1 turno seria pior que a Bomba de Fumaça da loja |
+| Elixir de Pedra | Barreira 25% | 30% e estanca o Sangramento | 25% era igual ao pergaminho da loja |
+| Elixir de Pedra forte | a definir | Elixir de Pedra-Estrela: 45% | posto de Grão-mestre |
+| Elixir de Luz | tira um estado ruim | tira todos | um só seria pior que a Poção Purificadora, de posto abaixo |
+| Melhorar poção (Mestre) | segundo efeito | Poção de Vigor (Presa: cura 50% + Fúria) e Purificadora (Seiva: cura 50% + limpa sangramento, fogo, veneno e lentidão) | duas receitas com nome próprio |
+| Terra de Cova e Cinza Solar | receitas a definir | Frasco da Cova (2 camadas de Praga) e Frasco Solar (dano +30% sobre a bomba e queimadura forte) | Grão-mestre |
+| Limiares dos postos | a calibrar | 0, 18, 45, 80, 120 de ofício; destilar dá 3, a primeira vez de uma receita dá mais 3 | proposta, sem simulação de bots |
+| Colher | não previsto | cada mancha oferece Comer ou Colher (uma das duas por dia) | sem colher não havia ingrediente |
+| Vampiros inimigos | não bebem | o Krag deixa de levar 2 poções; vida e dano dele sobem (1,4/1,48 → 1,75/1,68) | medido com 160 lutas: bot médio 55% e hábil 61%, como antes (só tirando as poções eram 73%) |
+| Seiva para vampiros | em aberto | vampiro não bebe | leitura do pedido: a Essência é a única |
+
+Não medido: horas até cada posto e faltas de material para os ritos (os bots de campanha não destilam).
+

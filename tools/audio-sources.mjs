@@ -51,6 +51,8 @@ v('door_close', ['k:rpg/doorClose_1', 'k:rpg/doorClose_3'], { ...W, max: 0.8, fa
 v('latch', ['mk:1924'], { ...W, max: 0.45, fade: 0.1, peak: -6 });
 v('forge', ['mk:836', 'k:impact/impactMetal_medium_001', 'k:impact/impactMining_001'], { ...W, max: 1.0, fade: 0.3, peak: -5 });
 v('potion', ['mk:2828'], { ...W, max: 1.3, fade: 0.3, peak: -6 });
+// Destilaria do Vale: o caldo borbulhando no alambique
+v('brew', ['mk:1321', 'mk:3000'], { ...W, max: 1.8, fade: 0.45, peak: -5 });
 v('step_stone', [0, 1, 2, 3, 4].map(i => `k:impact/footstep_concrete_00${i}`), { ...W, max: 0.4, fade: 0.1, peak: -12 });
 v('step_grass', [0, 1, 2, 3, 4].map(i => `k:impact/footstep_grass_00${i}`), { ...W, max: 0.4, fade: 0.1, peak: -13 });
 v('step_wood', [0, 1, 2].map(i => `k:impact/footstep_wood_00${i}`), { ...W, max: 0.4, fade: 0.1, peak: -12 });
