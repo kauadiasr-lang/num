@@ -82,10 +82,14 @@ const newRun = (p, o) => p.evaluate(o => {
   if (!o.locked) { st.world.unlock = {}; for (const id of AoB.Data.unlockOrder) st.world.unlock[id] = { s: AoB.Data.unlocks[id].steps.length, got: [], carry: 0, cd: 0 }; }
   AoB.Save.write(1, st); window.__st = st; AoB.Run.set(st, 1); return true;
 }, o);
-const go = (p, scene, foeExpr) => p.evaluate(([scene, foeExpr]) => {
-  const st = window.__st, foe = foeExpr ? new Function('G', 'return ' + foeExpr)(AoB.Game) : null;
-  return AoB.Engine.go(scene, foe ? { state: st, foe, slot: 1, ret: () => {} } : { state: st, slot: 1 }, { instant: true });
-}, [scene, foeExpr]);
+// o passo anterior pode acabar no meio de uma transição, e o Engine.go ignora pedidos nesse meio: espera antes de pedir
+const go = async (p, scene, foeExpr) => {
+  await p.waitForFunction(() => !AoB.Engine.busy, null, { timeout: 8000 });
+  return p.evaluate(([scene, foeExpr]) => {
+    const st = window.__st, foe = foeExpr ? new Function('G', 'return ' + foeExpr)(AoB.Game) : null;
+    return AoB.Engine.go(scene, foe ? { state: st, foe, slot: 1, ret: () => {} } : { state: st, slot: 1 }, { instant: true });
+  }, [scene, foeExpr]);
+};
 
 // ---------- os passos ----------
 const STEPS = [
