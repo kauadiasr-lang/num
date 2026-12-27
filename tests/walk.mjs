@@ -1241,6 +1241,7 @@ const STEPS = [
     await newRun(p, { level: 12, time: 11, city: 'porto', mats: { po_fada: 2 } });
     const click = re => p.evaluate(re => { const b = [...document.querySelectorAll('.panel button')].reverse().find(x => new RegExp(re).test(x.textContent.trim()) && !x.disabled); if (b) b.click(); return !!b; }, re);
     const at = async x => { await p.evaluate(x => AoB.qaRegion.tp(x), x); await p.waitForTimeout(700); await closeTips(p); await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(600); await closeTips(p); };
+    await p.waitForFunction(() => !AoB.Engine.busy, null, { timeout: 8000 });          // o passo anterior pode acabar no meio de uma transição
     await p.evaluate(() => { const st = window.__st; AoB.Game.startRoad(st, 'gorkhal'); AoB.Engine.go('region', { state: st, slot: 1, id: 'cogumelos' }, { instant: true }); });
     await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p); await p.evaluate(() => AoB.UI.closeAll());
     await at(800); await t.layout('cogumelos/mancha'); await t.shot('mancha');
