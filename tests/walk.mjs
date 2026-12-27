@@ -1249,6 +1249,8 @@ const STEPS = [
     await click('^Colher'); await p.waitForTimeout(400);
     t.check('colher dá o cogumelo como ingrediente', await p.evaluate(() => Object.keys(window.__st.hero.mats).some(k => k.startsWith('cog_') && window.__st.hero.mats[k] === 1)));
     await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(250);
+    // a cor da mancha é sorteada: tira o que foi colhido, para a conferência de "falta ingrediente" não depender da sorte
+    await p.evaluate(() => { const m = window.__st.hero.mats; for (const k in m) if (k.startsWith('cog_')) delete m[k]; });
     await at(1680); await t.layout('destilaria/sem ingrediente'); await t.shot('destilaria_vazia');
     t.check('Destilaria: receitas dos cinco postos, as de cima trancadas', await p.locator('.alch__row').count() === 14 && await p.locator('.alch__row.is-locked').count() === 11, await p.locator('.alch__row').count());
     t.check('sem ingrediente o Destilar não age e o que falta aparece', await p.evaluate(() => { const r = document.querySelector('.alch__row[data-recipe="r_vento"]'), b = r.querySelector('button'); return !!r.querySelector('.chip.is-miss') && (b.disabled || b.getAttribute('aria-disabled') === 'true'); }));
