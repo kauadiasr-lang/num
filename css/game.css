@@ -2,6 +2,8 @@
 
 /* ---------- Combate ---------- */
 body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
+body[data-scene='combat'] #caption.is-low { top: calc(18% + 7.6rem); width: max-content; }
+body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { top: 11.4rem; }         /* aviso + contador (rito, prova): a legenda desce */
 .cb { position: absolute; inset: 0; pointer-events: none; }
 .cb-top { position: absolute; top: 10px; left: var(--gutter); right: calc(var(--gutter) + 3.4rem); display: grid; grid-template-columns: minmax(0, 20rem) 1fr minmax(0, 20rem); gap: .8rem; align-items: start; }
 .cb-plate { pointer-events: auto; min-width: 0; }
@@ -27,6 +29,11 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 .cb-dist { font: 600 .82rem var(--font-num); letter-spacing: .12em; text-transform: uppercase; color: var(--marble-dim); text-shadow: 0 0 2px #000, 0 1px 4px #000; }
 .cb-trial { display: flex; align-items: center; gap: .35rem; max-width: 26rem; padding: .2rem .6rem; border-radius: 999px; font: 600 .78rem var(--font-body); color: #ffd9cf; background: rgba(90,24,20,.78); border: 1px solid #b0463a; text-shadow: 0 1px 2px #000; text-align: center; }
 .cb-trial span { line-height: 1.25; } .cb-trial svg { flex: none; color: #ff8a6c; }
+/* rito da Vigília: a chama no topo, e o botão Poupar na cor da luz */
+.cb-rite { color: #ffe9b8; background: rgba(48,34,10,.82); } .cb-rite .cb-flame__p svg { color: inherit; } .cb-rite.is-hit { animation: ritehit .5s ease-out; }
+@keyframes ritehit { 0% { transform: scale(1.18); background: rgba(70,60,130,.95); } 100% { transform: none; } }
+.act--holy { box-shadow: inset 0 0 0 2px #e8c35a, 0 0 10px rgba(255,214,120,.35); } .act--holy .act__ico { color: #ffdc82; }
+@media (prefers-reduced-motion: reduce) { .cb-rite.is-hit { animation: none; } }
 @media (max-width: 760px) { .cb-trial { font-size: .7rem; max-width: 14rem; } }
 .cb-tell { display: flex; align-items: center; gap: .6rem; max-width: 24rem; padding: .45rem .8rem; border-radius: 8px; color: #fff3e6; background: linear-gradient(180deg, rgba(155,45,42,.95), rgba(92,22,20,.95)); border: 1px solid #ff9a82; box-shadow: 0 0 0 2px rgba(255,106,74,.25), var(--shadow-1); pointer-events: none; }
 .cb-tell.is-in { animation: tellin .32s var(--ease-pop); } @keyframes tellin { from { transform: translateY(-14px) scale(.9); opacity: 0; } }
@@ -62,8 +69,11 @@ body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 
 @media (max-height: 460px) {
   body[data-scene='combat'] #caption { top: 8.3rem; font-size: .8rem; padding: .15rem .6rem; }
+  body[data-scene='combat'] #caption.is-low { top: calc(12% + 5.6rem); }
+  body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { top: 10.2rem; }
   .cb-top { grid-template-columns: minmax(0, 13rem) 1fr minmax(0, 13rem); gap: .4rem; top: 6px; } .plate { padding: .3rem .45rem; gap: .18rem; } .plate__name { font-size: .78rem; }
   .bar--lg { height: 1.15rem; } .bar--sm { height: .8rem; } .cb-reslabel { display: none; } .cb-flame__l { display: none; } .cb-intent { font-size: .72rem; } .cb-tell { max-width: 15rem; padding: .3rem .5rem; } .cb-tell__t span { display: none; }
+  .cb-tell.is-snuff .cb-tell__t b::after { content: ' · Guarde!'; color: #ffe08a; } .act--holy .act__s { display: block; font-size: .56rem; }
   .cb-bar { bottom: 4px; padding: .3rem .4rem .35rem; gap: .3rem; } .cb-grp__t { display: none; } .act { min-width: 3.3rem; min-height: 3rem; padding: .25rem .3rem .2rem; font-size: .68rem; } .act__n { display: block; } .act__s { display: none; } .act--hero { min-width: 4.4rem; min-height: 3.4rem; }
   /* com 5 ou 6 técnicas a barra quebrava em duas fileiras e tapava as pernas dos lutadores: nomes em duas linhas e menos vão */
   .act { padding-left: .2rem; padding-right: .2rem; } .act__t { max-width: 3.9rem; min-width: min-content; } .cb-grp__b { gap: .18rem; flex-wrap: nowrap; } .cb-bar { padding-left: .25rem; padding-right: .25rem; }

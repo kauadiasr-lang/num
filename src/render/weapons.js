@@ -661,6 +661,51 @@
   /** A arma parada em osso, no quadro dela (o transformado): o desenho, os tons, as marcas e o que volta por cima. */
   function boneArt(o, d, cls, tier, tag, k) { d.draw(o, k); boneTone(o, tag); boneMarks(o, cls, d, tier); if (d.boneTop) d.boneTop(o); }
 
+  // ---------- a arma consagrada: o Presente do Poupador (src/game/vigil.js, id 'pg_…') ----------
+  // Como no osso, troca o MATERIAL e não só a cor: o metal vira marfim claro, a madeira e o couro viram ouro velho, as pedras acendem
+  // em âmbar. Por cima, um filete dourado, a runa (um sol com a mão aberta, lida pelo nome da peça) e a escrita miúda ao lado dela.
+  const HOLY_T = [[188, 160, 108], [226, 207, 158], [255, 249, 228]];
+  function holyTone(o) {
+    const Wd = o.canvas.width, Ht = o.canvas.height; if (!Wd || !Ht) return;
+    const im = o.getImageData(0, 0, Wd, Ht), px = im.data;
+    for (let i = 0; i < px.length; i += 4) {
+      if (!px[i + 3]) continue; const r0 = px[i], g0 = px[i + 1], b0 = px[i + 2], mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0);
+      const lum = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) / 255, sat = (mx - mn) / 255;
+      let hue = 0; if (mx !== mn) { hue = mx === r0 ? ((g0 - b0) / (mx - mn)) % 6 : mx === g0 ? (b0 - r0) / (mx - mn) + 2 : (r0 - g0) / (mx - mn) + 4; hue = (hue * 60 + 360) % 360; }
+      const c = lum < 0.11 ? INK_RGB : sat <= 0.22 ? HOLY_T[lum < 0.3 ? 0 : lum < 0.55 ? 1 : 2] : hue >= 8 && hue <= 48 && lum < 0.5 ? (lum < 0.3 ? [142, 104, 48] : [196, 154, 74]) : (lum < 0.45 ? [196, 140, 40] : [255, 212, 90]);
+      px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2];
+    }
+    o.putImageData(im, 0, 0);
+  }
+  /** Onde a runa fica: na lâmina ou na cabeça de cada família ([x, y] no quadro da arma). */
+  function holyAt(cls, d) {
+    const tip = (d && d.tip) || 20;
+    return { sword: [10, 0], dagger: [8, 0], spear: [tip - 8, 0], axe: [tip - 8, 5], hammer: [tip - 7, 0], staff: [tip - 7, 0], torch: [tip - 9, 0], xbow: [8, 0], whip: [2, 0], bow: [3, 0] }[cls] || [8, 0];
+  }
+  function holyMarks(o, cls, d) {
+    const [rx, ry] = holyAt(cls, d), tip = (d && d.tip) || 20;
+    o.save(); o.globalCompositeOperation = 'source-atop'; o.lineCap = 'round'; o.lineJoin = 'round';
+    if (!d.bow) { o.strokeStyle = '#d99a2b'; o.lineWidth = 0.55; o.beginPath(); o.moveTo(5, 0); o.lineTo(tip - 3, 0); o.stroke(); }
+    // a escrita miúda: traços de runa em fila, seguindo a peça
+    o.strokeStyle = '#8a5a12'; o.lineWidth = 0.42;
+    const glyph = [[[0, -1.5], [0, 1.5], [1, 0.2]], [[0, 1.5], [0.5, -1.5], [1, 1.5]], [[0, -1.5], [1, -0.4], [0, 0.4], [1, 1.5]], [[0.5, -1.5], [0.5, 1.5]], [[0, -1], [1, 1], [0, 1], [1, -1]]];
+    for (let i = 0; i < 6 && cls !== 'dagger'; i++) {          // a adaga é fina demais: só o sinal e o filete
+      const x = rx + 3.6 + i * 1.9; if (!d.bow && x > tip - 3.5) break;
+      o.beginPath(); for (const [gx, gy] of glyph[i % glyph.length]) o.lineTo(d.bow ? rx - 0.5 + gx : x + gx, d.bow ? 6 + i * 3.4 + gy : ry + gy); o.stroke();
+    }
+    o.restore();
+    // o sinal: um sol pequeno, com o miolo claro (por cima, mesmo onde a lâmina é estreita)
+    o.fillStyle = '#ffd35a'; o.strokeStyle = INK; o.lineWidth = 0.45; o.beginPath(); o.arc(rx, ry, 2.1, 0, TAU); o.fill(); o.stroke();
+    o.strokeStyle = '#fff6cf'; o.lineWidth = 0.5; o.beginPath(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4; o.moveTo(rx - Math.cos(a) * 1.5, ry - Math.sin(a) * 1.5); o.lineTo(rx + Math.cos(a) * 1.5, ry + Math.sin(a) * 1.5); } o.stroke();
+    o.fillStyle = '#fffdf0'; o.beginPath(); o.arc(rx, ry, 0.65, 0, TAU); o.fill();
+  }
+  function holyArt(o, d, cls, k) { d.draw(o, k); holyTone(o); holyMarks(o, cls, d); }
+  /** A runa respira: um brilho por cima, a cada quadro (carimbo de um brilho já pintado; sem gradiente). */
+  function holyGlow(c, cls, d, t) {
+    const V = R.VigilArt; if (!V) return; const [rx, ry] = holyAt(cls, d), a0 = c.globalAlpha, op = c.globalCompositeOperation, s = 9 + Math.sin(t * 2.6) * 1.6;
+    c.globalCompositeOperation = 'lighter'; c.globalAlpha = a0 * 0.75; c.drawImage(V.glow(), rx - s, ry - s, s * 2, s * 2); c.globalAlpha = a0; c.globalCompositeOperation = op;
+  }
+
   // ---------- aura do encantamento ----------
   // Antes era um traço reto no eixo da arma: no machado corria pelo cabo e deixava a lâmina de fora, no arco ficava solto no ar.
   // Agora a aura sai do desenho de cada peça: a silhueta da lâmina ou da cabeça vira (1) um halo no formato exato dela, atrás, e
@@ -807,27 +852,29 @@
    *  pup.equip.bone (a cópia de osso do Rei): pinta em osso, com a cor do encantamento preso (pup.equip.ench) nas pedras. */
   function draw(c, cls, tier, pup, P) {
     const t = Math.max(0, Math.min(4, tier | 0)), id = `${cls}_${t}`, d = W[id]; if (!d) return 0;
-    const bone = pup && pup.equip && pup.equip.bone ? (pup.equip.ench || 'praga') : null;
+    const bone = pup && pup.equip && pup.equip.bone ? (pup.equip.ench || 'praga') : null, holy = !bone && !!(pup && pup.equip && pup.equip.holy);
     const k = { t: pup ? pup.t || 0 : 0, glow: P ? P.glow || 0 : 0, draw: P ? P.draw || 0 : 0, wa: P ? P.wa || 0 : 0, bone };
     c.save();
     if (d.bow) c.rotate(-k.wa - 0.02);                                      // o arco fica sempre em pé
     const b = BB[cls], box = b && [b[0], b[1], d.bow ? b[2] : d.tip + b[2], b[3]];
     // o osso precisa do carimbo (a troca de tons é por pixel); arco de osso sendo puxado mostra o carimbo parado
     if (bone && box && useStamp) stamp(c, id + ':osso:' + bone, box, o => boneArt(o, d, cls, t, bone, K0));
+    else if (holy && box && useStamp) stamp(c, id + ':luz', box, o => holyArt(o, d, cls, K0));
     else if (useStamp && !(d.bow && k.draw > 0.01)) stamp(c, id, box, o => d.draw(o, K0));
     else d.draw(c, k);                                                      // arco sendo puxado: a forma muda a cada quadro
-    if (d.live) { liveRGB = bone ? boneGem(bone).rgb : null; d.live(c, k); liveRGB = null; }
+    if (d.live) { liveRGB = bone ? boneGem(bone).rgb : holy ? '255,226,140' : null; d.live(c, k); liveRGB = null; }
+    if (holy) holyGlow(c, cls, d, k.t);
     c.restore();
     return d.tip;
   }
   /** Peças das armas de punho por cima da mão do desenho (as duas mãos; a de longe mais escura). Chamado por render/body.js
    *  logo depois de pintar o antebraço; h = a mão (rig.hand ou rig.bhand, com kx/ky do cotovelo). */
-  function fist(c, tier, h, far, ench) {
+  function fist(c, tier, h, far, ench, holy) {
     const t = Math.max(0, Math.min(4, tier | 0)), f = FISTS[t]; if (!f || !h) return null;
     const a = Math.atan2(h.y - h.ky, h.x - h.kx), dk = far ? col => shade(col, -0.22) : col => col, A = ench ? aura('fist', t, ench.glow) : null;
     c.save(); c.translate(h.x, h.y); c.rotate(a);
     if (A) auraBack(c, A, ench.t, a);
-    if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}`, BB.fist, o => f(o, dk)); else f(c, dk);
+    if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}${holy ? ':luz' : ''}`, BB.fist, o => { f(o, dk); if (holy) holyTone(o); }); else f(c, dk);
     if (A) auraFront(c, A, ench.t + (far ? 0.37 : 0), ench.id, a);
     c.restore();
     return A ? { pts: A.pts, x: h.x, y: h.y, a, k: 1 } : null;
@@ -841,7 +888,9 @@
   /** URL de imagem da arma do item (id = 'w_sword_2'...) para um <img> de px CSS (a imagem tem px × a densidade da tela). */
   function iconURL(id, px) {
     let m = /^w_([a-z]+)_(\d)$/.exec(id || ''), bone = null;
-    if (!m) { const it = AoB.Data && AoB.Data.item && AoB.Data.item(id); if (it && it.slot === 'weapon' && (it.unique || it.bone)) m = [id, it.art || it.cls, String(it.tier | 0)];   // peças únicas (#116)
+    let holy = false;
+    if (!m) { const it = AoB.Data && AoB.Data.item && AoB.Data.item(id); if (it && it.slot === 'weapon' && (it.unique || it.bone || it.gift)) m = [id, it.art || it.cls, String(it.tier | 0)];   // peças únicas (#116)
+      holy = !!(it && it.gift);
       if (it && it.bone) bone = (AoB.Run && AoB.Run.state && AoB.Run.state.hero.enchants && AoB.Run.state.hero.enchants[id]) || 'praga'; }   // cópia de osso do Rei: o ícone em osso
     if (!m) return null;
     const cls = m[1], t = +m[2], d = W[`${cls}_${t}`];
@@ -849,13 +898,13 @@
     const key = id + '@' + px + (bone ? ':' + bone : ''); if (ICONS.has(key)) return ICONS.get(key);
     let url = null;
     try {
-      const S = 640, tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const c = tmp.getContext('2d', bone ? { willReadFrequently: true } : undefined);   // osso: a troca de tons lê os pixels (mais 2 leituras)
+      const S = 640, tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const c = tmp.getContext('2d', bone || holy ? { willReadFrequently: true } : undefined);   // osso: a troca de tons lê os pixels (mais 2 leituras)
       const k0 = { t: 0, glow: 0, draw: 0, wa: 0, bone };
       // a arma parada (em osso, se for a cópia do Rei) e o que se mexe por cima, parado no primeiro quadro
-      const art = () => { if (bone) boneArt(c, d, cls, t, bone, k0); else d.draw(c, k0); if (d.live) { liveRGB = bone ? boneGem(bone).rgb : null; d.live(c, k0); liveRGB = null; } };
+      const art = () => { if (bone) boneArt(c, d, cls, t, bone, k0); else if (holy) holyArt(c, d, cls, k0); else d.draw(c, k0); if (d.live) { liveRGB = bone ? boneGem(bone).rgb : holy ? '255,226,140' : null; d.live(c, k0); liveRGB = null; } };
       let paint;
       if (cls === 'fist') paint = () => { c.scale(11, 11); c.rotate(-0.55); c.translate(-1, 0);      // um punho fechado de pele, com a peça por cima
-        cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); };
+        cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); if (holy) holyTone(c); };
       else if (cls === 'bow' || cls === 'sopro') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); art(); };     // sem flecha: o arco enche a diagonal e se lê melhor
       else { const x0 = ICON_TIP[cls] ? d.tip - ICON_TIP[cls] : (ICON_FROM[cls] || 0), len = d.tip - x0 + 4;
         paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } art(); }; }
@@ -875,5 +924,7 @@
     ICONS.set(key, url); return url;
   }
 
-  R.Weapons = { has, draw, fist, iconURL, aura, auraBack, auraFront, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
+  /** As duas pontas da peça, no eixo dela: [cabo, ponta] (no arco, as duas pontas do braço). Para pendurar nas costas. */
+  function span(cls, tier) { const d = W[`${cls}_${tier | 0}`], b = BB[cls]; return !d ? null : d.bow ? [-30, 30] : [b ? b[0] : -14, d.tip]; }
+  R.Weapons = { has, draw, fist, span, iconURL, aura, auraBack, auraFront, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
 })(typeof window !== 'undefined' ? window : globalThis);

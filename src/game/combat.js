@@ -135,6 +135,8 @@
     for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
     const tr = trialOf(B, f);
     out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? `${tr.label || 'Prova'}: sem guardar` : undefined });
+    // o Presente do Poupador (src/game/vigil.js): o botão só existe com a arma consagrada na mão
+    if (Game.spareShown && Game.spareShown(B, f)) { const l = Game.spareLegal(B, f); out.push({ type: 'spare', id: 'spare', ok: l.ok, why: l.why, chance: l.chance }); }
     const rooted = pinOf(f);
     out.push({ type: 'advance', id: 'advance', ok: canAdvance(B) && !rooted, why: rooted ? rooted.name : 'Já está colado' });
     const sh = shoveLegal(B, f), wall = !canRetreat(B, f);      // na borda e colado, o mesmo botão empurra (shove: a interface troca nome e ícone)
@@ -590,7 +592,7 @@
   // "Age de novo!" (Agilidade) só depois de golpe, arremesso, movimento, guarda ou segurar: poção, item e habilidade sempre
   // encerram o turno, para os dois lados. Antes qualquer ação podia ganhar a segunda, e beber e bater no mesmo turno acontecia.
   // A troca de arma (#116) também: "gasta um turno para trocar" — com o "Age de novo!", trocar e atirar na mesma vez a tornaria grátis
-  const ENDS_TURN = { item: 1, skill: 1, swap: 1 };
+  const ENDS_TURN = { item: 1, skill: 1, swap: 1, spare: 1 };
   function afterAction(B, f, noExtra, type) {
     if (B.over) return;
     // Garrafa do Contrabandista (relíquia): o primeiro item da luta não gasta o turno — bebe e age de novo, como o "Age de novo!"
@@ -684,6 +686,7 @@
       B.candles = B.candles.filter(k => k.owner !== f.side); B.candles.push({ owner: f.side, cell: f.pos, turns: 4 }); emit(B, { t: 'candle', what: 'lit', side: f.side, cell: f.pos }); return;
     }
     if (sk.kind === 'heal') { const n = Math.round(f.d.hpMax * sk.heal * (1 + f.d.m.magicMul) + f.d.at.int * 0.8); emit(B, { t: 'cast', side: f.side, skill: sk.id }); heal(B, f, n, sk.id); return; }
+    if (sk.snuff) { emit(B, { t: 'cast', side: f.side, skill: sk.id }); Game.vigilSnuff(B, f); return; }      // Sopro Frio contra a chama do rito
     if (sk.kind === 'buff' && sk.cleanse) for (const id of Object.keys(f.status)) if (cleansable(id)) removeStatus(B, f, id);
     if (sk.kind === 'buff' && sk.mpGain) { f.mp = Math.min(f.d.mpMax, f.mp + sk.mpGain); emit(B, { t: 'mana', side: f.side, mp: f.mp }); }
     if (sk.blink) {                                   // Lampejo: de longe aparece colado no oponente; de perto, na ponta da pista (teleporte: não pisa em armadilha)
@@ -793,6 +796,12 @@
         break;
       }
       case 'item': if (trialOf(B, f) && trialOf(B, f).noItems) throw new Error('item ilegal: prova'); useItem(B, f, a.id); break;
+      case 'spare': {                                   // oferecer a desistência: gasta o turno, aceite ou não
+        const l = Game.spareLegal(B, f); if (!l.ok) throw new Error('poupar ilegal: ' + l.why);
+        f.cd.spare = Game.VIGIL.SPARE_CD; const ok = B.rng.chance(l.chance); emit(B, { t: 'spare', side: f.side, ok, chance: l.chance });
+        if (ok) { B.spared = true; endFight(B, 'win'); }
+        break;
+      }
       case 'yield': endFight(B, 'yield'); break;
       default: throw new Error('ação desconhecida: ' + a.type);
     }
@@ -836,6 +845,7 @@
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
     B.cast = (f, sk) => { if (!B.over) castSkill(B, f, sk); };          // a Máscara do Espelho lança a técnica copiada
     B.raiseMinion = (f, frac) => raiseMinion(B, f, frac);              // o Rei da Cova chama os súditos (src/game/king.js)
+    B.endFight = r => endFight(B, r);                                   // a chama apagada encerra o rito (src/game/vigil.js)
     B.candles = []; B.addFlame = (f, n) => addFlame(B, f, n);          // Vigília: velas no chão e a Chama
     // quem começa: maior agilidade (empate: o jogador). A Marca da Caça (src/game/trials.js) faz começar sempre — se os dois têm, volta à agilidade.
     const fp = B.p.d.m.firstMove > 0, fe = B.e.d.m.firstMove > 0;

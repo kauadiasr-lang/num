@@ -177,8 +177,8 @@ section('linhagens', () => {
   const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.world.time = 12;
   ok('rito pede nível', /nível/.test(G.canStartRite(st, 'luz').why || ''));
   st.hero.level = G.RITE_LEVEL; G.addMat(st.hero, 'ess_vamp', 8);
-  ok('Vigília só de dia', G.canStartRite(st, 'luz').ok && !G.canStartRite(st, 'sangue').ok);
-  st.world.time = 22; ok('Sangue só à noite', G.canStartRite(st, 'sangue').ok && !G.canStartRite(st, 'luz').ok);
+  ok('a Vigília começa a qualquer hora (espera o anoitecer no templo); Sangue só à noite', G.canStartRite(st, 'luz').ok && !G.canStartRite(st, 'sangue').ok);
+  st.world.time = 22; ok('à noite os dois ritos abrem', G.canStartRite(st, 'sangue').ok && G.canStartRite(st, 'luz').ok);
   const foe = G.riteFoe(st, 'sangue'); ok('o Conde', foe.name === 'Conde Valdric' && foe.creature === 'vampiro' && foe.grant === 'sangue');
   ok('rito em lugar próprio: cripta (Sangue) e templo (Luz)', foe.place === 'crypt' && G.riteFoe(st, 'luz').place === 'temple');
   G.grantLineage(st, 'sangue'); const h = st.hero;
@@ -2959,11 +2959,18 @@ section('Arma de osso do Rei: a cópia, a queda e o Encantamento Fixo', () => {
   { const gl = fs.readFileSync(path.join(__dirname, '..', 'src/render/gladiator.js'), 'utf8'), bd = fs.readFileSync(path.join(__dirname, '..', 'src/render/body.js'), 'utf8'),
       cb = fs.readFileSync(path.join(__dirname, '..', 'src/scenes/combat.js'), 'utf8');
     ok('Costas: a secundária leva o osso e o encantamento preso (equipLook.alt.bone/ench; na luta, f.altEnchant)',
-      /alt: a \? \{ art: a\.art \|\| a\.cls, t: a\.tier \| 0, bone: !!a\.bone, ench: \(enchants && enchants\[equip\.alt\]\) \|\| null \}/.test(gl) && /if \(e\.alt\) e\.alt\.ench = f\.altEnchant \|\| null/.test(cb));
+      /alt: a \? \{ art: a\.art \|\| a\.cls, t: a\.tier \| 0, bone: !!a\.bone, holy: !!a\.gift, ench: \(enchants && enchants\[equip\.alt\]\) \|\| null \}/.test(gl) && /if \(e\.alt\) e\.alt\.ench = f\.altEnchant \|\| null/.test(cb));
     ok('Costas: os dois desenhos (boneco por código e arte do corpo) pintam a de osso em osso (R.altPup)',
-      /R\.altPup = \(pup, a\) => \(a && a\.bone \? \{ t: pup\.t \|\| 0, equip: \{ bone: true, ench: a\.ench \|\| null \} \} : null\)/.test(gl)
+      /R\.altPup = \(pup, a\) => \(a && \(a\.bone \|\| a\.holy\) \? \{ t: pup\.t \|\| 0, equip: \{ bone: !!a\.bone, holy: !!a\.holy, ench: a\.ench \|\| null \} \} : null\)/.test(gl)
       && /RW\.draw\(c, a\.art, a\.t, R\.altPup\(this, a\), null\)/.test(gl) && /RW\.draw\(c, a\.art, a\.t, R\.altPup\(this, a\), null\)/.test(bd)
-      && !/RW\.draw\(c, a\.art, a\.t, null, null\)/.test(gl + bd)); }
+      && !/RW\.draw\(c, a\.art, a\.t, null, null\)/.test(gl + bd));
+    // pedido do jogador: o cabo do arco nas costas saía entre as pernas. A conta (R.altPose) roda aqui com as pontas de cada arma
+    const src = /R\.altPose = (\(a, x, waist, sh, k, over\) => \{[\s\S]*?\n  \});/.exec(gl), SP = { bow: [-30, 30], spear: [-30, 60], sword: [-13, 36], axe: [-13, 34], dagger: [-12, 22], xbow: [-15, 20] };
+    const pose = src && new Function('R', 'return ' + src[1])({ Weapons: { span: art => SP[art] } });
+    ok('Costas: nenhuma secundária desce abaixo da cintura, e todas aparecem acima do ombro', !!pose && Object.keys(SP).every(art => {
+      const waist = -70, sh = -110, k = 1.28, q = pose({ art, t: 2 }, 0, waist, sh, k, 8), sp = SP[art], bow = art === 'bow';
+      const ys = sp.map(v => q.y + v * k * (bow ? Math.cos(q.rot) : Math.sin(q.rot)));         // no arco o eixo é o y; nas outras, o x
+      return Math.max(...ys) <= waist + 0.01 && Math.min(...ys) <= sh - 8 + 0.01; })); }
 });
 
 section('Arma secundária: espaço, troca que gasta o turno, munição, peças únicas e os oponentes', () => {
@@ -3258,6 +3265,72 @@ section('Vigília: a árvore da Chama, velas, amanhecer e anjo', () => {
   ok('a luta mostra a Chama, as velas, o amanhecer e o plano do oponente', ["case 'flame'", "case 'candle'", "case 'dawn'", "case 'intent'", 'drawCandles(c)', "ev.kind === 'vela'"].every(k => csc.includes(k)) && /dawnTo\(time = 8\)/.test(ar) && /\.cb-flame__p\.on/.test(css) && /\.cb-intent/.test(css));
   ok('as cinco técnicas novas têm som, gesto, cor e palavra próprios', ['l_mark', 'l_lance', 'l_dawn', 'l_candle', 'l_beacon'].every(id => (csc.match(new RegExp(id + ':', 'g')) || []).length >= 3));
   ok('quem já era vigia é avisado uma vez na praça', /hr\.vigilNews/.test(pz) && /delete hr\.vigilNews/.test(pz) && /openSheet\('lin'\)/.test(pz));
+});
+
+// ======================================================================================================================
+section('vigilia2', () => {
+  const V = G.VIGIL;
+  const mk = (o = {}) => { const st = G.newHero({ name: 'Ana', origin: 'humano', styleId: 'muralha', seed: 61 }), h = st.hero; h.level = o.L || 20;
+    h.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 1, def: 3, pre: 2, sor: 1 }, h.level, 'humano'); h.equipment.weapon = o.w === undefined ? 'w_sword_2' : o.w; st.world.time = o.time == null ? 14 : o.time; return st; };
+  const fight = (st, foeDef, o = {}) => { const B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(foeDef), seed: o.seed || 9, foeDef, night: !!o.night }); B.out = []; C.begin(B); C.advance(B); return B; };
+  const duelOf = st => Object.assign({}, G.quickDuels(st)[1], { bag: {} });
+  // ---- o Presente ----
+  let st = mk(), h = st.hero; h.enchants.w_sword_2 = 'profano'; h.runes.w_sword_2 = { id: 'x', g: 1, w: 0 };
+  let r = G.grantGift(st);
+  ok('o Presente consagra a arma da mão e muda o nome', r.id === 'pg_w_sword_2' && h.equipment.weapon === r.id && / do Poupador$/.test(D.item(r.id).name) && D.item(r.id).relic && h.gift === 'given', r);
+  ok('quem tinha Pacto Sombrio passa para a Bênção Solar; a runa vai junto', r.turned && h.enchants[r.id] === 'sagrado' && !h.enchants.w_sword_2 && !!h.runes[r.id] && !h.runes.w_sword_2);
+  ok('não dá duas vezes', G.grantGift(st).already === true && h.equipment.weapon === 'pg_w_sword_2');
+  ok('a consagrada recusa o profano e aceita os outros', !G.canEnchant(st, r.id, 'profano').ok && /Pacto Sombrio/.test(G.canEnchant(st, r.id, 'profano').why) && !/Pacto Sombrio/.test(G.canEnchant(st, r.id, 'fogo').why || ''));
+  ok('não se vende', (g0 => { h.bag.push('pg_w_axe_2'); const sold = G.sell(h, 'pg_w_axe_2'); h.bag.pop(); return !sold && h.gold === g0; })(h.gold));
+  const st2 = mk({ w: 'ob_w_sword_2' }); ok('arma de osso ou punhos: o Presente espera', G.grantGift(st2).pending && st2.hero.gift === 'pending' && G.grantGift(mk({ w: null })).pending);
+  const bad = JSON.parse(JSON.stringify(st)); bad.hero.enchants['pg_w_sword_2'] = 'profano'; const san = G.sanitize(bad);
+  ok('o save guarda a arma, o estado do Presente e os poupados; profano editado à mão vira sagrado', san.hero.equipment.weapon === 'pg_w_sword_2' && san.hero.gift === 'given' && san.hero.enchants.pg_w_sword_2 === 'sagrado'
+    && G.sanitize(Object.assign(mk(), { hero: Object.assign(mk().hero, { spared: 4 }) })).hero.spared === 4);
+  ok('o Rei copia em osso a peça de molde, não a consagrada', G.kingWeapon(h).weapon === 'w_sword_2');
+  // ---- poupar ----
+  let B = fight(st, duelOf(st)); const ch = hp => { B.e.hp = B.e.d.hpMax * hp; return G.spareChance(B); };
+  ok('a chance é baixa e cresce com o dano: cheia 1%, metade 7%, um décimo 20%', Math.abs(ch(1) - 0.01) < 1e-9 && Math.abs(ch(0.5) - 0.07) < 1e-9 && ch(0.1) > 0.2 && ch(0.1) < 0.21);
+  B.e.champion = true; ok('chefe e campeão aceitam metade', Math.abs(ch(0.5) - 0.035) < 1e-9); B.e.champion = false;
+  const plain = fight(mk(), duelOf(mk()));
+  ok('o botão aparece com a arma na mão, e não sem ela', C.options(B, B.p).some(o => o.type === 'spare' && o.ok) && !C.options(plain, plain.p).some(o => o.type === 'spare'));
+  const dk = fight(st, Object.assign(duelOf(st), { creature: 'vampiro' }));
+  ok('criatura sombria não se poupa', C.options(dk, dk.p).some(o => o.type === 'spare' && !o.ok && /sombrias/.test(o.why)));
+  const spareOnce = (seed, hpFrac) => { const b = fight(st, duelOf(st), { seed }); b.e.hp = b.e.d.hpMax * hpFrac; b.turnOf = 'p'; b.turnStarted = true; b.waiting = true; const ev = C.act(b, { type: 'spare', id: 'spare' }); return { b, ev }; };
+  let yes = null, no = null; for (let s = 1; s < 200 && !(yes && no); s++) { const t = spareOnce(s, 0.05); const e = t.ev.find(x => x.t === 'spare'); if (e && e.ok) yes = yes || t; else no = no || t; }
+  ok('aceito: a luta acaba como vitória, sem morte', yes && yes.b.over && yes.b.result === 'win' && yes.b.spared === true && yes.b.e.hp > 0);
+  ok('recusado: gasta o turno e entra em recarga', no && !no.b.spared && no.ev.some(x => x.t === 'spare' && !x.ok) && (no.b.over || !G.spareLegal(no.b, no.b.p).ok));
+  const st3 = mk(); st3.hero.equipment.weapon = 'w_sword_2'; G.grantGift(st3); const rw = G.applyFightResult(st3, yes.b, duelOf(st3), 'win');
+  ok('a vitória poupada conta', st3.hero.spared === 1 && rw.spared === 1 && st3.stats.wins === 1);
+  const a0 = G.fighterFromHero(st3.hero).attrs.agi; st3.hero.spared = 30; const f30 = G.fighterFromHero(st3.hero);
+  ok('cada poupado vale +1 de agilidade, mesmo acima do máximo', f30.attrs.agi === a0 + 29 && f30.spared === 30 && st3.hero.attrs.agi <= G.attrMax(st3.hero.level));
+  ok('e +2% de dano contra criatura sombria (nada contra gente comum)', Math.abs(G.ITEM_RULES.poupados.modDamage({ f: f30, t: { creature: 'vampiro' } }) - 1.6) < 1e-9 && G.ITEM_RULES.poupados.modDamage({ f: f30, t: {} }) === 1 && G.heroXrules(st3.hero).includes('poupados'));
+  // ---- o rito ----
+  st = mk({ time: 14 }); h = st.hero; h.level = 20; const L = D.lineages.luz; for (const m in L.cost) h.mats[m] = L.cost[m];
+  const rite = G.vigilRite(st), waves = [1, 2, 3, 4].map(n => G.vigilWave(st, rite, n));
+  ok('quatro lutas: três sombras e o anjo do amanhecer', waves.slice(0, 3).every(w => w.creature === 'sombra' && !w.grant && !w.night && w.place === 'temple' && w.rules.includes('vigia') && w.quickXp === 0) && waves[3].grant === 'luz' && waves[3].name === 'Seraphiel' && waves[3].look.wings, waves.map(w => w.name));
+  ok('o anjo não se cura (nenhuma técnica de cura): a luta não empata no teto de rodadas', waves[3].skills.every(id => { const sk = D.skills[id]; return sk && sk.kind !== 'heal' && !sk.heal; }));
+  ok('a noite anda de onda em onda até o amanhecer', waves[0].hour > 19 && waves[1].hour > waves[0].hour && waves[2].hour < 5 && waves[3].hour >= 4 && waves[3].hour < 8);
+  B = fight(st, waves[0]); B.out = []; const flames = () => B.out.filter(e => e.t === 'rite_flame');
+  B.p.guard = true; G.vigilSnuff(B); ok('guardando, a chama aguenta', rite.flame === 3 && flames().pop().what === 'held');
+  B.p.guard = false; G.vigilSnuff(B); ok('sem guardar, apaga um pavio', rite.flame === 2 && flames().pop().what === 'lost' && !B.over);
+  G.vigilSnuff(B); G.vigilSnuff(B); ok('sem pavio o rito acaba em derrota', B.over && B.result === 'lose' && B.flameOut === true);
+  let used = 0, turns = 0; for (let s = 1; s <= 12; s++) { const rt = G.vigilRite(st), w = G.vigilWave(st, rt, 1), b = fight(st, w, { seed: s });
+    for (let i = 0; i < 12 && !b.over; i++) { b.p.hp = b.p.d.hpMax; const ev = C.step(b, { type: 'guard', id: 'guard' }); used += ev.filter(e => e.t === 'telegraph' && e.skill === 'vg_snuff').length; turns++; } }
+  ok('a sombra usa o Sopro Frio de verdade, avisado antes', used >= 12, { used, turns });
+  B = fight(st, waves[0]); B.p.hp = B.p.d.hpMax * 0.5; ok('entre as ondas: +20% da vida, sem passar de cheia', Math.abs(G.vigilBreath(st, B) - 0.7) < 1e-6 && (B.p.hp = B.p.d.hpMax, G.vigilBreath(st, B) === 1));
+  const t0 = st.world.time; G.vigilDawn(st); ok('o rito termina às 6 h', st.world.time === 6 && t0 !== 6);
+  st.world.time = 14; B = fight(st, waves[3]); B.over = true; B.result = 'win'; const rw4 = G.applyFightResult(st, B, waves[3], 'win');
+  ok('vencer o anjo desperta a Vigília, paga o material e dá o Presente', rw4.lineage === 'luz' && h.lineage === 'luz' && Object.keys(L.cost).every(m => !h.mats[m]) && rw4.gift && rw4.gift.id === 'pg_w_sword_2' && st.world.time === 6, rw4.gift);
+  const old = mk(); old.hero.lineage = 'luz'; old.hero.level = 25;
+  ok('quem já era da Vigília refaz o rito pelo Presente, sem pagar', G.canRedoVigil(old).ok && G.vigilRite(old).redo === true);
+  B = fight(old, G.vigilWave(old, G.vigilRite(old), 4)); B.over = true; B.result = 'win'; const rwO = G.applyFightResult(old, B, B.foeDef, 'win');
+  ok('e não repete', rwO.gift && rwO.gift.id && !rwO.lineage && !G.canRedoVigil(old).ok);
+  const lost = mk(); for (const m in L.cost) lost.hero.mats[m] = L.cost[m]; B = fight(lost, G.vigilWave(lost, G.vigilRite(lost), 2)); B.over = true; B.result = 'lose'; G.applyFightResult(lost, B, B.foeDef, 'lose');
+  ok('perder no meio: nada de linhagem, o material fica e amanhece', !lost.hero.lineage && Object.keys(L.cost).every(m => lost.hero.mats[m] === L.cost[m]) && lost.world.time === 6 && !lost.hero.gift);
+  // ---- as telas (conferem o código) ----
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), csc = rd('src/scenes/combat.js'), boot = rd('src/boot.js');
+  ok('o jogo carrega as regras e a arte do rito', boot.includes("'src/game/vigil.js'") && boot.includes("'src/render/vigil.js'"));
+  ok('a luta mostra a chama, as velas, o anjo descendo, o botão Poupar e passa de onda', ["case 'rite_flame'", "case 'spare'", 'nextWave()', 'R.VigilArt.brazier', 'R.VigilArt.candleRows', 'dawnTo(7)', "find('spare')"].every(k => csc.includes(k)));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

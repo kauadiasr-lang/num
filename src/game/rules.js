@@ -176,6 +176,8 @@
     f.vowRule = Game.vowRule ? Game.vowRule(hero) : null;          // voto do Juramentado: trava uma ação, como as Provas (src/game/combat.js)
     f.marks = (hero.trials && hero.trials.marks || []).slice();
     f.xrules = Game.heroXrules ? Game.heroXrules(hero) : [];        // maldições que duram dias (a Mordida Real do Rei da Cova, src/game/king.js)
+    // quem poupa (src/game/vigil.js): cada rival poupado vale +1 de agilidade, mesmo acima do teto
+    f.spared = Game.spared ? Game.spared(hero) : 0; if (f.spared) f.attrs.agi += f.spared * Game.VIGIL.AGI;
     Game.finalize(f);
     return Game.applyVitals ? Game.applyVitals(f, hero) : f;      // a vida que sobrou da última luta e o cansaço (src/game/vitals.js)
   };

@@ -83,6 +83,7 @@
     if (!it || it.slot !== 'weapon' || itemId === 'bare') return { ok: false, why: 'Só armas podem ser encantadas.' };
     if (!E) return { ok: false, why: 'Encantamento desconhecido.' };
     if (it.bone) return { ok: false, why: 'Arma de osso do Rei: o encantamento dela é fixo — nem o arcanista mexe.' };
+    if (it.gift && enchId === 'profano') return { ok: false, why: 'A arma consagrada recusa o Pacto Sombrio.' };
     if (!Game.enchantOpen(state, E)) { const dv = Game.tierDiv(E.league); return { ok: false, why: `O arcanista só faz este para quem chegou à divisão ${dv.name} (${D.cityLeagues[dv.city].name}) ou ao nível ${dv.levels[0]}.` }; }
     if (Game.enchantOf(hero, itemId) === enchId) return { ok: false, why: 'Esta arma já tem este encantamento.' };
     const price = Game.enchantPrice(it); if (hero.gold < price) return { ok: false, why: `Faltam ${price - hero.gold} de ouro.` };

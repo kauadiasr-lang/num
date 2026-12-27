@@ -197,6 +197,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     if (Game.sanitizeMount) Game.sanitizeMount(out.hero, h);
     // o Rei da Cova (src/game/king.js): a contagem da noite, a bênção, a revanche da semana e a Mordida Real; saves de antes chegam sem
     if (Game.sanitizeKing) Game.sanitizeKing(out.hero, h);
+    if (Game.sanitizeVigil) Game.sanitizeVigil(out.hero, h);
     const w = s.world || {};
     const contracts = w.contracts && Array.isArray(w.contracts.list) ? { day: Math.round(num(w.contracts.day, 0, 0, 1e6)), list: w.contracts.list.filter(c => c && D.contractTemplates.some(t => t.id === c.tpl)).slice(0, 3).map(c => ({ tpl: c.tpl, n: Math.round(num(c.n, 1, 1, 99)), progress: Math.round(num(c.progress, 0, 0, 999)), state: ['open', 'accepted', 'done', 'claimed'].includes(c.state) ? c.state : 'open', gold: Math.round(num(c.gold, 50, 0, 1e6)), xp: Math.round(num(c.xp, 20, 0, 1e6)) })) } : { day: 0, list: [] };
     out.world = { day: Math.round(num(w.day, 1, 1, 1e6)), time: num(w.time, 8, 0, 23.99), city: cleanId(w.city, valid.city, O.city), weather: WEATHERS.includes(w.weather) ? w.weather : 'clear', contracts,
@@ -487,6 +488,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     st.signature += B.stats.signature; st.counters += B.stats.counters; bump('counters', B.stats.counters); bump('signature', B.stats.signature); bump('ranged', B.stats.ranged);
     if (result === 'win') {
       st.wins++; if (foeDef.quick) st.quickWins++;
+      if (B.spared && Game.onSpared) Game.onSpared(state, rewards);      // poupado conta como vitória, e fica na conta (src/game/vigil.js)
       const rw = Game.rewardFor(hero, foeDef, B), rematch = !foeDef.quick && state.ladder.defeated.includes(foeDef.id);
       rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1) * crowd); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1) * crowd); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
       // o voto do Juramentado (src/game/sublineages.js): lutar preso a ele ensina mais (+20% de experiência)
@@ -564,6 +566,11 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // a vida que sobrou fica para a próxima luta; derrota sai carregado e cansado (src/game/vitals.js)
     if (Game.vitalsAfterFight) rewards.vitals = Game.vitalsAfterFight(state, B, foeDef, result);
     Game.advanceTime(state, 2, { fight: true }); state.world.duelSeq++; Game.refreshWorld(state);
+    // o rito da Vigília acabou (vencido no amanhecer, ou perdido no meio): o Presente, se venceu, e o sol nasce de qualquer jeito
+    if (foeDef.vigil && Game.vigilDawn) {
+      if (result === 'win' && foeDef.vigil.wave === foeDef.vigil.of) rewards.gift = Game.grantGift(state);
+      Game.vigilDawn(state);
+    }
     return rewards;
   };
   Game.claimContract = function (state, idx) { const c = state.world.contracts.list[idx]; if (!c || c.state !== 'done') return null; c.state = 'claimed'; state.hero.gold += c.gold; state.stats.goldEarned += c.gold; const levels = Game.gainXp(state.hero, c.xp); return { gold: c.gold, xp: c.xp, levels }; };

@@ -33,7 +33,7 @@
     wolf: ['rgba(255,190,60,.32)', '#ffb43a', '#7a4a08'], ember: ['rgba(255,110,40,.34)', '#ff6a2a', '#7a1e08'] };       // criaturas da noite (src/game/prowl.js): carniçal, afogado
   // máscaras da Vila (src/game/regions.js): cor de base e o detalhe que diz qual é (Raposa, Corvo, Touro, Lua, Osso)
   const MASK_ART = { raposa: { c: '#e07a3a', ears: true, stripe: '#f6ead6' }, corvo: { c: '#3a3a52', beak: '#2a2a36' }, touro: { c: '#b03a2a', horns: '#efe3c8' },
-    lua: { c: '#efe6cf', dot: '#3a5a8a' }, osso: { c: '#ece2c8', cracks: true } };
+    lua: { c: '#efe6cf', dot: '#3a5a8a' }, osso: { c: '#ece2c8', cracks: true }, sol: { c: '#fff4cf', full: true, rays: '#f2c94c' } };       // sol: o anjo do rito (src/game/vigil.js)
   const EYE_CACHE = new WeakMap();          // atlas → Map(chave → { cv, dots }) — some sozinho quando o atlas sai do cache de corpos
   /** O rosto (célula do atlas, no nível lvl) com a cor das pupilas trocada, pintado uma vez e guardado.
    *  Cada olho = um grupo de branco (pedaços do mesmo olho cortados pela pupila se juntam) na faixa dos olhos (acima da boca,
@@ -626,7 +626,7 @@
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
         if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons) {
           const E = eq.ench && AoB.Data.enchants && AoB.Data.enchants[eq.ench];
-          const w = R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo', E ? { glow: E.glow, id: E.id, t: this.t } : null);
+          const w = R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo', E ? { glow: E.glow, id: E.id, t: this.t } : null, eq.holy);
           if (w && n === 'armB_lo') { w.x *= wx; this._auraW = w; }
         }
         if (n === 'torso') this._torsoGear(c, ctx);
@@ -711,6 +711,7 @@
       const M = MASK_ART[this.look.mask] || MASK_ART.lua, ds = pf.dots;
       let x0 = 1e9, x1 = -1e9, ys = 0; for (const [dx, dy] of ds) { x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); ys += dy; }
       const cx = p.ox + (x0 + x1) / 2, cy = p.oy + ys / ds.length, hw = Math.max(26, (x1 - x0) / 2 + 22), hh = 17;
+      if (M.full) { frame(c, S, T, 'head', () => this._lightFace(c, M, cx, cy, hw, hh)); return; }
       frame(c, S, T, 'head', () => {
         // orelhas da raposa e chifres do touro saem por trás da borda de cima
         c.lineJoin = 'round'; c.strokeStyle = INK; c.lineWidth = 3;
@@ -729,6 +730,22 @@
         if (M.cracks) { c.lineWidth = 1.8; c.beginPath(); c.moveTo(cx - hw * 0.2, cy - hh * 1.0); c.lineTo(cx - hw * 0.05, cy - hh * 0.4); c.lineTo(cx - hw * 0.2, cy - hh * 0.1); c.moveTo(cx + hw * 0.7, cy - hh * 0.3); c.lineTo(cx + hw * 0.55, cy + hh * 0.3); c.stroke(); }
         if (M.dot) { c.fillStyle = M.dot; c.beginPath(); c.arc(cx, cy - hh * 0.75, 4, 0, 6.283); c.fill(); }
       });
+    },
+    /** O rosto de luz de Seraphiel: raios atrás, uma placa lisa da testa ao queixo, dois olhos em fenda acesos e nada de boca. */
+    _lightFace(c, M, cx, cy, hw, hh) {
+      const t = this.t || 0, V = R.VigilArt, w = hw * 0.98, top = cy - hh * 1.7, bot = cy + hh * 3.3, mid = (top + bot) / 2, a0 = c.globalAlpha;
+      if (V) { c.globalAlpha = a0 * (0.75 + Math.sin(t * 2.2) * 0.12); c.drawImage(V.glow(), cx - w * 2.6, mid - w * 2.6, w * 5.2, w * 5.2); c.globalAlpha = a0; }
+      c.lineJoin = 'round'; c.strokeStyle = M.rays; c.lineCap = 'round';
+      for (let k = 0; k < 9; k++) { const a = -Math.PI * (1.02 - k * 0.13), r0 = w * 1.05, r1 = w * (1.45 + (k % 2) * 0.28) + Math.sin(t * 3 + k) * 2;
+        c.lineWidth = k % 2 ? 4 : 6; c.beginPath(); c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.stroke(); }
+      c.lineCap = 'butt'; c.strokeStyle = INK; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(cx - w, cy - hh * 0.5); c.quadraticCurveTo(cx - w * 0.85, top - 6, cx, top - 6); c.quadraticCurveTo(cx + w * 0.85, top - 6, cx + w, cy - hh * 0.5);
+      c.quadraticCurveTo(cx + w * 0.82, cy + hh * 2.4, cx, bot); c.quadraticCurveTo(cx - w * 0.82, cy + hh * 2.4, cx - w, cy - hh * 0.5); c.closePath();
+      c.fillStyle = M.c; c.fill(); c.stroke();
+      c.strokeStyle = M.rays; c.lineWidth = 2.4; c.beginPath(); c.moveTo(cx, top + 2); c.lineTo(cx, cy - hh * 0.5); c.moveTo(cx - w * 0.6, cy + hh * 1.2); c.quadraticCurveTo(cx - w * 0.2, cy + hh * 2.4, cx, bot - 5); c.moveTo(cx + w * 0.6, cy + hh * 1.2); c.quadraticCurveTo(cx + w * 0.2, cy + hh * 2.4, cx, bot - 5); c.stroke();
+      for (const sd of [-1, 1]) { const ex = cx + sd * w * 0.43;          // os olhos: fendas de luz
+        c.fillStyle = 'rgba(255,190,60,.45)'; c.beginPath(); c.ellipse(ex, cy, w * 0.34, hh * 0.52, sd * -0.18, 0, 6.283); c.fill();
+        c.fillStyle = '#ffffff'; c.strokeStyle = '#a86a10'; c.lineWidth = 2; c.beginPath(); c.ellipse(ex, cy, w * 0.24, hh * 0.24, sd * -0.18, 0, 6.283); c.fill(); c.stroke(); }
     },
     /** Auréola da Vigília: anel dourado acima da cabeça (gira com ela). Dois traços, sem sombra borrada (barato no celular). */
     _halo(c, ctx) {
@@ -998,18 +1015,17 @@
         if (this.equip.thr) this._thrArt(c, J);
         if (this.equip.alt) this._altArt(c, J);
         if (this.style === 'danca') { const pts = [[nk[0] - 6, nk[1] + 12], [nk[0] - 34, nk[1] + 28 + sw], [nk[0] - 58, nk[1] + 52 - sw * 0.6], [nk[0] - 76, nk[1] + 84 + sw * 1.4]]; for (const [lw, col] of [[34, INK], [24, '#7fc6ff']]) for (let i = 0; i < 3; i++) { c.strokeStyle = col; c.lineWidth = lw * (1 - i * 0.22); c.lineCap = 'round'; c.beginPath(); c.moveTo(pts[i][0], pts[i][1]); c.lineTo(pts[i + 1][0], pts[i + 1][1]); c.stroke(); } }
-        if (this.champion) { const n = [nk[0] - 18, nk[1] + 14]; fs(c, smooth([[n[0], n[1]], [n[0] - 40 - sw, n[1] + 70], [n[0] - 36 - sw, n[1] + 190], [n[0] + 10, n[1] + 176], [n[0] + 12, n[1] + 70]]), '#8a1f28', 4); }
+        if (this.champion) { const n = [nk[0] - 18, nk[1] + 14]; fs(c, smooth([[n[0], n[1]], [n[0] - 40 - sw, n[1] + 70], [n[0] - 36 - sw, n[1] + 190], [n[0] + 10, n[1] + 176], [n[0] + 12, n[1] + 70]]), this.look.cape || '#8a1f28', 4); }
       });
     },
 
-    /** Arma secundária nas costas (#116), no quadro do tronco: o cabo no meio das costas e a ponta saindo por cima do ombro de trás,
-     *  como se leva uma besta ou um segundo arco a tiracolo. O rival lê o que vem antes da troca. A escala sai do quadro do tronco
+    /** Arma secundária nas costas (#116), no quadro do tronco: rente às costas, da cintura para cima, a ponta saindo por cima do
+     *  ombro de trás (R.altPose, em render/gladiator.js). O rival lê o que vem antes da troca. A escala sai do quadro do tronco
      *  (U) para a das armas na mão (WS): o mesmo desenho, do mesmo tamanho, só que pendurado. */
     _altArt(c, J) {
       const RW = R.Weapons, a = this.equip.alt; if (!RW || !a || !RW.has(a.art, a.t)) return;
-      const sb = J.shB, k = R.WS / U, bowish = a.art === 'bow' || a.art === 'sopro';
-      c.save(); c.translate(sb[0] + 14, sb[1] + (bowish ? 120 : 150));
-      c.rotate(bowish ? -0.35 : -Math.PI / 2 - 0.42); c.scale(k, k);
+      const k = R.WS / U, q = R.altPose(a, J.shB[0] + 78, J.pelvis[1] - 60, J.shB[1], k, 40);
+      c.save(); c.translate(q.x, q.y); c.rotate(q.rot); c.scale(k, k);
       RW.draw(c, a.art, a.t, R.altPup(this, a), null);         // de osso nas costas continua de osso (R.altPup)
       c.restore();
     },

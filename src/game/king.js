@@ -82,7 +82,7 @@
     const id = hero.equipment && hero.equipment.weapon, it = id && Game.item(id);
     if (!it || it.slot !== 'weapon') return { weapon: `w_fist_${Game.tierOf(K.LEVEL)}`, enchant: null, rune: null, runeFull: null, from: null };
     const r = Game.runeOf ? Game.runeOf(hero, id) : null;
-    return { weapon: it.bone ? it.boneOf : id, enchant: Game.enchantOf ? Game.enchantOf(hero, id) : null, rune: r ? { id: r.id, g: Game.runeGrade(r) } : null,
+    return { weapon: it.bone ? it.boneOf : it.gift ? it.giftOf : id, enchant: Game.enchantOf ? Game.enchantOf(hero, id) : null, rune: r ? { id: r.id, g: Game.runeGrade(r) } : null,
       runeFull: r ? { id: r.id, g: r.g | 0, w: r.w | 0 } : null, from: id };
   };
 

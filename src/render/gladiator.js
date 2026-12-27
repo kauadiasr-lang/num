@@ -92,6 +92,7 @@
     guard: (t) => { const br = breathe(t * 1.5); return { lean: 0.12, crouch: 3.5, fx: 9, fy: -6 - br * 0.8, wa: -1.55, bx: 17, by: 0 - br * 0.6, shield: 1, stance: 15, glow: 0, breath: br * 0.6 }; },
     hurt: (t) => { const k = 1 - clamp(t / 0.34, 0, 1); return { lean: -0.38 * k, ox: -7 * k, fx: 6, fy: 11, wa: -0.2, tilt: -0.3 * k, flash: k, crouch: 2 * k }; },
     dodge: (t) => { const k = Math.sin(clamp(t / 0.4, 0, 1) * Math.PI); return { lean: -0.32 * k, ox: -13 * k, oy: -7 * k, fx: 8, fy: 4, wa: -0.4, crouch: -1 * k, tilt: -0.1 * k }; },
+    kneel: (t) => { const k = easeOutCubic(clamp(t / 0.6, 0, 1)), br = breathe(t); return { lean: 0.34 * k, tilt: 0.2 * k, crouch: 2 + 15 * k, fx: 10, fy: 14 + 10 * k + br * 0.5, bx: 4, by: 20, wa: 1.25 * k, stride: 11 * k }; },
     stun: (t) => ({ lean: 0.2, tilt: Math.sin(t * 9) * 0.22, fx: 6, fy: 16, bx: 3, by: 17, wa: 0.4, crouch: 2 }),
     // curvado sobre o chão, as mãos lá embaixo, a cabeça subindo e descendo (o carniçal comendo na estrada: src/scenes/prowl.js).
     // A primeira versão (lean 0,46, crouch 6, mãos na altura do peito) parecia alguém de pé em cima da carniça: comparadas 4 variações
@@ -313,6 +314,7 @@
       const sh = P.shake ? (Math.random() - 0.5) * P.shake : 0;
       c.save(); c.translate(wx + sh, this.y); c.scale(face * sc, sc);
       this._shadow(c, P);
+      if (this.lift) c.translate(0, -this.lift / sc);       // descendo do céu: a sombra fica no chão
       c.translate(P.ox, P.oy);
       if (P.rot) { c.translate(0, -4); c.rotate(P.rot); c.translate(0, 4); }
       this._body(c, P, B);
@@ -438,8 +440,8 @@
     _back(c, P, o, Wp) {
       const b = Wp(-8.5 * o.tk, -17), sw = Math.sin(this.t * 4.2 + this.x * 0.02) * 2.2;
       // secundária pendurada nas costas (#116); o desenho do usuário faz o mesmo em render/body.js (_altArt)
-      { const RW = R.Weapons, a = this.equip.alt; if (RW && a && RW.has(a.art, a.t)) { const bw = a.art === 'bow' || a.art === 'sopro';
-        c.save(); c.translate(b.x, b.y + (bw ? 4 : 10)); c.rotate(P.lean + (bw ? -0.35 : -Math.PI / 2 - 0.42)); c.scale(WS, WS); RW.draw(c, a.art, a.t, R.altPup(this, a), null); c.restore(); } }
+      { const RW = R.Weapons, a = this.equip.alt; if (RW && a && RW.has(a.art, a.t)) { const waist = Wp(-1, -4), q = R.altPose(a, waist.x, waist.y, b.y - 9, WS, 8);
+        c.save(); c.translate(q.x, q.y); c.rotate(P.lean + q.rot); c.scale(WS, WS); RW.draw(c, a.art, a.t, R.altPup(this, a), null); c.restore(); } }
       if (this.equip.cls === 'bow' || this.style === 'predador') {
         c.save(); c.translate(b.x, b.y); c.rotate(P.lean - 0.45);
         c.fillStyle = INK; c.beginPath(); c.roundRect(-5.2, -4, 10.4, 25, 3); c.fill(); c.fillStyle = '#6a4a2e'; c.beginPath(); c.roundRect(-4, -3, 8, 23, 2.4); c.fill(); c.fillStyle = shade(o.tint, 0.05); c.fillRect(-4, 4, 8, 3.4);
@@ -805,7 +807,18 @@
   R.beardBase = i => { i = i | 0; const L = AoB.Data.beards; return i < 3 ? i : ((L && L[i]) || {}).base | 0; };
   /** O "boneco" que R.Weapons.draw lê para a secundária nas costas: só a de osso precisa (pinta em osso, pedras na cor do
    *  encantamento preso); as outras seguem paradas como antes (null). */
-  R.altPup = (pup, a) => (a && a.bone ? { t: pup.t || 0, equip: { bone: true, ench: a.ench || null } } : null);
+  /** Onde pendurar a secundária nas costas: a tiracolo, em diagonal. A ponta de BAIXO fica escondida atrás do tronco, acima da
+   *  cintura: antes o cabo (ou a ponta do arco) descia até o meio das pernas, e o jogador viu duplo sentido. A de cima sai por
+   *  trás do ombro de trás, pelo menos `over` acima dele (arma curta fica alta nas costas; a comprida apoia na cintura). Quem
+   *  chama dá, nas unidades dele: x (o meio das costas), waist e sh (altura da cintura e do ombro de trás) e k (unidade de arma →
+   *  unidade de quem chama). */
+  R.altPose = (a, x, waist, sh, k, over) => {
+    const sp = R.Weapons.span(a.art, a.t), bow = a.art === 'bow' || a.art === 'sopro', lean = bow ? 0.45 : sp[1] - sp[0] > 75 ? 0.75 : 0.55;   // rad: a ponta pende para trás (a lança, mais deitada: não passa tanto da cabeça)
+    const rot = bow ? -lean : -Math.PI / 2 - lean, len = (sp[1] - sp[0]) * k, low = Math.min(waist, sh - over + len * Math.cos(lean));
+    const d = sp[0] * k;      // no arco o eixo é o y (sp[0] é a ponta de CIMA); nas outras é o x (sp[0] é o cabo)
+    return bow ? { rot, x: x + d * Math.sin(-rot), y: low + d * Math.cos(rot) } : { rot, x: x - d * Math.cos(rot), y: low - d * Math.sin(rot) };
+  };
+  R.altPup = (pup, a) => (a && (a.bone || a.holy) ? { t: pup.t || 0, equip: { bone: !!a.bone, holy: !!a.holy, ench: a.ench || null } } : null);
   R.equipLook = function (equip, enchants, runes) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
     const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged), a = it(equip.alt);
@@ -814,8 +827,9 @@
       ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes),
       // secundária (#116): pendurada nas costas, o rival vê o que vem. bone/ench: a arma de osso do Rei continua de osso nas costas
       // (pedido do jogador: "o martelo de osso, se nas costas, volta a ficar normal" — o desenho das costas não sabia do osso)
-      alt: a ? { art: a.art || a.cls, t: a.tier | 0, bone: !!a.bone, ench: (enchants && enchants[equip.alt]) || null } : null,
-      bone: !!(w && w.bone) };     // cópia de osso do Rei da Cova: src/render/weapons.js pinta em osso (raio roxo no Trovão)
+      alt: a ? { art: a.art || a.cls, t: a.tier | 0, bone: !!a.bone, holy: !!a.gift, ench: (enchants && enchants[equip.alt]) || null } : null,
+      bone: !!(w && w.bone),      // cópia de osso do Rei da Cova: src/render/weapons.js pinta em osso (raio roxo no Trovão)
+      holy: !!(w && w.gift) };    // o Presente do Poupador: marfim, ouro e a runa
   };
   /** runes: hero.runes (peça → runa) ou a lista de um rival ([{ id, g }]). Vira só "tem runa anã / élfica": a anã brilha na placa do
    *  cinto, a élfica na arma (o desenho não muda por runa: o que importa na luta é o efeito, com cor e som próprios). */

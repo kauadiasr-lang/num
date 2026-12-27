@@ -105,6 +105,7 @@
   // ---------- dica de derrota: a causa mais provável, medida pela própria luta ----------
   function defeatTip(B, state, foe, rw) {
     const s = B.stats, hero = state.hero;
+    if (B.flameOut) return { icon: 'flame', text: 'Quando a sombra puxar o ar, Guarde: a chama só se apaga se o Sopro Frio passar. Atordoar também corta o sopro.' };
     // prova de Gorkhal: a dica é a da regra (o que a prova pede), não a genérica
     if (foe && foe.trial && D.trialMasters[foe.trial]) return { icon: D.trialMasters[foe.trial].icon, text: D.trialMasters[foe.trial].tip };
     // entrou ferido: a vida fica de uma luta para a outra (src/game/vitals.js), então essa é a primeira coisa a dizer
@@ -131,7 +132,7 @@
       const { state, foe, B, rewards: rw, result } = r, win = result === 'win', [title, sub] = RESULT_TEXT[result] || RESULT_TEXT.lose;
       const hero = state.hero, body = el('div', { class: `res res--${win ? 'win' : 'lose'}` });
       const trialSub = foe.trial ? (win ? 'O mestre bate no peito duas vezes. É o jeito orc de dizer "bom".' : (B.foeDef && B.foeDef.trialRule && B.foeDef.trialRule.maxRounds && B.round > B.foeDef.trialRule.maxRounds ? 'A caça escapou. O mestre já está esperando a próxima tentativa.' : 'O mestre cruza os braços. Tentar de novo não custa nada.')) : null;
-      body.append(el('div', { class: 'res__head' }, el('h2', { class: 'res__title' }, foe.trial && win ? 'Prova vencida' : title), el('p', { class: 'res__sub' }, trialSub || (win ? (foe.defeat || sub) : sub))));
+      body.append(el('div', { class: 'res__head' }, el('h2', { class: 'res__title' }, foe.trial && win ? 'Prova vencida' : title), el('p', { class: 'res__sub' }, trialSub || (B.flameOut ? 'A chama do rito se apagou.' : win ? (foe.defeat || sub) : sub))));
       const stat = (label, icon) => { const b = el('b', null, '0'); return { b, node: el('div', { class: 'res__stat' }, el('span', { html: AoB.Icons.svg(icon, 20) }), b, el('small', null, label)) }; };
       const grid = el('div', { class: 'res__grid' }); const counters = [];
       const add = (label, icon, val, o = {}) => { const s = stat(label, icon); grid.append(s.node); counters.push({ s, val, o }); };
@@ -139,6 +140,16 @@
       else if (!foe.noPenalty) add('Ouro perdido', 'coin', rw.penalty, { fmt: n => '−' + Math.round(n) });
       if (win && rw.renown) add('Renome', 'flag', rw.renown.total, { fmt: n => '+' + Math.round(n) });
       add('Rodadas', 'hourglass', B.round, {}); add('Dano causado', 'sword', B.stats.damageDealt, {});
+      // o Presente do Poupador (src/game/vigil.js): a arma consagrada, ou o aviso de que ele espera
+      if (rw.gift && rw.gift.id && D.item(rw.gift.id)) { const it = D.item(rw.gift.id);
+        body.append(el('div', { class: 'res__drop rar--legend res__lin', style: { '--rc': '#f2c94c' } }, el('span', { class: 'item__ico', html: AoB.Icons.item(it, 30) }),
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Presente do Poupador: ${it.name}`), el('div', { class: 'item__meta' }, 'Na luta, o botão Poupar oferece ao rival a chance de desistir. Cada poupado vale agilidade e força contra criaturas sombrias.'),
+            rw.gift.turned ? el('div', { class: 'item__meta' }, 'O Pacto Sombrio que estava nela virou Bênção Solar.') : null))); }
+      else if (rw.gift && rw.gift.pending) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('sun', 20) }), el('div', null, 'O Presente do Poupador espera por você: empunhe uma arma (punhos e ossos não recebem a luz) e receba na Ficha, aba Linhagem.')));
+      // poupou: o bônus que ficou é a notícia desta luta; antes dos números, para aparecer também no celular
+      if (rw.spared) { const V = AoB.Game.VIGIL;
+        body.append(el('div', { class: 'res__drop rar--rare', style: { '--rc': '#e8c35a' } }, el('span', { class: 'item__ico', html: AoB.Icons.svg('hand', 26) }), el('div', { class: 'grow' },
+          el('div', { class: 'item__name' }, `Poupado (${rw.spared} no total)`), el('div', { class: 'item__meta' }, `+${rw.spared * V.AGI} de agilidade e +${Math.round(rw.spared * V.DARK_DMG * 100)}% de dano contra criaturas sombrias.`)))); }
       body.append(grid);
       // estudo do rival (src/game/arena.js): a derrota na escada deixa uma marca para a revanche; a tela diz quanto ela vale
       if (rw.study) { const S = AoB.Game.ARENA.STUDY, n = rw.study;
@@ -259,7 +270,8 @@
         body.append(el('div', { class: 'res__drop rar--epic', style: { '--rc': C.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(R.icon, 26), style: { color: C.color } }),
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${R.name} cresceu: grau ${D.runeGrades[gr.g]}`), el('div', { class: 'item__meta' }, `${it ? it.name + ' · ' : ''}${R.desc(gr.g)}`)))); }
       for (const tpl of rw.contractsDone) { const t = D.contractTemplates.find(x => x.id === tpl); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('scroll', 20) }), el('div', null, el('b', null, 'Contrato cumprido: '), t ? t.name : '', el('div', { class: 'item__meta' }, 'Resgate a recompensa no Quadro da Cidade.')))); }
-      if (!win && r.foe && r.foe.grant) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('drop', 20) }), el('div', null, 'O rito falhou, mas as Essências continuam com você. Tente de novo quando quiser.')));
+      if (!win && r.foe && (r.foe.grant || r.foe.vigil)) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('drop', 20) }), el('div', null,
+        r.foe.vigil && r.foe.vigil.rite.redo ? 'O rito falhou. Refaça quando quiser, no Mercado Arcano.' : 'O rito falhou, mas as Essências continuam com você. Tente de novo quando quiser.')));
       // Pistola de Pederneira (src/game/regiontools.js): o tiro saiu (ou a pólvora molhou) — só recarrega dormindo num quarto
       if (rw.gunFired) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('pistol', 20) }), el('div', null, 'A pistola está vazia. Pólvora e bala nova só num quarto: durma na taverna (a rua não serve).')));
       if (!win) { const tip = defeatTip(B, state, foe, rw); body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg(tip.icon, 20) }), el('div', null, tip.text))); }

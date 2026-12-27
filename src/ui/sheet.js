@@ -60,6 +60,11 @@
     if (hero.linPoints > 0 && (!L.points || (S && !S.points))) out.push(UI.chip(L.points ? 'star' : L.icon, hero.linPoints + ' de linhagem', 'chip--gold'));
     return out;
   }
+  /** Quantos já foram poupados (src/game/vigil.js): o bônus não mora em atributo nenhum, então a Ficha mostra. */
+  function spareChip(hero) {
+    const n = Game.spared ? Game.spared(hero) : 0; if (!n) return null;
+    return UI.chip('hand', `${n} poupado${n > 1 ? 's' : ''}`, 'chip--gold', `+${n * Game.VIGIL.AGI} de agilidade e +${Math.round(n * Game.VIGIL.DARK_DMG * 100)}% de dano contra criaturas sombrias.`);
+  }
   P.sheet = function (tab) {
     const state = Run.state, hero = state.hero, h = UI.open({ id: 'sheet', title: hero.name, icon: 'crown', width: '46rem', body: el('div'), cls: 'panel--tall' });
     const head = () => {
@@ -68,7 +73,7 @@
       const C = D.cultureOf(hero.origin, hero.culture), rn = Game.renownTier(hero.renown || 0);
       return el('div', { class: 'stack sheet-head' }, el('div', { class: 'row wrap' }, UI.chip('star', 'Nível ' + hero.level), C ? UI.chip(C.icon, `${C.name}`, '', `${C.passive.name}: ${C.passive.desc}`) : UI.chip(D.origins[hero.origin].icon, D.origins[hero.origin].name), st ? UI.chip(st.icon, st.name) : null, P.coin(hero.gold),
         UI.chip(rn.tier.icon, `${rn.tier.name} · ${hero.renown || 0}`, rn.i >= 3 ? 'chip--gold' : '', 'Renome (aba Fama)'),
-        hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, ...linChips(hero), hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
+        hero.unspent > 0 ? UI.chip('plus', hero.unspent + ' ponto(s) de atributo', 'chip--gold') : null, hero.stylePoints > 0 ? UI.chip('book', hero.stylePoints + ' de estilo') : null, ...linChips(hero), spareChip(hero), hero.rested > 0 ? UI.chip('bed', 'Descansado ×' + hero.rested) : null), xpb);
     };
     const draw = () => {
       const tabs = UI.tabs([
@@ -83,7 +88,7 @@
     function attrsTab(redraw) {
       const d = derived(hero), box = el('div', { class: 'grid cols-2 sheet-grid' }), col = el('div', { class: 'stack' }), stats = el('div', { class: 'stack' });
       for (const k of D.attrs) {
-        const row = el('div', { class: 'stat-row', 'data-tip': D.attrHints[k] }, el('span', null, D.attrNames[k]), el('span', { class: 'row' }, el('b', null, String(hero.attrs[k])),
+        const row = el('div', { class: 'stat-row', 'data-tip': D.attrHints[k] }, el('span', null, D.attrNames[k]), el('span', { class: 'row' }, el('b', null, k === 'agi' && Game.spared && Game.spared(hero) ? `${hero.attrs[k]} +${Game.spared(hero) * Game.VIGIL.AGI}` : String(hero.attrs[k])),
           hero.unspent > 0 ? UI.btn('', { variant: 'ghost', cls: 'btn--sm btn--icon', icon: 'plus', sfx: 'none', tip: `Gastar 1 ponto em ${D.attrNames[k]}`, disabled: hero.attrs[k] >= Game.attrMax(hero.level), why: `No nível ${hero.level} um atributo vai até ${Game.attrMax(hero.level)}. Cada nível acima do 30 sobe esse teto em 2.`, onClick: () => { if (Game.spendAttr(hero, k)) { AoB.Audio.play('ui_tick', { rate: 1.3 }); AoB.Audio.play('buff', { vol: 0.35 }); Run.save(); redraw(); } } }) : null));
         col.append(row);
       }

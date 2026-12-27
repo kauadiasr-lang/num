@@ -1514,7 +1514,7 @@ lia como um símbolo sem sentido. O estilo continua na barra de recurso, e os ca
 ### 4.55 Vigília, parte 1: a árvore da Chama
 
 A árvore de 6 nós da Vigília saía dos pontos de linhagem e só somava bônus. A nova tem pontos próprios, um recurso próprio e três
-caminhos que se jogam de jeitos diferentes. (Partes 2 e 3, o rito noturno com o anjo e a Ordem, ficam para depois.)
+caminhos que se jogam de jeitos diferentes. (A parte 2 está em 4.56; a Ordem, parte 3, fica para depois.)
 
 **Chama** (0 a 5, começa em 1). Guardar acende uma; apanhar acende no máximo uma por rodada. Cada Chama dá +3% no dano e −3% no
 que se leva. As técnicas gastam Chama, então há a escolha entre segurar o bônus e usar a técnica.
@@ -1551,6 +1551,40 @@ quebrava em duas ou três e tapava as pernas dos lutadores e a vela).
 
 A meta era dar identidade sem passar do topo anterior. Os bots não jogam os Olhos da Vigília como uma pessoa jogaria (não mudam a
 jogada ao ler o plano), então a Lanterna na mão de um jogador atento tende a render mais que o medido.
+
+### 4.56 Vigília, parte 2: o rito que atravessa a noite e o Presente do Poupador
+
+**O rito** (`src/game/vigil.js`) custa 8 Essências Vampíricas, gastas só na vitória. São quatro lutas separadas, ligadas pela cena:
+três sombras (anoitecer, meia-noite, madrugada) e, ao amanhecer, Seraphiel. A vida passa de uma luta para a outra (+20% entre
+elas). Há uma **chama de 3 pavios**: as sombras usam o *Sopro Frio*, avisado um turno antes; Guardar protege, Atordoar
+interrompe, e sem pavio o rito acaba. Cada onda vencida acende uma fileira de velas. No fim o relógio vai para as 6 h. Quem já
+era da Vigília refaz o rito sem pagar, para receber o Presente.
+
+**Seraphiel** desce com o nascer do sol, com asas e máscara de luz. Na metade da vida abre as asas (barreira e Santuário).
+Vencida, ela se curva e sobe: não morre. Ela **não tem cura**: na primeira versão tinha, e um herói de defesa empatava no teto de
+60 rodadas e perdia o rito.
+
+**Presente do Poupador:** a arma da mão vira a versão consagrada (marfim e ouro, runa na lâmina), levando encantamento e runa de
+ferreiro. Pacto Sombrio vira Bênção Solar, e a arma consagrada passa a recusá-lo; os demais encantamentos continuam livres. Sem
+arma que possa receber (punhos, osso do Rei), o Presente fica guardado.
+
+- **Poupar** (só com a arma na mão) gasta o turno e tem recarga de 2. A chance é baixa: vida cheia 1%, metade 7%, um quinto 16%,
+  um décimo 20%; chefe e campeão, metade disso. O botão mostra a chance.
+- Cada poupado dá ao herói, para sempre, **+1 de agilidade** (passa do máximo) e **+2% de dano contra criaturas sombrias**.
+- Criaturas sombrias e ritos não podem ser poupados.
+
+**Equilíbrio do rito** (bots jogando as quatro lutas seguidas, 40 por linha; "hábil" sempre guarda no sopro, "médio" lembra 2 de
+cada 3 vezes):
+
+| | nível 8 | nível 16 | nível 28 | nível 45 |
+| --- | --- | --- | --- | --- |
+| hábil, pior a melhor estilo | 98–100% | 100% | 100% | 57–100% |
+| médio, pior a melhor estilo | 83–100% | 95–100% | 93–100% | 48–98% |
+
+Antes de tirar a cura do anjo, a Muralha hábil fazia 0% no nível 28. Quem ignora o aviso do sopro perde quase sempre nas ondas.
+
+**Armas nas costas:** arco, lança e outras secundárias passaram a ficar na diagonal, com a ponta atrás do ombro e nada abaixo da
+cintura (antes o braço de baixo do arco aparecia entre as pernas). Há um teste para isso em `tests/verify.js`.
 
 ## 5. Arquitetura técnica
 

@@ -44,6 +44,7 @@
     let P, B, hero, foe, pu, arena, fx, w = 960, h = 540, L = { x0: 0, cell: 0, gy: 0, sc: 1 };
     let hudY = 0, hudYT = -9, lastCast = { side: null, t: -9 };          // base dos painéis de vida na tela (para os textos não sumirem atrás deles)
     let bossIntro = false, bossT = 0, letterbox = null;
+    let riteFx = null;                       // rito da Vigília (src/game/vigil.js): pavios na tela, fileiras de velas e a descida do anjo
     let queue = [], wait = 0, waitFor = null, phase = 'intro', introT = 0, impacted = false, time = 0, cam = { z: 1.07, x: 480 }, hud = {}, disp, busyUntilIdle = false, endT = 0, preview = null, tele = null, hitCount = 0, lastHitAt = -9;
     const cleanups = [];
 
@@ -70,7 +71,8 @@
         rain: (state.world || {}).weather === 'rain' && !P.foe.cave, indoor: !!P.foe.cave });   // chuva molha a pólvora; covil é lugar fechado (Espelho Solar)
       const league = D.leagues[P.foe.league || 0], city = D.cities[state.world.city];
       // hora e tempo do mundo: lutar às 22h numa noite de chuva é lutar no escuro, com tochas, areia molhada e trovão
-      const wd = state.world || {}, night = wd.time >= 20 || wd.time < 6;
+      // no rito a hora é a da onda (do anoitecer ao amanhecer), não a do relógio; o anjo chega com o céu limpo
+      const vg = P.foe.vigil, wd = vg ? Object.assign({}, state.world, { time: P.foe.hour }, P.foe.weatherClear ? { weather: 'clear' } : {}) : state.world || {}, night = wd.time >= 19 || wd.time < 6;
       // lutas fora da arena: clareira na mata (Floresta; no Coração, corrompida), a rua da cidade (vampiro na praça), a cripta do
       // Ritual de Sangue ou o templo da Vigília — sem plateia
       const wild = !!P.foe.place;
@@ -80,13 +82,14 @@
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
       const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(lookOf(f, isHero), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
+      riteFx = vg ? { wave: vg.wave, of: vg.of, rows: vg.wave - 1, fresh: 1, flame: vg.rite.flame, max: Game.VIGIL.FLAME, hurt: 0, drop: vg.wave === vg.of ? 0 : -1, dawned: false, won: false } : null;
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null, candles: [] };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
       // trilha pelo lugar: o Coração corrompido, campeões, a rua do vampiro, a cripta, o templo, a mata; na arena, rodízio de três temas
       // entrada de chefe (chefe da cidade e a final): a primeira vez na sessão é uma cena: faixas de cinema, a arquibancada some num
       // murmúrio, um tambor, e só no cartão de título a música dele entra do primeiro compasso. Na revanche ou no "tentar de novo",
       // entra direto (o jogador já viu)
-      bossIntro = !!(P.foe.boss || P.foe.final) && !SEEN_BOSS.has(P.foe.id); if (bossIntro) SEEN_BOSS.add(P.foe.id);
+      bossIntro = !vg && !!(P.foe.boss || P.foe.final) && !SEEN_BOSS.has(P.foe.id); if (bossIntro) SEEN_BOSS.add(P.foe.id);
       const pl = P.foe.place; if (bossIntro) AoB.Music.stop(0.6); else AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' || pl === 'cave' ? 'combat_crypt' : pl === 'temple' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
       AoB.Music.prefetch('victory'); AoB.Music.prefetch('defeat');   // a vinheta do fim sai na hora
       // cripta: só o crepitar baixo das velas e uma corrente de ar; ao ar livre (mata, rua, templo): pássaros, grilos, vento e chuva da hora
@@ -100,7 +103,7 @@
       // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
       phase = 'intro'; introT = 0; arena.roar(0.6);
       // investida (foeDef.charged): a legenda diz por que ele bate primeiro, mesmo quando quem cria a luta não escreveu intro
-      const intro = AoB.Engine.sceneParams && (P.foe.intro || (P.foe.charged ? `${P.foe.name} chega correndo e golpeia antes de você firmar o pé.` : '')); if (intro) UI.caption(intro);
+      const intro = AoB.Engine.sceneParams && (P.foe.intro || (P.foe.charged ? `${P.foe.name} chega correndo e golpeia antes de você firmar o pé.` : '')); if (intro) UI.caption(intro, 'is-low');
       // árvore sorteada (zumbi, vampiro): uma legenda curta depois da entrada, para quem não viu cartão (o morto vem correndo)
       if (Game.foeTreeLine && P.foe.treeKind) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(Game.foeTreeLine(P.foe)); }, intro ? 2600 : 400);
       if (ff.study) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(`Estudo do rival ${ff.study}/${Game.ARENA.STUDY.max}: você já viu ${ff.name} lutar`); }, intro ? 2600 : 400);
@@ -113,7 +116,10 @@
         bossT = g.setTimeout(() => { if (!hud.root) return;
           AoB.Music.play('boss'); AoB.Audio.play('title_hit', { vol: 1 }); AoB.Audio.play('cheer', { vol: 0.7 }); AoB.Audio.ambience({ amb_crowd: 0.55 }); arena.roar(1); AoB.Engine.shake(0.35); AoB.Engine.punchZoom(0.8);
           UI.banner(P.foe.name, `${P.foe.final ? 'A final' : 'Chefe de ' + city.name} · ${P.foe.title || ''}${edgeSub}`, { kind: 'crimson', ms: 2300 }); }, 1300);
-      } else UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : 'whistle' });
+      } else if (riteFx && riteFx.drop === 0) {      // o anjo: primeiro o sol, depois ela, e só então o nome
+        pu.e.lift = 300 * L.sc; AoB.Audio.play('drum_deep', { vol: 0.8, rate: 0.7 });
+        bossT = g.setTimeout(() => { if (hud.root) UI.banner(P.foe.name, P.foe.title + edgeSub, { kind: 'gold', ms: 2100, sound: 'fanfare_boss' }); }, 2000);
+      } else UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : riteFx ? 'owl' : 'whistle' });
       if (!wild && !bossIntro) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
       if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, act: doAction };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
@@ -159,12 +165,22 @@
       mid.append(round, dist, tel);
       // prova de Gorkhal: a regra fica escrita no topo a luta inteira (o botão travado repete o motivo)
       const trial = P.foe.trialRule ? el('div', { class: 'cb-trial', role: 'status' }) : null; if (trial) { mid.append(trial); root.classList.add('cb--trial'); }
+      // rito da Vigília: a chama fica escrita no topo (no celular o braseiro pode sair do quadro)
+      const rite = riteFx ? el('div', { class: 'cb-trial cb-rite', role: 'status' }) : null; if (rite) mid.append(rite);
       const top = el('div', { class: 'cb-top' }, pp.root, mid, pe.root);
       const bar = el('div', { class: 'cb-bar', hidden: true });
       root.append(top, bar); doc.getElementById('hud').append(root);
-      hud = { root, pp, pe, round, dist, tel, bar, trial };
+      hud = { root, pp, pe, round, dist, tel, bar, trial, rite };
       if (trial) setTrialPill(1);
+      if (rite) setRitePill();
       syncAll(true);
+    }
+    function setRitePill(hit) {
+      const box = hud.rite; if (!box) return; const v = riteFx;
+      box.setAttribute('aria-label', `Chama do rito: ${v.flame} de ${v.max}. ${v.wave < v.of ? `Onda ${v.wave} de ${v.of - 1}` : 'Amanhecer'}`);
+      box.innerHTML = ''; box.append(el('span', null, v.wave < v.of ? `Onda ${v.wave}/${v.of - 1} · Chama` : 'Amanhecer · Chama'));
+      for (let i = 0; i < v.max; i++) box.append(el('i', { class: 'cb-flame__p' + (i < v.flame ? ' on' : ''), html: AoB.Icons.svg('flame', 15) }));
+      if (hit) { box.classList.remove('is-hit'); void box.offsetWidth; box.classList.add('is-hit'); }
     }
     function syncSide(side, first) {
       { const dd = disp[side]; if (dd) puppetOf(side).fear = dd.hp > 0 && dd.hp / Math.max(1, dd.hpMax) < 0.25; }   // vida baixa: rosto de medo (desenho do usuário)
@@ -197,8 +213,9 @@
     function setTelegraph(on, ev) {
       const t = hud.tel; if (!on) { t.hidden = true; tele = null; return; }
       const sk = D.skills[ev.skill]; tele = { skill: ev.skill, range: sk.range, at: time };
+      t.classList.toggle('is-snuff', !!sk.snuff);
       t.hidden = false; t.innerHTML = ''; t.classList.remove('is-in'); void t.offsetWidth; t.classList.add('is-in');
-      t.insertAdjacentHTML('beforeend', AoB.Icons.svg('bolt', 20)); t.append(el('div', { class: 'cb-tell__t' }, el('b', null, `${foe.name} prepara ${sk.name}`), el('span', null, `${ev.tell || sk.tell} · Guarde (↓), saia do alcance ou atordoe`)));
+      t.insertAdjacentHTML('beforeend', AoB.Icons.svg('bolt', 20)); t.append(el('div', { class: 'cb-tell__t' }, el('b', null, `${foe.name} prepara ${sk.name}`), el('span', null, `${ev.tell || sk.tell} · ${sk.snuff ? 'Guarde (↓) ou atordoe' : 'Guarde (↓), saia do alcance ou atordoe'}`)));
     }
 
     // ---------- barra de ações ----------
@@ -225,6 +242,7 @@
       if (si.pickup) return `<b>Pegar a arma</b><br>O chicote arrancou ${cur ? cur.name : 'a arma'} da sua mão. Pegar do chão gasta a vez; até lá você luta de punhos.`;
       return `<b>Trocar de arma</b><br>${si.it ? si.it.name : 'Os punhos'} vem para a mão; ${cur ? cur.name : 'a mão vazia'} vai para as costas.${si.it && D.ammoOf(si.it) ? ` Munição: ${si.sub.split(' · ')[1]} nesta luta.` : ''}<br><i>Gasta a vez (nem "Age de novo!" deixa de graça).</i>`;
     }
+    function spareSub(op) { const cd = B.p.cd.spare || 0; return cd > 0 ? `recarga ${cd}` : op.chance ? `aceita ${Math.round(op.chance * 100)}%` : 'não aceita'; }
     function throwSub() { const T = B.p.d.thr; return `${B.p.throws}/${T.uses} · alc. ${T.range[0]}–${T.range[1]}`; }
     function throwTip(T) {
       // a pistola (src/game/regiontools.js) não volta cheia: um tiro e só recarrega dormindo num quarto
@@ -256,6 +274,9 @@
       // arma secundária (#116): trocar gasta a vez; com a arma arrancada pelo chicote, o mesmo botão pega do chão
       if (find('swap')) { const si = swapInfo(); const sb = mk('swap', null, { icon: si.icon, label: si.label, key: 'swap', sub: si.sub, tip: swapTip(), cls: si.pickup ? 'act--alert' : '' }); atk.querySelector('.cb-grp__b').append(sb); }
       B.p.skills.forEach((id, i) => { const sk = D.skills[id]; if (!sk || sk.kind === 'passive' || i > 5) return; atk.querySelector('.cb-grp__b').append(mk('skill', id, { icon: sk.icon, label: sk.name, key: 'skill' + (i + 1), sub: skillSub(sk), tip: `<b>${sk.name}</b><br>${sk.desc}${sk.cd ? `<br><i>Recarga: ${sk.cd} turnos</i>` : ''}` })); });
+      // Presente do Poupador: oferecer a desistência, com a chance escrita no botão (baixa de propósito)
+      { const sp = find('spare'); if (sp) atk.querySelector('.cb-grp__b').append(mk('spare', null, { icon: 'hand', label: 'Poupar', sub: spareSub(sp), cls: 'act--holy',
+        tip: '<b>Presente do Poupador</b><br>Oferece ao rival a chance de desistir: quanto menos vida ele tem, mais chance. Gasta a vez. Cada poupado vale +1 de agilidade e mais dano contra criaturas sombrias.' })); }
       const oth = group('Defesa', mk('guard', null, { icon: 'guard', label: 'Guardar', key: 'down', tip: 'Reduz muito o dano do próximo golpe e impede críticos. É a resposta ao golpe pesado avisado.' }), actBtn({ action: { type: 'items' }, icon: 'bag', label: 'Itens', key: 'item', tip: 'Poções e itens de combate.' }), actBtn({ action: { type: 'yield' }, icon: 'flag', label: 'Render', cls: 'act--quiet', tip: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }));
       bar.append(move, atk, oth); hud.btns.push(...[...oth.querySelectorAll('.act')].filter(b => !hud.btns.includes(b)));
       refreshBar();
@@ -284,6 +305,7 @@
             if (kick && ok) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
           }
         }
+        if (a.type === 'spare') { const sub = b.querySelector('.act__s'); if (sub && op) sub.textContent = spareSub(op); }
         if (a.type === 'skill') { const cd = B.p.cd[a.id] || 0; const sk = D.skills[a.id]; const sub = b.querySelector('.act__s'); if (sub) sub.textContent = cd > 0 ? `recarga ${cd}` : skillSub(sk); }
       }
     }
@@ -304,7 +326,7 @@
     function doAction(a, btn) {
       if (phase !== 'input') return;
       if (a.type === 'items') { openItems(); return; }
-      if (a.type === 'yield') { UI.confirm({ title: 'Render-se?', text: 'A luta termina agora. Você perde metade do que perderia numa derrota.', yes: 'Render-se', no: 'Continuar lutando', danger: true }).then(ok => { if (ok) submit(a); }); return; }
+      if (a.type === 'yield') { UI.confirm({ title: 'Render-se?', text: P.foe.vigil ? 'O rito acaba aqui: a chama se apaga e você recomeça outra noite. Você perde metade do que perderia numa derrota.' : 'A luta termina agora. Você perde metade do que perderia numa derrota.', yes: 'Render-se', no: 'Continuar lutando', danger: true }).then(ok => { if (ok) submit(a); }); return; }
       const op = C().options(B, B.p).find(o => o.type === a.type && (a.type === 'strike' || a.type === 'guard' || a.type === 'advance' || a.type === 'retreat' || a.type === 'hold' || o.id === a.id));
       if (!op || !op.ok) { if (btn) { UI.shake(btn); AoB.Audio.play('ui_deny'); UI.toast((op && op.why) || 'Não dá para fazer isso agora.', { icon: 'info', kind: 'warn', ms: 1800 }); } return; }
       submit(a);
@@ -396,6 +418,26 @@
           for (const k of disp.candles) if (k.side === ev.side) k.turns--;        // a vela encurta a cada turno de quem a acendeu
           if (ev.side === 'e') showIntent(null); waitFor = idle; break;
         case 'intent': showIntent(ev); break;
+        case 'rite_flame': {
+          const v = riteFx; if (!v) break; v.flame = ev.value; setRitePill(ev.what === 'lost');
+          const bx = brazierX(), by = L.gy - 52 * L.sc, from = chestOf('e');
+          for (let i = 1; i <= 4; i++) fx.glow(from.x + (bx - from.x) * i / 4, from.y + (by - from.y) * i / 4, { r: 26 + i * 6, life: 0.35 + i * 0.05, color: '150,140,210' });   // o sopro atravessa a pista
+          AoB.Audio.play('whiff', { vol: 0.9, rate: 0.5 });
+          if (ev.what === 'held') { fx.ring(bx, by, { r1: 60 * L.sc, color: '#9fc2e8', life: 0.45 }); fx.text(bx, by - 70 * L.sc, 'Protegida', { color: '#cfe2ff', size: 20 }); AoB.Audio.play('guard', { vol: 0.8 }); wait = 0.55; }
+          else {
+            v.hurt = 1.4; fx.flash('#2a2450', 0.28, 420); AoB.Engine.shake(0.35); fx.text(bx, by - 70 * L.sc, ev.value ? 'Um pavio se apagou' : 'A chama se apagou', { color: '#c9c2ff', size: 20 });
+            AoB.Audio.play('debuff', { vol: 0.9 }); AoB.Audio.play('drum_deep', { vol: 0.6, rate: 0.6 }); wait = ev.value ? 0.7 : 1.1;
+          }
+          break;
+        }
+        case 'spare': {
+          const pe = puppetOf('e'), hd = headOf('e');
+          puppetOf('p').setState('cast'); AoB.Audio.play('chimes', { vol: 0.7 });
+          fx.glow(chestOf('e').x, chestOf('e').y, { r: 110 * L.sc, life: 0.8, color: '255,230,160' });
+          if (ev.ok) { setTelegraph(false); pe.setState('kneel'); UI.caption(`${foe.name} larga a guarda e se ajoelha.`); wait = 1.0; }
+          else { fx.text(hd.x, hd.y - 14, 'Recusou!', { color: '#ffd2c2', size: 22 }); AoB.Audio.play('ui_deny', { vol: 0.8, delay: 0.3 }); wait = 0.8; }
+          break;
+        }
         case 'flame': {
           const d = disp[ev.side], up = ev.value > d.flame; d.flame = ev.value; d.flameMax = ev.max; syncSide(ev.side);
           const box = (ev.side === 'p' ? hud.pp : hud.pe).flame, pip = up && box && box.querySelectorAll('.cb-flame__p')[ev.value - 1];
@@ -821,7 +863,31 @@
     function finish(ev) {
       phase = 'ending'; endT = 0; setTelegraph(false); hud.bar.hidden = true; const lose = ev.loser;
       queue.length = 0; const loser = puppetOf(lose), winnerSide = lose === 'p' ? 'e' : 'p';
-      if (ev.result === 'win' || ev.result === 'lose') {
+      if (riteFx && ev.result === 'win') {          // onda vencida: a fileira de velas se acende, vela por vela
+        riteFx.rows = riteFx.wave; riteFx.fresh = 0; riteFx.won = true;
+        if (riteFx.wave < riteFx.of) {
+          loser.die(); puppetOf(winnerSide).setState('victory'); AoB.Engine.punchZoom(0.8); fx.flash('#fff2c8', 0.18, 300);
+          if (UI.capEl) UI.capEl.classList.remove('is-in');
+          UI.banner(`Onda ${riteFx.wave} vencida`, 'As velas se acendem. A chama ainda está com você.', { kind: 'gold', ms: 2100, sound: 'reveal_uncommon' });
+          AoB.Audio.play('fire', { vol: 0.6, rate: 1.4, delay: 0.3 }); AoB.Audio.play('fire', { vol: 0.5, rate: 1.7, delay: 0.7 });
+          S.result = ev.result; wait = 0; waitFor = null; return;
+        }
+        // o anjo não morre: ajoelha, reconhece e volta para a luz (a subida é no update)
+        loser.setState('kneel'); puppetOf(winnerSide).setState('victory'); riteFx.rise = 0; AoB.Engine.punchZoom(0.9); fx.flash('#fff2c8', 0.4, 700);
+        AoB.Music.play('victory', { fade: 0.5 }); AoB.Audio.play('reveal_legend', { vol: 0.8 }); AoB.Audio.play('wings', { vol: 0.8, delay: 1.1 });
+        if (UI.capEl) UI.capEl.classList.remove('is-in');
+        UI.banner('Seraphiel se curva', 'A chama atravessou a noite', { kind: 'gold', ms: 2200 });
+        S.result = ev.result; wait = 0; waitFor = null; return;
+      }
+      if (B.spared) {                                 // poupado: ninguém morre — ele fica de joelhos e você baixa a arma
+        loser.setState('kneel'); puppetOf(winnerSide).setState('idle'); arena.roar(1);
+        AoB.Music.play('victory', { fade: 0.5 }); AoB.Audio.play('heal', { vol: 0.8, rate: 0.8 }); fx.flash('#ffe9b0', 0.2, 500);
+        UI.banner('Poupado', `${foe.name} desiste da luta`, { kind: 'gold', ms: 1900 });
+        if (!arena.place) AoB.Audio.play('applause', { vol: 0.7 });
+      } else if (B.flameOut) {                        // a chama apagou: a luta acaba sem golpe nenhum
+        loser.setState('kneel'); puppetOf(winnerSide).setState('victory'); AoB.Music.play('defeat', { fade: 0.5 });
+        UI.banner('A chama se apagou', 'O rito recomeça outra noite', { kind: 'violet', ms: 2100, sound: 'drum_deep' });
+      } else if (ev.result === 'win' || ev.result === 'lose') {
         loser.die(); AoB.Audio.play('death', { vol: 1 }); puppetOf(winnerSide).setState('victory'); arena.roar(1.4);
         AoB.Music.play(ev.result === 'win' ? 'victory' : 'defeat', { fade: 0.5 });          // a trilha da luta dá lugar à vinheta
         AoB.Engine.slowmo(0.35, 0.9); AoB.Engine.punchZoom(1); AoB.Engine.shake(0.5); fx.flash('#fff', 0.2, 200);
@@ -833,6 +899,7 @@
     }
     function toResult() {
       phase = 'over'; const state = P.state;
+      if (riteFx && B.result === 'win' && riteFx.wave < riteFx.of) { nextWave(); return; }
       // Ampulheta de Esporos (src/game/regiontools.js): perdeu e ela está pronta — pergunta ANTES de gravar a bolsa e a derrota,
       // assim "não aconteceu" vale de verdade (poções gastas, ouro, fadiga, carga: nada sai)
       const hg = Game.hourglassReady ? Game.hourglassReady(state, P.foe, B.result) : null;
@@ -850,6 +917,12 @@
       UI.banner('A areia volta', r.refund ? `A luta não aconteceu · a aposta de ${r.refund} voltou` : 'A luta não aconteceu · o Vale ficou com um dia', { kind: 'violet', ms: 2200 });
       g.setTimeout(() => { if (P.ret) P.ret('rewind', false); else AoB.Engine.go('plaza', { state, slot: P.slot, from: 'combat' }, { cx: 0.5, cy: 0.6 }); }, 1300);
     }
+    /** Entre uma onda e outra não há tela de prêmio: a vida (+20%), as poções gastas e a chama seguem para a próxima. */
+    function nextWave() {
+      const state = P.state, v = P.foe.vigil;
+      Game.commitBag(state.hero, hero); Game.vigilBreath(state, B); AoB.Save.write(P.slot, state);
+      AoB.Engine.go('combat', { state, slot: P.slot, assist: P.assist, ret: P.ret, foe: Game.vigilWave(state, v.rite, v.wave + 1) }, { cx: 0.5, cy: 0.6 });
+    }
     function commitResult() {
       const state = P.state;
       Game.commitBag(state.hero, hero);
@@ -863,8 +936,18 @@
       time += dt; arena.update(dt); fx.update(dt); pu.p.update(dt); pu.e.update(dt);
       // câmera: acompanha o ponto médio com atraso e aproxima quando os dois estão perto (nunca prende no alvo)
       const mid = (pu.p.x + pu.e.x) / 2, dst = Math.abs(pu.p.x - pu.e.x) / L.cell; cam.x = damp(cam.x, mid, 5, dt); cam.z = damp(cam.z, clamp(1.17 - dst * 0.012, 1.07, 1.17), 3, dt);
-      if (phase === 'intro') { introT += dt; if (introT > (bossIntro ? 3.9 : 1.7)) { phase = 'anim'; if (letterbox) { const lb = letterbox; letterbox = null; lb.classList.add('is-out'); g.setTimeout(() => lb.remove(), 400); } enqueue(C().begin(B)); enqueue(C().advance(B)); } return; }
-      if (phase === 'ending') { endT += dt; if (endT > 2.2 && S.result !== undefined) { toResult(); } return; }
+      if (riteFx) {
+        riteFx.hurt = Math.max(0, riteFx.hurt - dt); if (riteFx.fresh < 1) riteFx.fresh = Math.min(1, riteFx.fresh + dt / 1.4);
+        if (riteFx.rise != null) { riteFx.rise += dt; const k = clamp((riteFx.rise - 1.2) / 1.9, 0, 1); pu.e.lift = k * k * 360 * L.sc; if (k > 0 && pu.e.state === 'kneel') pu.e.setState('idle'); }
+        if (riteFx.drop >= 0 && riteFx.drop < 1) {          // amanhecer: o céu clareia e Seraphiel desce na luz
+          if (!riteFx.dawned && introT > 0.35) { riteFx.dawned = true; arena.dawnTo(7); fx.flash('#fff2c8', 0.35, 900); AoB.Audio.play('reveal_rare', { vol: 0.9 }); AoB.Audio.play('wings', { vol: 0.9, delay: 0.7 }); }
+          riteFx.drop = clamp((introT - 0.7) / 1.7, 0, 1); const k = 1 - Math.pow(1 - riteFx.drop, 3);
+          pu.e.lift = 300 * L.sc * (1 - k);
+          if (riteFx.drop >= 1) { pu.e.lift = 0; fx.dust(pu.e.x, L.gy, 14, 'rgba(255,236,190,.6)'); fx.ring(pu.e.x, L.gy - 10, { r1: 110 * L.sc, color: '#ffe9a8', life: 0.6 }); AoB.Engine.shake(0.25); AoB.Audio.play('slam', { vol: 0.5 }); arena.roar(0.6); }
+        }
+      }
+      if (phase === 'intro') { introT += dt; if (introT > (bossIntro || (riteFx && riteFx.drop >= 0) ? 3.9 : 1.7)) { phase = 'anim'; if (letterbox) { const lb = letterbox; letterbox = null; lb.classList.add('is-out'); g.setTimeout(() => lb.remove(), 400); } enqueue(C().begin(B)); enqueue(C().advance(B)); } return; }
+      if (phase === 'ending') { endT += dt; if (endT > (riteFx && riteFx.won ? (riteFx.wave < riteFx.of ? 2.8 : 3.4) : 2.2) && S.result !== undefined) { toResult(); } return; }
       if (phase === 'over') return;
       // fila de eventos
       if (wait > 0) { wait -= dt; return; }
@@ -886,8 +969,10 @@
       // avisos de primeira vez (src/data/tips.js), só quando o jogador pode agir; a fila mostra um por vez
       const T = AoB.Tips;
       if (T) {
+        if (riteFx && riteFx.wave < riteFx.of) T.first('combat_rite');
+        if (C().options(B, B.p).some(o => o.type === 'spare' && o.ok)) T.first('combat_spare');
         T.first('combat_range');
-        if (B.e.charging) T.first('combat_telegraph');
+        if (B.e.charging && !(D.skills[B.e.charging.skill] || {}).snuff) T.first('combat_telegraph');
         if (B.e.status && B.e.status.exposed) T.first('combat_exposed');
         // arma secundária (#116): a dica de trocar só quando a troca está valendo; sem munição e desarmado, na hora
         { const sw = C().options(B, B.p).find(o => o.type === 'swap');
@@ -915,7 +1000,13 @@
       const inCam = () => { c.save(); c.translate(w / 2, L.gy); c.scale(cam.z, cam.z); c.translate(-(w / 2 + pan), -L.gy); };
       inCam();
       arena.draw(c);
+      if (riteFx) R.VigilArt.candleRows(c, w, h, arena.groundY, riteFx.rows, time, riteFx.fresh);
       drawLane(c);
+      if (riteFx) {
+        if (riteFx.drop >= 0 && riteFx.drop < 1) R.VigilArt.beam(c, pu.e.x, L.gy, 92 * L.sc, Math.min(1, introT * 1.2) * (1 - Math.max(0, riteFx.drop - 0.7) / 0.3));
+        if (riteFx.rise > 0.7) R.VigilArt.beam(c, pu.e.x, L.gy, 92 * L.sc, Math.min(1, (riteFx.rise - 0.7) * 1.6));          // ela volta pela mesma luz
+        R.VigilArt.brazier(c, brazierX(), L.gy - 3 * L.sc, L.sc, riteFx.flame, riteFx.max, time, riteFx.hurt);
+      }
       // sombra no chão e gladiadores; quem está mais perto do jogador desenha por cima
       const order = [pu.p, pu.e];
       for (const p of order) {
@@ -943,6 +1034,7 @@
       if (B.p.hp / B.p.d.hpMax < 0.25 && !B.over) { c.globalAlpha = 0.18 + Math.sin(time * 6) * 0.08; const lg = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9); lg.addColorStop(0, 'rgba(160,0,0,0)'); lg.addColorStop(1, 'rgba(160,0,0,1)'); c.fillStyle = lg; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
       hud.dist && (hud.dist.textContent = `Distância ${C().dist(B)}`);
     };
+    function brazierX() { return cellX(0) - L.cell * 0.05; }
     function drawImages(c, p, n) {
       for (let i = 0; i < Math.min(2, n); i++) {
         const dx = -p.facing * (36 + i * 30) + Math.sin(time * 2.4 + i * 2) * 5;

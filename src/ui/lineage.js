@@ -10,6 +10,7 @@
 
   /** Começa a luta do rito; ao voltar, o herói reaparece onde estava na rua. */
   P.startRite = async function (linId) {
+    if (linId === 'luz') return P.startVigil();
     const state = Run.state, L = D.lineages[linId], ck = Game.canStartRite(state, linId); if (!ck.ok) return;
     const foe = Game.riteFoe(state, linId), cost = Object.keys(L.cost).map(m => Game.matLabel(m, L.cost[m])).join(', ');
     AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.75 });
@@ -21,6 +22,39 @@
       ret: what => { if (what === 'rematch') go(f); else AoB.Engine.go('plaza', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); } }, { cx: 0.5, cy: 0.55 });
     go(foe);
   };
+
+  /** O rito da Vigília (src/game/vigil.js): quatro lutas seguidas, do anoitecer ao amanhecer. Quem já é da Vigília refaz sem pagar. */
+  P.startVigil = async function () {
+    const state = Run.state, hero = state.hero, redo = hero.lineage === 'luz';
+    if (!(redo ? Game.canRedoVigil(state) : Game.canStartRite(state, 'luz')).ok) return;
+    const L = D.lineages.luz, w = Game.giftTarget(hero), cost = Object.keys(L.cost).map(m => Game.matLabel(m, L.cost[m])).join(', ');
+    const hp = Game.hpf ? Math.round(Game.hpf(hero) * 100) : 100;
+    AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.75 });
+    const ok = await UI.confirm({ title: L.rite.title, icon: L.icon, yes: 'Acender a chama', no: 'Ainda não', text: [L.rite.text,
+      Game.nightKey(state) === null ? 'Ainda há sol: você espera o anoitecer no templo.' : '', L.rite.tip,
+      w ? `No amanhecer, ${w.name} recebe o Presente do Poupador.` : 'Sem arma que receba a luz (punhos e ossos não recebem): o Presente espera por você na Ficha.',
+      redo ? '' : `As ${cost} só são gastas se você vencer.`, hp < 80 ? `Atenção: você entra com ${hp}% da vida.` : ''].filter(Boolean).join(' ') });
+    if (!ok) return;
+    UI.closeAll(); Run.save(); const at = Run.plazaX;
+    AoB.Engine.go('combat', { state, foe: Game.vigilWave(state, Game.vigilRite(state), 1), slot: Run.slot, assist: !!AoB.Settings.get('assist'),
+      ret: () => AoB.Engine.go('plaza', { state, slot: Run.slot, from: 'combat', at }, { cx: 0.5, cy: 0.6 }) }, { cx: 0.5, cy: 0.55 });
+  };
+
+  /** O cartão do Presente: esperando uma arma, ou o convite para quem jurou a Vigília antes de o rito mudar. */
+  function vigilCard(redraw, where) {
+    const state = Run.state, hero = state.hero, card = (title, meta, act) => el('div', { class: 'card row lin-detail lin-gift', style: { '--lin': D.lineages.luz.color } },
+      el('span', { class: 'lin-ico', html: I().svg('sun', 24) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, title), el('div', { class: 'item__meta' }, meta)), act);
+    if (hero.gift === 'pending') {
+      const w = Game.giftTarget(hero);
+      return card('O Presente do Poupador espera', w ? `A luz vai para ${w.name}.` : 'Empunhe uma arma: punhos e armas de osso não recebem a luz.',
+        UI.btn('Receber', { variant: 'primary', cls: 'btn--sm', icon: 'sun', sfx: 'none', disabled: !w, why: 'Empunhe uma arma primeiro.', onClick: () => {
+          const r = Game.grantGift(state); if (!r.id) return;
+          AoB.Audio.play('reveal_legend'); UI.banner('Presente do Poupador', D.item(r.id).name, { kind: 'gold', ms: 2200 }); AoB.bus.emit('look-changed'); Run.save(); redraw(); } }));
+    }
+    if (!Game.canRedoVigil(state).ok) return null;
+    return card('O rito da Vigília mudou', 'Atravesse a noite com a chama e a luz consagra a sua arma (Presente do Poupador). Você já é da Vigília: não custa nada.',
+      where === 'arcane' ? UI.btn('Refazer o rito', { variant: 'primary', cls: 'btn--sm', icon: 'sun', sfx: 'none', onClick: () => P.startVigil() }) : UI.chip('map', 'No Mercado Arcano'));
+  }
 
   // ---------- antes de despertar: as duas linhagens lado a lado ----------
   function choiceBox(redraw, where) {
@@ -34,7 +68,7 @@
         el('div', { class: 'lin-line' }, el('span', { html: I().svg(L.gift.icon, 16) }), el('span', null, el('b', null, L.gift.name + ': '), L.gift.text)),
         el('div', { class: 'lin-line is-flaw' }, el('span', { html: I().svg('debuff', 16) }), el('span', null, L.flaw)),
         el('div', { class: 'lin-req' }, ...have.map(([m, n, need]) => UI.chip(D.mats[m].icon, `${Math.min(n, need)}/${need} ${need > 1 ? D.mats[m].plural || D.mats[m].name : D.mats[m].name}`, n >= need ? 'chip--gold' : '')),
-          UI.chip(L.rite.where === 'forest' ? 'tree' : L.time === 'night' ? 'moon' : 'sun', L.rite.where === 'forest' ? 'Floresta Ancestral' : L.rite.when.replace('Só ', '').replace('.', '')), UI.chip('star', 'Nível ' + Game.RITE_LEVEL)));
+          UI.chip(L.rite.where === 'forest' ? 'tree' : L.time === 'day' ? 'sun' : 'moon', L.rite.where === 'forest' ? 'Floresta Ancestral' : L.rite.when.replace('Só ', '').replace('.', '')), UI.chip('star', 'Nível ' + Game.RITE_LEVEL)));
       // as da floresta não têm rito aqui: o Corrompido espera no fundo da Floresta Ancestral (a trilha sai da placa do meio)
       if (where === 'arcane' && L.rite.where === 'forest') card.append(el('div', { class: 'lin-line' }, el('span', { html: I().svg('tree', 16) }), el('span', null, 'Desperta no Coração da Floresta: vença o Corrompido e escolha.')));
       else if (where === 'arcane') card.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } },
@@ -173,7 +207,11 @@
       el('div', { class: 'muted small' }, `${i.title} · ${i.row} · ${i.pts} ${i.pts === 1 ? 'ponto' : 'pontos'} (+${5 * i.pts}% de prêmio)`),
       el('div', { class: 'row wrap' }, ...i.nodes.map(n => UI.chip(n.icon, n.name, n.crown ? 'chip--gold' : ''))));
   };
-  P.lineageBox = (redraw, where) => (Run.state.hero.lineage ? webBox(redraw) : choiceBox(redraw, where));
+  P.lineageBox = (redraw, where) => {
+    const box = Run.state.hero.lineage ? webBox(redraw) : choiceBox(redraw, where), card = vigilCard(redraw, where);
+    if (card) box.prepend(card);
+    return box;
+  };
 
   // ---------- guia ----------
   /** A página de uma árvore com pontos próprios (Vigília, Morto-Vivo): os números saem dos dados, para o guia nunca mentir
@@ -189,7 +227,7 @@
     const sec = [{ title: 'Como despertar', intro: 'Uma linhagem por herói. Sangue e Luz: rito no Mercado Arcano (aba Linhagens). Natureza e Sombras: o Coração da Floresta Ancestral.', steps: [
       { icon: 'drop', name: 'Junte o material', text: 'Essências Vampíricas (8) dos vampiros da praça à noite; Seivas Ancestrais (6) das árvores e dos vultos da Floresta.' },
       { icon: 'star', name: `Chegue ao nível ${Game.RITE_LEVEL}`, text: 'O guardião luta um nível acima de você.' },
-      { icon: 'moon', name: 'Na hora certa', text: 'O Ritual de Sangue só funciona à noite; a Vigília, só de dia. O Corrompido espera a qualquer hora.' },
+      { icon: 'moon', name: 'Na hora certa', text: 'O Ritual de Sangue só funciona à noite. A Vigília começa ao anoitecer e vai até o amanhecer. O Corrompido espera a qualquer hora.' },
       { icon: 'trophy', name: 'Vença o guardião', text: 'O material só é gasto se você vencer. Ganha o dom e 2 pontos de linhagem; depois, +1 por nível (a Vigília tem árvore própria, com Pontos de Vigília). Na Floresta, você escolhe: o coração volta à terra (Natureza) ou fica com você (Sombras).' }] }];
     for (const id of D.lineageOrder) {
       const L = D.lineages[id];
@@ -201,6 +239,17 @@
           { icon: 'flame', name: 'Velas', text: 'A vela fica na casa onde foi acesa por 4 turnos seus: cura quem a acendeu, a até 1 casa, e queima criatura sombria que chegue perto. Só uma por vez.' },
           { icon: 'moon', name: 'Criaturas sombrias', text: 'Vampiros, mortos-vivos, seres das sombras, lobisomens e quem carrega a linhagem do Sangue ou das Sombras. A vela queima e o Amanhecer atordoa.' },
           { icon: 'sun', name: 'Amanhecer', text: 'O dia nasce dentro da luta: a noite e a lua param de fortalecer o rival, o que o escondia se desfaz e você causa 20% a mais até o fim.' }] });
+        if (Game.VIGIL) {                                 // o rito e o Presente (src/game/vigil.js): os números saem das regras
+          const V = Game.VIGIL, pc = hp => Math.round((V.SPARE_MIN + V.SPARE_GAIN * (1 - hp) * (1 - hp)) * 100);
+          sec.push({ title: 'O rito da Vigília', intro: `Começa ao anoitecer e termina no amanhecer: quatro lutas seguidas. A vida passa de uma para a outra (+${Math.round(V.BREATH * 100)}% entre elas) e a poção gasta não volta. O material só é gasto se você vencer a última.`, entries: [
+            { icon: 'flame', name: 'A chama', text: `${V.FLAME} pavios. Só o Sopro Frio das sombras apaga um, e ele é avisado um turno antes: Guardar protege a chama, atordoar interrompe. Sem pavio, o rito acaba.` },
+            { icon: 'moon', name: 'Três sombras', text: 'Sombra Rasteira, Carpideira e O Apagador. Cada uma vencida acende uma fileira de velas.' },
+            { icon: 'sun', name: 'O amanhecer', text: 'Seraphiel desce com o sol. Vencer desperta a Vigília e consagra a arma que está na sua mão. Quem já jurou a Vigília pode refazer o rito de graça, uma vez, pelo Presente.' }] });
+          sec.push({ title: 'Presente do Poupador', intro: 'A arma consagrada aceita todos os encantamentos menos o Pacto Sombrio (quem o tinha passa para a Bênção Solar). Não se vende.', entries: [
+            { icon: 'hand', name: 'Poupar', text: `Com a arma na mão, o botão Poupar oferece a desistência. A chance é baixa e cresce quanto menos vida o rival tem: cheia ${pc(1)}%, metade ${pc(0.5)}%, um quinto ${pc(0.2)}%, um décimo ${pc(0.1)}%; chefes e campeões, metade disso. Gasta a vez e tem recarga de ${V.SPARE_CD} turnos.` },
+            { icon: 'sparkle', name: 'Cada poupado', text: `+${V.AGI} de agilidade (mesmo acima do máximo) e +${Math.round(V.DARK_DMG * 100)}% de dano contra criaturas sombrias, para sempre.` },
+            { icon: 'moon', name: 'Quem não se poupa', text: 'Criaturas sombrias (vampiros, mortos-vivos, seres das sombras, lobisomens e quem carrega Sangue ou Sombras) e quem luta num rito.' }] });
+        }
         continue;
       }
       sec.push({ title: L.name, intro: `${L.oath} ${L.gift.name}: ${L.gift.text} ${L.flaw}`,

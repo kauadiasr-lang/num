@@ -57,13 +57,13 @@
         { id: 'sg_4', col: 2, row: 0, cost: 2, req: ['sg_2', 'sg_3'], name: 'Revoada', icon: 'bat', skill: 'v_swarm' },
         { id: 'sg_5', col: 2, row: 2, cost: 2, req: ['sg_2', 'sg_3'], name: 'Carne da Noite', icon: 'heart', desc: 'À noite, recupera 4% da vida no começo de cada turno seu.' },
         { id: 'sg_6', col: 3, row: 1, cost: 3, req: ['sg_4', 'sg_5'], name: 'Senhor da Noite', icon: 'crown', desc: 'À noite, a Sede dobra (16%) e seus golpes causam +15%. De dia, nada muda.' } ] },
-    luz: { id: 'luz', name: 'Vigília', icon: 'sun', color: '#f2c94c', creature: 'luz', time: 'day', cost: { ess_vamp: 8 },
+    luz: { id: 'luz', name: 'Vigília', icon: 'sun', color: '#f2c94c', creature: 'luz', time: 'any', cost: { ess_vamp: 8 },
       oath: 'Purificar a noite: cada essência vira uma promessa de luz.',
       gift: { name: 'Luz Interior', icon: 'sun', text: 'Golpes sagrados: +25% contra criaturas fracas à luz. A Chama acende quando você guarda ou apanha (até 5): cada uma dá +3% de dano e −3% do dano que você leva.' },
       flaw: 'Sofre +25% de dano profano (Pacto Sombrio).',
-      rite: { title: 'Vigília', when: 'Só de dia (6h–20h).', text: 'O arcanista purifica oito Essências numa bacia de prata. A luz que sobe toma forma: um anjo que testa quem pede a Vigília.',
-        tip: 'Ela cega, apaga suas proteções e se cura: quem depende de precisão sofre; guarde nos turnos de cegueira.' },
-      // árvore própria: 3 pontos ao despertar e +1 a cada 4 níveis (nível 32: 9, um caminho com a coroa; 64: 17, dois caminhos)
+      rite: { title: 'Vigília', when: 'Começa ao anoitecer.', text: 'O arcanista acende uma chama com oito Essências. Guarde-a até o sol nascer: três sombras virão apagá-la, e no amanhecer um anjo testa quem sobrou.',
+        tip: 'Quando a sombra puxar o ar, Guarde. A sua vida passa de uma luta para a outra (+20% entre elas).' },
+      // árvore própria: 3 pontos ao despertar e +1 a cada 5 níveis (nível 32: 7, um caminho com a coroa; 75: 16, cerca de dois)
       points: { name: 'Pontos de Vigília', base: 3, from: 8, every: 5, crownAt: 6, bonus: 'vigilBonus', respec: { lagrima: 3 }, respecName: 'Reacender' },
       rows: ['Aurora (ataque)', 'Vela (defesa)', 'Lanterna (controle)'],
       nodes: [
