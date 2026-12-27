@@ -102,7 +102,7 @@
       look: { sex: 'm', skin: '#b4c6a2', hair: '#f2d23a', tint: '#4a2a5a', plume: '#e8c04a', beard: 1, hairStyle: 1, eyes: 'ghoul', snout: true, scale: 1.08, crown: 'osso' },
       phases: [{ at: 0.5, banner: 'PERDEU A CABEÇA', sub: 'A cabeça rola no chão e continua mandando: imune a Atordoar, Medo, Cegueira e Silêncio, Fúria, e mais um súdito sai da terra',
         apply: { self: [{ id: 'headless', turns: 99 }, { id: 'fury', turns: 3 }], dropSkills: ['k_breath', 'k_crown'], minion: true } }],
-      intro: 'O chão da cripta treme. Uma mão de osso sai da terra segurando uma arma igual à sua — e um rei verde, de crista amarela, ri.',
+      intro: 'O chão da cripta treme: um rei verde, de crista amarela, sai da terra de mãos vazias. Por pouco tempo.',
       line: 'HAHAHA! GOSTOU? É SUA.', defeat: 'Minha... crista...', door: o.door || null, rematch: !!o.rematch };
     return def;
   };

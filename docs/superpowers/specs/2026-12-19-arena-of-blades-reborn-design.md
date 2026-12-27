@@ -1630,17 +1630,20 @@ jeito, ficam em 35–100% para o descuidado.
 
 ### 4.58 Rei da Cova: a luta em cena (coroa, súditos, arma e cabeça)
 
-Proposta aprovada: "Fechar o Rei": o que a luta mostra, não só o que ela faz. Regras e portas estão em 4.50 e nos itens 115a–115c do histórico; aqui o desenho e o som.
+Proposta aprovada: "Fechar o Rei": o que a luta mostra, não só o que ela faz. O desenho segue o esboço v3 aprovado ("Coroa de ossos... pode começar"). Regras e portas estão em 4.50 e nos itens 115a–115c do histórico; aqui o desenho e o som.
 
-Desenho: `src/render/body.js` (`drawBoneCrown`, a coroa de ossos com cinco pontas e rebites; o cabelo fica por baixo dela) e `src/render/gladiator.js` (`riseAt`, `loseHead`, `_headStep`, `_drawLostHead`). Cena: `src/scenes/combat.js` (`minionEvent`, `headFalls`, e a subida do Rei no começo da luta).
+Desenho: `src/render/body.js` (`drawBoneCrown`, em duas camadas; `_lostHeadArt`) e `src/render/gladiator.js` (`riseAt`, `drawLoose`, `loseHead`, `_headStep`). Cena: `src/scenes/combat.js` (`kingIntro`, `drawKingArm`, `drawMounds`, `minionEvent`, `crownEvent`, `headFalls`).
 
-- **Subida:** o Rei sai da terra no começo da luta (1,25 s, recorte no chão e poeira); o rumble de `rubble` acompanha.
-- **Súdito:** sai do chão no meio do caminho entre os dois e leva os golpes de perto no lugar do Rei (o evento `minion`: `rise`, `hit`, `fall`, `bite`). Cai com o osso partido e some depois de 1,4 s. Só desenhado pela cena; a regra mora em `src/game/combat.js` (`shielded`).
-- **Perdeu a Cabeça:** o estado `headless` solta a cabeça do pescoço: ela voa para trás, quica até três vezes e rola freando; para no chão, perto do corpo.
-- **Sons novos:** `bone_crack` (osso que estala quando o súdito é atingido e quando a cabeça se solta), `bone_fall` (osso que cai) e `head_thud` (a cabeça que para no chão, Kenney `impactSoft_heavy`). `rubble` é reaproveitado para a terra que se abre.
-- **Guia:** a seção "O Rei da Cova" ganha "Na luta" (`src/ui/lineage.js`).
+- **Coroa:** aro escuro com dois filetes de ouro e pedra verde, torta, com dedos de osso de alturas diferentes. A fileira de trás é desenhada antes da cabeça e a da frente depois do cabelo: a crista amarela passa no meio. A crista faz parte dele e nunca some.
+- **Abertura (4,3 s):** ele sai de um monte de terra de mãos nuas (`pup.unarmed`), ergue o braço, a cópia de osso da arma do herói sobe do chão de pé (três estalos), voa para a mão dele, e ele ri: "HAHAHA! GOSTOU? É SUA." (texto e risada gravada). Vale para todas as armas; a soqueira também sai em osso (`Weapons.fist`, etiqueta `bone`).
+- **Súdito:** morto cinza-esverdeado, de trapos e mãos nuas, com aparência própria. Não copia o look do Rei: o focinho é escolha do jogador, e o Zumberlênio é a única exceção. Sai de um monte de terra no meio do caminho e leva os golpes de perto no lugar do Rei (evento `minion`: `rise`, `hit`, `fall`, `bite`); a regra mora em `src/game/combat.js` (`shielded`). Recebe luz como os dois lutadores.
+- **Coroa Bumerangue:** a coroa sai da cabeça, acerta na ida, passa do alvo, acerta na volta e pousa de novo (1,02 s). O segundo golpe da fila espera a coroa voltar.
+- **Bafo Real:** nuvem verde da boca até o alvo, com o gesto de grito (antes saía como golpe de arma).
+- **Perdeu a Cabeça:** o estado `headless` solta a cabeça do pescoço. É a cabeça dele (rosto, cavanhaque, crista e coroa); ela voa para trás, quica até três vezes, rola e termina de pé, meio tombada. No pescoço fica o corte com o osso.
+- **Sons:** `king_laugh` (duas risadas, Mixkit 421 e 409), `bone_crack`, `bone_fall` e `head_thud`. `rubble`, `equip`, `swing_*` e `growl` são reaproveitados.
+- **Guia:** a seção "O Rei da Cova" tem "Na luta" (`src/ui/lineage.js`).
 
-Teste: `tests/walk.mjs`, passo `reiluta`: o Rei sobe, a coroa está na cabeça, um súdito sai do chão, leva golpes e cai, e a cabeça para no chão perto do corpo. Passa em 1280×720 e 844×390.
+Teste: `tests/walk.mjs`, passo `reiluta`: sobe de mãos nuas, a arma sobe do chão e chega à mão ainda na abertura, a coroa e a crista estão lá, o súdito não tem focinho nem coroa e leva os golpes, a coroa voa e volta, e a cabeça para no chão perto do corpo.
 
 ## 5. Arquitetura técnica
 
@@ -1663,7 +1666,7 @@ Regra de ouro: `src/game/*` e `src/data/*` não tocam DOM — rodam em Node para
 |---|---|---|
 | `node tests/verify.js` | 1685 verificações exatas do motor: dados (estados, ícones, tomos, redes, rivais), determinismo, cada verbo de feitiço, IA, loja, floresta, linhagens, vampiros, encantamentos, runas, culturas, provas, renome, estrada, limpeza de save | ~1 s |
 | `node tests/bots.js` | campanha inteira jogada por bots (cuidadoso, médio, descuidado) nos 4 estilos | ~11 s |
-| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área) | ~3,5 min |
+| `node tests/walk.mjs` | navegador sem janela em 1280×720 e 844×390 (toque): título → criação → praça → lojas → duelo → ficha → recarregar/Continuar → pausa → guia (todas as páginas) → os 6 feitiços → rua → floresta → estrada a pé (Portão → andar → salvar/Continuar → chegar) → rito. Falha com erro de página, de console, arquivo faltando, cena que não abre ou layout quebrado nos painéis (rolagem lateral, texto vazando, caixa fora da área). São 33 passos; `--part 1/2` e `--part 2/2` com `--sizes` rodam em processos separados ao mesmo tempo | ~21 min em um processo |
 
 `verify.js` foi conferido quebrando o motor de propósito: sem a ação livre do Lampejo, sem o puxão do Poço, sem o bônus da
 Tempestade e sem a absorção da Imagem, cada um faz o teste falhar. A checagem de layout do `walk.mjs` achou, na primeira rodada,

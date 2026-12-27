@@ -598,19 +598,30 @@
     return L;
   }
 
+  const NECK_CUT = [0, -0.8, 5];                           // centro e meia largura do corte do pescoço, a partir da junta (unidades do boneco)
   R.drawBoneCrown = drawBoneCrown;
-  /** Coroa de ossos do Rei da Cova (look.crown === 'osso'), no quadro do crânio: um aro de osso sobre o alto da cabeça, com cinco
-   *  espinhos, rebites escuros e uma rachadura. Desenhada assim, serve tanto na cabeça do boneco quanto na cabeça que rola depois
-   *  de "Perdeu a Cabeça" (gladiator.js, loseHead). Cores de osso e contorno de tinta, como o resto do desenho. */
-  function drawBoneCrown(c, sx) {
-    const bone = '#ece2c6', ink = '#17121c';
-    const band = poly(skullArc(sx, -166, -14, 11).concat(skullArc(sx, -14, -166, 2)));
-    cel(c, band, bone, { shadow: poly(skullArc(sx, -158, -22, 3).concat(skullArc(sx, -22, -158, -2))) });
-    for (const a of [-150, -120, -90, -60, -30]) cel(c, poly([onSkull(sx, a - 9, 9), onSkull(sx, a, 30), onSkull(sx, a + 9, 9)]), bone);
-    c.fillStyle = ink;
-    for (const a of [-135, -105, -75, -45]) { const q = onSkull(sx, a, 7); c.beginPath(); c.arc(q[0], q[1], 4.2, 0, 6.283); c.fill(); }
-    const r0 = onSkull(sx, -102, 12), r1 = onSkull(sx, -97, 3);
-    c.strokeStyle = ink; c.lineWidth = 2.2; c.beginPath(); c.moveTo(r0[0], r0[1]); c.lineTo(r1[0], r1[1]); c.stroke();
+  /** Coroa de ossos do Rei da Cova (look.crown === 'osso'), no quadro do crânio, como no esboço aprovado: aro escuro com dois filetes
+   *  de ouro e uma pedra verde, torto na cabeça, com dedos de osso de alturas diferentes. Duas camadas: 'back' (os dedos de trás) vai
+   *  antes da cabeça e 'front' depois do cabelo, e a crista amarela passa entre as duas. A mesma peça serve na cabeça do boneco, na
+   *  cabeça que rola e na coroa que voa (Coroa Bumerangue, src/scenes/combat.js). */
+  function drawBoneCrown(c, layer) {
+    c.save(); c.translate(0.25, -32.5); c.rotate(-0.18); c.scale(5.93, 5.93); c.lineJoin = 'round';
+    const bone = (x, y, len, tilt, col) => {                   // um dedo de osso: haste, dois nós na ponta, sombra de um lado e uma junta
+      c.save(); c.translate(x, y); c.rotate(tilt);
+      const p = new Path2D(); p.moveTo(-0.95, 0); p.lineTo(-0.95, -len); p.arc(-0.72, -len - 0.25, 1.1, Math.PI * 0.5, Math.PI * 1.75); p.arc(0.72, -len - 0.25, 1.1, Math.PI * 1.25, Math.PI * 0.5); p.lineTo(0.95, -len); p.lineTo(0.95, 0); p.closePath();
+      c.fillStyle = col; c.fill(p); c.save(); c.clip(p); c.fillStyle = 'rgba(120,100,70,0.35)'; c.fillRect(0.15, -len - 2, 1.9, len + 2); c.fillStyle = 'rgba(0,0,0,0.18)'; c.fillRect(-1, -len * 0.52, 2, 0.35); c.restore();
+      c.lineWidth = 0.7; c.strokeStyle = INK; c.stroke(p); c.restore();
+    };
+    if (layer === 'back') for (const [x, len] of [[-5.5, 4.6], [-1.5, 6.2], [2.8, 5.4]]) bone(x, -2.4, len, x * 0.03, '#c4b796');
+    else {
+      for (const [x, len] of [[-7, 4.2], [-3.6, 6.4], [0, 8.6], [3.6, 6.0], [7, 4.6]]) bone(x, -2.3 + Math.abs(x) * 0.02, len, x * 0.045, '#e6dcc2');
+      const W = 8.6, arc = (y0, yc) => { c.beginPath(); c.moveTo(-W + 0.5, y0); c.quadraticCurveTo(0, yc, W - 0.5, y0); c.stroke(); };
+      const band = new Path2D(); band.moveTo(-W, -3.4); band.quadraticCurveTo(0, -2.3, W, -3.4); band.lineTo(W, 0.3); band.quadraticCurveTo(0, 1.7, -W, 0.3); band.closePath();
+      c.fillStyle = '#3e3128'; c.fill(band); c.strokeStyle = '#c9a040'; c.lineWidth = 0.7; arc(-2.75, -1.75); arc(-0.15, 1.15);
+      c.lineWidth = 0.85; c.strokeStyle = INK; c.stroke(band);
+      c.beginPath(); c.ellipse(0, -0.85, 1.25, 1.0, 0, 0, 6.283); c.fillStyle = '#7fbf5a'; c.fill(); c.lineWidth = 0.6; c.stroke(); c.fillStyle = 'rgba(255,255,255,0.6)'; c.fillRect(-0.55, -1.4, 0.5, 0.4);
+    }
+    c.restore();
   }
 
   Object.assign(R.Puppet.prototype, {
@@ -637,12 +648,16 @@
           else this._weapon(c, h.x * wx, h.y, P, wmt, shade(wmt, -0.4), skin, rig.bhand.x * wx, rig.bhand.y, rig.sh.x * wx, rig.sh.y);
           c.restore();
         }
-        if (n === 'head' && this.headOff) continue;          // a cabeça caiu: quem rola é outro desenho (loseHead)
+        if (n === 'head' && this.headOff) {                      // a cabeça caiu: quem rola é outro desenho (loseHead); aqui fica o corte do pescoço
+          c.save(); c.translate(T.head.x, T.head.y); c.rotate(T.head.a || 0); c.beginPath(); c.ellipse(NECK_CUT[0], NECK_CUT[1], NECK_CUT[2], 1.8, 0, 0, 6.283); c.fillStyle = shade(skin, -0.38); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.3; c.stroke();
+          c.beginPath(); c.ellipse(NECK_CUT[0], NECK_CUT[1], 2, 1.1, 0, 0, 6.283); c.fillStyle = '#e6dcc2'; c.fill(); c.lineWidth = 0.7; c.stroke(); c.restore(); continue;
+        }
+        if (n === 'head') this._boneCrownArt(c, ctx, 'back');  // os dedos de trás ficam atrás da cabeça e da crista
         part(c, S, atlas, lvl, T, n);
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
-        if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons) {
+        if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons && !this.unarmed) {
           const E = eq.ench && AoB.Data.enchants && AoB.Data.enchants[eq.ench];
-          const w = R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo', E ? { glow: E.glow, id: E.id, t: this.t } : null, eq.holy);
+          const w = R.Weapons.fist(c, eq.wTier, n === 'armB_lo' ? rig.hand : rig.bhand, n === 'armF_lo', E ? { glow: E.glow, id: E.id, t: this.t } : null, eq.holy, eq.bone ? eq.ench || 'praga' : null);
           if (w && n === 'armB_lo') { w.x *= wx; this._auraW = w; }
         }
         if (n === 'torso') this._torsoGear(c, ctx);
@@ -798,12 +813,23 @@
       // A boca do rosto atual (no orc: o focinho, que é do desenho do usuário) volta por cima da barba.
       // Os olhos em "X" de quem cai saíram: o rosto "tonto" desenhado pelo usuário faz esse papel.
       if (beard) this._faceArt(c, ctx, 'fronts');
-      // a coroa de ossos (Rei da Cova) fica direto no crânio: sem cabelo por baixo, que ela cobriria de qualquer jeito
       // o cabelo fica por baixo da coroa de ossos (o Rei tem a crista loira e a coroa vai por cima dela, não no lugar)
       this._headFrame(c, ctx, () => { if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw); });
-      if (lk.crown && !helm) this._boneCrownArt(c, ctx);
+      this._boneCrownArt(c, ctx, 'front');
     },
-    _boneCrownArt(c, ctx) { this._headFrame(c, ctx, () => drawBoneCrown(c, ctx.sx)); },
+    /** A cabeça solta ("Perdeu a Cabeça"): a mesma cabeça do corpo, com rosto, barba, cabelo e coroa, com o centro do crânio na origem
+     *  (gira em torno dele ao rolar). Devolve false sem a arte carregada: aí quem desenha é a reserva do gladiator.js. */
+    _lostHeadArt(c) {
+      if (!Body.ready || this.proc) return false;
+      const eq = this.equip, lk = this.look, sx = Body.keyOf(this), S = Body.sets[sx], pv = S.meta.joints[PIV.head], hp = S.meta.parts.head, sk = SKULL[sx];
+      const skin = lk.skin || R.SKIN0[this.origin] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c', tb = clamp(eq.bodyTier, 0, 4);
+      const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;
+      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq)), T = { head: { x: (pv[0] - hp.ox - sk[0]) * U, y: (pv[1] - hp.oy - sk[1]) * U, a: 0 } };
+      const ctx = { skin, hair, tint, plume, mt: METAL[tb], mtd: METAL_D[tb], tb, sx, fe: sx === 'f', S, J: S.meta.joints, T, org: this.origin, kind: eq.body, atlas, lvl };
+      this._boneCrownArt(c, ctx, 'back'); part(c, S, atlas, lvl, T, 'head'); this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, { lean: 0 });
+      return true;
+    },
+    _boneCrownArt(c, ctx, layer) { if (this.look.crown && !this.crownOff && this.equip.head < 0) this._headFrame(c, ctx, () => drawBoneCrown(c, layer)); },
     _hairBack(c, ctx) {                                         // cabelo comprido e rabo de cavalo: caem por trás do tronco, desenhados antes dele
       let hs = this.look.hairStyle | 0;
       const { hair, sx } = ctx, E = ctx.fe ? 0.9 : 1, sw = Math.sin(this.t * 3.2) * 6 + this.pose.lean * -20, X = (x, y) => [x * E, y];

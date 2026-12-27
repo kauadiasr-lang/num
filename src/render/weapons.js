@@ -869,12 +869,12 @@
   }
   /** Peças das armas de punho por cima da mão do desenho (as duas mãos; a de longe mais escura). Chamado por render/body.js
    *  logo depois de pintar o antebraço; h = a mão (rig.hand ou rig.bhand, com kx/ky do cotovelo). */
-  function fist(c, tier, h, far, ench, holy) {
+  function fist(c, tier, h, far, ench, holy, bone) {         // bone: a etiqueta do osso (a cópia do Rei da Cova); troca o couro e o ferro por osso
     const t = Math.max(0, Math.min(4, tier | 0)), f = FISTS[t]; if (!f || !h) return null;
     const a = Math.atan2(h.y - h.ky, h.x - h.kx), dk = far ? col => shade(col, -0.22) : col => col, A = ench ? aura('fist', t, ench.glow) : null;
     c.save(); c.translate(h.x, h.y); c.rotate(a);
     if (A) auraBack(c, A, ench.t, a);
-    if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}${holy ? ':luz' : ''}`, BB.fist, o => { f(o, dk); if (holy) holyTone(o); }); else f(c, dk);
+    if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}${bone ? ':osso:' + bone : holy ? ':luz' : ''}`, BB.fist, o => { f(o, dk); if (bone) boneTone(o, bone); else if (holy) holyTone(o); }); else f(c, dk);
     if (A) auraFront(c, A, ench.t + (far ? 0.37 : 0), ench.id, a);
     c.restore();
     return A ? { pts: A.pts, x: h.x, y: h.y, a, k: 1 } : null;
@@ -904,7 +904,7 @@
       const art = () => { if (bone) boneArt(c, d, cls, t, bone, k0); else if (holy) holyArt(c, d, cls, k0); else d.draw(c, k0); if (d.live) { liveRGB = bone ? boneGem(bone).rgb : holy ? '255,226,140' : null; d.live(c, k0); liveRGB = null; } };
       let paint;
       if (cls === 'fist') paint = () => { c.scale(11, 11); c.rotate(-0.55); c.translate(-1, 0);      // um punho fechado de pele, com a peça por cima
-        cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); if (holy) holyTone(c); };
+        cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); if (bone) boneTone(c, bone); else if (holy) holyTone(c); };
       else if (cls === 'bow' || cls === 'sopro') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); art(); };     // sem flecha: o arco enche a diagonal e se lê melhor
       else { const x0 = ICON_TIP[cls] ? d.tip - ICON_TIP[cls] : (ICON_FROM[cls] || 0), len = d.tip - x0 + 4;
         paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } art(); }; }

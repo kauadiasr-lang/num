@@ -135,6 +135,8 @@ v('chimes', ['fs:398496', 'mk:2014'], { ...W, max: 3, fade: 1.0, peak: -10 });
 // a cabeça que para no chão (baque surdo, sem o estalo). A terra que se abre usa o 'rubble' que já existe.
 v('bone_crack', ['mk:2937', 'fs:872378', 'fs:641074'], { ...C, max: 0.9, fade: 0.1, peak: -3, highpass: 180 });
 v('bone_fall', [{ src: 'fs:234235', start: 0.2, max: 1.8 }, { src: 'fs:234235', start: 1.5, max: 1.6 }], { ...C, max: 1.8, fade: 0.3, peak: -6 });
+// a risada do Zumberlênio quando a arma de osso chega à mão dele (só ele usa)
+v('king_laugh', ['mk:421', 'mk:409'], { ...C, max: 2.6, fade: 0.3, peak: -3 });
 v('head_thud', ['k:impact/impactSoft_heavy_000', 'k:impact/impactSoft_heavy_001', 'k:impact/impactSoft_heavy_002'], { ...C, max: 0.9, fade: 0.12, peak: -3, lowpass: 2600 });
 v('creak', [{ src: 'mk:3076', start: 0.4, max: 3 }, 'fs:113361'], { ...W, max: 2.6, fade: 0.8, peak: -9, lowpass: 5000 });
 v('wings', ['fs:153277', { src: 'fs:701283', start: 2.3, max: 1.2 }], { ...W, max: 1.2, fade: 0.3, peak: -8 });

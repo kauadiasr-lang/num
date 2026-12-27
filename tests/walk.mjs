@@ -3,6 +3,7 @@
  *   node tests/walk.mjs --sizes 1920x1080,1366x768        outros tamanhos
  *   node tests/walk.mjs --shots /tmp/fotos                guarda uma foto de cada passo para olhar
  *   node tests/walk.mjs --only feiticos                   só os passos cujo nome contém o texto
+ *   node tests/walk.mjs --part 1/2                       só a metade 1 dos passos (rode as partes em processos separados, ao mesmo tempo)
  *   node tests/walk.mjs --dsf 2 --shots /tmp/fotos        fotos em escala 2 (o padrão é 1)
  * Sobe o próprio servidor (porta livre), então não depende de nada rodando. Falha (código 1) se houver erro de página, erro no
  * console, arquivo faltando (HTTP 4xx/5xx), cena que não abriu ou texto saindo da borda de um painel.
@@ -13,7 +14,7 @@ import { createRequire } from 'module'; import { execSync } from 'child_process'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const SIZES = arg('sizes', '1280x720,844x390').split(',').map(s => s.split('x').map(Number));
-const SHOTS = arg('shots', null), ONLY = arg('only', ''), DSF = +arg('dsf', 1);       // --dsf 2: fotos nítidas para mostrar a alguém
+const SHOTS = arg('shots', null), ONLY = arg('only', ''), DSF = +arg('dsf', 1), [PART, PARTS] = arg('part', '1/1').split('/').map(Number);       // --dsf 2: fotos nítidas para mostrar a alguém
 if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 
 // ---------- Playwright: local, senão o instalado globalmente ----------
@@ -461,7 +462,8 @@ const STEPS = [
     await p.evaluate(() => { const st = AoB.Run.state; AoB.Game.startRoad(st, 'gorkhal'); const e = st.world.road.ev[1]; e.t = 'salteador'; e.v = 0; e.s = 0; e.k = []; AoB.Run.save(); AoB.Engine.go('road', { state: st, slot: 1 }, { instant: true }); });
     await t.scene('road', 8000); await p.waitForTimeout(1200); await closeTips(p);
     const ex = await p.evaluate(() => AoB.Run.state.world.road.ev[1].x);
-    const band = () => p.evaluate(() => { const g = AoB.qaRoad.enc().groups.find(g => g.t === 'salteador'); return g && g.band ? { mode: g.band.mode, x: Math.round(g.band[0].pup.x), hx: Math.round(AoB.qaRoad.x()) } : null; });
+    // o do evento 1, que o teste preparou: o sorteio da estrada pode pôr outro salteador antes dele (escondido no mato)
+    const band = () => p.evaluate(() => { const g = AoB.qaRoad.enc().groups.find(g => g.t === 'salteador' && g.i === 1); return g && g.band ? { mode: g.band.mode, x: Math.round(g.band[0].pup.x), hx: Math.round(AoB.qaRoad.x()) } : null; });
     await p.evaluate(x => AoB.qaRoad.tp(x - 1150), ex); await p.waitForTimeout(1600);
     const b0 = await band();
     t.check('de longe, ele vem andando pela estrada na sua direção', b0 && b0.mode === 'come' && b0.x < ex - 20, b0);
@@ -1105,9 +1107,17 @@ const STEPS = [
     await go(p, 'combat', 'G.kingFoe(window.__st, { door: "kills" })'); await t.scene('combat', 12000);
     await p.waitForTimeout(350); await t.shot('surge');
     t.check('o Rei sai da terra no começo (subida em andamento)', await p.evaluate(() => { const e = __aob.combat.pu.e; return e.rise < 1 && e.riseDur > 0; }));
-    await p.waitForTimeout(1500); await closeTips(p);
+    // pedido do jogador: a arma é "invocada com ossos no início da partida, saindo do chão e rindo até a mão do zumbi"
+    t.check('o Rei sai da terra de mãos nuas (a arma ainda não chegou)', await p.evaluate(() => { const c = __aob.combat; return c.pu.e.unarmed === true && !!c.kingArm; }));
+    await p.waitForFunction(() => __aob.combat.kingArm && __aob.combat.kingArm.done.crack2, null, { timeout: 8000, polling: 30 }).catch(() => {}); await p.waitForTimeout(120); await t.shot('arma_sobe');
+    t.check('a arma sobe do chão antes de chegar à mão', await p.evaluate(() => { const c = __aob.combat; return c.phase === 'intro' && !!c.kingArm && c.pu.e.unarmed; }));
+    const grabbed = await p.waitForFunction(() => !__aob.combat.kingArm && !__aob.combat.pu.e.unarmed, null, { timeout: 6000, polling: 30 }).then(() => true, () => false); await p.waitForTimeout(350); await t.shot('gostou_e_sua');
+    t.check('a arma de osso chega à mão dele ainda na abertura', grabbed && await p.evaluate(() => __aob.combat.phase === 'intro' && __aob.combat.pu.e.equip.bone === true));
+    await p.waitForFunction(() => __aob.combat.minion, null, { timeout: 12000 }).catch(() => {}); await p.waitForTimeout(700); await closeTips(p);
     t.check('o Rei tem a coroa de ossos (look.crown)', await p.evaluate(() => __aob.combat.pu.e.look.crown === 'osso'));
     t.check('um súdito saiu do chão no meio do caminho', await p.evaluate(() => { const m = __aob.combat.minion; return !!m && m.x > Math.min(__aob.combat.pu.e.x, __aob.combat.pu.p.x) && m.x < Math.max(__aob.combat.pu.e.x, __aob.combat.pu.p.x); }));
+    // regra do jogador: focinho é escolha do herói; o Zumberlênio é a única exceção, e o súdito não herda isso dele
+    t.check('o Rei tem focinho e crista; o súdito não tem focinho nem coroa', await p.evaluate(() => { const c = __aob.combat, k = c.pu.e.look, m = c.minion && c.minion.look; return k.snout === true && k.hairStyle === 1 && !!m && !m.snout && !m.crown; }));
     await t.shot('sudito');
     // o súdito só apanha golpes de perto (duas casas, src/game/combat.js shielded): as raízes do Rei prendem o herói a cinco casas,
     // então o teste põe o herói na casa ao lado do Rei; o resto é a luta de verdade
@@ -1126,12 +1136,19 @@ const STEPS = [
       // uma dica aberta come as teclas (a dica de alcance abre logo no primeiro turno): fecha e espera ela sair da tela antes do golpe
       await closeTips(p); await p.waitForFunction(() => !document.querySelector('.tip-card, .coach'), null, { timeout: 1500, polling: 50 }).catch(() => {});
       const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
-      // age pelo mesmo caminho de tecla (doAction, com as mesmas checagens); a tecla pode cair numa dica ou num botão focado
+      // age por doAction, com as mesmas checagens da tecla. Com a tecla não dava: o teste muda a posição do herói por dentro, a barra só
+      // se refaz no turno seguinte, e o "Golpear" focado (ainda travado pela distância antiga) engolia o Espaço. Jogando, a barra está em dia
       const tipo = opts.includes('strike') ? 'strike' : opts.includes('advance') ? 'advance' : 'guard';
       await p.evaluate(tipo => __aob.combat.act({ type: tipo }), tipo); await p.waitForTimeout(90);
     }
     t.check('o súdito leva os golpes no lugar do Rei', minionHit || await p.evaluate(() => !!__aob.combat.B.e.flags.minionFell), { iters, ultimo: last });
     await p.waitForTimeout(900); await t.shot('sudito_golpe');
+    // Coroa Bumerangue: a coroa sai da cabeça, voa e volta (o desenho; a regra dos dois golpes está em king.js). Os eventos são os da regra.
+    await p.waitForFunction(() => __aob.combat.phase !== 'anim' && !__aob.combat.crownFly, null, { timeout: 12000, polling: 50 }).catch(() => {});
+    await p.evaluate(() => { const c = __aob.combat; c.pu.e.crownOff = false; c.play([{ t: 'attack', side: 'e', skill: 'k_crown', cls: 'sword' }]); });
+    const flew = await p.waitForFunction(() => __aob.combat.crownFly && __aob.combat.crownFly.t > 0.12 && __aob.combat.pu.e.crownOff, null, { timeout: 5000, polling: 16 }).then(() => true, () => false); await t.shot('coroa_voa');
+    const home = await p.waitForFunction(() => !__aob.combat.crownFly && !__aob.combat.pu.e.crownOff, null, { timeout: 5000, polling: 30 }).then(() => true, () => false);
+    t.check('a coroa arremessada voa e volta para a cabeça', flew && home, { flew, home });
     // "Perdeu a Cabeça": a cabeça sai do pescoço e rola (o desenho; a regra é a do estado headless)
     await p.evaluate(() => __aob.combat.pu.e.loseHead()); await p.waitForTimeout(260); await t.shot('cabeca_caindo');
     // espera a cabeça parar (quica até três vezes e depois rola freando): a amostra fixa pegava um pulo no meio do caminho
@@ -1186,6 +1203,10 @@ const STEPS = [
 // ---------- execução ----------
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_CHROME || undefined, args: ['--no-sandbox'] });
 let failures = 0; const t0 = Date.now();
+// --part: do início ao "continuar" os passos usam a MESMA partida, um depois do outro, então ficam juntos na parte 1; os seguintes
+// criam a própria partida (newRun) e se dividem em rodízio, com a parte 1 por último porque já leva a corrente
+const CHAIN = STEPS.findIndex(x => x[0] === 'continuar') + 1;
+const partOf = name => { const i = STEPS.findIndex(x => x[0] === name); return i < CHAIN ? 1 : ((i - CHAIN + 1) % PARTS) + 1; };
 for (const [W, H] of SIZES) {
   const phone = W < 1000;
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DSF, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
@@ -1197,6 +1218,7 @@ for (const [W, H] of SIZES) {
   console.log(`\n${W}×${H}${phone ? ' (celular, toque)' : ''}`);
   for (const [name, fn] of STEPS) {
     if (ONLY && !name.includes(ONLY)) continue;
+    if (partOf(name) !== PART) continue;
     const probs = [], e0 = errs.length, s0 = Date.now();
     const t = {
       check: (what, cond, detail) => { if (!cond) probs.push(what + (detail === undefined ? '' : ' → ' + JSON.stringify(detail).slice(0, 160))); },

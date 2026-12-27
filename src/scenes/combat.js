@@ -18,7 +18,7 @@
   // cor do brilho de quem conjura, por feitiço (o resto usa o dourado de sempre)
   const CAST_GLOW = { frost_lance: '150,210,255', blink: '190,170,255', gravity_well: '120,90,200', arcane_storm: '150,190,255', time_anchor: '240,210,140', mirror_image: '170,220,255' };
   // Gesto de cada habilidade (render/gladiator.js, SWING). O que não está aqui usa os dois golpes da arma, alternando.
-  const SKILL_SWING = { power_strike: 'overhead', feint: 'feint', bash: 'bash', cross_slash: 'xcut', rising_fist: 'uppercut', quake: 'smash', retained_fury: 'release',
+  const SKILL_SWING = { k_breath: 'shout', power_strike: 'overhead', feint: 'feint', bash: 'bash', cross_slash: 'xcut', rising_fist: 'uppercut', quake: 'smash', retained_fury: 'release',
     precise_shot: 'aim', patience_shot: 'aim', volley: 'rapid', h_volley: 'rapid', h_cleave: 'spin', h_crush: 'leap', h_pierce: 'lunge', h_knives: 'flurry', h_judgement: 'overhead', v_bite: 'bite',
     fireball: 'incant', frost_lance: 'incant', l_blind: 'incant', nt_seed: 'incant', gravity_well: 'curse', v_swarm: 'curse', sb_fear: 'curse', sb_silence: 'curse', sb_steal: 'curse',
     arcane_storm: 'invoke', h_inferno: 'invoke', l_smite: 'invoke', nt_root: 'ground', l_mark: 'incant', l_lance: 'invoke', l_dawn: 'invoke', l_beacon: 'invoke' };
@@ -100,13 +100,15 @@
       else AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
       buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
       pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;
-      if (P.foe.king) { pu.e.riseAt(1.25); AoB.Audio.play('rubble', { vol: 0.7 }); fx.dust(pu.e.x, L.gy, 16); }   // o Rei da Cova sai da cripta, de baixo da terra
+      kingArm = null; crownFly = null; mounds.length = 0;
+      if (P.foe.king) { pu.e.riseAt(1.15); pu.e.unarmed = true; kingArm = { x: pu.e.x + pu.e.facing * 92 * L.sc, done: {} }; mounds.push({ x: pu.e.x, k: 1.15, t: 0, hold: 1.15 }); AoB.Audio.play('rubble', { vol: 0.7 }); fx.dust(pu.e.x, L.gy, 16); }   // o Rei da Cova sai da cripta, de baixo da terra
       // intro: nome do rival, frase e um respiro antes do primeiro turno (o motor já está pronto)
       phase = 'intro'; introT = 0; arena.roar(0.6);
       // investida (foeDef.charged): a legenda diz por que ele bate primeiro, mesmo quando quem cria a luta não escreveu intro
       const intro = AoB.Engine.sceneParams && (P.foe.intro || (P.foe.charged ? `${P.foe.name} chega correndo e golpeia antes de você firmar o pé.` : '')); if (intro) UI.caption(intro, 'is-low');
       // árvore sorteada (zumbi, vampiro): uma legenda curta depois da entrada, para quem não viu cartão (o morto vem correndo)
-      if (Game.foeTreeLine && P.foe.treeKind) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(Game.foeTreeLine(P.foe)); }, intro ? 2600 : 400);
+      // (o Rei não: a janela da cripta já diz que ele tem a árvore inteira, e a legenda taparia a fala dele)
+      if (Game.foeTreeLine && P.foe.treeKind && !P.foe.king) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(Game.foeTreeLine(P.foe)); }, intro ? 2600 : 400);
       if (ff.study) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(`Estudo do rival ${ff.study}/${Game.ARENA.STUDY.max}: você já viu ${ff.name} lutar`); }, intro ? 2600 : 400);
       if (P.foe.charged && AoB.Tips) AoB.Tips.first('road_charge', null, { any: true });
       // escada (src/game/arena.js): a diferença de nível pesa no dano dos dois, e o título do rival já diz quanto
@@ -122,7 +124,7 @@
         bossT = g.setTimeout(() => { if (hud.root) UI.banner(P.foe.name, P.foe.title + edgeSub, { kind: 'gold', ms: 2100, sound: 'fanfare_boss' }); }, 2000);
       } else UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : riteFx ? 'owl' : 'whistle' });
       if (!wild && !bossIntro) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
-      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, get minion() { return minionPup; }, act: doAction };
+      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, get minion() { return minionPup; }, get kingArm() { return kingArm; }, get crownFly() { return crownFly; }, act: doAction, play: enqueue };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
       cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
     };
@@ -343,15 +345,17 @@
     const tipOf = side => puppetOf(side).anchor('tip', 1);
     const chestOf = side => puppetOf(side).anchor('chest', 1);
     // Súdito do Rei da Cova (src/game/king.js, f.minion): sai do chão no meio do caminho entre os dois, leva os golpes no lugar do
-    // Rei e cai com o osso partido. Só um de cada vez: quando ele cai, o Rei chama outro. O boneco é desenhado aqui, fora dos dois.
+    // Rei e cai com o osso partido. Só um de cada vez; quantos ele tem para chamar é a regra (kingMinions). O boneco é desenhado aqui.
     let minionPup = null;
     const minionMid = () => (pu.p.x + pu.e.x) / 2;
     function minionEvent(ev) {
       if (ev.what === 'rise') {
         if (minionPup && !minionPup.dead) return;
-        const look = Object.assign({}, P.foe.look, { skin: '#d9d0b6', hair: '#ece2c6', beard: 0, hairStyle: 0, crown: null, plume: null, mask: false });
-        minionPup = new R.Puppet({ fight: true, look, origin: 'humano', equip: Object.assign({}, pu.e.equip, { ench: null }), x: minionMid(), y: L.gy, scale: L.sc, facing: pu.e.facing });
-        minionPup.driven = true; minionPup.riseAt(0.7); AoB.Audio.play('rubble', { vol: 0.4 }); fx.dust(minionPup.x, L.gy, 10);
+        // aparência própria (esboço aprovado): morto cinza-esverdeado, de cabelo escuro, trapos e mãos nuas. Nada vem do look do Rei:
+        // o focinho é escolha do jogador (e do Zumberlênio, a pedido), e o súdito não pode herdar isso
+        const look = { sex: 'm', skin: '#9aa58a', hair: '#5a5a4a', tint: '#3a3a2e', beard: 0, eyes: 'ghoul', hairStyle: 12, scale: 1 };
+        minionPup = new R.Puppet({ fight: true, look, origin: 'humano', equip: R.equipLook({ body: 'b_light_0' }), x: minionMid(), y: L.gy, scale: L.sc, facing: pu.e.facing });
+        minionPup.driven = true; minionPup.riseAt(0.9); mounds.push({ x: minionPup.x, k: 1, t: 0, hold: 0.9 }); AoB.Audio.play('rubble', { vol: 0.4 }); fx.dust(minionPup.x, L.gy, 10);
         return;
       }
       if (!minionPup) return;
@@ -365,9 +369,64 @@
         minionPup.die(); AoB.Audio.play('bone_fall', { vol: 0.8 }); fx.dust(minionPup.x, L.gy, 12); minionPup.fadeT = 1.4;
       }
     }
+    // Monte de terra de onde alguém (ou a arma do Rei) sai: cresce, fica enquanto a subida dura (hold) e assenta.
+    const mounds = [];
+    function drawMounds(c) {
+      for (const m of mounds) {
+        const up = clamp(m.t / 0.18, 0, 1), down = clamp((m.t - m.hold) / 0.7, 0, 1), e = up * (1 - down * down); if (e <= 0.02) continue;
+        const u = L.sc * m.k, y = L.gy; c.save(); c.translate(m.x, y); c.scale(u, u * e);
+        c.fillStyle = '#3a3226'; c.strokeStyle = R.INK; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-59, 5); c.quadraticCurveTo(-31, -10, 0, -6.5); c.quadraticCurveTo(31, -11, 59, 5); c.closePath(); c.fill(); c.stroke();
+        c.fillStyle = '#57492f'; for (const [x, r] of [[-30, 3], [-9, 2.2], [16, 3.2], [37, 2]]) { c.beginPath(); c.ellipse(x, -1, r * 1.5, r, 0, 0, 6.283); c.fill(); }
+        c.restore();
+      }
+    }
+    // A arma do Rei (pedido: "invocada com ossos no início da partida, saindo do chão e rindo até a mão do zumbi"): ele sai da terra de
+    // mãos nuas e ergue o braço; a cópia de osso sobe de pé da terra entre os dois, voa para a mão dele, e ele ri. Tempos em segundos de introT.
+    const KT = { call: 1.2, up: 1.3, fly: 2.05, grab: 2.4, end: 4.3 };
+    let kingArm = null;                                          // { x, done: passos já dados } enquanto a arma está fora da mão
+    function kingIntro(dt) {
+      const a = kingArm, e = pu.e; if (!a) return;
+      const at = (id, t, fn) => { if (introT >= t && !a.done[id]) { a.done[id] = 1; fn(); } }, bits = (y, n) => fx.spark(a.x, y, { n, color: '#e6dcc2', dir: -1.57, spread: 1.6, speed: 170, gravity: 520, life: 0.6 });
+      at('call', KT.call, () => { e.attack('invoke', { speed: 0.75 }); mounds.push({ x: a.x, k: 0.62, t: 0, hold: KT.fly - KT.call }); AoB.Audio.play('rubble', { vol: 0.5, rate: 1.15 }); AoB.Engine.shake(0.15); });
+      for (let i = 0; i < 3; i++) at('crack' + i, KT.up + 0.12 + i * 0.22, () => { AoB.Audio.play('bone_crack', { vol: 0.55, rate: 0.9 + i * 0.12 }); bits(L.gy - 14 * L.sc, 5); });   // osso por osso
+      at('fly', KT.fly, () => { AoB.Audio.play('swing_light', { vol: 0.8, rate: 0.8 }); fx.dust(a.x, L.gy, 8); });
+      at('grab', KT.grab, () => {
+        e.unarmed = false; e.attack('shout', { speed: 0.6 }); const h = e.anchor('hand', 1); fx.spark(h.x, h.y, { n: 14, color: '#f4ecd4', speed: 180, gravity: 380 }); AoB.Audio.play('equip', { vol: 0.9 });
+        AoB.Audio.play('king_laugh', { vol: 1 }); AoB.Engine.punchZoom(0.5);
+        if (P.foe.line) fx.text(e.x, e.y - e.height * 1.24, P.foe.line, { color: '#e9d27a', size: clamp(Math.round(18 * L.sc), 16, 25), life: 2.1, kind: 'say' });   // a risada também se lê (som sem imagem não chega a todos)
+      });
+      if (introT >= KT.grab) kingArm = null;
+    }
+    function drawKingArm(c) {
+      const a = kingArm, e = pu.e; if (!a || introT < KT.up) return;
+      const k = e.armScale(), stand = L.gy - 18 * k, up = clamp((introT - KT.up) / (KT.fly - KT.up), 0, 1), q = up * up * (3 - 2 * up);
+      if (introT < KT.fly) { c.save(); c.beginPath(); c.rect(a.x - 200 * k, L.gy - 400 * k, 400 * k, 400 * k); c.clip(); e.drawLoose(c, a.x, stand + (1 - q) * 82 * k, -Math.PI / 2); c.restore(); return; }
+      const v = clamp((introT - KT.fly) / (KT.grab - KT.fly), 0, 1), z = v * v * (3 - 2 * v), h = e.anchor('hand', 1);
+      e.drawLoose(c, a.x + (h.x - a.x) * z, stand + (h.y - stand) * z - Math.sin(Math.PI * v) * 46 * L.sc, -Math.PI / 2 + ((e.pose.wa || 0) + Math.PI / 2) * z - Math.sin(Math.PI * v) * 0.9);
+    }
+    // Coroa Bumerangue: a coroa sai da cabeça, acerta na ida, passa do alvo, acerta na volta e pousa de novo. A cabeça fica descoberta
+    // nesse meio tempo (é o que a regra diz: sem a coroa ele fica Exposto). Os dois 'hit' da fila esperam a coroa chegar.
+    const CROWN = { out: 0.32, far: 0.48, back: 0.66, home: 1.02 };
+    let crownFly = null;
+    function crownEvent(ev, p, side) {
+      impacted = false; hitCount = 0; const tg = side === 'p' ? 'e' : 'p';
+      p.attack('throw', { onHit: () => { const a = p.anchor('head', 1); p.crownOff = true; crownFly = { p, tg, t: 0, n: 0, x0: a.x, y0: a.y - 10 * L.sc }; AoB.Audio.play('swing_heavy', { vol: 0.8, rate: 1.15 }); } });
+      waitFor = () => (crownFly ? crownFly.t >= CROWN.out : p.state !== 'swing');
+    }
+    function crownPos() {
+      const f = crownFly, tg = chestOf(f.tg), dir = f.p.facing, hd = f.p.anchor('head', 1), mix = (a, b, k) => a + (b - a) * k, far = tg.x + dir * 70 * L.sc, up = 26 * L.sc;
+      if (f.t < CROWN.out) { const k = f.t / CROWN.out; return [mix(f.x0, tg.x, k), mix(f.y0, tg.y, k) - Math.sin(Math.PI * k) * up]; }
+      if (f.t < CROWN.back) { const k = (f.t - CROWN.out) / (CROWN.back - CROWN.out), s = Math.sin(Math.PI * k); return [mix(tg.x, far, s), tg.y - s * up * 0.8]; }
+      const k = clamp((f.t - CROWN.back) / (CROWN.home - CROWN.back), 0, 1), z = k * (2 - k); return [mix(tg.x, hd.x, z), mix(tg.y, hd.y - 10 * L.sc, z) - Math.sin(Math.PI * z) * up * 1.4];
+    }
+    function drawCrownFly(c) {
+      if (!crownFly) return; const [x, y] = crownPos(), p = crownFly.p, k = R.Body.U * p.scale * (p.look.scale || 1) * p.bodyB().h;
+      c.save(); c.translate(x, y); c.rotate(p.facing * crownFly.t * 21); c.scale(k * p.facing, k); c.translate(0, 45); R.drawBoneCrown(c, 'back'); R.drawBoneCrown(c, 'front'); c.restore();
+    }
     // Perdeu a Cabeça: a cabeça do Rei sai do pescoço, quica e rola; o estalo é do pescoço, o baque é quando ela para no chão
     function headFalls(side) {
       const who = puppetOf(side); if (!who || !who.loseHead || who.headOff) return;
+      if (crownFly && crownFly.p === who) crownFly = null; who.crownOff = false;   // a coroa que estava no ar cai junto com a cabeça
       who.loseHead(); AoB.Audio.play('bone_crack', { vol: 0.9 });
       g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') AoB.Audio.play('head_thud', { vol: 0.85 }); }, 420);
     }
@@ -417,6 +476,11 @@
         else { fx.slash(h.x, h.y, tg.x, tg.y, { life: 0.2, width: 7, bend: 0.08, color: `rgb(${col})` }); fx.spark(tg.x, tg.y, { n: 10, color: `rgb(${col})`, speed: 220, gravity: 200 }); }
         fx.glow(tg.x, tg.y, { r: 70, life: 0.35, color: col }); return;
       }
+      if (ev.skill === 'k_breath') {           // Bafo Real: a nuvem verde sai da boca e vai até o alvo, crescendo (não é golpe de arma)
+        const m = p.anchor('head', 1), dx = tg.x - m.x; AoB.Audio.play('growl', { vol: 0.7, rate: 0.8 });
+        for (let i = 0; i < 9; i++) { const k = i / 8; fx.spark(m.x + bk * 12 * L.sc + dx * 0.85 * k, m.y + 14 * L.sc + (tg.y - m.y - 14 * L.sc) * k, { n: 3, kind: 'puff', color: `rgba(150,200,90,${0.5 - k * 0.22})`, size: (5 + k * 9) * L.sc * 0.7, speed: 55, life: 0.9, gravity: -14, dir: bk > 0 ? 0 : Math.PI, spread: 1.6, drag: 0.95 }); }
+        return;
+      }
       if (SHOOTS[ev.cls] && !ev.dry) {        // virote da besta: risco mais grosso e claro, poeira no peito (pesa 1,6 golpe)
         const xb = ev.cls === 'xbow'; fx.slash(t.x, t.y, tg.x, tg.y, { life: xb ? 0.11 : 0.14, width: xb ? 6 : kind === 'aim' ? 5 : 3, bend: 0, color: xb ? '#f3e6c4' : undefined });
         if (xb) { fx.spark(tg.x, tg.y, { n: 8, color: '#d6c8a8', speed: 220, gravity: 260 }); AoB.Engine.shake(0.18); } return; }
@@ -442,6 +506,11 @@
       const w = INCANT[skill]; if (w) sayWord(p, w, `rgb(${col})`);
     }
     function process(ev) {
+      // Coroa Bumerangue: o segundo golpe só conta quando a coroa volta e passa pelo alvo de novo
+      if (crownFly && (ev.t === 'hit' || ev.t === 'miss') && ev.skill === 'k_crown' && ev.dst === crownFly.tg) {
+        if (crownFly.n && crownFly.t < CROWN.back) { queue.unshift(ev); waitFor = () => !crownFly || crownFly.t >= CROWN.back; return; }
+        crownFly.n++;
+      }
       const side = ev.side || ev.src, p = side ? puppetOf(side) : null;
       switch (ev.t) {
         case 'turn': disp.turn = ev.side; disp.round = ev.round; hud.round.textContent = `Rodada ${ev.round}`; hud.round.dataset.turn = ev.side; setTrialPill(ev.round);
@@ -503,6 +572,7 @@
         case 'initiative': fx.text(headOf(ev.side).x, headOf(ev.side).y, 'Age de novo!', { color: '#ffe08a', size: 24 }); AoB.Audio.play('ui_tick', { rate: 1.6 }); wait = 0.25; UI.caption('Ação extra'); break;
         case 'attack': {
           if (ev.cls === 'throw') { throwEvent(ev, p, side); break; }
+          if ((D.skills[ev.skill] || {}).crownFx && p.look.crown && !p.headOff && R.drawBoneCrown && R.Body && R.Body.ready) { crownEvent(ev, p, side); break; }
           impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
           const magic = SPELL_KINDS.has(kind); if (magic) incant(p, side, ev.skill); const scls = ev.dry ? 'staff' : ev.cls;
           const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[scls] || 'swing_light'));
@@ -981,7 +1051,9 @@
           if (riteFx.drop >= 1) { pu.e.lift = 0; fx.dust(pu.e.x, L.gy, 14, 'rgba(255,236,190,.6)'); fx.ring(pu.e.x, L.gy - 10, { r1: 110 * L.sc, color: '#ffe9a8', life: 0.6 }); AoB.Engine.shake(0.25); AoB.Audio.play('slam', { vol: 0.5 }); arena.roar(0.6); }
         }
       }
-      if (phase === 'intro') { introT += dt; if (introT > (bossIntro || (riteFx && riteFx.drop >= 0) ? 3.9 : 1.7)) { phase = 'anim'; if (letterbox) { const lb = letterbox; letterbox = null; lb.classList.add('is-out'); g.setTimeout(() => lb.remove(), 400); } enqueue(C().begin(B)); enqueue(C().advance(B)); } return; }
+      for (let i = mounds.length - 1; i >= 0; i--) if ((mounds[i].t += dt) > mounds[i].hold + 0.7) mounds.splice(i, 1);
+      if (crownFly && (crownFly.t += dt) >= CROWN.home) { crownFly.p.crownOff = false; crownFly = null; AoB.Audio.play('bone_crack', { vol: 0.3, rate: 1.4 }); }
+      if (phase === 'intro') { introT += dt; kingIntro(dt); if (introT > (P.foe.king ? KT.end : bossIntro || (riteFx && riteFx.drop >= 0) ? 3.9 : 1.7)) { phase = 'anim'; if (letterbox) { const lb = letterbox; letterbox = null; lb.classList.add('is-out'); g.setTimeout(() => lb.remove(), 400); } enqueue(C().begin(B)); enqueue(C().advance(B)); } return; }
       if (phase === 'ending') { endT += dt; if (endT > (riteFx && riteFx.won ? (riteFx.wave < riteFx.of ? 2.8 : 3.4) : 2.2) && S.result !== undefined) { toResult(); } return; }
       if (phase === 'over') return;
       // fila de eventos
@@ -1053,13 +1125,16 @@
         if (st.net) drawNet(c, p);
       }
       if (minionPup) minionPup.draw(c, alpha);
+      drawKingArm(c); drawMounds(c); drawCrownFly(c);
       drawCandles(c);
       drawTraps(c);
       c.restore();
       // noite + vinheta numa camada só, em espaço de tela: escuridão recortada pelas tochas e pela luz sobre quem luta; a pista
       // fica clara (é informação de jogo). Os efeitos e números vêm DEPOIS, para nunca sumirem no escuro.
       camMap.z = cam.z; camMap.pan = pan;
-      arena.drawFront(c, camMap, disp.candles.length ? order.concat(disp.candles.map(k => ({ x: candleX(k.side, k.cell), y: L.gy }))) : order, { y: L.gy - 6, h: Math.max(10, h * 0.034) + 16 });
+      // o súdito também recebe luz: ele está na frente do Rei e leva os golpes, então precisa ser lido como os dois lutadores
+      const lit = minionPup ? order.concat(minionPup) : order;
+      arena.drawFront(c, camMap, disp.candles.length ? lit.concat(disp.candles.map(k => ({ x: candleX(k.side, k.cell), y: L.gy }))) : lit, { y: L.gy - 6, h: Math.max(10, h * 0.034) + 16 });
       // a faixa de mundo que cabe na tela (inverso do inCam): os textos de quem está na ponta da pista não saem cortados e, no
       // celular, não sobem para trás dos painéis de vida (a base deles é lida do DOM duas vezes por segundo, não a cada quadro)
       if (time - hudYT > 0.5 && hud.pp) { hudYT = time; const cv = c.canvas.getBoundingClientRect(); hudY = Math.max(hud.pp.root.getBoundingClientRect().bottom, hud.pe.root.getBoundingClientRect().bottom) - cv.top; }

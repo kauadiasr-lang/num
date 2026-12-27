@@ -255,8 +255,10 @@ Aparar silêncio inicial abaixo de -50 dBFS, recorte por `max` com fade de saíd
 | `head_thud_1.mp3` | Kenney | kenney-impact-sounds/impactSoft_heavy_000.ogg | CC0 | 6,570 | 4,850 |
 | `head_thud_2.mp3` | Kenney | kenney-impact-sounds/impactSoft_heavy_001.ogg | CC0 | 6,689 | 5,059 |
 | `head_thud_3.mp3` | Kenney | kenney-impact-sounds/impactSoft_heavy_002.ogg | CC0 | 6,749 | 5,059 |
+| `king_laugh_1.mp3` | Mixkit | Evil dwarf laugh — [página](https://mixkit.co/free-sound-effects/evil-laugh/) (mk:421; até 2,6 s) | Mixkit SFX Free | 42,267 | 14,045 |
+| `king_laugh_2.mp3` | Mixkit | Troll warrior laugh — [página](https://mixkit.co/free-sound-effects/laugh/) (mk:409; até 2,6 s) | Mixkit SFX Free | 95,573 | 21,359 |
 
-**Total:** 34,461,254 → 3,887,480 bytes (88.7% menor).
+**Total:** 34,599,094 → 3,922,884 bytes (88.7% menor).
 
 ## Sons próprios das subregiões (`src/render/regionscape.js` CALLS, tocados por `src/scenes/region.js`)
 Antes, cada subregião tinha só o ambiente em laço (mar, vento, gente, pássaros, grilos). Agora cada uma tem um ou dois sons do que se vê

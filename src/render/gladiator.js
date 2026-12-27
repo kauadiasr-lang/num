@@ -258,6 +258,7 @@
       this.swing = null; this.pose = Object.assign({}, BASE); this.from = Object.assign({}, BASE); this.hitCb = null; this.doneCb = null; this.tip = { x: 0, y: 0, a: 0 };
       this.walkDir = 1; this.dead = false; this.blink = 0; this.champion = !!o.champion; this.statusFx = {};
       this.rise = 1; this.riseDur = 0; this.headOff = null; this.fadeT = 0;   // rise: 1 = inteiro; sai do chão em riseAt(); headOff: cabeça que caiu (loseHead)
+      this.unarmed = false; this.crownOff = false;                             // a arma ainda vem voando (drawLoose); a coroa foi arremessada
       this.fight = !!o.fight; this.emb = []; this.embT = 0; this.spell = null;   // emb: partículas do encantamento da arma; spell: cor do feitiço sendo proferido
       if (R.Body && R.Body.ready) R.Body.warm(this);                                  // pinta o corpo agora (≈6 ms), não no primeiro quadro da luta
       const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench];   // e a aura da arma encantada, pelo mesmo motivo
@@ -317,7 +318,7 @@
       const sh = P.shake ? (Math.random() - 0.5) * P.shake : 0;
       c.save(); c.translate(wx + sh, this.y); c.scale(face * sc, sc);
       if (this.rise < 1) {                                  // saindo da terra: só o que está acima do chão aparece
-        const e = this.rise * this.rise * (3 - 2 * this.rise); c.beginPath(); c.rect(-600, -600, 1200, 600); c.clip(); c.translate(0, (1 - e) * 60);
+        const e = this.rise * this.rise * (3 - 2 * this.rise); c.beginPath(); c.rect(-600, -600, 1200, 600); c.clip(); c.translate(0, (1 - e) * 150);
       }
       this._shadow(c, P);
       if (this.lift) c.translate(0, -this.lift / sc);       // descendo do céu: a sombra fica no chão
@@ -332,6 +333,18 @@
     }
     /** Sai da terra: o boneco sobe de baixo do chão em `dur` segundos (suavizado). Só desenho; a cena manda o som e a poeira. */
     riseAt(dur) { this.rise = 0; this.riseDur = dur; }
+    /** Escala da arma na tela (a mesma da mão): serve para desenhá-la solta no mundo e para medir quanto dela está fora do chão. */
+    armScale() { return this.scale * (this.look.scale || 1) * this.bodyB().h * WS; }
+    /** A arma deste boneco solta no mundo, com o cabo em (x, y) e a ponta em `rot` (−π/2 = de pé, ponta para cima). Devolve o comprimento. */
+    drawLoose(c, x, y, rot) {
+      const RW = R.Weapons, art = this.equip.wArt || this.equip.cls, wt = this.equip.wTier | 0; if (!RW) return 0;
+      if (this.equip.cls === 'fist') {                        // soqueira: não tem cabo; sobe a luva, com os dedos para cima
+        const f = this.armScale() * 1.15; c.save(); c.translate(x, y); c.scale(this.facing * f, f); c.rotate(rot); RW.fist(c, wt, { x: 0, y: 0, kx: -1, ky: 0 }, false, null, this.equip.holy, this.equip.bone ? this.equip.ench || 'praga' : null); c.restore(); return 12 * f;
+      }
+      if (!RW.has(art, wt)) return 0;
+      const k = this.armScale(); c.save(); c.translate(x, y); c.scale(this.facing * k, k); c.rotate(rot);
+      const tip = RW.draw(c, art, wt, this, { wa: rot, glow: 0, draw: 0 }); c.restore(); return tip * k;
+    }
     /** Perdeu a Cabeça (o Rei da Cova): a cabeça sai do pescoço, voa para trás, quica no chão e rola até parar. Só desenho; a regra
      *  está em king.js (estado headless). As unidades são as do boneco: 140 de altura, cabeça a ~0,915 da base. */
     loseHead() {
@@ -345,17 +358,22 @@
       if (h.y >= -r) {                                       // no chão: quica duas ou três vezes e depois rola freando
         h.y = -r;
         if (Math.abs(h.vy) > 40 && h.bounces < 3) { h.vy = -h.vy * 0.38; h.vx *= 0.6; h.vr *= 0.5; h.bounces++; }
-        else { h.vy = 0; h.vx *= Math.max(0, 1 - dt * 3.2); h.vr *= Math.max(0, 1 - dt * 3); }
+        else {                                               // rolando: termina de pé, meio tombada (ela continua mandando na luta)
+          h.vy = 0; h.vx *= Math.max(0, 1 - dt * 3.2); h.vr = 0;
+          h.rot += (Math.round(h.rot / 6.2832) * 6.2832 - 0.28 - h.rot) * Math.min(1, dt * 5);
+        }
       }
     }
-    /** A cabeça que rola: crânio de origem humana, olhos e a coroa de ossos quando ele tem uma. Desenhada em px do crânio (escala U). */
+    /** A cabeça que rola: a própria cabeça do boneco (body.js, _lostHeadArt). Sem a arte carregada, a reserva: crânio liso, olhos e coroa. */
     _drawLostHead(c) {
-      const h = this.headOff, k = (R.Body && R.Body.U) || 140 / 629, skin = this.look.skin || '#b4c6a2', sx = this.look.sex === 'f' ? 'f' : 'm';
-      c.save(); c.translate(h.x, h.y); c.rotate(h.rot); c.scale(k, k);
+      const h = this.headOff, k = (R.Body && R.Body.U) || 140 / 629, skin = this.look.skin || '#b4c6a2';
+      c.save(); c.translate(h.x, h.y); c.rotate(h.rot);
+      if (this._lostHeadArt && this._lostHeadArt(c)) { c.restore(); return; }
+      c.scale(k, k);
       c.fillStyle = skin; c.strokeStyle = R.INK || '#17121c'; c.lineWidth = 5; c.beginPath(); c.ellipse(0, 0, 50, 55, 0, 0, 6.283); c.fill(); c.stroke();
       c.fillStyle = '#f7e35a'; c.lineWidth = 3;
       for (const ex of [-19, 19]) { c.beginPath(); c.ellipse(ex, -6, 8, 6, 0, 0, 6.283); c.fill(); c.stroke(); }
-      if (this.look.crown && R.drawBoneCrown) R.drawBoneCrown(c, sx);
+      if (this.look.crown && R.drawBoneCrown) R.drawBoneCrown(c, 'front');
       c.restore();
     }
     _shadow(c, P) {
@@ -667,6 +685,7 @@
     }
     _weapon(c, hx, hy, P, wm, wd, skin, bhx, bhy, shX, shY) {
       if (this.gunInHand()) return this._pistol(c, hx, hy, P);
+      if (this.unarmed) { this._auraW = null; this._tipLocal = { x: hx, y: hy }; this._handLocal = { x: hx, y: hy }; return; }   // a arma ainda não chegou à mão (drawLoose)
       const cls = this.equip.cls; c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(WS, WS);
       const blade = (len, wid, tipPt) => { c.fillStyle = INK; c.beginPath(); c.moveTo(-3, -wid - 1.4); c.lineTo(len + 2, 0); c.lineTo(-3, wid + 1.4); c.closePath(); c.fill(); const gr = c.createLinearGradient(0, -wid, 0, wid); gr.addColorStop(0, shade(wm, 0.35)); gr.addColorStop(0.5, wm); gr.addColorStop(1, wd); c.fillStyle = gr; c.beginPath(); c.moveTo(0, -wid); c.lineTo(len - (tipPt ? 0 : 3), -wid * (tipPt ? 0.35 : 0.8)); c.lineTo(len + 0.5, 0); c.lineTo(len - (tipPt ? 0 : 3), wid * (tipPt ? 0.35 : 0.8)); c.lineTo(0, wid); c.closePath(); c.fill(); };
       let tipX = 0;
