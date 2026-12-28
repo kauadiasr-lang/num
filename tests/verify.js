@@ -1101,7 +1101,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/ui/alchemy.js', 'src/ui/cityquests.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
+  const allSrc = ['src/ui/dawn.js', 'src/scenes/heaven.js', 'src/scenes/angelfight.js', 'src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/ui/alchemy.js', 'src/ui/cityquests.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -3308,7 +3308,7 @@ section('vigilia2', () => {
   // ---- o rito ----
   st = mk({ time: 14 }); h = st.hero; h.level = 20; const L = D.lineages.luz; for (const m in L.cost) h.mats[m] = L.cost[m];
   const rite = G.vigilRite(st), waves = [1, 2, 3, 4].map(n => G.vigilWave(st, rite, n));
-  ok('quatro lutas: três sombras e o anjo do amanhecer', waves.slice(0, 3).every(w => w.creature === 'sombra' && !w.grant && !w.night && w.place === 'temple' && w.rules.includes('vigia') && w.quickXp === 0) && waves[3].grant === 'luz' && waves[3].name === 'Seraphiel' && waves[3].look.wings, waves.map(w => w.name));
+  ok('quatro lutas: três sombras e o anjo do amanhecer', waves.slice(0, 3).every(w => w.creature === 'sombra' && !w.grant && !w.night && w.place === 'temple' && w.rules.includes('vigia') && w.quickXp === 0) && waves[3].grant === 'luz' && waves[3].name === 'Seraphiel' && waves[3].look.angel === 'serafim', waves.map(w => w.name));
   ok('o anjo não se cura (nenhuma técnica de cura): a luta não empata no teto de rodadas', waves[3].skills.every(id => { const sk = D.skills[id]; return sk && sk.kind !== 'heal' && !sk.heal; }));
   ok('a noite anda de onda em onda até o amanhecer', waves[0].hour > 19 && waves[1].hour > waves[0].hour && waves[2].hour < 5 && waves[3].hour >= 4 && waves[3].hour < 8);
   B = fight(st, waves[0]); B.out = []; const flames = () => B.out.filter(e => e.t === 'rite_flame');
@@ -3583,7 +3583,7 @@ section('Áudio: a batida soa junto com a imagem (docs/GRAFICOS.md)', () => {
   const sc = src('src/scenes/combat.js'), hs = sc.slice(sc.indexOf('function hitSound('), sc.indexOf('\n    }\n', sc.indexOf('function hitSound(')));
   ok('todo som de acerto é alinhado', (hs.match(/A\.play\(/g) || []).length === (hs.match(/hit: true/g) || []).length && (hs.match(/A\.play\(/g) || []).length === 5, hs.match(/A\.play\(/g));
   ok('o lado do som usa a largura da cena (w), não um campo que não existe', /const panOf = x => clamp\(\(x - w \/ 2\) \/ \(w \/ 2\)/.test(sc) && /let P, B, hero, foe, pu, arena, fx, w = 960/.test(sc));
-  const mf = {}; new Function('window', src('src/data/audio-manifest.js'))(mf); const fl = sc.match(/const FLOOR_SND = \{([^}]*)\}/)[1].match(/step_\w+/g); ok('o som do passo de cada chão existe', fl.length === 5 && fl.every(x => mf.AoB.AudioManifest[x]), fl);
+  const mf = {}; new Function('window', src('src/data/audio-manifest.js'))(mf); const fl = sc.match(/const FLOOR_SND = \{([^}]*)\}/)[1].match(/step_\w+/g); ok('o som do passo de cada chão existe', fl.length === 6 && fl.every(x => mf.AoB.AudioManifest[x]), fl);
 });
 
 section('Gráficos: resolução conforme os quadros reais (docs/GRAFICOS.md)', () => {
@@ -3597,6 +3597,75 @@ section('Gráficos: resolução conforme os quadros reais (docs/GRAFICOS.md)', (
   const again = run(() => 16.7, 20, { S: weak.S, d: 1 }), up = run(() => 16.7, 10, { S: again.S, d: 1 }); ok('folgado por 15 s: sobe um nível na próxima cena, não no meio da luta', again.d === 1 && up.d === 1.25 && up.log.length === 1, [again.log, up.log]);
   let S = weak.S, d = 1, n = 0; for (let i = 0; i < 12; i++) { const r = run(x => (x > 1 ? 40 : 16.7), 20, { S, d }); d = r.d; n += r.log.length; } ok('sem sobe-e-desce: cada nível tem uma segunda chance só', d === 1 && n <= 6, n);
   ok('o jogo passa o quadro real, não só o tempo do código', /this\._adaptDpr\(dt \* 1000, work\)/.test(src) && /doc\.hidden\) return;/.test(src.slice(src.indexOf('_adaptDpr(gap'))));
+});
+
+section('Vigília 4: Cova e Aurora, Seraphiel, o Cálice (docs/VIGILIA4.md)', () => {
+  const W = G.WRATH, V = G.VIGIL, mk = (o = {}) => { const st = G.newHero({ name: 'V', origin: o.origin || 'humano', styleId: o.style || 'danca', alloc: { for: 2, agi: 2, int: 0, def: 2, pre: 1, sor: 1 }, seed: 5 }); st.hero.level = o.level || 40; st.hero.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 0, def: 3, pre: 3, sor: 1 }, st.hero.level, 'humano'); if (o.lin !== null) st.hero.lineage = o.lin || 'luz'; return st; };
+  // a arma: toda arma comum tem versão, nenhuma de osso ou já consagrada vira outra
+  const base = Object.keys(D.items).filter(id => D.items[id].slot === 'weapon' && id !== 'bare' && !D.items[id].bone && !D.items[id].gift);
+  ok('toda arma tem Cova e Aurora, com as duas regras', base.length > 30 && base.every(id => { const i = D.item('ca_' + id); return i && i.bone && i.gift && i.dawn && i.giftOf === id && i.dmg === D.item(id).dmg; }), base.filter(id => !D.item('ca_' + id)));
+  ok('não existe Cova e Aurora de osso, de consagrada nem de armadura', !D.item('ca_ob_w_sword_2') && !D.item('ca_pg_w_sword_2') && !D.item('ca_b_light_1') && !D.item('ca_nada'));
+  const st = mk(), h = st.hero, pg = V.GIFT + 'w_sword_4'; h.equipment.weapon = pg; h.enchants[pg] = 'fogo'; h.runes = h.runes || {}; h.runes[pg] = { id: 'x', q: 1 };
+  const drop = G.boneDrop(st, { boneWeapon: pg });
+  ok('Rei vencido com a consagrada: a arma se transforma, sem cópia', drop.dawn && h.equipment.weapon === 'ca_w_sword_4' && !h.bag.some(x => x.startsWith('ob_') || x.startsWith('pg_')) && h.enchants['ca_w_sword_4'] === 'fogo' && h.runes['ca_w_sword_4'].id === 'x' && !h.enchants[pg], [drop, h.bag]);
+  ok('com arma comum, continua a cópia de osso', (() => { const s = mk(), d = G.boneDrop(s, { weapon: 'w_axe_3', boneWeapon: 'w_axe_3' }); return d && !d.dawn && String(d.id).startsWith('ob_') && !(s.hero.wrath || {}).pend; })());
+  ok('não vende', (() => { const g0 = h.gold; h.bag.push('ca_w_axe_2'); G.sell(h, 'ca_w_axe_2'); const kept = h.bag.includes('ca_w_axe_2'); h.bag = h.bag.filter(x => x !== 'ca_w_axe_2'); return kept && h.gold === g0; })());
+  ok('Seraphiel desce na primeira vez', G.wrathWhy(st).ok && G.wrathWhy(st).first && !G.wrathWhy(mk()).ok);
+  // a luta
+  h.hpf = 0.2; h.fatigue = 3; const foe = G.wrathFight(st); ok('entra inteiro na luta', h.hpf === 1 && !h.fatigue && foe.wrath);
+  ok('as falas são as do jogador', foe.line === 'VOCÊ SUJOU O SAGRADO COM ESSA CÓPIA INSTÁVEL! NÃO EXISTE MAIS PIEDADE PARA VOCÊ!', foe.line);
+  ok('três fases, no nível do herói, sem piedade', foe.phases.length === 2 && foe.level === 40 && foe.noMercy);
+  const mkB = (hero, def, seed = 3) => { const B = C.create({ hero: G.fighterFromHero(hero), foe: G.fighterFromFoe(def), seed, foeDef: def }); B.out = []; C.begin(B); C.advance(B); return B; };
+  const B = mkB(h, foe), e = B.e; e.pos = B.p.pos + 1; B.turnOf = 'p';
+  ok('contra ela não há Poupar; num rival comum, com a mesma arma, há', !G.spareLegal(B, B.p).ok && (() => { const q = G.quickDuels(st)[0], b2 = mkB(h, q); b2.e.pos = b2.p.pos + 1; return G.spareLegal(b2, b2.p).ok; })());
+  // no ar: de perto não alcança; arco, lança e feitiço sim
+  const swing = (wid, gap) => { const s = mk(); s.hero.equipment.weapon = wid; const b = mkB(s.hero, G.wrathFoe(s), 8); b.p.pos = 2; b.e.pos = 2 + gap; const near = C.strikeLegal(b, b.p).ok; b.addStatus(b.e, 'voo', 99, { src: b.e }); return [near, C.strikeLegal(b, b.p).ok]; };
+  const sw = swing('w_sword_4', 1), bw = swing('w_bow_4', 5), sp = swing('w_spear_4', 2); ok('ela no ar: espada não alcança', sw[0] && !sw[1], sw); ok('ela no ar: arco e lança alcançam', bw[0] && bw[1] && sp[0] && sp[1], [bw, sp]);
+  // tonta no ar, cai e fica Exposta
+  B.addStatus(e, 'voo', 99, { src: e }); B.addStatus(e, 'stun', 1, { src: B.p }); ok('atordoar no ar derruba', !e.status.voo && !!e.status.exposed, Object.keys(e.status));
+  for (const L of [10, 25, 35, 40, 52, 59, 60, 75]) { const F = G.wrathForce(L); ok('força no nível ' + L, F[0] >= 2.5 && F[0] <= 5.5 && F[1] >= 1.7 && F[1] <= 3); }
+  // vitória, derrota e revanche
+  const lose = G.wrathAfter(st, 'lose'); ok('perder: ela espera, e não desce mais sozinha', !lose.won && G.wrathWhy(st).ok && !G.wrathWhy(st).first);
+  const win = G.wrathAfter(st, 'win'); ok('vencer dá um Cálice, uma vez', win.chalice && G.toolN(h, 'calice') === 1 && !G.wrathWhy(st).ok); G.wrathAfter(st, 'win'); ok('nunca dois', G.toolN(h, 'calice') === 1);
+  // beber
+  ok('o Cálice não entra na lista das sete ferramentas', !G.TOOL_ORDER.includes('calice')); const cap5 = mkB(h, G.quickDuels(st)[0]).p.flameMax;
+  const r = G.drinkChalice(st); ok('beber desperta, veste as asas e gasta o Cálice', r.ok && !r.granted && G.dawned(h) && h.look.wings === 'cova_aurora' && G.toolN(h, 'calice') === 0 && G.orderOf(h).wings.includes('cova_aurora'), r);
+  const cap8 = mkB(h, G.quickDuels(st)[0]).p.flameMax; ok('Chama: 5 antes, 8 depois', cap5 === 5 && cap8 === 8, [cap5, cap8]);
+  ok('as asas do Cálice não estão à venda', !D.orderWingOrder.includes('cova_aurora') && !G.orderShop(h).some(x => x.id === 'cova_aurora'));
+  const n = mk({ lin: null }); G.toolAdd(n.hero, 'calice'); const rn = G.drinkChalice(n); ok('sem linhagem, beber jura à Vigília', rn.ok && rn.granted && n.hero.lineage === 'luz' && G.dawned(n.hero), rn);
+  const s2 = mk({ lin: 'sangue' }); G.toolAdd(s2.hero, 'calice'); ok('com outra linhagem, não bebe e não perde o Cálice', !G.drinkChalice(s2).ok && G.toolN(s2.hero, 'calice') === 1 && s2.hero.lineage === 'sangue');
+  // save
+  const back = G.sanitize(JSON.parse(JSON.stringify(st))); ok('o despertar, a arma e as asas passam pelo save', G.dawned(back.hero) && back.hero.equipment.weapon === 'ca_w_sword_4' && back.hero.look.wings === 'cova_aurora' && back.hero.wrath.won, [back.hero.dawned, back.hero.equipment.weapon, back.hero.look.wings, back.hero.wrath]);
+  const bad = JSON.parse(JSON.stringify(st)); bad.hero.wrath = { pend: 'x', tries: -4, won: 'sim' }; bad.hero.dawned = { a: 1 }; ok('save mexido não quebra', !!G.sanitize(bad).hero);
+});
+
+section('O Céu e a imoralidade celestial (docs/VIGILIA4.md)', () => {
+  const K = G.HEAVEN, mk = (day = 3) => { const st = G.newHero({ name: 'C', origin: 'humano', styleId: 'danca', alloc: { for: 2, agi: 2, int: 0, def: 2, pre: 1, sor: 1 }, seed: 9 }); st.hero.level = 40; st.hero.lineage = 'luz'; st.hero.dawned = 1; st.world.day = day; return st; };
+  const st = mk(); ok('só sobe quem despertou', G.heavenWhy(st).ok && !G.heavenWhy(G.newHero({ name: 'X', origin: 'humano', styleId: 'danca', alloc: { for: 2, agi: 2, int: 0, def: 2, pre: 1, sor: 1 }, seed: 1 })).ok);
+  const cast = G.heavenCast(st); ok('cinco anjos, a Sentinela primeiro, o portão com espada', cast.length === 5 && cast[0].kind === 'lanca' && cast[4].kind === 'espada' && cast.every((a, i) => !i || a.x > cast[i - 1].x));
+  ok('a mesma gente ao recarregar', JSON.stringify(G.heavenFoe(st, 2)) === JSON.stringify(G.heavenFoe(JSON.parse(JSON.stringify(st)), 2)));
+  const foes = [0, 1, 2, 3, 4].map(i => G.heavenFoe(st, i)); ok('todo anjo tem técnica, regra e arma que existem', foes.every(f => f.skills.every(s => D.skills[s]) && f.rules.every(r => G.ITEM_RULES[r]) && D.item(f.weapon) && D.item(f.body)));
+  ok('no Céu a chance de poupar dobra', foes.every(f => f.mercy === 2));
+  // imoralidade
+  const h = st.hero; let m = G.immoralAdd(h); ok('um anjo morto, um nível', m.now === 1 && m.up && G.immoralChance(h) === 0.2);
+  for (let i = 0; i < 6; i++) G.immoralAdd(h); ok('para no 4º nível, 80%', G.immoral(h).n === 4 && Math.abs(G.immoralChance(h) - 0.8) < 1e-9);
+  for (const nm of ['a', 'b', 'c', 'd']) G.immoralSpare(h, { name: nm }); ok('quatro diferentes ainda não limpam', G.immoral(h).n === 4 && G.immoral(h).spared.length === 4); ok('o mesmo de novo não conta', G.immoralSpare(h, { name: 'b' }).repeat && G.immoral(h).spared.length === 4);
+  const dn = G.immoralSpare(h, { name: 'e' }); ok('o quinto tira um nível e a conta recomeça', dn.down && G.immoral(h).n === 3 && !G.immoral(h).spared.length);
+  ok('sem imoralidade, poupar não junta conta', G.immoralSpare(mk().hero, { name: 'z' }) === null);
+  // a sorte do dia, em 1500 dias por nível
+  for (let lv = 1; lv <= 4; lv++) { let hit = 0, atk = 0; const s = mk(); s.hero.immoral = { n: lv, spared: [], day: 0 }; for (let d = 1; d <= 1500; d++) { s.world.day = d; const t = G.immoralToday(s); if (t) { hit++; if (t.kind === 'attack') atk++; } } ok(`nível ${lv}: ${lv * 20}% dos dias`, Math.abs(hit / 1500 - lv * 0.2) < 0.035 && atk > hit * 0.4 && atk < hit * 0.6, [hit / 1500, atk / hit]); }
+  const s3 = mk(); s3.hero.immoral = { n: 4, spared: [], day: 0 }; let dA = 0, dR = 0; for (let d = 1; d < 60 && !(dA && dR); d++) { s3.world.day = d; const t = G.immoralToday(s3); if (t && t.kind === 'attack') dA = dA || d; if (t && t.kind === 'refuse') dR = dR || d; }
+  s3.world.day = dA; const z = G.immoralFoe(s3); ok('quem ataca é gente comum, com arma que existe', z && z.immoral && D.item(z.weapon) && z.level < s3.hero.level); G.immoralDone(s3); ok('uma vez por dia', G.immoralToday(s3) === null && G.immoralFoe(s3) === null);
+  s3.world.day = dR; const t2 = G.immoralToday(s3); ok('só um mercador recusa', ['smith', 'armorer', 'arcane', 'tavern'].filter(k => G.immoralRefuses(s3, k)).join() === t2.shop && G.immoralLine(s3).length > 10);
+  // a oração
+  const p = mk(); ok('portão fechado com anjo na passagem', !G.prayWhy(p).ok && G.pray(p) === null); G.heavenDay(p).res = { 0: 'k', 1: 's', 2: 's', 3: 'k', 4: 's' }; p.hero.hpf = 0.3; const t0 = p.hero.mats.lagrima || 0, pr = G.pray(p);
+  ok('passagem livre: cura e paga Lágrimas, uma vez', pr && p.hero.hpf === 1 && p.hero.mats.lagrima === t0 + 3 && G.pray(p) === null && G.heavenClear(p)); p.world.day++; ok('amanhã há outros', !G.heavenClear(p) && !G.prayWhy(p).ok);
+  // o joelho dentro da luta, com cada anjo: ajoelha uma vez, não luta de joelhos, e o Arqueiro cai do ar
+  for (const i of [0, 1, 2]) { const hh = mk().hero; hh.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 0, def: 3, pre: 3, sor: 1 }, 40, 'humano'); const def = G.heavenFoe(st, i), b = C.create({ hero: G.fighterFromHero(hh), foe: G.fighterFromFoe(def), seed: 11 + i, foeDef: def }); b.out = []; C.begin(b); C.advance(b);
+    b.addStatus(b.e, 'voo', 9, { src: b.e }); b.e.hp = Math.round(b.e.d.hpMax * 0.2); const hp0 = b.p.hp; b.turnOf = 'e'; b.turnStarted = false; b.waiting = false; b.over = null; C.advance(b); ok(`anjo ${i}: ajoelha com um quarto da vida, cai do ar e não luta`, b.e.flags.knelt && b.e.status.rendido && !b.e.status.voo && b.p.hp >= hp0, [Object.keys(b.e.status), b.p.hp, hp0]); }
+  // save
+  const sv = mk(); sv.hero.immoral = { n: 2, spared: ['a', 'a', 7, 'b'], day: 2 }; sv.world.heaven = { day: 3, res: { 0: 'k', 1: 'z', 9: 's' }, pray: 1 }; const bk = G.sanitize(JSON.parse(JSON.stringify(sv))); ok('save: limpa o que não existe', bk.hero.immoral.n === 2 && bk.hero.immoral.spared.join() === 'a,b' && Object.keys(bk.world.heaven.res).join() === '0' && bk.world.heaven.pray === 1, [bk.hero.immoral, bk.world.heaven]);
+  const bd = mk(); bd.hero.immoral = 'muito'; bd.world.heaven = [1]; ok('save: lixo vira nada', !G.sanitize(bd).hero.immoral && !!G.sanitize(bd).hero);
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

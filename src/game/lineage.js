@@ -59,7 +59,7 @@
         { id: 'sg_6', col: 3, row: 1, cost: 3, req: ['sg_4', 'sg_5'], name: 'Senhor da Noite', icon: 'crown', desc: 'À noite, a Sede dobra (16%) e seus golpes causam +15%. De dia, nada muda.' } ] },
     luz: { id: 'luz', name: 'Vigília', icon: 'sun', color: '#f2c94c', creature: 'luz', time: 'any', cost: { ess_vamp: 8 },
       oath: 'Purificar a noite: cada essência vira uma promessa de luz.',
-      gift: { name: 'Luz Interior', icon: 'sun', text: 'Golpes sagrados: +25% contra criaturas fracas à luz. A Chama acende quando você guarda ou apanha (até 5): cada uma dá +3% de dano e −3% do dano que você leva.' },
+      gift: { name: 'Luz Interior', icon: 'sun', text: 'Golpes sagrados: +25% contra criaturas fracas à luz. A Chama acende quando você guarda ou apanha (até 5; até 8 com o Cálice de Seraphiel): cada uma dá +3% de dano e −3% do dano que você leva.' },
       flaw: 'Sofre +25% de dano profano (Pacto Sombrio).',
       rite: { title: 'Vigília', when: 'Começa ao anoitecer.', text: 'O arcanista acende uma chama com oito Essências. Guarde-a até o sol nascer: três sombras virão apagá-la, e no amanhecer um anjo testa quem sobrou.',
         tip: 'Quando a sombra puxar o ar, Guarde. A sua vida passa de uma luta para a outra (+20% entre elas).' },
@@ -111,7 +111,7 @@
   const tends = f => f.side === 'p' || !!(f.linNodes && f.linNodes.length);
   const glow = (c, n) => { if (c.f.flameMax) c.B.addFlame(c.f, n); };
   RULES.ln_luz = { name: 'Luz Interior', lineage: 'luz', desc: () => D.lineages.luz.gift.text,
-    onStart(c) { if (!tends(c.f)) return; c.f.flame = 0; c.f.flameMax = 5; glow(c, c.f.flags.pavio ? 3 : 1); c.f.flags.foresee = knows(c.f, 'lz_l2'); },   // pavio: Pavio Eterno (src/game/order.js)
+    onStart(c) { if (!tends(c.f)) return; c.f.flame = 0; c.f.flameMax = c.f.dawned ? Game.WRATH.FLAME : 5; glow(c, c.f.flags.pavio ? 3 : 1); c.f.flags.foresee = knows(c.f, 'lz_l2'); },   // pavio: Pavio Eterno (src/game/order.js)
     // golpes sagrados: o mesmo +25% da Bênção Solar contra quem é fraco à luz (sem somar duas vezes se a arma já for sagrada)
     modDamage(c) {
       const m = (1 + 0.03 * (c.f.flame || 0)) * (c.B.dawnSide === c.f.side ? 1.2 : 1);      // depois do Amanhecer o dia é do vigia
@@ -127,7 +127,7 @@
       glow(c, 1); if (c.t.hp > 0 && c.B.rng.chance(0.3)) c.B.addStatus(c.t, 'burn', 2, { src: c.f, power: 0.03 });
     },
     onTakeHit(c) { return c.dmg * (1 - 0.03 * (c.f.flame || 0)) * (knows(c.f, 'lz_l2') && c.o && c.o.heavy ? 0.8 : 1); },
-    onLethal(c) { if (!knows(c.f, 'lz_vc') || c.f.flags.martyr) return 0; c.f.flags.martyr = true; glow(c, 5); return Math.max(2, Math.round(c.f.d.hpMax * 0.1)); },
+    onLethal(c) { if (!knows(c.f, 'lz_vc') || c.f.flags.martyr) return 0; c.f.flags.martyr = true; glow(c, c.f.flameMax || 5); return Math.max(2, Math.round(c.f.d.hpMax * 0.1)); },
     onTurn(c) {
       const B = c.B, f = c.f;
       for (const k of B.candles.filter(x => x.owner === f.side)) {
@@ -161,7 +161,7 @@
       weapon: `w_spear_${tier}`, body: `b_light_${tier}`, head: null, profile: { for: 3, agi: 3, def: 3, pre: 3, int: 3, sor: 1 },
       skills: ['l_smite', 'l_blind', 'l_ward', 'mend'], ai: 'duelista',
       phases: [{ at: 0.5, banner: 'ASAS ABERTAS', sub: 'Seraphiel se cerca de luz: barreira e Santuário', apply: { self: [{ id: 'ward', turns: 2 }], barrier: 0.18 } }],
-      look: { sex: 'f', skin: '#f3e6d6', hair: '#f6eed0', tint: '#e9e2cf', plume: '#f2c94c', hairStyle: 4, beard: 0, scale: 1.06, halo: true },
+      look: { sex: 'f', skin: '#f3e6d6', hair: '#f6eed0', tint: '#e9e2cf', plume: '#f2c94c', hairStyle: 28, beard: 0, scale: 1.02, angel: 'serafim' },
       intro: 'A luz da bacia sobe e ganha asas. Ela não tem raiva — só quer saber se você aguenta.', defeat: 'Vigie bem, então. A noite é longa.' });
   };
 

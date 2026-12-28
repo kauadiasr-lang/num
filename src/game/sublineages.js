@@ -249,7 +249,7 @@
     if (id === 'zumbi') return Game.foeTree(state, Object.assign(base, { name: 'Morwen', title: 'A Rainha da Cova', creature: 'morto', origin: 'humano', place: 'crypt', sub: 'zumbi',
       weapon: `w_dagger_${tier}`, body: `b_light_${tier}`, profile: { for: 3, agi: 3, def: 3, pre: 3, int: 3, sor: 1 }, skills: ['z_bite', 'z_grasp', 'deep_cut', 'warcry'], ai: 'duelista',
       phases: [{ at: 0.5, banner: 'A COVA SE ABRE', sub: 'Mãos saem da terra em volta do trono: Barreira e Fúria', apply: { self: [{ id: 'fury', turns: 3 }], barrier: 0.15, foe: [{ id: 'plague', turns: 4 }] } }],
-      look: { sex: 'f', skin: '#a3ad94', hair: '#1e1a14', tint: '#3a3a2e', plume: '#8fae7a', hairStyle: 4, beard: 0, scale: 1.06, eyes: 'ghoul' },
+      look: { sex: 'f', skin: '#a3ad94', hair: '#1e1a14', tint: '#3a3a2e', plume: '#8fae7a', hairStyle: 28, beard: 0, scale: 1.06, eyes: 'ghoul' },
       intro: 'A Rainha se levanta do trono de ossos. A terra das três covas escorre dos dedos dela.', defeat: 'Agora você é da terra... e a terra é sua.' }), 'zumbi', 'subrite_zumbi');
     if (id === 'fera') return Object.assign(base, { name: 'Fenrik', title: 'O Alfa da Lua', creature: 'lobo', origin: 'humano', place: 'road', biome: R.land, night: false, sub: 'fera', linNodes: ['fe_1', 'fe_2'],
       weapon: `w_fist_${tier}`, body: `b_medium_${tier}`, profile: { for: 5, agi: 4, def: 2, pre: 2, int: 1, sor: 1 }, skills: ['f_howl', 'f_pounce', 'deep_cut', 'power_strike'], ai: 'bruto',

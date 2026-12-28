@@ -153,7 +153,7 @@
     function showSay(pup, name, text, sec = 4.4) { say.innerHTML = ''; say.append(el('b', null, name), el('span', null, text)); say._pup = pup; say._t = sec; say.classList.add('is-on'); say._h = say.offsetHeight; }
     // sem herói (a cena já saiu, e uma janela pendente — o pedágio do Gelo — respondeu depois): nada a parar
     function stop(faceX) { if (!hero) return; target = null; hero.setState('idle'); if (faceX !== undefined) hero.facing = faceX >= hero.x ? 1 : -1; }
-    const ctx = () => ({ state, id, hero, say: (t, who) => showSay(hero, who || state.hero.name, t), fight, brewed: () => { if (view) view.brewT = view.t; if (hero) hero.attack('use', {}); }, refresh: () => { refreshHud(true); syncView(); buildPins(); }, meter: () => meter, after, setLook: () => { hero.look = heroLook(); }, remake: () => makeFolk() });
+    const ctx = () => ({ state, id, hero, say: (t, who) => showSay(hero, who || state.hero.name, t), fight, calm: s => { grace = Math.max(grace, s); stop(); }, brewed: () => { if (view) view.brewT = view.t; if (hero) hero.attack('use', {}); }, refresh: () => { refreshHud(true); syncView(); buildPins(); }, meter: () => meter, after, setLook: () => { hero.look = heroLook(); }, remake: () => makeFolk() });
 
     /** Luta saindo daqui. Vencendo, volta onde estava; perdendo, acorda na beira da estrada (o lugar põe você para fora). */
     function fight(def, o = {}) {

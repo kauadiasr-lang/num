@@ -16,7 +16,7 @@
 
   const K = Game.ORDER = { LAMPS: 5, SPOTS: 3, HOODS: 4, PULSES: 2, BONUS: 1 };
   D.orderGuardian = { name: 'Hélia', title: 'Guardiã da Vigília',
-    look: { sex: 'f', skin: '#a9764f', hair: '#e8e2d6', tint: '#c99a2e', plume: '#f2c94c', hairStyle: 4, beard: 0, scale: 1 } };
+    look: { sex: 'f', skin: '#a9764f', hair: '#e8e2d6', tint: '#c99a2e', plume: '#f2c94c', hairStyle: 18, beard: 0, scale: 1 } };
 
   // ---------- patentes ----------
   D.orderRanks = [{ name: 'Pavio', at: 0 }, { name: 'Chama', at: 3 }, { name: 'Farol', at: 7 }, { name: 'Aurora', at: 12 }];
@@ -105,7 +105,7 @@
   D.orderEscorts = [
     { name: 'Nara, a padeira', sex: 'f', look: { sex: 'f', skin: '#c98d63', hair: '#5a3421', tint: '#b3563a', hairStyle: 3, beard: 0, scale: 0.98 } },
     { name: 'Velho Ancel', sex: 'm', look: { sex: 'm', skin: '#d6a27c', hair: '#d9d5cc', tint: '#5d6b4a', hairStyle: 1, beard: 2, scale: 0.95 } },
-    { name: 'Mirna, a tecelã', sex: 'f', look: { sex: 'f', skin: '#8a5a3c', hair: '#171015', tint: '#3d6a8c', hairStyle: 4, beard: 0, scale: 1 } },
+    { name: 'Mirna, a tecelã', sex: 'f', look: { sex: 'f', skin: '#8a5a3c', hair: '#171015', tint: '#3d6a8c', hairStyle: 20, beard: 0, scale: 1 } },
     { name: 'Jonas, o carteiro', sex: 'm', look: { sex: 'm', skin: '#b97f56', hair: '#3b2413', tint: '#8c7a3a', hairStyle: 2, beard: 1, scale: 1.02 } },
   ];
   // falas dos encapuzados. "Estranhas" são suspeitas; uma inocente também usa uma delas, para a fala sozinha não entregar

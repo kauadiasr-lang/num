@@ -3,7 +3,7 @@
 (function (g) {
   'use strict';
   const AoB = g.AoB, R = AoB.Render, INK = R.INK || '#1a120c', TAU = 6.283185;
-  const W = 156, H = 178, RX = 140, RY = 104, K = 2;     // asa: tamanho, raiz (ombro) e folga de nitidez
+  const W = 166, H = 206, RX = 148, RY = 124, K = 2;     // asa: tamanho, raiz (ombro) e folga de nitidez (a pena mais alta sobe 114 da raiz: com 104 a ponta dela saía cortada)
   let glowCv = null; const wingCvs = {}, halos = {};
   // o par de Seraphiel (e o padrão): ouro claro. As outras cores são as da Ordem (D.orderWings, src/game/order.js)
   const SERAPH = ['#fbf3dc', '#eec66a', '#fffaec', '#f6e2ae', '#ffffff', '#fff1cc', '255,226,150'];
@@ -33,6 +33,16 @@
     for (let i = 5; i >= 0; i--) feather(c, rad(232 - i * 15), 2, 40 - i * 2, 11, col[4], col[5]);
     return wingCv;
   }
+  // Asas de Cova e Aurora (o Cálice de Seraphiel): uma de ouro e uma de osso, abertas uma para cada lado. O traço é o do esboço aprovado
+  // (src/render/angelart.js); r = quanto abrem. Cada uma é pintada uma vez
+  const DW = 250, DH = 262, DX = 236, DY = 178, dawnCvs = {};
+  function dawnWing(kind) {
+    if (dawnCvs[kind]) return dawnCvs[kind];
+    const cv = dawnCvs[kind] = AoB.canvas(DW * K, DH * K), c = cv.getContext('2d'); c.scale(K, K); c.translate(DX, DY); c.lineJoin = 'round';
+    if (kind === 'osso') R.AngelArt.boneWing(c, 0.62); else R.AngelArt.wing(c, 'ouro', 0.55); return cv;
+  }
+  const isDawn = id => { const D = AoB.Data; return typeof id === 'string' && !!(D.orderWings && D.orderWings[id] && D.orderWings[id].bone); };
+  AoB.bus.on('gfx-reset', () => { for (const o of [wingCvs, halos, dawnCvs]) for (const k in o) delete o[k]; glowCv = null; });
   function halo(id) {
     if (typeof id !== 'string') return glow(); if (halos[id]) return halos[id];
     const rgb = palette(id)[6], cv = halos[id] = AoB.canvas(128, 128), c = cv.getContext('2d'), gr = c.createRadialGradient(64, 64, 4, 64, 64, 64);
@@ -42,6 +52,7 @@
   function wingPreview(id) {
     const cv = AoB.canvas(220, 160), c = cv.getContext('2d'), art = wing(id);
     c.drawImage(halo(id), 30, 0, 160, 160); c.translate(110, 100); c.scale(0.7, 0.7);
+    if (isDawn(id)) { c.scale(0.8, 0.8); c.translate(0, 18); for (const f of [1, -1]) { c.save(); c.scale(f, 1); c.translate(-5, 0); c.drawImage(dawnWing(f > 0 ? 'ouro' : 'osso'), -DX, -DY, DW, DH); c.restore(); } return cv; }
     for (const f of [1, -1]) { c.save(); c.scale(f, 1); c.translate(-4, 0); c.drawImage(art, -RX, -RY, W, H); c.restore(); }
     return cv;
   }
@@ -50,6 +61,10 @@
     const t = pup.t || 0, down = pup.dead ? 0.95 : 0, flap = pup.dead ? 0 : Math.sin(t * 1.7) * 0.09 - (pup.state === 'swing' ? 0.14 : 0);
     const id = pup.look.wings, a0 = c.globalAlpha, art = wing(id), aura = halo(id);
     c.globalAlpha = a0 * (pup.dead ? 0.15 : (typeof id === 'string' ? 0.34 : 0.55) + Math.sin(t * 2.1) * 0.08); c.drawImage(aura, -112, -184, 190, 190);
+    if (isDawn(id)) {      // a de osso fica do lado de longe, na frente do corpo; a de luz, atrás: as duas aparecem inteiras
+      for (const [f, kind, sc, al] of [[-1, 'osso', 0.72, 0.94], [1, 'ouro', 0.84, 1]]) { c.save(); c.translate(-f * 4, -92); c.scale(f * sc, sc); c.rotate(-flap * 0.9 - down + (f < 0 ? 0.16 : 0)); c.globalAlpha = a0 * al; c.drawImage(dawnWing(kind), -DX, -DY, DW, DH); c.restore(); }
+      c.globalAlpha = a0; return;
+    }
     for (const [dx, ang, sc, al] of [[9, 0.5 + flap, 0.84, 0.8], [-5, -flap * 0.8, 1, 1]]) {
       c.save(); c.translate(dx, -90); c.rotate(ang - down); c.scale(sc, sc); c.globalAlpha = a0 * al; c.drawImage(art, -RX, -RY, W, H); c.restore();
     }

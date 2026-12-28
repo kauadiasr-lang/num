@@ -82,6 +82,12 @@
     region_sol: { icon: 'sun', text: 'A barra vermelha é o calor: de dia sobe a cada passo fora da sombra do obelisco, e a sombra anda com a hora. Na sombra, ele baixa. O poço tira todo o calor por umas moedas. O culto só abre de noite.', page: 'subregioes' },
     cave: { icon: 'skull', text: 'Quem guarda a sala não deixa passar. A vida não volta entre as salas: beba uma poção na Bolsa, ou saia e volte depois (a sala vencida fica limpa até a semana virar). Aqui vale: {rule}.', page: 'covis' },
 
+    // Vigília, parte 4 (src/ui/dawn.js, src/scenes/heaven.js)
+    dawn_awake: { icon: 'wings', text: 'As asas sobem ao Céu: no Portão da cidade há um cartão novo. A sua Chama agora guarda até 8.', page: 'ceu' },
+    sky_first: { icon: 'wings', text: 'Todo anjo na passagem vem para cima, e voa mais rápido do que você corre. Com pouca vida ele ajoelha: poupar vale o dobro aqui, matar marca você.', page: 'ceu' },
+    sky_kneel: { now: 1, icon: 'hand', text: 'De joelhos, ele não luta por dois turnos. Poupe (a chance está no botão) ou termine: cada anjo morto é um nível de imoralidade.', page: 'ceu' },
+    sky_immoral: { icon: 'wings', text: 'Imoralidade celestial: cada nível dá 20% de chance por dia de alguém atacar você na praça ou de um mercador não vender. Poupar 5 seres diferentes tira um nível.', page: 'ceu' },
+
     // ---------- luta ----------
     combat_range: { icon: 'sword', text: 'Cada arma tem um alcance (as casas douradas). Avance ({right}) ou recue ({left}) até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', touch: 'Cada arma tem um alcance (as casas douradas). Avance ou recue até o rival cair nele, e saia dele quando o rival carregar um golpe pesado.', page: 'combate' },
     combat_telegraph: { now: 1, icon: 'bolt', text: 'O rival está carregando um golpe pesado. Guarde ({down}), recue para fora do alcance ou atordoe: quem erra um golpe grande fica Exposto.', touch: 'O rival está carregando um golpe pesado. Guarde, recue para fora do alcance ou atordoe: quem erra um golpe grande fica Exposto.', page: 'combate' },

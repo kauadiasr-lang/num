@@ -125,7 +125,7 @@
   };
 
   // para onde o botão principal leva: quem lutou na estrada, na floresta ou num covil volta para lá (o botão dizia "praça" sempre)
-  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : foe.region ? 'Continuar' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) || foe.unlock ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
+  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : foe.region || foe.heaven || foe.role === 'wrath' ? 'Continuar' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) || foe.unlock ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
   AoB.ResultUI = {
     /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action, venceu) recebe 'plaza' | 'rematch' | 'next' (torneio) */
     show(r) {
@@ -146,6 +146,7 @@
           el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `Presente do Poupador: ${it.name}`), el('div', { class: 'item__meta' }, 'Na luta, o botão Poupar oferece ao rival a chance de desistir. Cada poupado vale agilidade e força contra criaturas sombrias.'),
             rw.gift.turned ? el('div', { class: 'item__meta' }, 'O Pacto Sombrio que estava nela virou Bênção Solar.') : null))); }
       else if (rw.gift && rw.gift.pending) body.append(el('div', { class: 'res__tip' }, el('span', { html: AoB.Icons.svg('sun', 20) }), el('div', null, 'O Presente do Poupador espera por você: empunhe uma arma (punhos e ossos não recebem a luz) e receba na Ficha, aba Linhagem.')));
+      if (AoB.DawnUI) AoB.DawnUI.result(body, rw, hero);          // Cova e Aurora, Cálice, imoralidade (src/ui/dawn.js)
       // poupou: o bônus que ficou é a notícia desta luta; antes dos números, para aparecer também no celular
       if (rw.spared) { const V = AoB.Game.VIGIL;
         body.append(el('div', { class: 'res__drop rar--rare', style: { '--rc': '#e8c35a' } }, el('span', { class: 'item__ico', html: AoB.Icons.svg('hand', 26) }), el('div', { class: 'grow' },
@@ -250,7 +251,7 @@
         if (kv.item && D.items[kv.item]) { const it = D.items[kv.item], ru = it.rule && AoB.Game.ITEM_RULES[it.rule];
           body.append(el('div', { class: `res__drop rar--${it.rarity}` }, el('span', { class: 'item__ico', html: AoB.Icons.svg(it.icon, 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, ru ? ru.desc() : it.blurb)))); }
         // a arma de osso (Encantamento Fixo): a peça nova, ou o ouro quando ela já é sua (ou não coube em lugar nenhum)
-        if (kv.bone) { const bi = D.item(kv.bone.id), fx = AoB.Game.fixText && AoB.Game.fixText(hero, kv.bone.id);
+        if (kv.bone && !kv.bone.dawn) { const bi = D.item(kv.bone.id), fx = AoB.Game.fixText && AoB.Game.fixText(hero, kv.bone.id);
           if (bi && kv.bone.at) body.append(el('div', { class: 'res__drop rar--legend' }, el('span', { class: 'item__ico', html: AoB.Icons.item(bi, 28) }), el('div', { class: 'grow' },
             el('div', { class: 'item__name' }, bi.name), el('div', { class: 'item__meta' }, `Cópia de osso de ${D.item(bi.boneOf).name}${kv.bone.at === 'vault' ? ' — a bolsa estava cheia: foi para o cofre do banco' : ''}.`),
             fx ? el('div', { class: 'item__meta', style: { color: '#c9e3a8' } }, `Encantamento Fixo (${fx.name}): ${fx.text}`) : null)));

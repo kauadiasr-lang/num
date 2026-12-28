@@ -72,6 +72,8 @@
     const heavyOk = B.round - lastHeavy >= 2 && sinceWhiff >= 3;
     const hasTrapOwn = B.traps.some(t => t.owner === f.side);
     const opts = C.options(B, f);
+    // o anjo de joelhos (src/game/heaven.js) não luta: espera a resposta. É a hora de poupar — ou de não poupar
+    if (f.status.rendido) return { type: 'hold', id: 'hold' };
 
     for (const op of opts) {
       if (!op.ok) continue;
@@ -79,6 +81,7 @@
       else if (op.type === 'skill') {
         const sk = D.skills[op.id];
         if (sk.snuff) { push(op, 400); continue; }            // o rito: a sombra veio pela chama (a recarga dá o ritmo)
+        if (sk.lands) { if (f.status.voo && (f.flags.air || 0) >= 2) push(op, 400); continue; }      // mergulho: uma volta no ar e desce (src/game/wrath.js)
         if (sk.heavy) { if (heavyOk && !o.status.stun) push(op, 78 * W.heavy * aggr * atkMul * (hpr < 0.3 ? 0.8 : 1)); continue; }
         if (sk.special) { push(op, 90 * atkMul); continue; }                // assinaturas do estilo, quando liberadas pelo recurso
         if (sk.kind === 'heal') { if (hpr < 0.45) push(op, 95); continue; }

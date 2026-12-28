@@ -222,6 +222,7 @@ body[data-input='touch'] #touch-controls[data-layout='none'] { display: none; }
 #btn-pause { position: absolute; top: max(8px, env(safe-area-inset-top)); right: var(--gutter); z-index: 25; }
 body[data-scene='title'] #btn-pause, body[data-scene='creation'] #btn-pause, body[data-scene='boot'] #btn-pause { display: none; }
 body[data-scene='plaza'] #btn-pause, body[data-scene='forest'] #btn-pause, body[data-scene='road'] #btn-pause, body[data-scene='cave'] #btn-pause, body[data-scene='region'] #btn-pause { top: 5.7rem; }          /* abaixo da placa da cidade (dia, hora e clima) */
+body[data-scene='heaven'] #btn-pause { top: 8.6rem; }          /* a placa do Céu é mais alta: tem a linha da imoralidade */
 body[data-scene='combat'] #btn-pause { top: auto; bottom: auto; }
 #rotate-card { position: fixed; inset: 0; z-index: 200; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 1rem; background: var(--ink-1); text-align: center; padding: 2rem; }
 #rotate-card svg { animation: rot 2.4s var(--ease-out) infinite; color: var(--bronze-3); } @keyframes rot { 0%, 20% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }

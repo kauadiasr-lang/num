@@ -296,6 +296,11 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 
 | Evento | Som (tom) | Por quê |
 |---|---|---|
+| Seraphiel desce depois do Rei (`src/ui/dawn.js`) | `reveal_legend` + `wings` (0.6) + `drum_deep` (0.7) | asas grandes batem devagar; o tambor é a chegada de chefe |
+| Beber o Cálice de Seraphiel | `potion` + `reveal_legend` + `wings` (0.75) | a bebida, a luz e as asas que abrem |
+| Anjo grita e mergulha, no Céu (`src/scenes/heaven.js`) | `telegraph` + `wings` | o mesmo aviso de quem ataca correndo, mais as asas |
+| Oração no portão do Céu | `chimes` + `heal` | sininhos e a vida que volta |
+| Devoto furioso na praça | `gasp`, depois `telegraph` (0.9) | alguém se espanta antes do grito |
 | Semente Voraz brota | `trap_trigger` (1.25) + `heal` (0.8) | estalo de madeira + vida voltando |
 | Coração da Floresta (raízes) | `trap_trigger` (0.8) | raiz saindo do chão |
 | Pele de Musgo / Bênção da Floresta | `heal` (1.25 / 1.0) | cura leve |

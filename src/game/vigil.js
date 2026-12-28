@@ -33,7 +33,9 @@
   D.item = id => baseItem(id) || Game.giftItem(id);
 
   const owned = h => h.bag.concat(Object.values(h.equipment).filter(Boolean), (h.bank && h.bank.vault) || []);
-  Game.giftOwned = hero => owned(hero).find(id => String(id).startsWith(K.GIFT)) || null;
+  // 'pg_' é a consagrada; 'ca_' é a mesma depois de vencer o Rei da Cova (Cova e Aurora, src/game/wrath.js): as duas poupam
+  Game.isGift = id => /^(pg|ca)_/.test(String(id || ''));
+  Game.giftOwned = hero => owned(hero).find(Game.isGift) || null;
   /** A arma que receberia a luz agora: a da mão, se não for o punho nem o osso do Rei (a cova e a luz não se misturam). */
   Game.giftTarget = function (hero) {
     const id = hero.equipment.weapon, it = id && D.item(id);
@@ -56,11 +58,11 @@
 
   // ---------- poupar ----------
   /** O botão aparece? Só com a arma consagrada na mão (trocada para as costas ou arrancada, não). */
-  Game.spareShown = (B, f) => f.side === 'p' && !f.disarmed && !!(f.equip && f.equip.weapon && String(f.equip.weapon).startsWith(K.GIFT));
+  Game.spareShown = (B, f) => f.side === 'p' && !f.disarmed && !(B.foeDef && B.foeDef.noMercy) && !!(f.equip && Game.isGift(f.equip.weapon));      // noMercy: Seraphiel em fúria
   /** Chance de o rival aceitar: baixa de propósito. Vida cheia 1%, metade 7%, um quinto 16%, um décimo 20%; chefe e campeão, metade. */
   Game.spareChance = function (B) {
     const t = B.e, miss = clamp(1 - t.hp / t.d.hpMax, 0, 1), def = B.foeDef || {};
-    const c = K.SPARE_MIN + K.SPARE_GAIN * miss * miss;
+    const c = (K.SPARE_MIN + K.SPARE_GAIN * miss * miss) * (def.mercy || 1);      // mercy: no Céu a piedade vale o dobro (src/game/heaven.js)
     return t.champion || def.boss || def.final ? c / 2 : c;
   };
   Game.spareLegal = function (B, f) {
@@ -102,7 +104,7 @@
       profile: { for: 2, agi: 4, def: 1, pre: 3, int: 1, sor: 2 }, hp: 0.55, dmg: 0.7, look: { sex: 'm', hairStyle: 1, scale: 0.96 },
       intro: 'O sol afunda atrás das colunas. Uma sombra se descola do chão e olha para a sua chama.' },
     { name: 'Carpideira', title: 'Segunda onda', hour: 23.5, origin: 'humano', w: 'staff', ai: 'tatico', skills: ['vg_snuff', 'sb_fear', 'sb_silence'],
-      profile: { for: 1, agi: 2, def: 2, pre: 3, int: 4, sor: 1 }, hp: 0.6, dmg: 0.7, look: { sex: 'f', hairStyle: 4, scale: 1 },
+      profile: { for: 1, agi: 2, def: 2, pre: 3, int: 4, sor: 1 }, hp: 0.6, dmg: 0.7, look: { sex: 'f', hairStyle: 27, scale: 1 },
       intro: 'Meia-noite. O choro dela chega antes do corpo.' },
     { name: 'O Apagador', title: 'Terceira onda', hour: 3, origin: 'orc', w: 'hammer', ai: 'bruto', skills: ['vg_snuff', 'power_strike', 'shoulder_charge'],
       profile: { for: 4, agi: 1, def: 4, pre: 2, int: 1, sor: 1 }, hp: 0.7, dmg: 0.75, look: { sex: 'm', hairStyle: 2, scale: 1.12 },
@@ -124,7 +126,7 @@
       grant: 'luz', quickGold: 1.6, quickXp: 1.8, weapon: `w_spear_${tier}`, body: `b_light_${tier}`, profile: { for: 3, agi: 3, def: 3, pre: 3, int: 3, sor: 1 },
       skills: ['l_smite', 'l_blind'], ai: 'duelista', hpMul: +(1 + 0.45 * ramp).toFixed(2), dmgMul: +(1 + 0.35 * ramp).toFixed(2),
       phases: [{ at: 0.5, banner: 'ASAS ABERTAS', sub: 'Seraphiel se cerca de luz: barreira e Santuário', apply: { self: [{ id: 'ward', turns: 2 }], barrier: 0.15 } }],
-      look: { sex: 'f', skin: '#f3e6d6', hair: '#f6eed0', tint: '#e9e2cf', plume: '#f2c94c', hairStyle: 4, beard: 0, scale: 1.1, halo: true, wings: true, mask: 'sol', cape: '#d9a83a' },
+      look: { sex: 'f', skin: '#f3e6d6', hair: '#f6eed0', tint: '#e9e2cf', plume: '#f2c94c', hairStyle: 28, beard: 0, scale: 1.05, angel: 'serafim' },
       intro: 'O sol nasce atrás do templo. Ela desce com a luz no lugar do rosto.', defeat: 'Você guardou a chama. Agora guarde os outros.' });
   };
   Game.vigilRite = state => ({ flame: K.FLAME, redo: state.hero.lineage === 'luz' });
@@ -153,6 +155,6 @@
     const n = Math.round(Number(raw.spared) || 0); if (n > 0) out.spared = Math.min(9999, n);
     if (raw.gift === 'pending' || raw.gift === 'given') out.gift = raw.gift;
     // a arma consagrada não guarda Pacto Sombrio (save editado à mão): vira Bênção Solar
-    for (const id in out.enchants || {}) if (id.startsWith(K.GIFT) && out.enchants[id] === 'profano') out.enchants[id] = 'sagrado';
+    for (const id in out.enchants || {}) if (Game.isGift(id) && out.enchants[id] === 'profano') out.enchants[id] = 'sagrado';
   };
 })(typeof window !== 'undefined' ? window : globalThis);

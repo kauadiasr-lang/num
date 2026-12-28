@@ -146,7 +146,8 @@
     function renderDetail() {
       const it = selItem(sel); detail.innerHTML = '';
       // celular deitado: a coluna do boneco não tem altura para as ferramentas; sem nada selecionado, elas aparecem aqui (só lá, pelo CSS)
-      const toolsHere = () => { if (toolsEl.childElementCount) detail.append(el('div', { class: 'inv__tools inv__tools--detail' }, ...[...toolsEl.children].map(n => n.cloneNode(true)))); };
+      // no celular as ferramentas aparecem aqui, numa cópia; cloneNode não leva a ação, então o botão (Beber o Cálice) repassa o toque
+      const toolsHere = () => { if (toolsEl.childElementCount) detail.append(el('div', { class: 'inv__tools inv__tools--detail' }, ...[...toolsEl.children].map(n => { const c = n.cloneNode(true); if (n.tagName === 'BUTTON') c.onclick = () => n.click(); return c; }))); };
       if (!it && !hero.bag.length) { detail.append(el('p', { class: 'inv__hint muted' }, svg('bag', 16), ' Nada na bolsa. Compre equipamento na ferraria e na armaria, ou ganhe peças dos campeões.')); toolsHere(); return; }
       if (!it) {
         detail.append(el('p', { class: 'inv__hint muted' }, svg('hand', 16), touch ? ' Toque numa peça para ver o que ela faz. Toque de novo para vestir.' : ' Clique numa peça para ver o que ela faz. Arraste para o boneco (ou clique duas vezes) para vestir.'));
@@ -196,6 +197,8 @@
         const tipT = `${T.name}${T.max > 1 ? ` (${n}/${T.max})` : ''}: ${T.desc}${wk ? (wk.ready ? ' Pronta esta semana.' : ` Volta no dia ${wk.next}.`) : ''}`;
         toolsEl.append(el('span', { class: 'inv-tool' + (wk && !wk.ready ? ' is-spent' : ''), style: { '--tc': T.color }, 'data-tip': tipT }, svg(T.icon, 16), T.max > 1 ? el('small', null, '×' + n) : ''));
       }
+      // o Cálice de Seraphiel não é uma ferramenta das subregiões: é de beber, e por isso é um botão com o nome escrito
+      if (AoB.DawnUI && Game.toolN(hero, 'calice') > 0) toolsEl.append(el('button', { type: 'button', class: 'inv-tool inv-tool--drink', style: { '--tc': D.tools.calice.color }, 'data-tip': D.tools.calice.desc, onclick: () => AoB.DawnUI.drink(() => { pup.look = Object.assign({}, pup.look, { wings: hero.look.wings }); renderAll(); if (o.onChange) o.onChange(); }) }, svg('chalice', 16), el('span', null, 'Beber o Cálice')));
       toolsEl.hidden = !toolsEl.childElementCount;
     }
     function renderAll() { renderSlots(); renderGrid(); renderTools(); renderDetail(); }

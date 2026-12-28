@@ -701,10 +701,80 @@
   }
   function holyArt(o, d, cls, k) { d.draw(o, k); holyTone(o); holyMarks(o, cls, d); }
   /** A runa respira: um brilho por cima, a cada quadro (carimbo de um brilho já pintado; sem gradiente). */
-  function holyGlow(c, cls, d, t) {
-    const V = R.VigilArt; if (!V) return; const [rx, ry] = holyAt(cls, d), a0 = c.globalAlpha, op = c.globalCompositeOperation, s = 9 + Math.sin(t * 2.6) * 1.6;
+  function holyGlow(c, cls, d, t, at) {
+    const V = R.VigilArt; if (!V) return; const [rx, ry] = at || holyAt(cls, d), a0 = c.globalAlpha, op = c.globalCompositeOperation, s = 9 + Math.sin(t * 2.6) * 1.6;
     c.globalCompositeOperation = 'lighter'; c.globalAlpha = a0 * 0.75; c.drawImage(V.glow(), rx - s, ry - s, s * 2, s * 2); c.globalAlpha = a0; c.globalCompositeOperation = op;
   }
+
+  // ---------- Cova e aurora: a consagrada que venceu o Rei (src/game/wrath.js, id 'ca_…') ----------
+  // Esboço B aprovado pelo jogador ("Cova e aurora ficou legal"): metade osso rachado, metade ouro com a escrita do sol, e entre as
+  // duas um veio de luz do cabo à ponta. No esboço o veio era uma conta para a espada e outra para o martelo; aqui ele sai do
+  // desenho de cada peça: em cada coluna da imagem, o meio da silhueta, suavizado. Assim vale para as 40 armas e para as únicas.
+  // No arco (de pé), o osso é o braço de cima e o ouro, o de baixo.
+  const GOLD_T = [[164, 112, 28], [226, 169, 44], [255, 215, 102]], AMBER_G = { lt: [255, 194, 60], dk: [196, 102, 26] };
+  function dawnArt(o, cls, d, tier, tag, box, paint) {
+    const m = o.getTransform(), q = Math.max(2, Math.min(16, Math.hypot(m.a, m.b))), [x0, y0, x1, y1] = box, Wd = Math.ceil((x1 - x0) * q), Ht = Math.ceil((y1 - y0) * q);
+    const cv = AoB.canvas ? AoB.canvas(Wd, Ht) : document.createElement('canvas'); cv.width = Wd; cv.height = Ht; const a = cv.getContext('2d', { willReadFrequently: true });
+    a.scale(q, q); a.translate(-x0, -y0); paint(a);
+    const im = a.getImageData(0, 0, Wd, Ht), px = im.data, bow = !!(d && d.bow), fist = cls === 'fist', tip = fist ? 11 : (d && d.tip) || 20;
+    // o veio: meio da silhueta por coluna → média móvel de ~3 unidades
+    const mid = new Float32Array(Wd), top = new Float32Array(Wd), bot = new Float32Array(Wd); let last = -y0 * q;
+    for (let x = 0; x < Wd; x++) { let t = -1, b = -1; for (let y = 0, i = x * 4 + 3; y < Ht; y++, i += Wd * 4) if (px[i] > 120) { if (t < 0) t = y; b = y; } if (t >= 0) last = (t + b) / 2; mid[x] = last; top[x] = t < 0 ? last : t; bot[x] = b < 0 ? last : b; }
+    const R0 = Math.round(q * 1.6), seamPx = new Float32Array(Wd); for (let x = 0; x < Wd; x++) { let n = 0, v = 0; for (let k = -R0; k <= R0; k++) { const xx = Math.min(Wd - 1, Math.max(0, x + k)); v += mid[xx]; n++; } seamPx[x] = v / n + Math.sin((x / q + x0) * 0.4) * Math.min(0.9, (bot[x] - top[x]) / q * 0.09) * q; }
+    const col = u => Math.min(Wd - 1, Math.max(0, Math.round((u - x0) * q))), seam = u => (bow ? 0 : seamPx[col(u)] / q + y0), hi = u => top[col(u)] / q + y0, lo = u => bot[col(u)] / q + y0;
+    const G = tag && tag !== 'praga' ? boneGem(tag) : AMBER_G;                 // as pedras acendem em âmbar, ou na cor do encantamento preso
+    for (let i = 0; i < px.length; i += 4) {
+      if (!px[i + 3]) continue; const r0 = px[i], g0 = px[i + 1], b0 = px[i + 2], mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0), lum = (0.299 * r0 + 0.587 * g0 + 0.114 * b0) / 255, sat = (mx - mn) / 255;
+      let hue = 0; if (mx !== mn) { hue = mx === r0 ? ((g0 - b0) / (mx - mn)) % 6 : mx === g0 ? (b0 - r0) / (mx - mn) + 2 : (r0 - g0) / (mx - mn) + 4; hue = (hue * 60 + 360) % 360; }
+      const n = i / 4, x = n % Wd, y = (n - x) / Wd, gold = bow ? y / q + y0 > 0 : y > seamPx[x], T = gold ? GOLD_T : BONE_T;
+      const c = lum < 0.11 ? INK_RGB : sat > 0.35 && lum > 0.28 && (hue < 14 || hue > 70) ? (lum > 0.55 ? G.lt : G.dk) : T[lum < 0.4 ? 0 : lum < 0.6 ? 1 : 2];
+      px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2];
+    }
+    a.putImageData(im, 0, 0);
+    // ---- as marcas, só por cima da peça ----
+    let seed = tier * 53 + cls.length * 11 + 5; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    const line = (pts, w, c) => { a.strokeStyle = c; a.lineWidth = w; a.lineCap = 'round'; a.lineJoin = 'round'; a.beginPath(); pts.forEach(([x, y], i) => (i ? a.lineTo(x, y) : a.moveTo(x, y))); a.stroke(); };
+    const from = fist ? -8 : 5.5, to = Math.max(from + 6, tip - 2), len = to - from;
+    a.save(); a.globalCompositeOperation = 'source-atop';
+    if (bow) {
+      a.fillStyle = 'rgba(100,84,58,0.75)'; for (let i = 0; i < 14; i++) { a.beginPath(); a.arc(-2 + rnd() * 9, -3 - rnd() * 27, 0.24, 0, TAU); a.fill(); }
+      for (const y of [-9, -17, -24]) line([[-3, y], [1.4, y + 0.9], [5, y - 0.6], [11, y + 0.8]], 0.34, INK);
+      for (let i = 0; i < 6; i++) { const y = 7 + i * 3.6, x = 1.4 + Math.abs(y) * 0.1; line([[x - 1.2, y - 0.9], [x + 0.6, y + 0.2], [x - 0.8, y + 1.2]], 0.42, '#5c3804'); }
+      line([[-6, 0], [14, 0]], 1.1, '#6a4610'); line([[-6, 0], [14, 0]], 0.6, '#ffe27a');
+    } else {
+      // osso (de cima): linhas de crescimento, poros e rachaduras que descem até o veio
+      const up = u => (hi(u) + seam(u)) / 2, half = u => Math.max(0.2, (seam(u) - hi(u)) / 2);
+      for (let i = 0; i < 7; i++) { const x = from + rnd() * len * 0.8, y = up(x) + (rnd() - 0.5) * half(x); line([[x, y], [x + 3 + rnd() * 5, y + rnd() - 0.5]], 0.28, 'rgba(120,102,70,0.5)'); }
+      a.fillStyle = 'rgba(100,84,58,0.75)'; for (let i = 0; i < 16; i++) { const x = from + rnd() * len; a.beginPath(); a.arc(x, up(x) + (rnd() - 0.5) * half(x) * 1.6, 0.2 + rnd() * 0.12, 0, TAU); a.fill(); }
+      const main = []; for (let x = from + 1; x <= to; x += len / (fist ? 5 : 9)) main.push([x, up(x) + (rnd() - 0.5) * half(x) * 0.9]);
+      line(main, 0.34, INK);
+      main.forEach(([x, y], i) => { if (i % 2 && i < main.length - 1) line([[x, y], [x + 1.2, (y + hi(x)) / 2], [x + 0.5, hi(x) - 0.5]], 0.32, INK); else if (i && half(x) > 2.4) line([[x, y], [x - 1.4, y + half(x) * 0.5], [x - 0.6, y + half(x) * 0.95]], 0.32, INK); });
+      // aurora (de baixo): a escrita do sol, no tamanho da metade em que cabe
+      const gl = [[[0, -1.5], [0, 1.5], [1, 0.2]], [[0, 1.5], [0.5, -1.5], [1, 1.5]], [[0, -1.5], [1, -0.4], [0, 0.4], [1, 1.5]], [[0.5, -1.5], [0.5, 1.5]], [[0, -1], [1, 1], [0, 1], [1, -1]]];
+      for (let i = 0, x = from + 4; x < to - 1 && !fist; i++) { const h = lo(x) - seam(x), sc = Math.min(1.5, h * 0.24); if (h > 1.5) { const y = (lo(x) + seam(x)) / 2 + 0.12; line(gl[i % 5].map(([gx, gy]) => [x + gx * sc * 1.1, y + gy * sc]), Math.max(0.3, 0.34 * sc), '#5c3804'); } x += Math.max(1.7, 1.9 * Math.min(1.5, sc + 0.4)); }
+      // o veio de luz
+      const pts = []; for (let x = fist ? -10 : 3; x <= tip + 1; x += 0.7) pts.push([x, seam(x)]);
+      line(pts, 0.95, '#6a4610'); line(pts, 0.52, '#ffe27a'); line(pts, 0.16, '#fffbe2');
+      if (!fist) for (const x of [-3.2, -1.1, 1.0]) {                          // cabo de vértebras, com o miolo de ouro
+        a.fillStyle = '#ddd1ae'; a.strokeStyle = INK; a.lineWidth = 0.32; a.beginPath(); if (a.roundRect) a.roundRect(x, -3.2, 1.75, 6.4, 0.8); else a.rect(x, -3.2, 1.75, 6.4); a.fill(); a.stroke(); a.fillStyle = '#e2a92c'; a.fillRect(x + 0.3, -0.45, 1.15, 0.9); }
+    }
+    a.restore();
+    if (!bow && !fist) {                                                       // o nó de fêmur atrás do pomo
+      // nas hastes o fim do cabo muda de uma arma para outra: o nó encosta na primeira coluna com tinta no eixo (senão flutuava atrás da Lança do Sol Poente)
+      let butt = null; if (cls === 'spear' || cls === 'staff') { const ya = Math.round(-y0 * q); for (let x = 0; x < Wd && butt === null; x++) if (px[(ya * Wd + x) * 4 + 3] > 120) butt = x / q + x0; }
+      const kx = butt === null ? -10.4 : butt - 0.5; a.save(); a.globalCompositeOperation = 'destination-over'; a.fillStyle = '#e8ddba'; a.strokeStyle = INK; a.lineWidth = 0.7;
+      for (const y of [-1.6, 1.6]) { a.beginPath(); a.arc(kx, y, 1.75, 0, TAU); a.fill(); a.stroke(); } a.restore();
+    }
+    // o sol na guarda (ou no meio da cabeça da arma)
+    if (!fist) { const [sx, sy] = dawnAt(cls, d), y = bow ? sy : seam(sx), r = cls === 'sword' || cls === 'dagger' || cls === 'whip' ? 1.6 : 2.1;
+      for (let k = 0; k < 8; k++) { const an = k * TAU / 8 + TAU / 16, p = [[sx + Math.cos(an) * r * 1.2, y + Math.sin(an) * r * 1.2], [sx + Math.cos(an) * r * 1.75, y + Math.sin(an) * r * 1.75]]; line(p, 0.85, INK); line(p, 0.42, '#ffd35a'); }
+      a.fillStyle = '#ffc93c'; a.strokeStyle = INK; a.lineWidth = 0.45; a.beginPath(); a.arc(sx, y, r, 0, TAU); a.fill(); a.stroke(); a.fillStyle = '#fff6d0'; a.beginPath(); a.arc(sx, y, r * 0.45, 0, TAU); a.fill(); }
+    // o contorno de luz do esboço entra na imagem (sombra desfocada é cara por quadro; aqui, uma vez só)
+    o.save(); if (!fist) { o.shadowColor = 'rgba(255,214,110,0.85)'; o.shadowBlur = 1.5 * q; } o.drawImage(cv, x0, y0, Wd / q, Ht / q); o.restore();
+  }
+  /** Onde o sol fica na Cova e aurora: a guarda da espada e da adaga, o meio da cabeça das outras. */
+  function dawnAt(cls, d) { return cls === 'sword' || cls === 'dagger' || cls === 'whip' ? [5, 0] : cls === 'bow' || cls === 'sopro' ? [8.6, 0] : cls === 'xbow' ? [9, 0] : holyAt(cls, d); }
+  const dawnBox = b => [b[0] - 4, b[1] - 3, b[2] + 3, b[3] + 3];
 
   // ---------- aura do encantamento ----------
   // Antes era um traço reto no eixo da arma: no machado corria pelo cabo e deixava a lâmina de fora, no arco ficava solto no ar.
@@ -852,18 +922,20 @@
    *  pup.equip.bone (a cópia de osso do Rei): pinta em osso, com a cor do encantamento preso (pup.equip.ench) nas pedras. */
   function draw(c, cls, tier, pup, P) {
     const t = Math.max(0, Math.min(4, tier | 0)), id = `${cls}_${t}`, d = W[id]; if (!d) return 0;
-    const bone = pup && pup.equip && pup.equip.bone ? (pup.equip.ench || 'praga') : null, holy = !bone && !!(pup && pup.equip && pup.equip.holy);
+    const tag = pup && pup.equip && pup.equip.bone ? (pup.equip.ench || 'praga') : null, dawn = tag && pup.equip.holy ? tag : null;      // osso e luz juntos: Cova e aurora
+    const bone = dawn ? null : tag, holy = !tag && !!(pup && pup.equip && pup.equip.holy);
     const k = { t: pup ? pup.t || 0 : 0, glow: P ? P.glow || 0 : 0, draw: P ? P.draw || 0 : 0, wa: P ? P.wa || 0 : 0, bone };
     c.save();
     if (d.bow) c.rotate(-k.wa - 0.02);                                      // o arco fica sempre em pé
     const b = BB[cls], box = b && [b[0], b[1], d.bow ? b[2] : d.tip + b[2], b[3]];
     // o osso precisa do carimbo (a troca de tons é por pixel); arco de osso sendo puxado mostra o carimbo parado
-    if (bone && box && useStamp) stamp(c, id + ':osso:' + bone, box, o => boneArt(o, d, cls, t, bone, K0));
+    if (dawn && box && useStamp) stamp(c, id + ':aurora:' + dawn, dawnBox(box), o => dawnArt(o, cls, d, t, dawn, dawnBox(box), a => d.draw(a, K0)));
+    else if (bone && box && useStamp) stamp(c, id + ':osso:' + bone, box, o => boneArt(o, d, cls, t, bone, K0));
     else if (holy && box && useStamp) stamp(c, id + ':luz', box, o => holyArt(o, d, cls, K0));
     else if (useStamp && !(d.bow && k.draw > 0.01)) stamp(c, id, box, o => d.draw(o, K0));
     else d.draw(c, k);                                                      // arco sendo puxado: a forma muda a cada quadro
-    if (d.live) { liveRGB = bone ? boneGem(bone).rgb : holy ? '255,226,140' : null; d.live(c, k); liveRGB = null; }
-    if (holy) holyGlow(c, cls, d, k.t);
+    if (d.live) { liveRGB = bone ? boneGem(bone).rgb : holy || dawn ? '255,226,140' : null; d.live(c, k); liveRGB = null; }
+    if (holy || dawn) holyGlow(c, cls, d, k.t, dawn ? dawnAt(cls, d) : null);
     c.restore();
     return d.tip;
   }
@@ -874,7 +946,7 @@
     const a = Math.atan2(h.y - h.ky, h.x - h.kx), dk = far ? col => shade(col, -0.22) : col => col, A = ench ? aura('fist', t, ench.glow) : null;
     c.save(); c.translate(h.x, h.y); c.rotate(a);
     if (A) auraBack(c, A, ench.t, a);
-    if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}${bone ? ':osso:' + bone : holy ? ':luz' : ''}`, BB.fist, o => { f(o, dk); if (bone) boneTone(o, bone); else if (holy) holyTone(o); }); else f(c, dk);
+    if (useStamp) stamp(c, `fist_${t}${far ? 'f' : ''}${bone && holy ? ':aurora:' + bone : bone ? ':osso:' + bone : holy ? ':luz' : ''}`, BB.fist, o => { if (bone && holy) { dawnArt(o, 'fist', null, t, bone, BB.fist, a => f(a, dk)); return; } f(o, dk); if (bone) boneTone(o, bone); else if (holy) holyTone(o); }); else f(c, dk);
     if (A) auraFront(c, A, ench.t + (far ? 0.37 : 0), ench.id, a);
     c.restore();
     return A ? { pts: A.pts, x: h.x, y: h.y, a, k: 1 } : null;
@@ -888,9 +960,9 @@
   /** URL de imagem da arma do item (id = 'w_sword_2'...) para um <img> de px CSS (a imagem tem px × a densidade da tela). */
   function iconURL(id, px) {
     let m = /^w_([a-z]+)_(\d)$/.exec(id || ''), bone = null;
-    let holy = false;
+    let holy = false, dawn = false;
     if (!m) { const it = AoB.Data && AoB.Data.item && AoB.Data.item(id); if (it && it.slot === 'weapon' && (it.unique || it.bone || it.gift)) m = [id, it.art || it.cls, String(it.tier | 0)];   // peças únicas (#116)
-      holy = !!(it && it.gift);
+      holy = !!(it && it.gift); dawn = !!(it && it.gift && it.bone);
       if (it && it.bone) bone = (AoB.Run && AoB.Run.state && AoB.Run.state.hero.enchants && AoB.Run.state.hero.enchants[id]) || 'praga'; }   // cópia de osso do Rei: o ícone em osso
     if (!m) return null;
     const cls = m[1], t = +m[2], d = W[`${cls}_${t}`];
@@ -901,10 +973,12 @@
       const S = 640, tmp = document.createElement('canvas'); tmp.width = tmp.height = S; const c = tmp.getContext('2d', bone || holy ? { willReadFrequently: true } : undefined);   // osso: a troca de tons lê os pixels (mais 2 leituras)
       const k0 = { t: 0, glow: 0, draw: 0, wa: 0, bone };
       // a arma parada (em osso, se for a cópia do Rei) e o que se mexe por cima, parado no primeiro quadro
-      const art = () => { if (bone) boneArt(c, d, cls, t, bone, k0); else if (holy) holyArt(c, d, cls, k0); else d.draw(c, k0); if (d.live) { liveRGB = bone ? boneGem(bone).rgb : holy ? '255,226,140' : null; d.live(c, k0); liveRGB = null; } };
+      const art = () => { const b = BB[cls], box = b && dawnBox([b[0], b[1], d.bow ? b[2] : d.tip + b[2], b[3]]);
+        if (dawn) { k0.bone = null; dawnArt(c, cls, d, t, bone, box, a => d.draw(a, k0)); if (d.live) { liveRGB = '255,226,140'; d.live(c, k0); liveRGB = null; } return; }
+        if (bone) boneArt(c, d, cls, t, bone, k0); else if (holy) holyArt(c, d, cls, k0); else d.draw(c, k0); if (d.live) { liveRGB = bone ? boneGem(bone).rgb : holy ? '255,226,140' : null; d.live(c, k0); liveRGB = null; } };
       let paint;
       if (cls === 'fist') paint = () => { c.scale(11, 11); c.rotate(-0.55); c.translate(-1, 0);      // um punho fechado de pele, com a peça por cima
-        cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); FISTS[t](c, x => x); if (bone) boneTone(c, bone); else if (holy) holyTone(c); };
+        cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); if (dawn) { dawnArt(c, 'fist', null, t, bone, BB.fist, a => FISTS[t](a, x => x)); return; } FISTS[t](c, x => x); if (bone) boneTone(c, bone); else if (holy) holyTone(c); };
       else if (cls === 'bow' || cls === 'sopro') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); art(); };     // sem flecha: o arco enche a diagonal e se lê melhor
       else { const x0 = ICON_TIP[cls] ? d.tip - ICON_TIP[cls] : (ICON_FROM[cls] || 0), len = d.tip - x0 + 4;
         paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } art(); }; }

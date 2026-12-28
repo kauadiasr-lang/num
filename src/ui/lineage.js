@@ -244,7 +244,7 @@
       if (L.points) {
         sec.push(treeGuide(L, L.name, `${L.oath} ${L.gift.name}: ${L.gift.text} ${L.flaw}`, L.points.respecName, L.points.respec));
         sec.push({ title: 'A Chama e a noite', entries: [
-          { icon: 'flame', name: 'Chama', text: 'Você começa a luta com 1. Guardar acende mais uma; apanhar acende uma por rodada. No máximo 5, e cada uma dá +3% no seu dano e −3% no que você leva. A Lança Solar queima todas; o Amanhecer pede 4.' },
+          { icon: 'flame', name: 'Chama', text: 'Você começa a luta com 1. Guardar acende mais uma; apanhar acende uma por rodada. No máximo 5 (8 para quem bebeu o Cálice de Seraphiel), e cada uma dá +3% no seu dano e −3% no que você leva. A Lança Solar queima todas; o Amanhecer pede 4.' },
           { icon: 'eye', name: 'Alumiado', text: D.statuses.lit.desc },
           { icon: 'flame', name: 'Velas', text: 'A vela fica na casa onde foi acesa por 4 turnos seus: cura quem a acendeu, a até 1 casa, e queima criatura sombria que chegue perto. Só uma por vez.' },
           { icon: 'moon', name: 'Criaturas sombrias', text: 'Vampiros, mortos-vivos, seres das sombras, lobisomens e quem carrega a linhagem do Sangue ou das Sombras. A vela queima e o Amanhecer atordoa.' },

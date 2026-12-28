@@ -59,9 +59,11 @@
   }
   function wingTab(redraw) {
     const state = AoB.Run.state, hero = state.hero, o = Game.orderOf(hero), box = el('div', { class: 'stack' });
-    box.append(el('p', { class: 'prose muted' }, 'As asas são só aparência: aparecem na praça, na luta e na Ficha.'));
+    box.append(el('p', { class: 'prose muted' }, 'As asas da Ordem são só aparência: aparecem na praça, na luta e na Ficha.'));
     const wear = id => { Game.orderWear(hero, id); AoB.Audio.play('ui_click', { vol: 0.5 }); AoB.bus.emit('look-changed'); AoB.Run.save(); redraw(); };
-    for (const it of Game.orderShop(hero).filter(x => x.kind === 'wing')) {
+    // asas que a Ordem não vende (as do Cálice de Seraphiel, src/game/wrath.js) aparecem só para quem as tem, na frente das outras
+    const own = o.wings.filter(id => D.orderWings[id] && !D.orderWingOrder.includes(id)).map(id => ({ id, kind: 'wing', name: D.orderWings[id].name, desc: D.orderWings[id].desc, owned: true, worn: o.wing === id }));
+    for (const it of own.concat(Game.orderShop(hero).filter(x => x.kind === 'wing'))) {
       box.append(el('div', { class: 'card order-item' + (it.locked ? ' is-locked' : '') },
         preview(it.id),
         el('div', { class: 'grow' }, el('div', { class: 'item__name' }, it.name), el('div', { class: 'item__meta' }, it.desc)),

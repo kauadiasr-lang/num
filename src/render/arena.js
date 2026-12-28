@@ -17,7 +17,7 @@
   };
   const FALLBACK_PAL = { skyTop: '#27406b', skyMid: '#6d8fbf', skyLow: '#f4c58a', accent: '#d6483f', night: '#0f1a33', wall2: '#9c8662' };
   // altura do céu pintado por lugar (fração da tela): dali para baixo os planos do cenário tapam tudo. Fora da lista e com lugar: um plano só (cripta e covil)
-  const SKY_H = { forest: 0.736, street: 0.52, road: 0.52, temple: 0.62 };
+  const SKY_H = { sky: 0.72, forest: 0.736, street: 0.52, road: 0.52, temple: 0.62 };
   const HOUSE_F = 0.86;                     // plano das casas da rua (as janelas acesas andam com ele)
   const DRAPES = [0.17, 0.39, 0.61, 0.83];
   const TORCH_X = [0.06, 0.28, 0.5, 0.72, 0.94];
@@ -37,7 +37,7 @@
       this.cave = this.place === 'cave' ? (AoB.Data.caves && AoB.Data.caves[o.biome] ? o.biome : 'campos') : null; this.caveRoom = o.room || 0;
       this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null; this.layers = []; this.skyH = 0;
       this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
-      this.time = o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' || this.place === 'cave' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
+      this.time = this.place === 'sky' ? 11 : o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' || this.place === 'cave' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
       this.audience = []; this.cheer = 0;
       this.dust = Array.from({ length: 22 }, () => ({ x: Math.random(), y: Math.random(), s: 1 + Math.random() * 2, v: 0.01 + Math.random() * 0.03, ph: Math.random() * 6.28 }));
       this.banner = o.banner || null;
@@ -47,11 +47,11 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
     /** Tochas acesas do entardecer até o amanhecer, e sempre com chuva escura ou nas ligas de braseiros à noite. */
-    get torchLit() { if (this.place === 'forest' || this.place === 'road' || this.place === 'temple' || this.place === 'crypt' || this.place === 'cave') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
+    get torchLit() { if (this.place === 'forest' || this.place === 'road' || this.place === 'temple' || this.place === 'crypt' || this.place === 'cave' || this.place === 'sky') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
     resize(w, h, dpr) {
       this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c;
       this._spare = this.layers.map(l => l.cv); this.layers = []; this.skyH = h * (this.place in SKY_H ? SKY_H[this.place] : this.place ? 1 : 0.375); c.width = Math.round(w * dpr); c.height = Math.ceil(this.skyH * dpr);
-      const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h);
+      const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h); if (this.grade) this._grade();
       if (AoB.Gfx) AoB.Gfx.probe('arena', c, 2, 2);            // o céu no canto é sempre opaco
     }
     // numa perda, tela NOVA: o contexto da antiga pode ter morrido, e repintar nela não faria nada (o fundo ficava escuro para sempre)
@@ -67,11 +67,12 @@
     }
     _planes(c, o, pan) {
       const wood = this.place === 'forest'; c.drawImage(o.sky, pan * (wood ? 0.72 : 0.92), 0, this.w, o.skyH);      // na mata o céu já vem com os morros e os pinheiros: a copa tapa quase tudo e nuvem não se vê
-      if (o.layers.length && !wood) { c.translate(pan * 0.85, 0); this.wx.drawSky(c, this.w, this.h, this.h * 0.5, this.h / 540); c.translate(-pan * 0.85, 0); }        // as nuvens passam entre o céu e o cenário
+      if (o.layers.length && !wood && this.place !== 'sky') { c.translate(pan * 0.85, 0); this.wx.drawSky(c, this.w, this.h, this.h * 0.5, this.h / 540); c.translate(-pan * 0.85, 0); }        // as nuvens passam entre o céu e o cenário
       for (const l of o.layers) c.drawImage(l.cv, l.x + pan * (1 - l.f), l.y, l.w, l.h);
     }
     _paint(x, w, h) {
       const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.pal, L = this.L, r = this.rng, rain = this.weather === 'rain', cloudy = rain || this.weather === 'cloud';
+      if (this.place === 'sky' && R.HeavenArt) { R.HeavenArt.arena(this, x, w, h, gy); return; }      // o Céu é sempre aurora, a qualquer hora (src/render/heaven.js)
       // céu da hora
       const sc = R.Sky.colors(P, this.time, this.weather);
       let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, sc[0]); gr.addColorStop(0.6, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, Math.max(hz + 4, this.skyH));
@@ -557,6 +558,20 @@
       this.time = time; this.L = R.Sky.light(time); this.wx.set(time, this.weather, true);
       this.static_ = null; this.layers = []; this.resize(this.w, this.h, this.dpr); this._old = old; return true;
     }
+    /** O lugar inteiro muda de cor (a fúria de Seraphiel tinge o templo). A cor é multiplicada UMA vez nas telas do cenário, e a troca usa a
+     *  mesma passagem do amanhecer: uma camada por cima da tela a cada quadro custaria caro no celular. grade: [cor multiplicada, véu]. */
+    gradeTo(grade) {
+      if (!this.static_ || !this.w) return; const old = { sky: this.static_, skyH: this.skyH, layers: this.layers, L: this.L, a: 1 };
+      this.grade = grade; this.static_ = null; this.layers = []; this.resize(this.w, this.h, this.dpr); this._old = old;
+    }
+    _grade() {
+      const tint = cv => {
+        const k = AoB.canvas(cv.width, cv.height); k.getContext('2d').drawImage(cv, 0, 0); const c = cv.getContext('2d'); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+        c.globalCompositeOperation = 'multiply'; c.fillStyle = this.grade[0]; c.fillRect(0, 0, cv.width, cv.height); c.globalCompositeOperation = 'source-over'; c.fillStyle = this.grade[1]; c.fillRect(0, 0, cv.width, cv.height);
+        c.globalCompositeOperation = 'destination-in'; c.drawImage(k, 0, 0); c.restore(); k.width = k.height = 0;     // devolve a transparência: a cor não pode pintar o vazio entre as colunas
+      };
+      tint(this.static_); for (const l of this.layers) tint(l.cv);
+    }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
     /** pan: quanto a câmera está fora do centro (px do mundo). Os planos de trás andam menos que ela (paralaxe). */
@@ -571,6 +586,7 @@
         c.fillStyle = 'rgba(255,90,70,.35)'; for (const d of this.dust) { const x = d.x * w, y = gy - ((d.y + t * d.v * 0.4) % 1) * h * 0.55; c.fillRect(x, y, d.s * 0.8, d.s * 0.8); }
         return;
       }
+      if (this.place === 'sky' && R.HeavenArt) { R.HeavenArt.live(c, this); return; }
       if (this.place === 'cave') {      // covil: as duas tochas vivas e o pó (ou brasa, no covil quente) no ar
         if (this._caveTorch && R.CaveArt) for (const tc of this._caveTorch) R.CaveArt.flame(c, tc.x, tc.y, t);
         const hot = this.cave && AoB.Data.caves[this.cave].tone.heat; c.fillStyle = hot ? 'rgba(255,120,60,.55)' : 'rgba(220,220,200,.18)';
@@ -639,7 +655,7 @@
           if (strip) { const [, sy] = cam.toS(0, strip.y); D.band(sy, strip.h * z, 0.55); }
           // janelas acesas da rua (pintadas ATRÁS dos lutadores, em draw): a noite é recortada nelas para o brilho passar
           if (this._winsOn > 0) for (const wv of this._wins) { const [sx, sy] = cam.toS(wv.x + (this._houseX || 0), wv.y); D.rect(sx, sy, wv.w * z, wv.h * z, 0.85 * this._winsOn); }
-          if (lights) for (const p of lights) { const [sx, sy] = cam.toS(p.x, p.y - h * 0.12); D.hole(sx, sy, h * 0.3 * z, 0.62); }
+          if (lights) for (const p of lights) { const [sx, sy] = cam.toS(p.x, p.y - h * 0.12); if (p.look && p.look.angel && !p.dead) { D.hole(sx, sy - (h * 0.17 + (p.lift || 0)) * z, h * 0.56 * z, 0.9); continue; } D.hole(sx, sy, h * 0.3 * z, 0.62); }      // as asas de um anjo são a própria luz
           D.hole(w * 0.5, h * 0.05, h * 0.5, L.night * 0.25 * (this.weather === 'clear' ? 1 : 0.3));   // luar de cima
         }
         // clarão de golpe ou feitiço: a noite inteira cede um pouco enquanto ele dura (só a transparência do carimbo muda). Abrir um buraco por

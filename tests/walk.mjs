@@ -1058,6 +1058,51 @@ const STEPS = [
     t.check('Receber a cova: Morto-Vivo com a árvore inteira, sem luta', await p.evaluate(() => { const h = AoB.Run.state.hero; return h.sub === 'zumbi' && !AoB.Game.kingHalf(h) && !AoB.Game.subNodeLock(h, AoB.Data.linNodes.zb_estouro); }));
     await t.shot('reicova_recebeu');
   }],
+  ['aurora', async (p, t) => {
+    // Vigília 4 (docs/VIGILIA4.md): o Rei vencido com a arma consagrada, a arma que se transforma, Seraphiel que desce, o Cálice e o despertar
+    await newRun(p, { level: 40, time: 22, city: 'porto' });
+    const click = re => p.evaluate(re => { const b = [...document.querySelectorAll('button')].reverse().find(x => new RegExp(re).test(x.textContent.trim()) && !x.disabled && x.offsetWidth); if (b) b.click(); return !!b; }, re);
+    const win = def => p.evaluate(def => { const st = window.__st, G = AoB.Game, foe = G[def](st), B = G.Combat.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(foe), seed: 4, foeDef: foe }); G.Combat.begin(B); B.over = true; B.result = 'win'; const rw = G.applyFightResult(st, B, foe, 'win'); return JSON.parse(JSON.stringify({ king: rw && rw.king, wrath: rw && rw.wrath })); }, def);
+    await p.evaluate(() => { const st = window.__st, h = st.hero; h.lineage = 'luz'; h.equipment.weapon = 'pg_w_sword_4'; h.enchants['pg_w_sword_4'] = 'fogo'; AoB.Game.startRoad(st, 'gorkhal'); });
+    await win('kingFoe');
+    t.check('Rei vencido com a consagrada: a arma na mão virou Cova e Aurora, com o encantamento', await p.evaluate(() => { const h = window.__st.hero; return h.equipment.weapon === 'ca_w_sword_4' && h.enchants['ca_w_sword_4'] === 'fogo' && !h.bag.some(i => /^(ob_|pg_)/.test(i)); }));
+    await p.evaluate(() => AoB.Engine.go('region', { state: window.__st, slot: 1, id: 'necropole', at: 1200, from: 'combat', won: true, foeRole: 'king' }, { instant: true })); await t.scene('region', 8000);
+    await p.waitForSelector('.dawn-fall', { state: 'attached', timeout: 6000 }).catch(() => {}); await p.waitForTimeout(700); await t.shot('aurora_noite');
+    t.check('os mortos param enquanto a luz desce', await p.evaluate(() => AoB.Engine.sceneId === 'region' && !AoB.UI.stack.length));
+    await t.scene('combat', 9000); await p.waitForTimeout(3200); await t.shot('aurora_desce');
+    t.check('Seraphiel desce sozinha, sem piedade, com a fala do jogador', await p.evaluate(() => { const B = window.__aob.combat.B; return B.foeDef.wrath && B.foeDef.noMercy && /VOCÊ SUJOU O SAGRADO/.test(B.foeDef.line); }));
+    await p.waitForFunction(() => window.__aob.combat && window.__aob.combat.phase === 'input', null, { timeout: 25000 }).catch(() => {}); await closeTips(p); await t.layout('aurora/luta'); await t.shot('aurora_luta');
+    // perdeu: chama de novo na Linhagem; venceu: o Cálice
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(700); await closeTips(p); await p.evaluate(() => { AoB.Game.wrathAfter(window.__st, 'lose'); AoB.UI.closeAll(); AoB.Panels.sheet('lin'); }); await p.waitForTimeout(500);
+    t.check('quem caiu tem o botão Chamar na aba Linhagem', await p.locator('.panel button:has-text("Chamar")').count() === 1); await t.layout('linhagem/Seraphiel espera');
+    const rw = await win('wrathFoe'); t.check('vencer dá o Cálice', !!(rw.wrath && rw.wrath.chalice), rw);
+    await p.evaluate(() => { AoB.UI.closeAll(); AoB.Panels.sheet('gear'); }); await p.waitForTimeout(600); t.check('o Cálice está no Inventário', await click('^Beber')); await p.waitForTimeout(500); await t.layout('cálice/confirmar'); await t.shot('aurora_calice');
+    await click('^Beber$'); await p.waitForTimeout(900); await p.evaluate(() => AoB.UI.closeAll()); await p.waitForTimeout(700); await t.shot('aurora_asas');
+    t.check('beber desperta e veste as asas', await p.evaluate(() => { const h = window.__st.hero; return AoB.Game.dawned(h) && h.look.wings === 'cova_aurora' && !AoB.Game.toolN(h, 'calice'); }));
+    await p.evaluate(() => AoB.Panels.gate()); await p.waitForTimeout(500); await t.layout('portão/abrir as asas'); t.check('o Portão ganhou o caminho para o Céu', await click('Subir ao Céu')); await t.scene('heaven', 9000); await p.waitForTimeout(2600); await closeTips(p); await t.layout('céu/chegada'); await t.shot('aurora_ceu');
+  }],
+  ['ceu', async (p, t) => {
+    // O Céu andável e a imoralidade: o anjo que ataca, o poupado de joelhos, o portão, a loja que recusa e o devoto na praça
+    await newRun(p, { level: 40, time: 12, city: 'porto' });
+    const heaven = (o = {}) => p.evaluate(o => AoB.Engine.go('heaven', Object.assign({ state: window.__st, slot: 1 }, o), { instant: true }), o);
+    await p.evaluate(() => { const st = window.__st, h = st.hero; h.lineage = 'luz'; h.dawned = 1; h.look.wings = 'cova_aurora'; h.equipment.weapon = 'ca_w_sword_4'; });
+    await heaven({ arrive: true }); await t.scene('heaven', 8000); await p.waitForTimeout(2600); await closeTips(p); await t.layout('céu/ponte');
+    t.check('cinco anjos esperam', await p.evaluate(() => AoB.qaHeaven.angels().length === 5));
+    await p.evaluate(() => AoB.qaHeaven.walk(1000)); await t.scene('combat', 14000); await p.waitForFunction(() => window.__aob.combat && window.__aob.combat.phase === 'input', null, { timeout: 20000 }).catch(() => {}); await closeTips(p);
+    t.check('o anjo alcançou o herói e golpeou primeiro, no Céu', await p.evaluate(() => { const B = window.__aob.combat.B; return !!(B.foeDef.heaven && B.foeDef.place === 'sky' && B.foeDef.charged); })); await t.layout('céu/luta'); await t.shot('ceu_luta');
+    await p.evaluate(() => { const st = window.__st; st.world.heaven = { day: st.world.day, res: { 0: 's', 1: 'k', 2: 's', 3: 'k' } }; st.hero.immoral = { n: 2, spared: ['a', 'b'], day: 0 }; });
+    await heaven({ from: 'combat', at: 1050, won: 0 }); await t.scene('heaven', 8000); await p.waitForTimeout(1500); await closeTips(p); await t.shot('ceu_poupado'); await t.layout('céu/com imoralidade');
+    await p.evaluate(() => { window.__st.world.heaven.res[4] = 's'; window.__st.hero.hpf = 0.4; }); await heaven({ from: 'combat', at: 4900, won: 4 }); await t.scene('heaven', 8000); await p.waitForTimeout(2600); await closeTips(p);
+    await p.evaluate(() => AoB.qaHeaven.tp(5150)); await p.waitForTimeout(500); await p.evaluate(() => AoB.qaHeaven.use()); await p.waitForTimeout(700); await t.shot('ceu_portao');
+    t.check('o portão abre sem anjos na passagem e a oração cura', await p.evaluate(() => window.__st.hero.hpf === 1 && window.__st.world.heaven.pray === 1 && window.__st.hero.mats.lagrima >= 3));
+    // o dia em que a ferraria recusa e o dia em que alguém ataca (sorteio do próprio dia)
+    const days = await p.evaluate(() => { const G = AoB.Game, st = window.__st; st.hero.immoral = { n: 4, spared: ['a'], day: 0 }; let dR = 0, dA = 0; for (let d = st.world.day + 1; d < 400 && !(dR && dA); d++) { st.world.day = d; const x = G.immoralToday(st); if (x && x.kind === 'refuse' && x.shop === 'smith') dR = dR || d; if (x && x.kind === 'attack') dA = dA || d; } st.world.day = dR; return [dR, dA]; });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p); await t.layout('praça/com imoralidade'); await p.evaluate(() => { AoB.UI.closeAll(); AoB.Panels.shop('smith'); }); await p.waitForTimeout(500);
+    t.check('hoje a ferraria não vende, mas compra', await p.evaluate(() => !!document.querySelector('.panel .imm') && !document.querySelector('.panel .shop-item, .panel .btn--buy') && /Venda|venda/.test(document.querySelector('.panel').textContent))); await t.layout('ferraria/recusa'); await t.shot('ceu_recusa');
+    await p.evaluate(d => { AoB.UI.closeAll(); window.__st.world.day = d; }, days[1]); await go(p, 'plaza'); await t.scene('plaza'); await closeTips(p); await p.waitForFunction(() => { const z = AoB.qaPlaza.zeal(); return z && z.on; }, null, { timeout: 9000 }).catch(() => {}); await p.waitForTimeout(900); await t.shot('ceu_devoto');
+    await t.scene('combat', 14000); await p.waitForTimeout(900); t.check('o devoto alcança o herói na praça e a luta é obrigatória', await p.evaluate(() => !!(window.__aob.combat && window.__aob.combat.B.foeDef.immoral)));
+    await p.evaluate(() => { const st = window.__st, G = AoB.Game; G.immoralDone(st); }); await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(700); t.check('um por dia', await p.evaluate(() => !AoB.qaPlaza.zeal()));
+  }],
   ['ronda', async (p, t) => {
     // a Ordem da Vigília (src/scenes/ronda.js): a Guardiã de noite, a ronda dos lampiões até o pagamento, a loja e o clarão
     await newRun(p, { level: 24, time: 22, prof: { for: 4, agi: 3, int: 1, def: 4, pre: 3, sor: 1 } });

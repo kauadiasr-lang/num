@@ -94,7 +94,7 @@
         pup.driven = true; pup.x = pup.px = pup.tx = x; pup.y = R.Plaza.WALK - 4;
         vamps.push({ pup, def, greeted: false });
       }
-      all = npcs.map(n => n.pup).concat(walkers.map(n => n.pup), vamps.map(v => v.pup), [hero]);
+      all = npcs.map(n => n.pup).concat(walkers.map(n => n.pup), vamps.map(v => v.pup), zeal && zeal.on ? [zeal.pup] : [], [hero]);
       plaza.shades = vamps.map(v => ({ x: v.pup.x, y: v.pup.y, h: v.pup.height, eye: null, pup: v.pup }));
     }
     async function challenge(v) {
@@ -109,6 +109,25 @@
         text: `Vampiro, nível ${d.level}. Sede: cada golpe que acerta cura um pouco.${has('sg_1') ? ' Presas: de perto, a mordida cura muito.' : ''}${has('sg_3') ? ' Névoa: com pouca vida, some por 2 turnos.' : ''}${has('sg_5') ? ' Carne da Noite: cura um pouco a cada turno.' : ''} Fraco contra ${weak}. Vencer dá Essência Vampírica.` });
       if (!ok || AoB.Engine.sceneId !== 'plaza') return;
       startFight(d);
+    }
+    // ---------- quem perde a cabeça com a imoralidade celestial (src/game/heaven.js) ----------
+    // Um por dia, sorteado pelo dia do mundo. Entra pela rua, longe do herói, grita e vem correndo: a luta é obrigatória. Espera
+    // painel fechado e alguns segundos de praça; não corre atrás de quem está montado (a montaria é mais rápida: alcança quando ele desce)
+    let zeal = null;
+    function syncZeal(wait) {
+      if (zeal || !Game.immoralFoe || !hero) return; const def = Game.immoralFoe(state); if (!def) return;
+      const side = hero.x > WORLD_W / 2 ? -1 : 1, pup = new R.Puppet({ look: def.look, origin: def.origin, equip: R.equipLook({ weapon: def.weapon, body: def.body, head: null, offhand: null }), facing: -side, scale: 0.98 });
+      pup.driven = true; pup.x = pup.px = pup.tx = clamp(hero.x + side * 900, 140, WORLD_W - 140); pup.y = R.Plaza.WALK - 2; zeal = { def, pup, t: wait, on: false };
+    }
+    function zealStep(dt) {
+      if (!zeal) return; const p = zeal.pup;
+      if (!zeal.on) { if (UI.stack.length || AoB.Engine.busy || (zeal.t -= dt) > 0) return; zeal.on = true; p.x = p.px = p.tx = clamp(hero.x + (p.x >= hero.x ? 1 : -1) * Math.max(620, w / k / 2 + 60), 140, WORLD_W - 140); all.push(p); AoB.Audio.play('gasp', { vol: 0.5 }); }
+      p.update(dt); const dx = hero.x - p.x, ad = Math.abs(dx); if (ad > 12) p.facing = Math.sign(dx); if (zeal.locked) return;
+      if (UI.stack.length || AoB.Engine.busy) { if (p.state === 'walk') p.setState('idle'); return; }
+      if (ad < 520 && !zeal.yell) { zeal.yell = true; showSay(p, `${zeal.def.name}, ${zeal.def.title.toLowerCase()}`, zeal.def.line); AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.9 }); if (AoB.Tips) AoB.Tips.done('sky_immoral'); }
+      if (ad < 66 && !(ride && ride.on)) { zeal.locked = true; target = null; hero.setState('idle'); hero.facing = -p.facing; p.setState('idle'); g.setTimeout(() => { if (AoB.Engine.sceneId !== 'plaza' || !hero) return; if (UI.stack.length) UI.closeAll(); startFight(zeal.def); }, 520); return; }
+      if (ad < 60) { if (p.state === 'walk') p.setState('idle'); return; }
+      p.x += Math.sign(dx) * 400 * dt; p.tx = p.x; if (p.state !== 'walk') p.setState('walk', { dir: 1 }); p.t += dt * (400 / WALK_SPD - 1);
     }
     /** Luta que começa na rua (vampiro da noite, ronda da Ordem): volta para o mesmo ponto da praça. */
     function startFight(foe) {
@@ -187,6 +206,7 @@
       hud.alert.hidden = !(hr.unspent > 0 || hr.stylePoints > 0);
       const t = wd.time, night = t >= 20 || t < 6, wIco = { rain: 'rain', cloud: 'cloud', wind: 'cloud' }[wd.weather];
       hud.clock.innerHTML = ''; hud.clock.append(UI.chip(night ? 'moon' : 'sun', `Dia ${wd.day} · ${AoB.pad(Math.floor(t), 2)}h`)); if (wIco) hud.clock.append(UI.chip(wIco, { rain: 'Chuva', cloud: 'Nublado', wind: 'Vento' }[wd.weather]));
+      if (Game.immoral && Game.immoral(state.hero).n) { const im = Game.immoral(state.hero); hud.clock.append(UI.chip('wings', `◆${im.n} · ${Math.round(Game.immoralChance(state.hero) * 100)}%`, 'chip--danger', `<b>Imoralidade celestial ${im.n} de ${Game.HEAVEN.MAX}</b><br>A chance de hoje de alguém atacar você na rua, ou de um mercador não vender. Poupou ${im.spared.length} de ${Game.HEAVEN.CLEAN} seres diferentes.`)); }
     }
 
     // ---------- ações ----------
@@ -290,7 +310,7 @@
     }
     // Hora, clima, música e ambiente acompanham o estado do mundo (dormir na taverna ou viajar mudam tudo de uma vez).
     function syncWorld() {
-      const wd = state.world; plaza.setTime(wd.time, wd.weather); if (hero) syncVamps();
+      const wd = state.world; plaza.setTime(wd.time, wd.weather); if (hero) { syncVamps(); syncZeal(2.5); }
       const night = isNight();
       if (night && vamps.length && AoB.Tips) AoB.Tips.first('night');
       if (night && AoB.Tips && state.hero.lineage === 'luz' && Game.orderOf && !Game.orderOf(state.hero).rounds) AoB.Tips.first('order');
@@ -313,7 +333,7 @@
       hero.x = params.at != null ? params.at : params.arrive ? gate.x + 250 : params.from === 'combat' ? arena.x + 30 : arena.x - 180;
       hero.px = hero.tx = hero.x; hero.facing = params.from === 'combat' ? -1 : 1;
       cam.x = cam.px = hero.x;
-      makeNpcs(); syncVamps(); buildHud();
+      zeal = null; makeNpcs(); syncVamps(); buildHud(); if (!params.first) syncZeal(params.arrive ? 6 : 4);
       // as rondas da Ordem da Vigília (src/scenes/ronda.js): a Guardiã de noite e o que a ronda põe na rua
       questSig = ''; ronda = AoB.Ronda && Game.rondaStart ? AoB.Ronda.make({ state, hero, say: showSay, fight: startFight, save: () => Run.save(), refresh: () => { refreshHud(true); marksAt = 0; },
         openPanel: o => { if (!UI.stack.length) afterPanel(P.order(o), null); } }) : null;
@@ -357,7 +377,7 @@
         if (Game.hpf && Game.hpf(hr) < 0.5) T.first('wounded');
       }, params.arrive ? 3200 : 1500);
       // QA (?qa=1): onde estão os vampiros e o herói, e um atalho para andar até um ponto
-      if (AoB.qa) AoB.qaPlaza = { vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; },
+      if (AoB.qa) AoB.qaPlaza = { zeal: () => zeal && { x: Math.round(zeal.pup.x), on: zeal.on, name: zeal.def.name }, vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; },
         tp: x => { target = null; hero.x = hero.px = hero.tx = x; cam.x = cam.px = clamp(x, w / k / 2, WORLD_W - w / k / 2); }, ronda: () => ronda && ronda.qa(), rondaStart: () => ronda && ronda.start(), cache: () => plaza.cacheInfo(), paintCost: () => plaza.paintCost(), walkers: () => walkers.map(n => Math.round(n.pup.x)), ride: () => ride && { on: ride.on, kind: ride.kind, pose: hero.state } };
     };
     S.exit = function () {
@@ -367,7 +387,7 @@
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none');
       if (AoB.Tips) AoB.Tips.hide(true);
       if (ride) ride.exit(); ride = null; stock = null; ronda = null; dl.length = 0; AoB.Audio.bedsStop();
-      plaza = null; hero = null; npcs = []; walkers = []; vamps = []; all = [];
+      plaza = null; hero = null; npcs = []; walkers = []; vamps = []; all = []; zeal = null;
     };
     S.resize = function (W, H) { w = W; h = H; k = h / R.Plaza.H0; if (plaza) plaza.resize(w, h, AoB.Engine.dpr); };
 
@@ -415,6 +435,7 @@
       if (stock) stock.t += dt;
       if (ronda) ronda.update(dt);
       if (!hero) return;
+      zealStep(dt);
 
       // moradores de porta: viram para o herói quando ele chega perto, cumprimentam uma vez e fazem o seu ofício de vez em quando
       const arenaX = placeById('arena').x;
@@ -504,7 +525,7 @@
     function placeDom(cx) {
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k];
       const ib = doc.getElementById('tb-interact');
-      if (near && !UI.stack.length) {
+      if (near && !UI.stack.length && !(zeal && zeal.yell)) {          // alguém vem correndo: a fala dele, sem convite por baixo
         const R2 = near.kind === 'ronda' ? near.r : null;
         const label = R2 ? R2.label : near.kind === 'place' ? near.p.verb : near.kind === 'vamp' ? 'Desafiar' : near.kind === 'giver' ? (marks.get(near.n.pup) === '?' ? 'Entregar' : 'Pedido') : 'Conversar', name = R2 ? R2.name : near.kind === 'place' ? near.p.name : near.kind === 'vamp' ? near.v.def.name : near.n.def.name;
         const key = near.kind + label + name;

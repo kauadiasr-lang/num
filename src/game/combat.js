@@ -66,6 +66,7 @@
       const r = skillRange(f, sk), lo = sk.dash || sk.range === 'weapon' ? 1 : r[0];            // com investida (ou arma), estar perto também serve
       if (dist(B) < lo) return { ok: false, why: 'Perto demais' };
       if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance' };
+      const air = airBlock(B, f, r[1], sk); if (air) return { ok: false, why: air, air: true };
       if (veiled(B, f) && !litBy(tg, f)) return { ok: false, why: 'Alvo no Véu' };
       if (sk.dash && dist(B) > r[0] && pinOf(f)) return { ok: false, why: pinOf(f).name };
     }
@@ -97,12 +98,23 @@
   function canAdvance(B) { return dist(B) > 1; }
   // Véu (Sombras): quem está nele não pode ser alvo de 2 casas ou mais — o oponente tem que chegar perto
   const veiled = (B, f) => has(other(B, f), 'veil') && dist(B) >= 2;
+  // Voando (Seraphiel e o Arqueiro do Céu, src/game/wrath.js): do chão só chega lá em cima o que alcança 3 casas (arco, besta, cajado,
+  // lança), arremesso e feitiço; e quem está no ar também só bate com o que alcança isso, ou com técnica feita para o ar (air).
+  // A espada não fica sem jogo: quem voa desce num mergulho avisado e fica Exposto — é esperar, guardar e cobrar
+  const AIR_REACH = 3;
+  function airBlock(B, f, reach, sk) {
+    const t = other(B, f), up = t && has(t, 'voo'), me = has(f, 'voo');
+    if (!up && !me) return null;
+    if (sk ? sk.air || sk.kind === 'cast' || isSpell(sk) || (reach >= AIR_REACH && !sk.dash) : reach >= AIR_REACH) return null;
+    return up ? 'No ar: só quem atira alcança' : 'No ar: precisa descer';
+  }
   function strikeLegal(B, f) {
     if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
     const mc = Game.breathCost ? Game.breathCost(f) : 0;          // Arco do Sopro (src/game/arsenal.js): o tiro custa mana, não flecha
     if (mc && f.mp < mc) return { ok: false, why: `Sem fôlego: o tiro do Sopro pede ${mc} de mana` };
     const r = weaponRange(f);
     if (dist(B) > r[1]) return { ok: false, why: 'Fora de alcance — avance' };
+    const air = airBlock(B, f, r[1]); if (air) return { ok: false, why: air, air: true };
     if (veiled(B, f) && !litBy(other(B, f), f)) return { ok: false, why: 'Alvo no Véu — chegue perto' };
     return { ok: true, close: dist(B) < r[0] };            // colado numa arma de longe: vale, mas com dano e precisão reduzidos
   }
@@ -231,7 +243,7 @@
     for (let i = 0; i < n; i++) {
       const nx = f.pos + dir; if (nx < 0 || nx > LANE - 1 || nx === o.pos) break;
       f.pos = nx;
-      const ti = B.traps.findIndex(t => t.cell === nx && t.owner !== f.side);
+      const ti = has(f, 'voo') ? -1 : B.traps.findIndex(t => t.cell === nx && t.owner !== f.side);      // quem voa não pisa em armadilha
       if (ti >= 0) { triggered = B.traps.splice(ti, 1)[0]; break; }
     }
     if (f.pos !== from) { emit(B, { t: 'move', side: f.side, from, to: f.pos, kind }); f.flags.moves = (f.flags.moves || 0) + 1; if (steps < 0) f.flags.backs = (f.flags.backs || 0) + 1; }   // backs: o voto "Sem recuar" (src/game/sublineages.js)
@@ -295,7 +307,7 @@
   function dodgeOf(B, d) {
     let v = d.d.dodge; const P = d.d.pass;
     if (d.style === 'danca') v += d.res * (4 + (P.flowDodge || 0) * 100);
-    if (has(d, 'slow')) v -= 12; if (d.flags.held) v += 6; if (has(d, 'stun')) v = -100;
+    if (has(d, 'slow')) v -= 12; if (d.flags.held) v += 6; if (has(d, 'stun') || has(d, 'rendido')) v = -100;
     return v;
   }
 
@@ -483,6 +495,8 @@
     while (B.phaseIdx < f.phases.length && f.hp / f.d.hpMax <= f.phases[B.phaseIdx].at) {
       const ph = f.phases[B.phaseIdx++], ap = ph.apply || {};
       emit(B, { t: 'phase', banner: ph.banner, sub: ph.sub, index: B.phaseIdx });
+      if (ap.drop) for (const id of ap.drop) removeStatus(B, f, id);                          // estados que a virada arranca (Seraphiel cai do ar com o halo)
+      if (ap.cleanse) for (const id of Object.keys(f.status)) if (cleansable(id)) removeStatus(B, f, id);
       if (ap.self) for (const s of ap.self) addStatus(B, f, s.id, s.turns, { src: f, power: s.power, stacks: s.stacks });
       if (ap.defMul) f.defMul *= ap.defMul; if (ap.aggr) f.aggr += ap.aggr; if (ap.onHitStatus) f.onHitStatus = ap.onHitStatus;
       if (ap.barrier) addBarrier(B, f, ap.barrier); if (ap.doubleTelegraph) f.flags.doubleTelegraph = true;
@@ -713,6 +727,7 @@
       B.traps = B.traps.filter(x => x.cell !== cell); B.traps.push({ cell, owner: f.side, skill: sk.id }); emit(B, { t: 'trap_set', side: f.side, cell }); return;
     }
     // ataques e magias
+    if (sk.lands && has(f, 'voo')) removeStatus(B, f, 'voo');            // o mergulho: desce para bater, e fica no chão
     emit(B, { t: 'attack', side: f.side, skill: sk.id, cls: f.d.W.cls, heavy: !!sk.heavy, magic: sk.stat === 'int' });
     if (sk.dash && dist(B) > 1) moveBy(B, f, Math.min(sk.dash, dist(B) - 1), 'dash');
     if (B.over || !B[f.side === 'p' ? 'e' : 'p']) return;
@@ -744,6 +759,8 @@
     for (let i = 0; i < (sk.hits || 1) && !B.over; i++) {
       const rr = resolveHit(B, f, t, sk, { i, mulMul, flat, heavy: !!sk.heavy });
       if (rr.hit && i === 0 && eaten && eaten.length && !B.over) { emit(B, { t: 'ench', id: 'tempestade', side: f.side, dst: t.side, n: eaten.length }); for (const id of eaten) removeStatus(B, t, id); }
+      // guardou o mergulho: quem desceu do ar crava as asas no chão e perde a vez. É a resposta de quem luta de perto a um rival que voa
+      if (sk.lands && rr.guarded && !B.over && t.hp > 0) { addStatus(B, f, 'stun', 1, { src: t }); emit(B, { t: 'text', side: f.side, text: 'Cravou no chão!', icon: 'stun' }); }
       if (rr.hit && i === 0 && sk.dawn && !B.over && Game.isDark && Game.isDark(t)) addStatus(B, t, 'stun', 1, { src: f });
       if (rr.hit && i === 0) { flat = 0; if (sk.special === 'quake' && spent >= 5) addStatus(B, t, 'stun', 1, { src: f }); if (sk.special === 'patience_shot' && spent >= 4 && f.d.pass.markOnPatience) addStatus(B, t, 'marked', 3, { src: f }); }
       if (t.hp <= 0) break;

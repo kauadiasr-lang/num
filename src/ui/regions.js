@@ -519,7 +519,8 @@
         : `Perdendo (ou desistindo): você continua vivo, mas leva a Mordida Real — toda cura que você recebe cai pela metade por ${K.BITE_DAYS} dias. Ele volta a sair quando você derrubar mais ${K.CALL_KILLS} dos dele.`));
     }
     // a arma de osso: toda vitória deixa cair a cópia que ele usou (src/game/king.js, Game.boneDrop) — dizer qual, e o que ela fixa
-    { const bid = K.BONE + foe.weapon, bi = D.item(bid), tag = foe.enchant && D.fixMarks[foe.enchant] ? foe.enchant : 'praga', M = D.fixMarks[tag];
+    if (foe.weapon.startsWith(Game.VIGIL.GIFT)) { const di = D.item(Game.WRATH.DAWN + D.item(foe.weapon).giftOf); if (di) body.append(tip('sun', `Sua arma é consagrada: vencendo, o osso dele sobe por ela e ela vira ${di.name}. Poupa e marca, mas não aceita mais encantamento nem runa. E alguém lá em cima não vai gostar.`)); }
+    else { const bid = K.BONE + foe.weapon, bi = D.item(bid), tag = foe.enchant && D.fixMarks[foe.enchant] ? foe.enchant : 'praga', M = D.fixMarks[tag];
       const own = hero.bag.includes(bid) || Object.values(hero.equipment).includes(bid) || (Game.inVault && Game.inVault(hero, bid));
       if (bi) body.append(tip('skull', own ? `${bi.name} desta arma você já tem: vencendo, ele paga ${bi.sell} de ouro por ela. Venha com outra arma para levar outra cópia.`
         : `Vencendo, ele deixa cair a ${bi.name}: igual à sua, com Encantamento Fixo (${foe.enchant ? D.enchants[foe.enchant].name : 'Praga do Rei'}) — ${M.when} deixa uma marca que nunca sai.`)); }
@@ -572,8 +573,12 @@
       }
     }
     if (params.foeRole === 'king' && !params.won && Game.kingBitten(state.hero)) ctx.say('A mão ainda arde onde ele mordeu. Toda cura vai pela metade por uns dias.');
+    // venceu o Rei com a arma consagrada: ela virou Cova e Aurora, e Seraphiel desce agora (src/ui/dawn.js). A cova do Rei espera a vez
+    if (params.foeRole === 'king' && params.won && AoB.DawnUI) { const w = Game.wrathWhy(state); if (w.ok && w.first) { ctx.calm(8); g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') AoB.DawnUI.descend(ctx); }, 900); return; } }
+    if (params.foeRole === 'wrath') ctx.calm(6);          // a luz dela ainda segura os mortos: dá para ler e sair
+    if (params.foeRole === 'wrath') ctx.say(params.won ? 'As penas ainda caem. No meio delas, um cálice.' : 'Ela subiu de volta sem olhar para trás. A luz dela ainda arde na sua pele.');
     // venceu o Rei vivo: ele oferece a cova na hora (recusar não fecha: a oferta fica de pé toda noite, sem luta)
-    if (params.foeRole === 'king' && params.won && Game.kingGiftWhy && Game.kingGiftWhy(state).ok) g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && !UI.stack.length) kingGiftCard(ctx, { justWon: true }); }, 1200);
+    if ((params.foeRole === 'king' && params.won || params.foeRole === 'wrath') && Game.kingGiftWhy && Game.kingGiftWhy(state).ok) g.setTimeout(() => { if (AoB.Engine.sceneId === 'region' && !UI.stack.length) kingGiftCard(ctx, { justWon: params.foeRole === 'king' }); }, params.foeRole === 'king' ? 1200 : 3200);
     if (params.granted && D.subs[params.granted]) {
       const S = D.subs[params.granted];
       // vertente que chegou depois de uma luta com o Rei: é maldição, e pela metade (hoje o Rei não dá vertente na luta; fica para o futuro)

@@ -128,8 +128,10 @@
     const h = UI.open({ id: 'shop', title: def.title, icon: def.icon, width: '42rem', body: el('div', { class: 'stack' }), cls: 'panel--tall', theme: kind });
     const draw = () => {
       upd();
+      const no = Game.immoralRefuses && Game.immoralRefuses(state, kind);          // imoralidade celestial (src/game/heaven.js): hoje este mercador não vende nada
       const stockBox = () => {
         const box = el('div', { class: 'stack' });
+        if (no) { box.append(AoB.DawnUI.refuseBox(npc)); return box; }
         if (npc) box.append(el('p', { class: 'prose' }, el('b', null, npc.name + ': '), npc.lines[AoB.cosmetic.int(0, npc.lines.length - 1)]));
         box.append(el('p', { class: 'prose muted' }, def.intro));
         const stock = Game.shopStock(state, kind);
@@ -150,7 +152,7 @@
       // runas (src/ui/runes.js): cada cidade tem o seu ofício — é um motivo de viajar, não um menu a mais em todo lugar
       if (P.runeBox && kind === 'smith' && state.world.city === D.runeCultures.anao.city) list.splice(1, 0, { id: 'forja', label: 'Forja rúnica', icon: 'anvil', render: () => P.runeBox(draw, 'anao') });
       if (P.runeBox && kind === 'arcane' && state.world.city === D.runeCultures.elfo.city) list.splice(1, 0, { id: 'atelie', label: 'Ateliê', icon: 'leaf', render: () => P.runeBox(draw, 'elfo') });
-      const tabs = UI.tabs(list, { initial: tabs_cur() });
+      const tabs = UI.tabs(no ? list.filter(t => t.id === 'buy' || t.id === 'sell' || t.id === 'lin') : list, { initial: tabs_cur() });
       h.body.innerHTML = ''; h.body.append(gold, tabs); h._tabs = tabs;
     };
     const tabs_cur = () => (h._tabs && h._tabs.current && h._tabs.current()) || 'buy';
@@ -224,6 +226,7 @@
         { id: 'rest', label: 'Descansar', icon: 'bed', render: () => P.restTab(state, h, npc) },      // quarto pago + lembrança do beco (src/ui/rest.js)
         { id: 'supply', label: 'Suprimentos', icon: 'potion', render: () => {
           const box = el('div', { class: 'stack' });
+          if (Game.immoralRefuses && Game.immoralRefuses(state, 'tavern')) { box.append(AoB.DawnUI.refuseBox(npc)); return box; }
           for (const s of Game.supplyStock(state)) {
             const it = D.consumables[s.id], have = hero.inventory[s.id] || 0;
             box.append(el('div', { class: 'card row' }, el('div', { class: 'grow' }, el('div', { class: 'item' }, el('span', { class: 'item__ico', html: I().item(it, 26) }), el('div', null, el('div', { class: 'item__name' }, it.name, have ? el('small', { class: 'muted' }, ` · você tem ${have}`) : null), el('div', { class: 'item__meta' }, it.desc), Game.potionWhy && Game.potionWhy(hero, it) ? el('div', { class: 'item__meta muted' }, `${Game.potionWhy(hero, it)}: para você, só serve de ingrediente na Destilaria.`) : null))),
@@ -341,6 +344,7 @@
         // a transição do próprio motor monta a estrada com a tela fechada (montar custa ~1 s num celular fraco: medido)
         h.close(); AoB.Audio.play('door_open', { vol: 0.45 });
         if (!Game.startRoad(state)) return; Run.save(); AoB.Engine.go('road', { state, slot: Run.slot, arrive: true }); } })));
+    const sky = AoB.DawnUI && AoB.DawnUI.gateCard(() => h.close()); if (sky) box.append(sky);
     box.append(el('p', { class: 'prose muted' }, `A caravana leva direto a outra cidade em 6 horas, sem você andar (${cost} de ouro), e não passa pela floresta. Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
     // todas as estradas passam pela Terra do Meio: o mapa mostra o caminho (fecha o Portão e abre a carta; Voltar não reabre o Portão)
     if (P.worldMap) box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Ver o mapa do mundo', { variant: 'ghost', cls: 'btn--sm', icon: 'map', onClick: () => { h.close(); g.setTimeout(() => P.worldMap('plaza'), 200); } })));

@@ -741,6 +741,15 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .cb-letterbox i:first-child { top: 0; } .cb-letterbox i:last-child { bottom: 0; }
 @media (prefers-reduced-motion: no-preference) { .cb-letterbox i:first-child { animation: lb-top .5s cubic-bezier(.2,.8,.3,1) both; } .cb-letterbox i:last-child { animation: lb-bot .5s cubic-bezier(.2,.8,.3,1) both; } }
 .cb-letterbox.is-out i:first-child { transform: translateY(-100%); } .cb-letterbox.is-out i:last-child { transform: translateY(100%); }
+.cb.is-cine .cb-top { opacity: 0; } .cb-top { transition: opacity .35s; }
+.cb-cry { position: absolute; right: 34vw; top: 17vh; max-width: min(48vw, 620px); padding: clamp(.6rem, 2.4vh, 1.2rem) clamp(.9rem, 2.4vw, 1.8rem); z-index: 6; pointer-events: none;
+  background: #fff6e0; color: #7a140c; border: 4px solid #1a120c; border-radius: 22px; box-shadow: 0 8px 0 rgba(0,0,0,.35); text-align: center; transform-origin: 100% 100%; }
+.cb-cry b { display: block; font: 800 clamp(1.05rem, 3.8vh, 1.9rem)/1.18 var(--font-title); letter-spacing: .01em; text-wrap: balance; } .cb-cry.is-hot { color: #c42418; }
+.cb-cry::after { content: ''; position: absolute; right: 26px; bottom: -34px; border: 17px solid transparent; border-top-color: #1a120c; border-left-width: 6px; border-right-width: 30px; transform: skewX(24deg); }
+.cb-cry::before { content: ''; position: absolute; right: 34px; bottom: -24px; border: 13px solid transparent; border-top-color: #fff6e0; border-left-width: 3px; border-right-width: 23px; transform: skewX(24deg); z-index: 1; }
+@media (prefers-reduced-motion: no-preference) { .cb-cry { animation: cry-in .28s cubic-bezier(.2,1.6,.4,1) both; } .cb-cry.is-hot { animation: cry-in .28s cubic-bezier(.2,1.6,.4,1) both, cry-shake .45s linear .1s; } }
+.cb-cry.is-out { opacity: 0; transition: opacity .22s; }
+@keyframes cry-in { from { transform: scale(.5) rotate(-4deg); opacity: 0; } } @keyframes cry-shake { 20% { transform: translate(-5px, 2px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(3px, 2px); } }
 @keyframes lb-top { from { transform: translateY(-100%); } } @keyframes lb-bot { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: no-preference) { .res__crown .item__ico svg { animation: crown-in .7s cubic-bezier(.2,1.4,.4,1) both .2s; } }
 @keyframes crown-in { from { transform: scale(.2) rotate(-25deg); opacity: 0; } }
@@ -939,3 +948,22 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
   .alch__slots { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .alch__bench.is-brewed, .alch__bench.is-brewed .alch__hero img, .alch__bottle.is-brewed img { animation: none; } .alch__pips i { transition: none; } }
+/* Vigília, parte 4 (src/ui/dawn.js): o Cálice no inventário, a subida ao Céu e a imoralidade em losangos */
+.inv-tool--drink { width: auto; height: 34px; min-width: 44px; padding: 0 .6rem; gap: .35rem; color: #1d140d; background: linear-gradient(#ffe39a, #d99f34); border-color: #fff0c0; font: 700 .8rem/1 var(--font-body); cursor: pointer; }
+.inv-tool--drink:hover, .inv-tool--drink:focus-visible { filter: brightness(1.1); }
+@media (prefers-reduced-motion: no-preference) { .inv-tool--drink { animation: drink-glow 1.8s ease-in-out infinite; } }
+@keyframes drink-glow { 50% { box-shadow: 0 0 14px 2px rgba(255,215,106,.65); } }
+.gate-sky { gap: .55rem; border-left: 6px solid #cfe2ff !important; background: linear-gradient(100deg, rgba(120,160,232,.26), rgba(255,214,160,.2) 70%, transparent); }
+.imm { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; font-size: .86rem; color: var(--marble-faint); } .imm.card { padding: .55rem .8rem; }
+.imm b { font: 700 .74rem/1 var(--font-title); letter-spacing: .05em; text-transform: uppercase; } .imm.is-on { color: var(--marble); }
+.imm__pips { display: inline-flex; gap: 7px; padding: 0 3px; } .imm__pips i { width: 11px; height: 11px; transform: rotate(45deg); border: 1.5px solid currentColor; opacity: .5; } .imm__pips i.on { opacity: 1; background: #e0577f; border-color: #ffd0dc; box-shadow: 0 0 7px rgba(224,87,127,.8); }
+.imm__t { font-family: var(--font-num); letter-spacing: .02em; }
+/* o Céu (src/scenes/heaven.js): a placa do lugar guarda a conta da imoralidade; na trilha, anjo que falta é vermelho e o respondido apaga */
+.hv-place .imm { justify-content: flex-end; margin-top: .3rem; max-width: 19rem; }
+.pz-map__pin.is-foe { color: #ffd0c4; border-color: #e0577f; } .pz-map__pin.is-done { opacity: .5; }
+
+/* Seraphiel desce (src/ui/dawn.js): a noite clareia de cima para baixo antes da luta. Cresce devagar, não é clarão */
+.dawn-fall { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(120% 95% at 50% -12%, rgba(255, 250, 226, 0.96), rgba(255, 226, 150, 0.62) 42%, rgba(255, 206, 110, 0.18) 74%, rgba(255, 206, 110, 0)); transform-origin: 50% 0; animation: dawn-fall 2.3s ease-in-out forwards; }
+@keyframes dawn-fall { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dawn-fall { animation-name: dawn-fall-fade; } }
+@keyframes dawn-fall-fade { from { opacity: 0; } to { opacity: 0.8; } }
