@@ -8,6 +8,28 @@
   // perfis do tremor: f = velocidade da vibração (rad/s), x/y = alcance em px no máximo, decay = quão rápido some (por segundo)
   const SHAKE = { light: { f: 88, x: 11, y: 8, decay: 3 }, heavy: { f: 52, x: 17, y: 13, decay: 1.7 }, special: { f: 27, x: 13, y: 11, decay: 1.3 } }, SH = { x: 0, y: 0 };
 
+  /** Decide a resolução do desenho pelos quadros que o jogador vê, não só pelo tempo do código: num celular fraco o código leva 5 ms e a placa,
+   *  40. Olha janelas de 1 s. Três travas: um soluço não conta (três janelas lentas seguidas); se baixar não ajudou (aparelho em economia de
+   *  bateria, preso a 30 quadros), devolve e não insiste; se depois ficou folgado, cada nível tem uma segunda chance, só na troca de cena. */
+  class Nitidez {
+    constructor() { this.t = this.n = this.sum = this.work = this.slow = this.calm = this.wait = 0; this.trial = null; this.off = false; this.top = 0; this.again = {}; this.up = 0; }
+    /** Cena nova: os primeiros instantes montam telas, não contam. */
+    scene() { this.t = this.n = this.sum = this.work = this.slow = 0; this.wait = 1.5; if (this.calm >= 15) this.up = 1; this.calm = 0; }
+    /** Um quadro. Devolve a nova resolução, ou 0 para não mexer. */
+    step(gap, work, dpr) {
+      if (!this.top) this.top = dpr; const s = gap / 1000;
+      if (this.wait > 0) { this.wait -= s; return 0; }
+      if (this.up && !this.off) { this.up = 0; const to = Math.min(this.top, dpr + 0.25); if (to > dpr && !this.again[to]) { this.again[to] = 1; this.wait = 1; return to; } }
+      if (gap > 120) return 0;                                                          // uma travada isolada (decodificar, trocar de aba) não diz nada da resolução
+      this.t += s; this.n++; this.sum += gap; this.work += work; if (this.t < 1) return 0;
+      const g = this.sum / this.n, w = this.work / this.n; this.t = this.n = this.sum = this.work = 0;
+      if (this.trial) { const T = this.trial; this.trial = null; if (g > T.g * 0.92 && w > T.w * 0.92) { this.off = true; this.wait = 0.5; return T.dpr; } }
+      const bad = g > 22 || w > 12; this.calm = bad || g > 18 ? 0 : this.calm + 1; this.slow = bad ? this.slow + 1 : 0;
+      if (this.off || this.slow < 3 || dpr <= 1) return 0;
+      this.slow = 0; this.wait = 0.7; this.trial = { g, w, dpr }; return Math.max(1, dpr - 0.25);
+    }
+  }
+
   const Engine = {
     STEP,
     canvas: null, ctx: null, w: 960, h: 540, dpr: 1, maxDpr: 2,
@@ -25,7 +47,7 @@
       this.canvas = doc.getElementById('stage'); this.ctx = this.canvas.getContext('2d', { alpha: false });
       this.qa = /[?&]qa=1/.test(g.location.search); AoB.qa = this.qa;
       if (this.qa) { g.__aob = AoB; this._qaOverlay(); }
-      this.maxDpr = g.matchMedia && g.matchMedia('(pointer: coarse)').matches ? 1.5 : 2;
+      this.sharp = new Nitidez(); this.maxDpr = g.matchMedia && g.matchMedia('(pointer: coarse)').matches ? 1.5 : 2;
       this.resize(); g.addEventListener('resize', () => this.resize());
       if (g.visualViewport) g.visualViewport.addEventListener('resize', () => this.resize());
       doc.addEventListener('visibilitychange', () => {
@@ -109,7 +131,7 @@
             if (AoB.qa && AoB.qaThrow === 'enter') { AoB.qaThrow = null; throw new Error('QA: erro proposital ao entrar na cena'); }
             if (sc.enter) sc.enter(params || {}, this);
             if (sc.resize) sc.resize(this.w, this.h);
-            doc.body.dataset.scene = id; AoB.bus.emit('scene', id);
+            this.sharp.scene(); doc.body.dataset.scene = id; AoB.bus.emit('scene', id);
           } catch (e) { this.fail(e, 'entrada da cena ' + id); }
         };
         if (o.instant || !this.scene) { swap(); this.busy = false; this.iris = null; resolve(true); return; }
@@ -144,7 +166,7 @@
         this._draw();
       } catch (e) { this.fail(e, 'laço'); }
       const work = performance.now() - t0; this._perf(work, dt * 1000);
-      this._adaptDpr();
+      this._adaptDpr(dt * 1000, work);
     },
     _advance(dt) {
       this.frame++;
@@ -214,11 +236,11 @@
       return { frames: w.length, medianWork: q(0.5), p99Work: q(0.99), worstWork: w[n - 1] || 0, avgFrame: avgGap, dpr: this.dpr, dprDrops: this.perf.dprDrops };
     },
     resetStats() { this.perf.work.length = 0; this.perf.gaps.length = 0; this.perf.worst = 0; },
-    /** Se o trabalho por quadro fica alto por 1 s, baixa a resolução de desenho em 0,25 (a UI continua nítida). */
-    _adaptDpr() {
-      const p = this.perf; if (p.work.length < 60 || this.frame % 60 !== 0 || this.dpr <= 1) return;
-      const last = p.work.slice(-60), avg = last.reduce((a, b) => a + b, 0) / 60;
-      if (avg > 12) { this._dprCap = Math.max(1, this.dpr - 0.25); p.dprDrops++; this.resize(); p.work.length = 0; }
+    /** Baixa ou devolve a resolução do desenho conforme os quadros reais (ver Nitidez). A UI é DOM e continua nítida. */
+    _adaptDpr(gap, work) {
+      if (this.busy || this.halted || this._pauseReasons.size || doc.hidden) return;
+      const d = this.sharp.step(gap, work, this.dpr); if (!d) return;
+      this._dprCap = d; this.perf.dprDrops++; this.resize(); this.crumb('resolução → ' + d);
     },
     _qaOverlay() { this._qaEl = AoB.el('div', { id: 'qa-overlay' }); doc.body.append(this._qaEl); },
 
@@ -257,7 +279,7 @@
       if (this.halted && id !== 'title') { this.halted = false; this.scene = null; await this.go('title', {}, { instant: true }); }
     },
   };
-  AoB.Engine = Engine;
+  AoB.Engine = Engine; AoB.Nitidez = Nitidez;
 
   // ---------- imagens guardadas fora da tela ----------
   /* Corpo dos lutadores (atlas pintado), fundo da arena, céu e prédios da praça são pintados UMA vez num canvas fora da tela.

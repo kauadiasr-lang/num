@@ -62,7 +62,7 @@ Três versões foram medidas e descartadas:
 | golpes sem parar, à noite | 4,9 → 4,5 | 52,0 → 49,3 |
 | 320 partículas e 8 clarões | 6,0 → 6,3 | 79,1 → 89,8 |
 
-O último caso é um exagero que o jogo não produz; ele melhora na etapa 3, junto com as partículas.
+O último caso é um exagero que o jogo não produz (centenas de partículas por segundo); continua no mesmo nível depois das etapas 3 e 4.
 
 ## 3. Golpes e partículas
 
@@ -106,6 +106,39 @@ Cripta e covil são salas fechadas: um plano só. "Reduzir movimento" desliga a 
 | beira da estrada | 30,5 → 40,6 | 3,4 → 3,7 |
 
 Mata e estrada ficaram mais caras porque antes eram um quadro chapado. Continuam abaixo do que a arena custava. Os testes de cobertura estão em `tests/verify.js` (seção "planos do cenário").
+
+## 5. Resolução, corte e memória
+
+**O que pesa é a área pintada, não o código.** Na luta, o código leva 5 ms e o quadro, 49; em resolução menor o código fica igual e o quadro cai 40%. A regra antiga só olhava o código e nunca agia num celular fraco.
+
+`Nitidez` (`src/core/engine.js`) decide a resolução pelos quadros que aparecem na tela, em janelas de 1 s:
+
+- **Três janelas lentas seguidas** (média acima de 22 ms) baixam 0,25, até o mínimo de 1. Um soluço ou uma travada isolada não conta.
+- **Se não ajudou, devolve e não insiste** — é o caso do aparelho preso a 30 quadros pela economia de bateria.
+- **Se ficou folgado por 15 s, sobe um nível na próxima cena**, uma vez por nível. Nunca no meio de uma luta.
+- A interface é HTML e continua nítida. Para medir, trave: `AoB.Engine._adaptDpr = () => {}`.
+
+| celular lento simulado | quadro no começo | depois de ~8 s |
+|---|---|---|
+| luta à noite, golpes sem parar | 66 ms | 30 ms |
+| praça à noite | 70 ms | 32 ms |
+| floresta | 74 ms | 39 ms |
+| subregião à noite | 97 ms | 30 ms |
+
+A troca custa 20 a 30 ms na luta e até 0,3 s nas cenas de andar; acontece no máximo duas vezes.
+
+**Medido e deixado como está:**
+
+| ideia | medida | decisão |
+|---|---|---|
+| Uma máscara só para as figuras na frente das luzes da praça | imagem idêntica, 31 contra 15 ms | mais lento: descartado |
+| Recortar os halos em meia resolução | 10,1 contra 8,9 ms | sem ganho: descartado |
+| Só recortar no miolo do halo | 8,1 contra 8,1 ms | sem ganho: descartado |
+| Alocar menos no desenho do corpo | o coletor custa 0,22 ms de 9,8 | sem ganho a buscar |
+| Cortar o que está fora da tela | 1 a 6 de 60 a 94 imagens por quadro | já é cortado |
+| Prioridade de vozes no áudio | 6 de 24 em uso | não precisa |
+
+Folhas de imagens: corpo, armas e plateia já saem de folhas próprias. Mapa de relevo (normal map) não existe no Canvas 2D; o contorno de luz nos lutadores (etapa 2) faz esse papel.
 
 ## 6. Áudio e retorno do golpe
 

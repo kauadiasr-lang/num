@@ -3586,5 +3586,18 @@ section('Áudio: a batida soa junto com a imagem (docs/GRAFICOS.md)', () => {
   const mf = {}; new Function('window', src('src/data/audio-manifest.js'))(mf); const fl = sc.match(/const FLOOR_SND = \{([^}]*)\}/)[1].match(/step_\w+/g); ok('o som do passo de cada chão existe', fl.length === 5 && fl.every(x => mf.AoB.AudioManifest[x]), fl);
 });
 
+section('Gráficos: resolução conforme os quadros reais (docs/GRAFICOS.md)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src/core/engine.js'), 'utf8'), N = new Function(src.slice(src.indexOf('  class Nitidez {'), src.indexOf('  const Engine = {')) + '; return Nitidez;')();
+  // aparelho de mentira: custo do quadro em função da resolução, preso à taxa da tela
+  const run = (cost, sec, o = {}) => { const S = o.S || new N(); let d = o.d || 1.5, t = 0, log = []; S.scene(); while (t < sec) { const gap = cost(d, t); t += gap / 1000; const r = S.step(gap, o.work ? o.work(t) : 5, d); if (r) { log.push([+t.toFixed(1), d, r]); d = r; } } return { d, log, S }; };
+  const fast = run(() => 16.7, 30), weak = run(d => 8 + 18 * d * d, 30), mid = run(d => 2 + 11 * d * d, 30);
+  ok('aparelho rápido: não mexe', fast.d === 1.5 && !fast.log.length, fast.log); ok('celular fraco (48 ms): desce até 1 em menos de 10 s', weak.d === 1 && weak.log.length === 2 && weak.log[1][0] < 10, weak.log); ok('celular médio: para no nível que basta', mid.d === 1.25 && mid.log.length === 1, mid.log);
+  const lock = run(() => 33.3, 60); ok('preso a 30 quadros pela bateria: tenta uma vez, devolve e não insiste', lock.d === 1.5 && lock.log.length === 2, lock.log);
+  ok('um soluço de 1 s não baixa a resolução', !run((d, t) => (t > 5 && t < 6 ? 45 : 16.7), 20).log.length); ok('travadas isoladas não contam', !run((d, t) => (Math.floor(t) % 2 && t % 1 < 0.13 ? 180 : 16.7), 20).log.length);
+  const again = run(() => 16.7, 20, { S: weak.S, d: 1 }), up = run(() => 16.7, 10, { S: again.S, d: 1 }); ok('folgado por 15 s: sobe um nível na próxima cena, não no meio da luta', again.d === 1 && up.d === 1.25 && up.log.length === 1, [again.log, up.log]);
+  let S = weak.S, d = 1, n = 0; for (let i = 0; i < 12; i++) { const r = run(x => (x > 1 ? 40 : 16.7), 20, { S, d }); d = r.d; n += r.log.length; } ok('sem sobe-e-desce: cada nível tem uma segunda chance só', d === 1 && n <= 6, n);
+  ok('o jogo passa o quadro real, não só o tempo do código', /this\._adaptDpr\(dt \* 1000, work\)/.test(src) && /doc\.hidden\) return;/.test(src.slice(src.indexOf('_adaptDpr(gap'))));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }
