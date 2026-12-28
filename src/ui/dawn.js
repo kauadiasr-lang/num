@@ -120,6 +120,7 @@
   // ---------- o Céu ----------
   U.ascend = function () {
     const state = Run.state; if (!Game.heavenWhy(state).ok) return; const at = Run.plazaX;
+    if (AoB.Tips) AoB.Tips.done('dawn_awake');          // o aviso manda ir ao Portão: quem já foi não precisa dele
     UI.closeAll(); Run.save(); AoB.Audio.play('wings', { vol: 1, rate: 0.7 }); AoB.Audio.play('reveal_rare', { vol: 0.6, delay: 0.25 });
     AoB.Engine.go('heaven', { state, slot: Run.slot, arrive: true, plazaAt: at }, { cx: 0.5, cy: 0.35 });
   };

@@ -52,7 +52,7 @@ Cinco lutas seguidas, com a vida e as três poções que sobram (8 sementes por 
 
 +1 por anjo morto, até 4. Cada nível vale 20% de chance **por dia** de uma de duas coisas, meio a meio: alguém ataca o herói na praça, ou um
 mercador (Ferraria, Armaria, Mercado Arcano, Taverna) não vende nada naquele dia. Poupar 5 seres diferentes, em qualquer lugar, tira um
-nível e recomeça a conta. O sorteio sai da semente do save com o dia: recarregar não muda a sorte.
+nível e recomeça a conta. Os cinco anjos do dia têm sempre nomes diferentes, então poupar todos eles tira um nível. O sorteio sai da semente do save com o dia: recarregar não muda a sorte.
 
 ## Conferir
 

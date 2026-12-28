@@ -85,7 +85,9 @@
   Game.heavenFoe = function (state, i) {
     const hero = state.hero, a = Game.heavenCast(state)[i]; if (!a) return null;
     const A = D.angels[a.kind], r = AoB.dailyRng(state.seed, state.world.day * 10 + i, 'anjo'), level = clamp(hero.level + (i >= 3 ? 1 : 0), 1, Game.MAX_LEVEL), tier = Game.tierOf(hero.level), ramp = Math.min(1, level * 0.14);
-    const name = r.pick(A.names), sex = r.chance(0.5) ? 'f' : 'm';
+    // cada anjo do dia tem um nome só dele: poupar os cinco precisa contar como 5 seres diferentes (a conta é por nome, em immoralSpare)
+    const twin = Game.heavenCast(state).slice(0, i).filter(b => b.kind === a.kind).length, first = AoB.dailyRng(state.seed, state.world.day, 'nome_' + a.kind).int(0, A.names.length - 1);
+    const name = A.names[(first + twin) % A.names.length], sex = r.chance(0.5) ? 'f' : 'm';
     return { id: `anjo_${a.kind}`, heaven: { i, day: state.world.day }, mercy: K.MERCY, quick: true, noDrop: true, name, title: A.name, level, league: Math.min(4, tier), creature: 'luz', origin: 'elfo',
       weapon: `w_${A.cls}_${tier}`, body: `b_${A.body}_${tier}`, head: null, offhand: null, alt: null, enchant: null, profile: A.profile, skills: A.skills.slice(), ai: A.ai, rules: ['anjo_joelho', A.rule],
       hpMul: +(1 + (A.hp - 1) * ramp).toFixed(2), dmgMul: +(1 + (A.dm - 1) * ramp).toFixed(2), quickGold: 1.1, quickXp: 0.6, reward: null, place: 'sky', hour: 6.2, weather: 'clear', night: false,

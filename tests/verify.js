@@ -3646,6 +3646,9 @@ section('O Céu e a imoralidade celestial (docs/VIGILIA4.md)', () => {
   ok('a mesma gente ao recarregar', JSON.stringify(G.heavenFoe(st, 2)) === JSON.stringify(G.heavenFoe(JSON.parse(JSON.stringify(st)), 2)));
   const foes = [0, 1, 2, 3, 4].map(i => G.heavenFoe(st, i)); ok('todo anjo tem técnica, regra e arma que existem', foes.every(f => f.skills.every(s => D.skills[s]) && f.rules.every(r => G.ITEM_RULES[r]) && D.item(f.weapon) && D.item(f.body)));
   ok('no Céu a chance de poupar dobra', foes.every(f => f.mercy === 2));
+  let twin = 0; const sd = mk(); for (let d = 1; d <= 400; d++) { sd.world.day = d; if (new Set([0, 1, 2, 3, 4].map(i => G.heavenFoe(sd, i).name)).size < 5) twin++; }
+  ok('os cinco anjos do dia têm nomes diferentes (a conta de poupados é por nome)', twin === 0, twin + ' dias com repetido');
+  { const s5 = mk(); s5.hero.immoral = { n: 2, spared: [], day: 0 }; for (let i = 0; i < 5; i++) G.immoralSpare(s5.hero, G.heavenFoe(s5, i)); ok('poupar os cinco do dia tira uma marca', G.immoral(s5.hero).n === 1); }
   // imoralidade
   const h = st.hero; let m = G.immoralAdd(h); ok('um anjo morto, um nível', m.now === 1 && m.up && G.immoralChance(h) === 0.2);
   for (let i = 0; i < 6; i++) G.immoralAdd(h); ok('para no 4º nível, 80%', G.immoral(h).n === 4 && Math.abs(G.immoralChance(h) - 0.8) < 1e-9);
