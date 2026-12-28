@@ -227,7 +227,7 @@ const STEPS = [
     const want = { blink: s => s.d >= 3, fireball: s => s.d >= 2, arcane_storm: s => s.bad >= 1, mirror_image: () => true, time_anchor: () => true, gravity_well: s => s.d >= 3 }, seen = {};
     for (let i = 0; i < 400 && Object.keys(seen).length < SP.length; i++) {
       if (i % 15 === 14) await closeTips(p);          // dica de primeira vez no meio da luta segura as teclas
-      const s = await p.evaluate(() => { const c = __aob.combat, B = c.B; B.p.hp = Math.max(B.p.hp, B.p.d.hpMax * 0.55 | 0); B.e.hp = Math.max(B.e.hp, B.e.d.hpMax * 0.5 | 0); B.p.mp = B.p.d.mpMax;
+      const s = await p.evaluate(() => { const c = __aob.combat, B = c.B; B.p.hp = Math.max(B.p.hp, B.p.d.hpMax * 0.9 | 0); B.e.hp = Math.max(B.e.hp, B.e.d.hpMax * 0.95 | 0); B.p.mp = B.p.d.mpMax;
         return { phase: c.phase, over: B.over, d: __aob.Game.Combat.dist(B), bad: Object.keys(B.e.status).filter(id => AoB.Data.statuses[id] && AoB.Data.statuses[id].kind === 'bad').length }; });
       if (s.over) break; if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
       const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
