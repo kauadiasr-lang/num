@@ -47,7 +47,7 @@ O que já estava bom e fica: passo fixo de 60 por segundo, camada da noite recor
 - **Sombras:** caem para o lado oposto ao sol, à lua ou à tocha mais próxima, e fogem de um clarão forte.
 - "Menos flashes" corta a força dos clarões pela metade.
 
-Duas versões foram medidas e descartadas:
+Três versões foram medidas e descartadas:
 
 | tentativa | custo | por que saiu |
 |---|---|---|

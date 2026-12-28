@@ -43,6 +43,7 @@
   AoB.Scenes.combat = function () {
     const S = { id: 'combat' };
     let P, B, hero, foe, pu, arena, fx, w = 960, h = 540, L = { x0: 0, cell: 0, gy: 0, sc: 1 };
+    let snap = false, hitP = null, hitK = 0;     // snap: o próximo evento é o acerto deste golpe; hitP/hitK: quem treme no congelamento, e quanto
     let distShown = -1;                      // a distância escrita na tela
     let hudY = 0, hudYT = -9, lastCast = { side: null, t: -9 };          // base dos painéis de vida na tela (para os textos não sumirem atrás deles)
     let bossIntro = false, bossT = 0, letterbox = null;
@@ -501,7 +502,7 @@
         if (kind === 'invoke') { fx.slash(tg.x + 6, tg.y - 300, tg.x, tg.y + 10, { life: 0.26, width: 13, bend: 0.04, color: `rgb(${col})` }); fx.ring(tg.x, tg.y, { r0: 12, r1: 96, color: `rgb(${col})`, life: 0.4, width: 4 }); }
         else if (kind === 'ground') { fx.ring(feet.x, feet.y - 4, { r0: 10, r1: 110, color: `rgb(${col})`, life: 0.45, width: 4 }); fx.spark(feet.x, feet.y - 2, { n: 16, color: `rgb(${col})`, dir: -1.57, spread: 1.1, speed: 300, gravity: 500 }); fx.dust(feet.x, feet.y, 6); }
         else if (kind === 'curse') { fx.ring(tg.x, tg.y, { r0: 100, r1: 8, color: `rgb(${col})`, life: 0.42, width: 4 }); fx.gather(tg.x, tg.y, { n: 12, r: 80, life: 0.3, color: `rgb(${col})` }); }
-        else { fx.slash(h.x, h.y, tg.x, tg.y, { life: 0.2, width: 7, bend: 0.08, color: `rgb(${col})` }); fx.spark(tg.x, tg.y, { n: 10, color: `rgb(${col})`, speed: 220, gravity: 200 }); }
+        else { fx.comet(h.x, h.y, tg.x - bk * 14 * L.sc, tg.y, { width: 13 * L.sc, color: `rgb(${col})` }); fx.spark(tg.x, tg.y, { n: 10, color: `rgb(${col})`, speed: 220, gravity: 200 }); }
         fx.glow(tg.x, tg.y, { r: 70, life: 0.35, color: col }); return;
       }
       if (ev.skill === 'k_breath') {           // Bafo Real: a nuvem verde sai da boca e vai até o alvo, crescendo (não é golpe de arma)
@@ -513,15 +514,16 @@
         const xb = ev.cls === 'xbow'; fx.slash(t.x, t.y, tg.x, tg.y, { life: xb ? 0.11 : 0.14, width: xb ? 6 : kind === 'aim' ? 5 : 3, bend: 0, color: xb ? '#f3e6c4' : undefined });
         if (xb) { fx.spark(tg.x, tg.y, { n: 8, color: '#d6c8a8', speed: 220, gravity: 260 }); AoB.Engine.shake(0.18); } return; }
       const tr = TRAIL[kind];
-      if (tr) fx.slash(t.x + bk * tr[0], t.y + tr[1], t.x, t.y + 6, { life: 0.2, width: heavy ? 14 : 9, bend: tr[2], color: '#fff6dc' });
+      if (tr && p.equip.cls !== 'fist' && !p.unarmed) { /* a faixa vem de fx.trails, que segue a arma quadro a quadro */ }
+      else if (tr) fx.slash(t.x + bk * tr[0], t.y + tr[1], t.x, t.y + 6, { life: 0.2, width: heavy ? 14 : 9, bend: tr[2], color: '#fff6dc' });
       else fx.slash(t.x - bk * 54, t.y + 2, t.x, t.y, { life: 0.14, width: heavy ? 8 : 5, bend: 0, color: '#fff6dc' });
-      if (GROUND_HIT.has(kind) || ev.skill === 'quake') { fx.dust(t.x, p.y, 10); fx.spark(t.x, p.y - 4, { n: 10, color: '#d6c8a8', dir: -1.57, spread: 2.2, speed: 240 }); AoB.Engine.shake(heavy ? 0.35 : 0.22); }
+      if (GROUND_HIT.has(kind) || ev.skill === 'quake') { fx.dust(t.x, p.y, 10); fx.chips(t.x, p.y - 4, { n: 9, color: '#b79a68', dir: -1.57, spread: 2.2, speed: 300, up: 60 }); AoB.Engine.shake(heavy ? 0.4 : 0.22, 0, heavy ? 0.5 : 0.25, heavy ? 'heavy' : 'light'); }
     }
     /** Tempos intermediários de um golpe de vários tempos: cada facada, cada flecha e o primeiro corte do X aparecem e soam. */
     function swingBeat(p, side, kind, ev) {
       const t = p.anchor('tip', 1), tg = chestOf(side === 'p' ? 'e' : 'p'), bk = p.facing;
       if (SHOOTS[ev.cls] && !ev.dry) { fx.slash(t.x, t.y, tg.x, tg.y, { life: 0.14, width: 3, bend: 0 }); AoB.Audio.play('arrow_shot', { vol: 0.7, rate: (ev.cls === 'xbow' ? 0.72 : 0.95) + Math.random() * 0.1 }); return; }
-      if (kind === 'xcut') fx.slash(t.x - bk * 60, t.y - 60, t.x, t.y + 6, { life: 0.2, width: 9, bend: 0.35, color: '#fff6dc' });
+      if (kind === 'xcut') { if (p.equip.cls === 'fist') fx.slash(t.x - bk * 60, t.y - 60, t.x, t.y + 6, { life: 0.2, width: 9, bend: 0.35, color: '#fff6dc' }); }
       else { fx.slash(t.x - bk * 44, t.y + 2, t.x, t.y, { life: 0.12, width: 5, bend: 0, color: '#fff6dc' }); fx.spark(t.x, t.y, { n: 4, speed: 160, life: 0.25 }); }
       AoB.Audio.play(SWING_SND[ev.cls] || 'swing_light', { vol: 0.55, rate: 1.05 + Math.random() * 0.15 });
     }
@@ -601,13 +603,14 @@
         case 'attack': {
           if (ev.cls === 'throw') { (ev.item ? flaskEvent : throwEvent)(ev, p, side); break; }
           if ((D.skills[ev.skill] || {}).crownFx && p.look.crown && !p.headOff && R.drawBoneCrown && R.Body && R.Body.ready) { crownEvent(ev, p, side); break; }
-          impacted = false; const f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
+          impacted = false; const E0 = p.equip.ench && D.enchants[p.equip.ench], f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
           const magic = SPELL_KINDS.has(kind); if (magic) incant(p, side, ev.skill); const scls = ev.dry ? 'staff' : ev.cls;
           const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[scls] || 'swing_light'));
           AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: side === 'p' ? -0.2 : 0.2, rate: scls === 'xbow' ? 0.72 : 1 }); if (magic) AoB.Audio.play('cast', { vol: 0.5 });
           if (scls === 'xbow') AoB.Audio.play('latch', { vol: 0.55, rate: 1.7 });       // a trava da besta solta antes da corda (som de trinco, agudo)
           if (sk && sk.dash) fx.dust(p.anchor('feet', 1).x, p.y, 8);
           p.attack(kind, { speed: heavy && !SKILL_SWING[ev.skill] && kind !== R.HEAVY_SWING[ev.cls] ? 0.78 : 1, heavy, onDone: () => { p.spell = null; }, onBeat: () => swingBeat(p, side, kind, ev), onHit: () => { impacted = true; swingFx(p, side, kind, ev, heavy, magic); } });
+          fx.trails[side].start(E0 && E0.color, heavy); snap = true;
           waitFor = () => impacted || p.state !== 'swing'; hitCount = 0; break;
         }
         case 'cast': {
@@ -933,6 +936,22 @@
       else if (ev.id === 'veneno') fx.text(headOf(dst).x, headOf(dst).y - 26, 'Envenenado', { color: E.color, size: 20 });
       else if (ev.feed) fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 80, life: 0.35, color: '170,110,255' });
     }
+    /** Do que é feito o que apanhou: metal solta lascas claras, couro e tecido lascas pardas; pele nua, só um pouco de pó. */
+    const CLOTH = '#8a5a34', METAL = '#c9d1da', isMetal = e => e.body === 'heavy' || (e.body === 'medium' && e.bodyTier > 0);
+    function hitChips(d, x, y, dir, weight) {
+      const e = d.equip, col = isMetal(e) ? METAL : e.body && (e.bodyTier > 0 || e.body !== 'light') ? CLOTH : null, to = dir > 0 ? -0.5 : -2.64;
+      if (col) fx.chips(x, y, { n: 2 + Math.round(weight * 7), color: col, dir: to, spread: 1.7, speed: 200 + weight * 180 });
+      if (weight > 0.45) fx.dust(d.anchor('feet', 1).x - dir * 8, L.gy, 3 + Math.round(weight * 4));                       // o corpo é empurrado: os pés arrastam
+    }
+    /** O encantamento da arma aparece em todo acerto, cada um com a sua forma (o disparo dele continua em enchEvent, bem maior). */
+    function elementHit(id, E, x, y, a, weight) {
+      const n = 3 + Math.round(weight * 5), to = a.facing > 0 ? -0.4 : -2.74;
+      if (id === 'fogo') fx.spark(x, y, { n: n + 2, kind: 'ember', color: E.color, dir: -1.57, spread: 2.2, speed: 120, gravity: -170, life: 0.75, size: 4, drag: 0.96 });
+      else if (id === 'gelo') fx.chips(x, y, { n, color: '#cdeaff', dir: to, speed: 240, size: 5 });
+      else if (id === 'raio') for (let i = 0; i < 2; i++) { const an = Math.random() * 6.283, r = (34 + weight * 26) * L.sc; fx.bolt(x, y, x + Math.cos(an) * r, y + Math.sin(an) * r * 0.8, { color: E.color, width: 2 }); }
+      else if (id === 'veneno') fx.spark(x, y, { n, kind: 'puff', color: 'rgba(139,224,112,.5)', dir: -1.57, spread: 2.6, speed: 60, gravity: -20, life: 0.6, size: 4.5, drag: 0.94 });
+      else fx.spark(x, y, { n, kind: 'ember', color: E.color, spread: 6.28, speed: 130, gravity: id === 'sangue' ? 500 : -60, life: 0.6, size: 3.4, drag: 0.95 });
+    }
     function hitEvent(ev) {
       const d = puppetOf(ev.dst), a = puppetOf(ev.src), dd = disp[ev.dst], sk = D.skills[ev.skill] || { id: 'strike' };
       const W0 = (ev.src === 'p' ? hero : foe).d.W, cls = W0.dry ? 'staff' : W0.cls, magic = sk.stat === 'int' || sk.kind === 'cast';
@@ -968,17 +987,23 @@
       if (BEAMS[ev.skill] && !ev.i) { const from = chestOf(ev.src), [wid, col] = BEAMS[ev.skill]; fx.slash(from.x + a.facing * 30, from.y - 8, c.x, c.y - 6, { color: col, life: 0.4, width: wid, bend: 0 }); fx.slash(from.x + a.facing * 30, from.y - 8, c.x, c.y - 6, { color: '#ffffff', life: 0.25, width: wid * 0.35, bend: 0 }); }
       if (ev.kind === 'bleed' || ev.kind === 'burn') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'burn' ? '#ff9a3a' : '#e8594e', size: 20 }); AoB.Audio.play(ev.kind, { vol: 0.6 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.guarded) {
-        AoB.Audio.play('block', { vol: 1 }); AoB.Audio.play('guard', { vol: 0.5 }); fx.spark(c.x + d.facing * 24, c.y, { n: 12, color: '#bfd8f4', dir: d.facing > 0 ? 0 : Math.PI, speed: 300 }); fx.ring(c.x + d.facing * 24, c.y, { r1: 46, color: '#9fc2e8', life: 0.26 });
-        fx.text(headOf(ev.dst).x, headOf(ev.dst).y, `Bloqueado ${ev.dmg}`, { color: '#9fc2e8', size: 24 }); AoB.Engine.shake(0.14 + weight * 0.2); AoB.Engine.hitstop(30 + weight * 40); wait = 0.22; return;
+        AoB.Audio.play('block', { vol: 1 }); AoB.Audio.play('guard', { vol: 0.5 }); fx.spark(c.x + d.facing * 24, c.y, { n: 12, color: '#bfd8f4', dir: d.facing > 0 ? 0 : Math.PI, speed: 300 }); if (d.equip.shield) fx.chips(c.x + d.facing * 26, c.y, { n: 3 + Math.round(weight * 5), color: d.equip.shieldTier ? '#c3cbd5' : '#a77b4c', dir: d.facing > 0 ? -0.6 : -2.54, speed: 220 });
+        fx.burst(c.x + d.facing * 30 * L.sc, c.y - 4, { r: (16 + weight * 12) * L.sc, n: 4, color: '#cfe2f8', life: 0.09 }); fx.ring(c.x + d.facing * 24, c.y, { r1: 46, color: '#9fc2e8', life: 0.26 });
+        fx.text(headOf(ev.dst).x, headOf(ev.dst).y, `Bloqueado ${ev.dmg}`, { color: '#9fc2e8', size: 24 }); AoB.Engine.shake(0.14 + weight * 0.2, a.facing * 0.25, 0, 'light'); AoB.Engine.hitstop(30 + weight * 40); wait = 0.22; return;
       }
       const hs = SND_FOR(cls, magic, sk, ev); AoB.Audio.play(hs.s, { vol: 0.5 + weight * 0.5, pan: ev.dst === 'p' ? -0.25 : 0.25 }); if (hs.s2) AoB.Audio.play(hs.s2, { vol: 0.6 });
       if (ev.crit) { AoB.Audio.play('crit_accent', { vol: 0.9 }); fx.flash('#fff1c0', 0.18, 120); AoB.Engine.punchZoom(0.7); arena.roar(0.4); }
       fx.spark(c.x, c.y, { n: 8 + Math.round(weight * 14), color: ev.crit ? '#ffd36b' : magic ? '#bfe4ff' : '#ffe9b0', dir: ev.src === 'p' ? 0 : Math.PI, spread: 2.0, speed: 280 + weight * 260 });
-      fx.ring(c.x, c.y, { r1: 30 + weight * 50, color: ev.crit ? '#ffd36b' : '#fff', life: 0.22 }); if (weight > 0.5) fx.glow(c.x, c.y, { r: 90 + weight * 60, life: 0.3 });
+      // leve: estrela pequena e poucas lascas. Pesado: estrela grande, anel, lascas e clarão. Feitiço: tudo na cor dele e a onda lenta do tremor
+      const EN = !magic && a.equip.ench && !a.unarmed ? D.enchants[a.equip.ench] : null, spell = magic ? SPELL_COL[ev.skill] || '191,228,255' : null, side0 = c.x - a.facing * 25 * L.sc;      // no lado de quem bateu: a estrela fica entre os dois, longe do rosto
+      fx.burst(side0, c.y - 6, { r: (15 + weight * 16 + (magic ? 8 : 0)) * L.sc, n: heavy || magic ? 7 : 4, color: ev.crit ? '#ffd36b' : spell ? `rgb(${spell})` : '#ffe9b0', life: 0.08 + weight * 0.06 });
+      if (!magic) hitChips(d, side0, c.y, a.facing, weight); if (EN) elementHit(a.equip.ench, EN, c.x, c.y, a, weight);
+      if (heavy || magic) fx.ring(c.x, c.y, { r1: 30 + weight * 50, color: ev.crit ? '#ffd36b' : spell ? `rgb(${spell})` : '#fff', life: 0.22 });
+      if (weight > 0.45 || magic) fx.glow(c.x, c.y, { r: 80 + weight * 60, life: 0.3, a: 0.4 + weight * 0.3, color: spell || (EN ? R.rgbOf(EN.color) : '255,214,150') });
       fx.text(headOf(ev.dst).x + (ev.i ? ev.i * 12 : 0), headOf(ev.dst).y - (ev.i || 0) * 14, (ev.crit ? '' : '') + ev.dmg + (ev.crit ? '!' : ''), { color: ev.crit ? '#ffd36b' : ev.dst === 'p' ? '#ff8c7a' : '#ffffff', size: ev.crit ? 40 : 24 + weight * 14, kind: ev.crit ? 'crit' : 'dmg' });
       if (ev.absorbed > 0) fx.text(headOf(ev.dst).x + 36, headOf(ev.dst).y + 20, `(${ev.absorbed} barreira)`, { color: '#9fd0ff', size: 16 });
       d.setState('hurt'); d.stT = 0; if (d.state === 'hurt') d.from = Object.assign({}, d.pose);
-      AoB.Engine.shake(0.18 + weight * 0.5, a.facing * 0.5, 0); AoB.Engine.hitstop(28 + weight * 70);
+      AoB.Engine.shake(0.18 + weight * 0.5, a.facing * (0.3 + weight * 0.45), 0, magic ? 'special' : heavy ? 'heavy' : 'light'); AoB.Engine.hitstop(28 + weight * 70); hitP = d; hitK = weight;
       if (weight > 0.6) { AoB.Engine.punchZoom(0.5 + weight * 0.5); AoB.Input.rumble(0.4 + weight * 0.4, 140); }
       if (ev.dst === 'p' && weight > 0.45) fx.flash('#c01818', 0.16, 180);
       wait = gap < 350 ? 0.16 : 0.12; void gap; hitCount++;
@@ -1067,6 +1092,11 @@
         minionPup.x = minionPup.tx = minionMid(); minionPup.y = L.gy; minionPup.scale = L.sc; minionPup.update(dt);
         if (minionPup.fadeT > 0 && (minionPup.fadeT -= dt) <= 0) minionPup = null;
       }
+      for (const p of [pu.p, pu.e]) {
+        // passos levantam pó a cada passada e o empurrão risca a areia; quem cai bate no chão quando o corpo chega nele
+        const go = Math.abs(p.x - p.px); if (p.lift) p._stride = 0; else if (go > 0.4 && (p.state === 'walk' || p.state === 'hurt')) { p._stride = (p._stride || 0) + go; if (p._stride > (p.state === 'hurt' ? 16 : 40) * L.sc) { p._stride = 0; fx.dust(p.x - Math.sign(p.x - p.px) * 10 * L.sc, p.y, 2); } }
+        if (p.state === 'dead' && !p._thud && p.stT > 0.4 && phase === 'ending') { p._thud = true; fx.dust(p.x - p.facing * 40 * L.sc, p.y, 14); fx.dust(p.x - p.facing * 90 * L.sc, p.y, 10); AoB.Engine.shake(0.3, 0, 0.5, 'heavy'); AoB.Audio.play('hit_blunt', { vol: 0.4, rate: 0.6 }); }
+      }
       // câmera: acompanha o ponto médio com atraso e aproxima quando os dois estão perto (nunca prende no alvo)
       const mid = (pu.p.x + pu.e.x) / 2, dst = Math.abs(pu.p.x - pu.e.x) / L.cell; cam.x = damp(cam.x, mid, 5, dt); cam.z = damp(cam.z, clamp(1.17 - dst * 0.012, 1.07, 1.17), 3, dt);
       if (riteFx) {
@@ -1086,7 +1116,8 @@
       if (phase === 'over') return;
       // fila de eventos
       if (wait > 0) { wait -= dt; return; }
-      if (waitFor) { if (!waitFor() ) { return; } waitFor = null; wait = Math.max(wait, 0.02); return; }
+      // golpe: o acerto (número, faíscas, tranco) sai no MESMO passo em que a arma chega; esperar mais um respiro deixava tudo ~50 ms atrasado
+      if (waitFor) { if (!waitFor() ) { return; } waitFor = null; if (snap) snap = false; else { wait = Math.max(wait, 0.02); return; } }
       const ev = queue.shift();
       if (ev) { try { process(ev); } catch (e) { AoB.Engine.fail(e, 'evento ' + ev.t); } return; }
       if (phase === 'anim' && B.waiting && !B.over) { phase = 'input'; hud.bar.hidden = false; hud.bar.classList.remove('is-busy'); if (!hud.btns || !hud.btns.length) buildBar(); else buildBar(); onTurnReady(); }
@@ -1126,7 +1157,7 @@
     // ---------- desenho ----------
     function resize(W, H) {
       // lutadores grandes: o rosto e a personalização precisam ser vistos de longe
-      w = W; h = H; L.sc = clamp(h / 540 * 1.3, 0.8, 2.4); L.x0 = w * 0.05; L.cell = w * 0.9 / 10; arena.resize(w, h, AoB.Engine.dpr); L.gy = arena.groundY + h * 0.04;
+      w = W; h = H; L.sc = clamp(h / 540 * 1.3, 0.8, 2.4); L.x0 = w * 0.05; L.cell = w * 0.9 / 10; arena.resize(w, h, AoB.Engine.dpr); L.gy = arena.groundY + h * 0.04; fx.ground = L.gy;
       if (pu) { pu.p.y = pu.e.y = L.gy; pu.p.scale = pu.e.scale = L.sc; pu.p.tx = pu.p.x = pu.p.px = bodyX('p', B.p.pos); pu.e.tx = pu.e.x = pu.e.px = bodyX('e', B.e.pos); }
     }
     S.resize = resize;
@@ -1146,19 +1177,23 @@
         R.VigilArt.brazier(c, brazierX(), L.gy - 3 * L.sc, L.sc, riteFx.flame, riteFx.max, time, riteFx.hurt);
       }
       // sombra no chão e gladiadores; quem está mais perto do jogador desenha por cima
-      const order = [pu.p, pu.e];
+      const order = [pu.p, pu.e], frozen = AoB.Engine.hitstopT > 0 && hitP;
+      fx.trails.p.draw(c); fx.trails.e.draw(c);                  // atrás dos dois: o rastro nunca tapa um rosto nem um golpe
       for (const p of order) {
         // estados que se veem no corpo: no Véu o lutador vira meio sombra; Enraizado, raízes sobem pelos pés (por cima)
         const st = disp[p === pu.p ? 'p' : 'e'].status;
+        if (frozen && p === hitP) { c.save(); c.translate(Math.sin(performance.now() * 0.11) * (1.2 + hitK * 3) * (AoB.Settings.get('reduceMotion') ? 0.3 : 1), 0); }      // quem apanhou vibra enquanto o tempo está parado
         if (st.mirror) drawImages(c, p, st.mirror.stacks || 1);          // Imagem Espelhada: as cópias ficam atrás, meio transparentes
         if (st.veil) { c.globalAlpha = 0.42 + Math.sin(time * 3) * 0.06; p.draw(c, alpha); c.globalAlpha = 1; drawVeil(c, p); } else p.draw(c, alpha);
         if (st.root) drawRoots(c, p);
         if (st.net) drawNet(c, p);
+        if (frozen && p === hitP) c.restore();
+        if (p.state === 'swing' && !p.unarmed && p.equip.cls !== 'fist') fx.trails[p === pu.p ? 'p' : 'e'].track(p.anchor('tip', alpha), p.anchor('hand', alpha), time + alpha / 60, 950 * L.sc);
       }
       if (minionPup) minionPup.draw(c, alpha);
       drawKingArm(c); drawMounds(c); drawCrownFly(c);
       drawCandles(c);
-      drawTraps(c);
+      drawTraps(c); fx.drawMatter(c);
       c.restore();
       // noite + vinheta numa camada só, em espaço de tela: escuridão recortada pelas tochas e pela luz sobre quem luta; a pista
       // fica clara (é informação de jogo). Os efeitos e números vêm DEPOIS, para nunca sumirem no escuro.

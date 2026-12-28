@@ -3520,5 +3520,25 @@ section('Gráficos: luzes da luta (docs/GRAFICOS.md)', () => {
   ok('cores em qualquer escrita viram a mesma luz', R.rgbOf('#ff8000') === '255,128,0' && R.rgbOf('rgba(1,2,3,.5)') === '1,2,3' && R.rgbOf('9,8,7') === '9,8,7' && R.rgbOf('rgba(255,140,60,') === '255,140,60');
 });
 
+section('Gráficos: partículas, rastro da lâmina e impacto (docs/GRAFICOS.md)', () => {
+  const vm = require('vm'), calls = {}, ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : /Gradient/.test(k) ? () => ({ addColorStop() {} }) : () => { calls[k] = (calls[k] || 0) + 1; }, set: (t, k, v) => (t[k] = v, true) });
+  const set = {}, src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), lib = { clamp: (v, a, b) => Math.max(a, Math.min(b, v)), lerp: (a, b, t) => a + (b - a) * t, cosmetic: { next: Math.random }, bus: { on() {} }, canvas: () => ({ getContext: () => ctx2d }), Settings: { get: k => set[k] } };
+  const box = { AoB: lib, performance }; box.window = box; vm.runInNewContext(src('src/render/lights.js'), box); vm.runInNewContext(src('src/render/fx.js'), box); const R = lib.Render, dt = 1 / 60;
+  const fx = new R.FX(), same = fx.p.slice(), cols = ['#111', '#222', '#333']; fx.ground = 100;
+  for (let i = 0; i < 90; i++) { fx.spark(0, 0, { n: 26, color: cols[i % 3], kind: ['spark', 'puff', 'frag', 'ember'][i % 4] }); fx.update(dt); }
+  ok('partículas reaproveitadas: 2.340 faíscas usam sempre os mesmos 320 objetos', fx.count === 320 && fx.p.length === 320 && new Set(fx.p).size === 320 && same.every(q => fx.p.includes(q)), fx.count);
+  for (const k in calls) delete calls[k]; fx.drawMatter(ctx2d); fx._drawParticles(ctx2d, true); ok('320 partículas saem em poucos lotes (no máximo 48, eram 320 desenhos)', calls.fill > 0 && calls.fill <= 48, calls.fill);
+  for (let i = 0; i < 200; i++) fx.update(dt); ok('todas somem sozinhas', fx.count === 0);
+  fx.chips(0, 60, { n: 12, color: '#abc', dir: -1.57 }); let low = 0; for (let i = 0; i < 90 && fx.count; i++) { fx.update(dt); for (let j = 0; j < fx.count; j++) low = Math.max(low, fx.p[j].y); } ok('as lascas quicam e param na areia, nunca atravessam o chão', low > 95 && low <= 116.01, low);
+  // rastro
+  const r = new R.Ribbon(); r.start('#fff', true); for (let i = 0; i < 12; i++) { r.track({ x: i * 2, y: 0 }, { x: 0, y: 50 }, i * dt, 900); r.update(dt); } ok('arma parada ou devagar não deixa rastro', r.n === 0, r.n);
+  for (let i = 0; i < 8; i++) { r.track({ x: 24 + i * 40, y: 0 }, { x: 0, y: 50 }, (12 + i) * dt, 900); r.update(dt); } ok('arma rápida deixa a faixa, que passa pelos pontos da ponta', r.n >= 7 && r.q[r.n - 1].x === 304, r.n);
+  for (let i = 0; i < 40; i++) r.update(dt); ok('a faixa some depois do golpe', r.n === 0);
+  const eng = src('src/core/engine.js'), csc = src('src/scenes/combat.js');
+  ok('o tremor é suave (sem sorteio por quadro) e tem perfil leve, pesado e de feitiço', !/Math\.random/.test(eng.slice(eng.indexOf('_draw() {'), eng.indexOf('_drawIris'))) && ['light', 'heavy', 'special'].every(k => new RegExp(k + ': \\{ f:').test(eng)) && /'special' : heavy \? 'heavy' : 'light'/.test(csc));
+  ok('no congelamento a imagem fica no ponto exato (sem voltar um passo)', /const alpha = this\.acc \/ STEP/.test(eng));
+  ok('o rastro é desenhado antes dos lutadores e a poeira antes da camada da noite', csc.indexOf('fx.trails.p.draw(c)') < csc.indexOf('p.draw(c, alpha); c.globalAlpha = 1; drawVeil') && csc.indexOf('fx.drawMatter(c)') < csc.indexOf('arena.drawFront(c'));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

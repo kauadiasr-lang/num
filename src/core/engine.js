@@ -5,6 +5,8 @@
   'use strict';
   const AoB = g.AoB, doc = g.document;
   const STEP = 1 / 60, MAX_STEPS = 5;
+  // perfis do tremor: f = velocidade da vibração (rad/s), x/y = alcance em px no máximo, decay = quão rápido some (por segundo)
+  const SHAKE = { light: { f: 88, x: 11, y: 8, decay: 3 }, heavy: { f: 52, x: 17, y: 13, decay: 1.7 }, special: { f: 27, x: 13, y: 11, decay: 1.3 } }, SH = { x: 0, y: 0 };
 
   const Engine = {
     STEP,
@@ -13,7 +15,7 @@
     time: 0, frame: 0, acc: 0, _last: 0, _raf: 0,
     halted: false, busy: false,            // halted: erro em andamento; busy: transição em andamento
     _pauseReasons: new Set(),
-    trauma: 0, kickX: 0, kickY: 0, punch: 0, hitstopT: 0, timeScale: 1, _slowT: 0,
+    trauma: 0, kickX: 0, kickY: 0, kickVX: 0, kickVY: 0, _sh: null, _shT: 0, punch: 0, hitstopT: 0, timeScale: 1, _slowT: 0,
     crumbs: [], lastError: null, errorCount: 0,
     perf: { work: [], gaps: [], worst: 0, lastWorstAt: 0, dprDrops: 0 },
     iris: null, _tick: 0,
@@ -73,11 +75,18 @@
     get paused() { return this._pauseReasons.size > 0; },
 
     // ---------- feedback global ----------
-    /** Tremor de câmera: trauma ao quadrado, vence o maior (max, nunca soma). */
-    shake(amount, kx = 0, ky = 0) {
-      const k = AoB.Settings.get('shake') / 100; if (k <= 0) return;
-      this.trauma = Math.max(this.trauma, Math.min(1, amount * k));
-      if (kx || ky) { const m = 14 * k; this.kickX = AoB.clamp(this.kickX + kx * m, -22, 22); this.kickY = AoB.clamp(this.kickY + ky * m, -22, 22); }
+    /** Tremor de câmera: trauma ao quadrado, vence o maior (max, nunca soma). kx, ky: empurrão na direção do golpe.
+     *  kind: 'light' (vibra rápido e some logo), 'heavy' (balanço grave), 'special' (feitiço: onda lenta). Sem dizer, sai do tamanho. */
+    shake(amount, kx = 0, ky = 0, kind) {
+      const k = AoB.Settings.get('shake') / 100; if (k <= 0) return; const t = Math.min(1, amount * k);
+      if (t >= this.trauma) { this.trauma = t; this._sh = SHAKE[kind] || (amount < 0.3 ? SHAKE.light : SHAKE.heavy); }
+      if (kx || ky) { const m = 660 * k; this.kickVX = AoB.clamp(this.kickVX + kx * m, -1000, 1000); this.kickVY = AoB.clamp(this.kickVY + ky * m, -1000, 1000); }   // velocidade, não posição: a câmera é empurrada e volta como mola
+    },
+    /** Deslocamento do tremor agora. Ruído SUAVE no tempo real (senos que não se repetem juntos): antes era um sorteio por quadro, que
+     *  parecia chuvisco e mudava de cara entre telas de 60 e de 120 Hz. */
+    _shakeXY(out) {
+      const tr = this.trauma * this.trauma, S = this._sh || SHAKE.heavy, t = this._shT * S.f, n = (a, b, p) => Math.sin(t * a + p) * 0.62 + Math.sin(t * b + p * 2.3) * 0.38;
+      out.x = n(1, 1.73, 0.4) * tr * S.x + this.kickX; out.y = n(1.13, 1.91, 2.1) * tr * S.y + this.kickY; return out;
     },
     punchZoom(a) { if (AoB.Settings.get('reduceMotion')) return; this.punch = Math.max(this.punch, a); },
     /** Congela o mundo por alguns milissegundos num impacto. Só o mundo: UI e sons seguem em tempo real. */
@@ -95,7 +104,7 @@
           try {
             if (this.scene && this.scene.exit) this.scene.exit();
             const sc = typeof factory === 'function' ? factory() : factory;
-            this.scene = sc; this.sceneId = id; this.sceneParams = params; this.trauma = 0; this.kickX = this.kickY = 0; this.hitstopT = 0; this.timeScale = 1;
+            this.scene = sc; this.sceneId = id; this.sceneParams = params; this.trauma = 0; this.kickX = this.kickY = this.kickVX = this.kickVY = 0; this.hitstopT = 0; this.timeScale = 1;
             AoB.Input.releaseAll(); AoB.Input.blocked = 0 + AoB.UI.stack.length;
             if (AoB.qa && AoB.qaThrow === 'enter') { AoB.qaThrow = null; throw new Error('QA: erro proposital ao entrar na cena'); }
             if (sc.enter) sc.enter(params || {}, this);
@@ -140,8 +149,12 @@
     _advance(dt) {
       this.frame++;
       // UI e efeitos em tempo real: continuam durante hit-stop e câmera lenta
-      this.trauma = Math.max(0, this.trauma - dt * 1.6); this.punch = Math.max(0, this.punch - dt * 1.8);
-      const kd = Math.exp(-14 * dt); this.kickX *= kd; this.kickY *= kd;
+      this.trauma = Math.max(0, this.trauma - dt * (this._sh || SHAKE.heavy).decay); this.punch = Math.max(0, this.punch - dt * 1.8); this._shT += dt;
+      // empurrão como mola amortecida: passa um pouco do ponto e assenta. Em passos curtos para dar igual em qualquer taxa de quadros
+      if (this.kickX || this.kickY || this.kickVX || this.kickVY) {
+        for (let left = Math.min(dt, 0.1); left > 1e-6;) { const s = Math.min(left, 1 / 240); left -= s; this.kickVX += (-620 * this.kickX - 30 * this.kickVX) * s; this.kickVY += (-620 * this.kickY - 30 * this.kickVY) * s; this.kickX += this.kickVX * s; this.kickY += this.kickVY * s; }
+        if (Math.abs(this.kickX) + Math.abs(this.kickY) < 0.05 && Math.abs(this.kickVX) + Math.abs(this.kickVY) < 2) this.kickX = this.kickY = this.kickVX = this.kickVY = 0;
+      }
       if (this._slowT > 0) { this._slowT -= dt; if (this._slowT <= 0) this.timeScale = 1; }
       if (this.iris) this._stepIris(dt);
       if (this._pauseReasons.size) { AoB.Input.step(); AoB.UI.pollNav(); return; }
@@ -168,9 +181,9 @@
       c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       c.fillStyle = '#14100d'; c.fillRect(0, 0, w, h);
       if (this.scene && this.scene.draw && !this.halted) {
-        const alpha = this.paused || this.hitstopT > 0 ? 0 : this.acc / STEP;
-        const tr = this.trauma * this.trauma, sx = (Math.random() * 2 - 1) * tr * 16 + this.kickX, sy = (Math.random() * 2 - 1) * tr * 12 + this.kickY;
-        const zoom = 1 + this.punch * 0.035 + (tr > 0 ? 0.012 : 0);
+        // no congelamento do impacto e na pausa `acc` fica parado, então a imagem congela no ponto exato (voltar para 0 dava um tranco para trás)
+        const alpha = this.acc / STEP, q = this._shakeXY(SH), sx = q.x, sy = q.y;
+        const zoom = 1 + this.punch * 0.035 + 2.1 * Math.max(Math.abs(sx) / w, Math.abs(sy) / h);      // só o zoom que cobre a borda descoberta pelo tremor
         c.save(); c.translate(w / 2 + sx, h / 2 + sy); c.scale(zoom, zoom); c.translate(-w / 2, -h / 2);
         if (AoB.qa && AoB.qaThrow === 'draw') { AoB.qaThrow = null; c.restore(); throw new Error('QA: erro proposital no draw'); }
         this.scene.draw(c, alpha, w, h, this);
