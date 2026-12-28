@@ -3164,7 +3164,7 @@ section('Anel do Imperador no espaço de anel, e os fundos sem corte', () => {
   // fundos (o desenho não roda aqui: confere o código)
   const fs = require('fs'), path = require('path'), read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const ar = read('src/render/arena.js');
-  ok('Arena e rua: nuvens desenhadas entre o céu e o cenário, sem recorte reto', /if \(this\.fore_\) \{ this\.wx\.drawSky\(/.test(ar) && !/rect\(0, 0, w, [^)]*\); c\.clip\(\); this\.wx\.drawSky/.test(ar));
+  ok('Arena e rua: nuvens desenhadas entre o céu e o cenário, sem recorte reto', ar.indexOf('c.drawImage(o.sky') < ar.indexOf('this.wx.drawSky(') && ar.indexOf('this.wx.drawSky(') < ar.indexOf('for (const l of o.layers) c.drawImage(') && !/rect\(0, 0, w, [^)]*\); c\.clip\(\); this\.wx\.drawSky/.test(ar));
   ok('Cenários em ladrilho usam AoB.stampRow (sem fresta entre as cópias)', ['plaza', 'region', 'forest', 'cave'].every(f => /AoB\.stampRow\(/.test(read(`src/render/${f}.js`))));
   ok('A tela do ladrilho é medida pelo tamanho real (sem coluna meio transparente na borda)', ['plaza', 'region', 'forest', 'cave', 'road'].every(f => !/x\.scale\(s, s\)/.test(read(`src/render/${f}.js`))));
 });
@@ -3538,6 +3538,28 @@ section('Gráficos: partículas, rastro da lâmina e impacto (docs/GRAFICOS.md)'
   ok('o tremor é suave (sem sorteio por quadro) e tem perfil leve, pesado e de feitiço', !/Math\.random/.test(eng.slice(eng.indexOf('_draw() {'), eng.indexOf('_drawIris'))) && ['light', 'heavy', 'special'].every(k => new RegExp(k + ': \\{ f:').test(eng)) && /'special' : heavy \? 'heavy' : 'light'/.test(csc));
   ok('no congelamento a imagem fica no ponto exato (sem voltar um passo)', /const alpha = this\.acc \/ STEP/.test(eng));
   ok('o rastro é desenhado antes dos lutadores e a poeira antes da camada da noite', csc.indexOf('fx.trails.p.draw(c)') < csc.indexOf('p.draw(c, alpha); c.globalAlpha = 1; drawVeil') && csc.indexOf('fx.drawMatter(c)') < csc.indexOf('arena.drawFront(c'));
+});
+
+section('Gráficos: planos do cenário e plateia (docs/GRAFICOS.md)', () => {
+  const vm = require('vm'), src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), log = [], grad = { addColorStop() {} };
+  const mk = cv => new Proxy({ canvas: cv, tx: 0 }, { get: (t, k) => k in t ? t[k] : /Gradient/.test(k) ? () => grad : k === 'translate' ? dx => { t.tx += dx; } : k === 'drawImage' ? (...a) => { if (cv.main) log.push({ cv: a[0], x: a[a.length > 5 ? 5 : 1] + t.tx, w: a[a.length > 5 ? 7 : 3], n: a.length }); } : k === 'getTransform' ? () => ({ a: 1, e: 0 }) : () => {}, set: (t, k, v) => (t[k] = v, true) });
+  const canvas = (w = 1, h = 1) => { const cv = { width: w, height: h }; cv.getContext = () => cv.c || (cv.c = mk(cv)); return cv; };
+  const lib = Object.assign(Object.create(AoB), { canvas, bus: { on() {} }, Gfx: null, Settings: { get: () => false }, Render: {}, cosmetic: AoB.cosmetic || { next: Math.random, float: (a, b) => a + (b - a) * Math.random() } }), box = { AoB: lib, performance, setTimeout, console }; box.window = box;
+  for (const f of ['sky', 'lights', 'arena']) vm.runInNewContext(src(`src/render/${f}.js`), box);
+  const R = lib.Render, w = 844, h = 390, places = [{}, { place: 'forest' }, { place: 'street' }, { place: 'road', biome: 'serra' }, { place: 'temple' }]; let bare = 0, back = 0, area = 0, fans = 0;
+  for (const o of places) {
+    const ar = new R.Arena(Object.assign({ theme: 'sand', crowd: 0.8, seed: 5, time: 14, city: AoB.Data.cities[Object.keys(AoB.Data.cities)[0]] }, o)); ar.resize(w, h, 2); if (!o.place) { area = (ar.skyH + ar.layers.reduce((s, l) => s + l.h * l.w / w, 0)) / h; fans = ar.audience.length; }
+    for (const z of [1.07, 1.17]) for (const sg of [-1, 1]) {
+      const pan = sg * w / 2 * (1 - 1 / z), x0 = w / 2 + pan - w / 2 / z, x1 = w / 2 + pan + w / 2 / z, main = canvas(w, h); main.main = 1; log.length = 0; ar.draw(main.getContext('2d'), 1, pan);
+      for (const l of ar.layers.concat({ cv: ar.static_, w })) { const d = log.find(q => q.cv === l.cv); if (!d || (l.w > w - 2 && (d.x > x0 + 0.01 || d.x + d.w < x1 - 1))) bare++; }
+    }
+    for (let i = 1; i < ar.layers.length; i++) if (ar.layers[i].f < ar.layers[i - 1].f - 1e-9) back++;
+  }
+  ok('nenhum plano descobre a borda, nem com a câmera no extremo (5 lugares)', bare === 0, bare); ok('os planos vão do mais longe ao mais perto', back === 0, back);
+  ok('a arena pinta bem menos que as duas telas cheias de antes', area < 1.45, area.toFixed(2)); ok('só parte da plateia é viva (o resto está pintado no degrau)', fans > 15 && fans < 90, fans);
+  const ar = src('src/render/arena.js'), sc = src('src/scenes/combat.js');
+  ok('com "reduzir movimento" os planos andam juntos (sem paralaxe)', /arena\.draw\(c, 1, AoB\.Settings\.get\('reduceMotion'\) \? 0 : pan\)/.test(sc));
+  ok('a beira da estrada não tem luz de tocha (não há tochas lá)', /get torchLit\(\) \{ if \([^)]*this\.place === 'road'/.test(ar));
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

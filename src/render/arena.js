@@ -16,7 +16,12 @@
     gold:  { sand: ['#d9b46a', '#a8843e'], wall: ['#8a6a3a', '#4a3418'], braziers: true, gold: true },
   };
   const FALLBACK_PAL = { skyTop: '#27406b', skyMid: '#6d8fbf', skyLow: '#f4c58a', accent: '#d6483f', night: '#0f1a33', wall2: '#9c8662' };
+  // altura do céu pintado por lugar (fração da tela): dali para baixo os planos do cenário tapam tudo. Fora da lista e com lugar: um plano só (cripta e covil)
+  const SKY_H = { forest: 0.736, street: 0.52, road: 0.52, temple: 0.62 };
+  const HOUSE_F = 0.86;                     // plano das casas da rua (as janelas acesas andam com ele)
+  const DRAPES = [0.17, 0.39, 0.61, 0.83];
   const TORCH_X = [0.06, 0.28, 0.5, 0.72, 0.94];
+  const CROWD_N = 18;                       // pessoas diferentes na folha da plateia
   const SKINS = ['#e8b48c', '#c98e62', '#8a5a3a', '#f0c9a4'];
 
   class Arena {
@@ -30,7 +35,7 @@
       this.biome = this.place === 'road' ? (o.biome && AoB.Data.biomes && AoB.Data.biomes[o.biome] ? o.biome : 'campos') : null;
       // covil da estrada (src/render/cave.js): a sala de quem luta, com a pedra e os móveis daquele covil
       this.cave = this.place === 'cave' ? (AoB.Data.caves && AoB.Data.caves[o.biome] ? o.biome : 'campos') : null; this.caveRoom = o.room || 0;
-      this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null; this.fore_ = null;
+      this.crowdK = o.crowd === undefined ? 0.6 : o.crowd; this.groundY = 0; this.w = 0; this.h = 0; this.t = 0; this.static_ = null; this.layers = []; this.skyH = 0;
       this.seed_ = o.seed || 7; this.rng = AoB.makeRng(this.seed_);
       this.time = o.time === undefined ? 15 : o.time; this.weather = this.place === 'crypt' || this.place === 'cave' ? 'clear' : o.weather || 'clear'; this.L = R.Sky.light(this.time);
       this.audience = []; this.cheer = 0;
@@ -42,26 +47,34 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
     /** Tochas acesas do entardecer até o amanhecer, e sempre com chuva escura ou nas ligas de braseiros à noite. */
-    get torchLit() { if (this.place === 'forest' || this.place === 'temple' || this.place === 'crypt' || this.place === 'cave') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
+    get torchLit() { if (this.place === 'forest' || this.place === 'road' || this.place === 'temple' || this.place === 'crypt' || this.place === 'cave') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
     resize(w, h, dpr) {
-      this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+      this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c;
+      this._spare = this.layers.map(l => l.cv); this.layers = []; this.skyH = h * (this.place in SKY_H ? SKY_H[this.place] : this.place ? 1 : 0.375); c.width = Math.round(w * dpr); c.height = Math.ceil(this.skyH * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h);
       if (AoB.Gfx) AoB.Gfx.probe('arena', c, 2, 2);            // o céu no canto é sempre opaco
     }
     // numa perda, tela NOVA: o contexto da antiga pode ter morrido, e repintar nela não faria nada (o fundo ficava escuro para sempre)
-    gfxReset() { this.wx.gfxReset(); this.dark.gfxReset(); if (this.static_ && this.w) { this.static_ = null; this.fore_ = null; this.resize(this.w, this.h, this.dpr || 1); } }
+    gfxReset() { this.wx.gfxReset(); this.dark.gfxReset(); if (this.static_ && this.w) { this.static_ = null; this.layers = []; this._crowdCv = null; this.resize(this.w, this.h, this.dpr || 1); } }
 
-    /** Camada do cenário na frente do céu (transparente em cima). Só na arena e na rua, onde há nuvens andando: elas passam
-     *  entre as duas telas. Numa tela só, as nuvens iam por cima e precisavam de um recorte reto, que aparecia como um corte. */
-    _foreground(w, h) {
-      const c = this.fore_ || AoB.canvas(1, 1); this.fore_ = c; c.width = Math.round(w * this.dpr); c.height = Math.round(h * this.dpr);
-      const x = c.getContext('2d'); x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); return x;
+    /** Plano do cenário: uma tela só do tamanho que ele ocupa, na frente do céu e das nuvens. f diz quanto ele acompanha a câmera: 1 = junto de quem
+     *  luta, 0 = parado na tela (o horizonte). Quem pinta usa as mesmas coordenadas do mundo. Não precisa de margem: a câmera anda no máximo
+     *  o que o zoom sobra, e um plano que anda menos do que ela nunca descobre a borda. */
+    _layer(y0, y1, f, x0 = 0, x1 = this.w) {
+      const d = this.dpr, a = Math.max(0, Math.floor(y0 * d)), b = Math.min(Math.round(this.h * d), Math.ceil(y1 * d)), l = Math.floor(x0 * d), cv = (this._spare && this._spare.pop()) || AoB.canvas(1, 1);
+      cv.width = Math.max(1, Math.round((x1 - x0) * d)); cv.height = Math.max(1, b - a); const x = cv.getContext('2d'); x.setTransform(d, 0, 0, d, -l, -a);
+      this.layers.push({ cv, x: l / d, y: a / d, w: cv.width / d, h: cv.height / d, f }); return x;
+    }
+    _planes(c, o, pan) {
+      const wood = this.place === 'forest'; c.drawImage(o.sky, pan * (wood ? 0.72 : 0.92), 0, this.w, o.skyH);      // na mata o céu já vem com os morros e os pinheiros: a copa tapa quase tudo e nuvem não se vê
+      if (o.layers.length && !wood) { c.translate(pan * 0.85, 0); this.wx.drawSky(c, this.w, this.h, this.h * 0.5, this.h / 540); c.translate(-pan * 0.85, 0); }        // as nuvens passam entre o céu e o cenário
+      for (const l of o.layers) c.drawImage(l.cv, l.x + pan * (1 - l.f), l.y, l.w, l.h);
     }
     _paint(x, w, h) {
       const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.pal, L = this.L, r = this.rng, rain = this.weather === 'rain', cloudy = rain || this.weather === 'cloud';
       // céu da hora
       const sc = R.Sky.colors(P, this.time, this.weather);
-      let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, sc[0]); gr.addColorStop(0.6, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, hz + 4);
+      let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, sc[0]); gr.addColorStop(0.6, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, Math.max(hz + 4, this.skyH));
       if (L.night > 0.45 && !cloudy) for (let i = 0; i < 110; i++) { x.fillStyle = `rgba(255,255,240,${((0.25 + r.next() * 0.65) * L.night).toFixed(3)})`; const s = r.next() < 0.1 ? 2.2 : 1.3; x.fillRect(r.next() * w, r.next() * hz * 0.72, s, s); }
       // sol ou lua andando pelo céu pela hora; nuvens fechadas escondem o sol, mas a lua ainda vaza
       const { day: isDay, f } = this.sun;
@@ -73,7 +86,6 @@
         x.fillStyle = isDay ? (L.dusk > 0.3 ? '#ffd29a' : '#fff6d6') : '#eef2fa'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill();
         if (!isDay) { x.fillStyle = sc[0]; x.globalAlpha = 0.9; x.beginPath(); x.arc(bx + br * 0.42, by - br * 0.22, br * 0.84, 0, 6.283); x.fill(); x.globalAlpha = 1; }
       }
-      if (!this.place || this.place === 'street') x = this._foreground(w, h); else this.fore_ = null;
       if (this.place === 'forest') { this._clearing(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'street') { this._street(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'crypt') { this._crypt(x, w, h, gy, r); return; }
@@ -82,31 +94,10 @@
       if (this.place === 'road') { this._roadside(x, w, h, hz, gy, sc, r, rain); return; }
       if (T.gold && !cloudy) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
       // horizonte da cidade atrás das arquibancadas (silhueta de um tom só, mais azulada quanto mais longe)
-      this._skyline(x, w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
-      // arquibancadas: três degraus de pedra com arcos escuros
-      const wallTop = hz - h * 0.13, tiers = 3;
-      for (let t = 0; t < tiers; t++) {
-        const y0 = wallTop + t * (gy - h * 0.1 - wallTop) / tiers, hh = (gy - h * 0.1 - wallTop) / tiers + 2, tg = x.createLinearGradient(0, y0, 0, y0 + hh);
-        tg.addColorStop(0, T.wall[0]); tg.addColorStop(1, T.wall[1]); x.fillStyle = tg; x.fillRect(0, y0, w, hh);
-        x.fillStyle = 'rgba(0,0,0,.35)'; const n = 14 + t * 2, aw = w / n; for (let i = 0; i < n; i++) { const ax = i * aw + aw * 0.2, bw = aw * 0.6; x.beginPath(); x.moveTo(ax, y0 + hh); x.lineTo(ax, y0 + hh * 0.5); x.arc(ax + bw / 2, y0 + hh * 0.5, bw / 2, Math.PI, 0); x.lineTo(ax + bw, y0 + hh); x.fill(); }
-        x.fillStyle = 'rgba(255,230,180,.16)'; x.fillRect(0, y0, w, 2);
-      }
-      // toldo (velário) no alto das arquibancadas com sol forte: faixas de pano na cor da cidade, sombra embaixo
-      if (L.day > 0.6 && !cloudy) {
-        const ac = P.accent, n = 9, sw = w / n;
-        for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? ac : '#efe4cc'; x.beginPath(); x.moveTo(i * sw, wallTop - h * 0.012); x.lineTo((i + 1) * sw, wallTop - h * 0.012); x.quadraticCurveTo((i + 0.5) * sw, wallTop + h * 0.03, i * sw, wallTop - h * 0.012); x.fill(); }
-        x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(0, wallTop + h * 0.02, w, h * 0.05);
-      }
-      // plateia: posições fixas por semente (cada cabeça balança sozinha no desenho dinâmico); com chuva, menos gente e capuzes escuros
-      this.audience = []; const rows = 5, crowd = this.crowdK * (rain ? 0.7 : 1), per = Math.round(34 * crowd + 6), y0 = wallTop + 6, y1 = gy - h * 0.13;
-      const cols = rain ? ['#4a4f5a', '#5a4e44', '#3e4a52', '#6a5a4a', '#7a6a5a', '#525a66'] : ['#d6483f', '#e6bf5a', '#6dbb8a', '#5b8fd6', '#9a7bd0', '#f1e8d6', '#c98a5a', '#b9ab91'];
-      for (let rI = 0; rI < rows; rI++) for (let i = 0; i < per; i++) { if (r.next() > crowd + 0.25) continue; this.audience.push({ x: (i + r.next() * 0.8) / per * w, y: y0 + (rI + r.next() * 0.4) / rows * (y1 - y0), c: cols[Math.floor(r.next() * cols.length)], sk: Math.floor(r.next() * SKINS.length), s: 3.4 + rI * 0.55, ph: r.next() * 6.28 }); }
-      this._wallTop = wallTop;
+      this._skyline(this._layer(h * 0.13, hz - h * 0.1, 0.3), w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
+      const wallTop = this._wallTop = hz - h * 0.13, wt = gy - h * 0.1; this._stands(w, h, wallTop, wt, sc, r, rain, cloudy);
       // muro da arena e areia
-      const wl = x.createLinearGradient(0, gy - h * 0.1, 0, gy); wl.addColorStop(0, T.wall[0]); wl.addColorStop(1, T.wall[1]); x.fillStyle = wl; x.fillRect(0, gy - h * 0.1, w, h * 0.1);
-      x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, gy - h * 0.1, w, 3); x.fillStyle = 'rgba(255,230,180,.22)'; x.fillRect(0, gy - h * 0.1 + 3, w, 2);
-      const bw = w / 18; for (let i = 0; i < 18; i++) { x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(i * bw, gy - h * 0.1 + 6, 1.5, h * 0.1 - 6); }
-      if (this.torchLit > 0.22) for (const tx of TORCH_X) this._firePool(x, tx * w, gy - h * 0.14, h * 0.2, this.torchLit);
+      x = this._layer(wt - h * 0.036, h, 1); this._wall(x, w, h, wt, gy, sc, r);
       // suportes das tochas no muro (o fogo é desenhado vivo)
       for (const tx of TORCH_X) {   // arandela de ferro: haste curva saindo do muro e uma cuia (o fogo é desenhado vivo)
         const ax = tx * w, ay = gy - h * 0.125; x.strokeStyle = '#1a120d'; x.lineWidth = 3; x.beginPath(); x.moveTo(ax, ay + h * 0.05); x.quadraticCurveTo(ax, ay + h * 0.012, ax, ay + 4); x.stroke(); x.lineWidth = 1;
@@ -121,8 +112,84 @@
           const pg = x.createLinearGradient(0, py - ph, 0, py + ph); pg.addColorStop(0, sc[2]); pg.addColorStop(1, sc[1]); x.globalAlpha = 0.45; x.fillStyle = pg; x.beginPath(); x.ellipse(px, py, pw, ph, 0, 0, 6.283); x.fill();
           x.globalAlpha = 0.5; x.strokeStyle = 'rgba(255,255,255,.25)'; x.beginPath(); x.ellipse(px, py, pw, ph, 0, Math.PI * 1.05, Math.PI * 1.6); x.stroke(); x.globalAlpha = 1; }
       }
-      x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, gy - 4, w, 5);                    // sombra do muro na areia
+      for (const col of ['rgba(255,240,205,.3)', 'rgba(70,45,20,.2)']) { x.fillStyle = col; x.beginPath(); for (let i = 0; i < 150; i++) { const yy = gy + 6 + r.next() * r.next() * 0.9 * (h - gy) + r.next() * (h - gy) * 0.1, q = (0.8 + r.next() * 1.4) * (0.6 + (yy - gy) / (h - gy)) * h / 540; x.rect(r.next() * w, yy, q * 1.8, q); } x.fill(); }      // grãos: maiores perto da câmera
+      gr = x.createLinearGradient(0, gy - 4, 0, gy + h * 0.035); gr.addColorStop(0, 'rgba(30,16,8,.42)'); gr.addColorStop(1, 'rgba(30,16,8,0)'); x.fillStyle = gr; x.fillRect(0, gy - 4, w, h * 0.035 + 4);        // sombra do muro na areia
       this._staticDone = true;
+    }
+    /** Arquibancada: galeria de arcos no alto e quatro degraus de gente, cortados por escadarias. Quanto mais alto, mais puxa para a cor do céu
+     *  (é o que dá a distância). Quem está sentado é pintado na pedra; só um terço da plateia é vivo (this.audience) e se levanta. */
+    _stands(w, h, top, bot, sc, r, rain, cloudy) {
+      const T = this.theme, L = this.L, mix = R.Sky.mix, far = mix(sc[1], sc[2], 0.5), H = bot - top, gal = top + H * 0.33, rows = 4, st = (bot - gal) / rows, x = this._layer(top - h * 0.02, bot + 2, 0.78);
+      const wall = (k, hz) => mix(mix(T.wall[0], T.wall[1], k), far, hz);
+      // galeria
+      let g2 = x.createLinearGradient(0, top, 0, gal); g2.addColorStop(0, wall(0, 0.34)); g2.addColorStop(1, wall(0.6, 0.3)); x.fillStyle = g2; x.fillRect(0, top, w, gal - top + 1);
+      const n = Math.max(8, Math.round(w / (h * 0.082))), aw = w / n, ar = aw * 0.3, gh = gal - top, ay = top + gh * 0.24 + ar, dark = mix(mix(T.wall[1], '#140c0c', 0.62), far, 0.16);
+      for (let i = 0; i < n; i++) {
+        const cx = (i + 0.5) * aw, arch = dx => { x.beginPath(); x.moveTo(cx - ar + dx, gal); x.lineTo(cx - ar + dx, ay); x.arc(cx + dx, ay, ar, Math.PI, 0); x.lineTo(cx + ar + dx, gal); x.closePath(); };
+        arch(0); x.fillStyle = wall(0.95, 0.24); x.fill(); x.save(); arch(0); x.clip(); arch(ar * 0.24); x.fillStyle = dark; x.fill();       // a grossura da pedra aparece no lado da luz
+        if (r.next() < 0.55) { const px = cx + (r.next() - 0.3) * ar, py = gal - gh * 0.3, q = gh * 0.075; x.fillStyle = mix(dark, wall(0.4, 0.3), 0.42); x.beginPath(); x.arc(px, py, q, 0, 6.283); x.ellipse(px, py + q * 3.4, q * 2, q * 2.4, 0, 0, 6.283); x.fill(); }
+        x.restore(); x.fillStyle = 'rgba(255,236,200,.13)'; x.fillRect(i * aw - aw * 0.05, top + gh * 0.2, aw * 0.04, gh * 0.8); x.fillStyle = 'rgba(0,0,0,.13)'; x.fillRect(i * aw + aw * 0.01, top + gh * 0.2, aw * 0.05, gh * 0.8);
+      }
+      x.fillStyle = 'rgba(255,238,205,.3)'; x.fillRect(0, top + gh * 0.13, w, h * 0.004); x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(0, top + gh * 0.13 + h * 0.004, w, h * 0.004);
+      // toldo (velário) com sol forte: pano listrado na cor da cidade e a sombra dele na galeria
+      if (L.day > 0.6 && !cloudy) {
+        const ac = mix(this.pal.accent, far, 0.16), m = Math.max(7, Math.round(w / (h * 0.19)) | 1), sw = w / m;
+        g2 = x.createLinearGradient(0, top, 0, top + gh * 0.8); g2.addColorStop(0, 'rgba(20,14,20,.34)'); g2.addColorStop(1, 'rgba(20,14,20,0)'); x.fillStyle = g2; x.fillRect(0, top, w, gh * 0.8);
+        for (let i = 0; i < m; i++) { const lx = i * sw; x.fillStyle = i % 2 ? ac : mix('#efe4cc', far, 0.12); x.beginPath(); x.moveTo(lx, top - h * 0.014); x.lineTo(lx + sw, top - h * 0.014); x.lineTo(lx + sw, top + h * 0.004); x.quadraticCurveTo(lx + sw / 2, top + h * 0.036, lx, top + h * 0.004); x.closePath(); x.fill(); x.fillStyle = 'rgba(0,0,0,.1)'; x.fillRect(lx + sw * 0.86, top - h * 0.014, sw * 0.14, h * 0.02); }
+      }
+      // degraus com gente
+      const S0 = this._crowdS = st * 0.222, crowd = this.crowdK * (rain ? 0.7 : 1); this._crowdSheet(S0 * 1.14, rain, far); this.audience = [];
+      const m = Math.max(3, Math.round(w / (h * 0.44))), sw2 = st * 0.92;
+      for (let i = 0; i < rows; i++) {
+        const y0 = gal + i * st, hz = 0.24 - i * 0.065, s = S0 * (0.93 + i * 0.07);
+        g2 = x.createLinearGradient(0, y0, 0, y0 + st); g2.addColorStop(0, wall(0.2, hz)); g2.addColorStop(1, wall(0.8, hz)); x.fillStyle = g2; x.fillRect(0, y0, w, st + 2);
+        for (let px = s * 2 + r.next() * s * 2; px < w; px += s * (3.5 + r.next() * 0.9)) {
+          let clear = r.next() < 0.3 + crowd * 0.75; for (let k = 0; k < m; k++) if (Math.abs(px - (k + 0.5) * w / m) < sw2 * 0.5 + s * 1.7) clear = false;
+          const a = { x: px, y: y0 + st, s, v: Math.floor(r.next() * CROWD_N), t: i < 2 ? 1 : 0, ph: r.next() * 6.283 }; if (!clear) continue;
+          if (r.next() < 0.34) this.audience.push(a); else this._stampFan(x, a, r.next() * 0.25, 0);
+        }
+        x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(0, y0 + h * 0.004, w, h * 0.005); x.fillStyle = `rgba(255,238,205,${0.26 + i * 0.05})`; x.fillRect(0, y0, w, h * 0.004);          // quina do degrau: luz em cima, sombra embaixo
+        for (let k = 0; k < m; k++) { const cx = (k + 0.5) * w / m - sw2 / 2; x.fillStyle = wall(0.35, hz); x.fillRect(cx, y0, sw2, st + 1); for (let j = 0; j < 3; j++) { x.fillStyle = 'rgba(255,238,205,.3)'; x.fillRect(cx, y0 + j * st / 3, sw2, st * 0.09); x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(cx, y0 + j * st / 3 + st * 0.2, sw2, st * 0.13); } x.fillStyle = 'rgba(0,0,0,.26)'; x.fillRect(cx + sw2 * 0.94, y0, sw2 * 0.12, st + 1); }
+      }
+      if (this.torchLit > 0.22) for (const tx of TORCH_X) this._firePool(x, tx * w, bot - h * 0.04, h * 0.2, this.torchLit);
+    }
+    /** Folha da plateia: CROWD_N pessoas em duas poses (sentada, de braços para cima) e dois tons (perto, longe), pintadas uma vez por arena. */
+    _crowdSheet(s, rain, far) {
+      const d = this.dpr, cw = Math.ceil(s * 5.4 * d), ch = Math.ceil(s * 8.2 * d), cv = this._crowdCv || (this._crowdCv = AoB.canvas(1, 1)); cv.width = cw * CROWD_N; cv.height = ch * 4; this._cw = cw; this._ch = ch;
+      const x = cv.getContext('2d'), r = AoB.makeRng(this.seed_ + 99), pick = a => a[Math.floor(r.next() * a.length)], el = (px, py, a, b, f0 = 0, f1 = 6.283) => { x.beginPath(); x.ellipse(px, py, a, b, 0, f0, f1); x.fill(); };
+      const cloth = rain ? ['#4a4f5a', '#5a4e44', '#3e4a52', '#6a5a4a', '#5f5348', '#525a66'] : ['#c2574a', '#cfae5c', '#6fa886', '#6488bd', '#8f7ab5', '#e6dcc6', '#b98056', '#a99d84', '#d8cdb4'], hairs = ['#2a1c14', '#4a3020', '#7a5a34', '#8f887e', '#1a1412', '#6a3a20'];
+      for (let v = 0; v < CROWD_N; v++) {
+        const sk = pick(SKINS), hair = pick(hairs), shirt = pick(cloth), style = rain ? 6 : Math.floor(r.next() * 6), toga = r.next() < 0.45, beard = style !== 2 && style !== 4 && r.next() < 0.3;
+        for (let pose = 0; pose < 2; pose++) {
+          x.setTransform(s * d, 0, 0, s * d, (v + 0.5) * cw, pose * ch + 3.2 * s * d); x.lineCap = 'round';
+          const cape = style === 4 ? '#e6dcc6' : style === 6 ? shirt : hair; x.fillStyle = cape;
+          if (style === 2 || style === 4) el(0, 0.45, 1.22, 1.6); else if (style === 6) el(0, 0.2, 1.4, 1.62);
+          if (pose) for (const q of [-1, 1]) { x.strokeStyle = sk; x.lineWidth = 0.62; x.beginPath(); x.moveTo(q * 1.5, 2.3); x.quadraticCurveTo(q * 2.15, 0.6, q * 1.8, -1.9); x.stroke(); x.fillStyle = sk; el(q * 1.8, -2.15, 0.46, 0.5); x.strokeStyle = shirt; x.lineWidth = 0.95; x.beginPath(); x.moveTo(q * 1.4, 2.3); x.lineTo(q * 1.78, 1.25); x.stroke(); }
+          x.fillStyle = shirt; x.beginPath(); x.moveTo(-1.8, 4.9); x.lineTo(-1.74, 2.4); x.quadraticCurveTo(-1.6, 1.35, -0.5, 1.2); x.lineTo(0.5, 1.2); x.quadraticCurveTo(1.6, 1.35, 1.74, 2.4); x.lineTo(1.8, 4.9); x.closePath(); x.fill();
+          if (toga) { x.fillStyle = 'rgba(255,250,235,.34)'; x.beginPath(); x.moveTo(-0.6, 1.2); x.lineTo(-1.55, 1.7); x.lineTo(0.3, 4.9); x.lineTo(1.7, 4.9); x.closePath(); x.fill(); }
+          x.fillStyle = 'rgba(0,0,0,.17)'; x.beginPath(); x.moveTo(1.05, 1.33); x.quadraticCurveTo(1.7, 1.6, 1.74, 2.4); x.lineTo(1.8, 4.9); x.lineTo(1, 4.9); x.closePath(); x.fill();
+          x.fillStyle = sk; x.fillRect(-0.36, 0.7, 0.72, 0.75); x.fillStyle = 'rgba(60,20,10,.22)'; x.fillRect(-0.36, 0.95, 0.72, 0.28); x.fillStyle = sk; el(0, 0, 0.92, 1.06);
+          x.save(); x.beginPath(); x.ellipse(0, 0, 0.92, 1.06, 0, 0, 6.283); x.clip(); x.fillStyle = 'rgba(60,20,10,.16)'; x.fillRect(0.42, -1.2, 0.6, 2.4); if (beard) { x.fillStyle = hair; el(0, 0.72, 0.84, 0.52); } x.restore();
+          x.fillStyle = '#1c120e'; el(-0.34, 0.06, 0.13, 0.16); el(0.34, 0.06, 0.13, 0.16); if (pose) el(0, 0.56, 0.24, 0.27);
+          if (style !== 1) { x.fillStyle = cape; x.beginPath(); x.ellipse(0, -0.08, 1.02, 1.12, 0, Math.PI, 6.283); x.quadraticCurveTo(0.55, -0.62, 0, -0.5); x.quadraticCurveTo(-0.55, -0.62, -1.02, -0.08); x.fill(); if (style === 3) el(0, -1.28, 0.44, 0.4); }
+        }
+      }
+      // névoa da distância: perto quase nada, longe bem mais (menos contraste que os lutadores, para a plateia não disputar com eles)
+      x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(cv, 0, 0, cv.width, ch * 2, 0, ch * 2, cv.width, ch * 2); x.globalCompositeOperation = 'source-atop'; x.fillStyle = R.Sky.mix(this.theme.wall[1], far, 0.35);
+      x.globalAlpha = 0.2; x.fillRect(0, 0, cv.width, ch * 2); x.globalAlpha = 0.4; x.fillRect(0, ch * 2, cv.width, ch * 2); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    }
+    /** up: quanto a pessoa se levanta (em cabeças, até 1,7). O corpo é cortado na linha do degrau, então ninguém flutua. */
+    _stampFan(c, a, up, pose) { const s = a.s, v = 6.5 + up; c.drawImage(this._crowdCv, a.v * this._cw, (a.t * 2 + pose) * this._ch, this._cw, v / 8.2 * this._ch, a.x - 2.7 * s, a.y - v * s, 5.4 * s, v * s); }
+    /** Muro da arena: pedra em duas fiadas, beiral claro, panos na cor da cidade e a base mais escura onde encosta na areia. */
+    _wall(x, w, h, wt, gy, sc, r) {
+      const T = this.theme, mix = R.Sky.mix, H = gy - wt, wl = x.createLinearGradient(0, wt, 0, gy); wl.addColorStop(0, T.wall[0]); wl.addColorStop(1, T.wall[1]); x.fillStyle = wl; x.fillRect(0, wt, w, H);
+      const bw = h * 0.105, n = Math.ceil(w / bw) + 1;
+      for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const bx = (i - (k ? 0.5 : 0)) * bw, by = wt + H * (0.2 + k * 0.4); if (r.next() < 0.4) { x.fillStyle = `rgba(${r.next() < 0.5 ? '0,0,0' : '255,235,200'},.06)`; x.fillRect(bx, by, bw, H * 0.4); } x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(bx, by, h * 0.003, H * 0.4); }
+      x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, wt + H * 0.6, w, h * 0.003); x.fillStyle = mix(T.wall[0], '#fff0d0', 0.22); x.fillRect(0, wt, w, H * 0.14); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(0, wt + H * 0.14, w, H * 0.07);
+      const ac = mix(this.theme.gold ? '#c9992e' : this.pal.accent, T.wall[1], 0.22), dw = h * 0.045, dh = H * 0.66;
+      for (const f of DRAPES) { const cx = f * w, y0 = wt + H * 0.05; x.fillStyle = 'rgba(0,0,0,.24)'; x.fillRect(cx - dw + h * 0.006, y0 + h * 0.006, dw * 2, dh * 0.86); x.fillStyle = ac; x.beginPath(); x.moveTo(cx - dw, y0); x.lineTo(cx + dw, y0); x.lineTo(cx + dw, y0 + dh * 0.78); x.lineTo(cx, y0 + dh); x.lineTo(cx - dw, y0 + dh * 0.78); x.closePath(); x.fill();
+        x.fillStyle = 'rgba(0,0,0,.14)'; for (const q of [-0.62, 0.1, 0.66]) x.fillRect(cx + dw * q, y0, dw * 0.2, dh * 0.8); x.strokeStyle = 'rgba(240,206,128,.75)'; x.lineWidth = h * 0.004; x.beginPath(); x.moveTo(cx - dw, y0 + dh * 0.68); x.lineTo(cx, y0 + dh * 0.9); x.lineTo(cx + dw, y0 + dh * 0.68); x.stroke(); x.beginPath(); x.arc(cx, y0 + dh * 0.36, dw * 0.3, 0, 6.283); x.stroke(); }
+      if (this.torchLit > 0.22) { x.save(); x.beginPath(); x.rect(0, wt, w, H); x.clip(); for (const tx of TORCH_X) this._firePool(x, tx * w, gy - h * 0.14, h * 0.2, this.torchLit); x.restore(); }
     }
     /** Silhueta distante por cidade: templos (mármore), paliçada e fumaça (rocha), copas (madeira), montanhas (pedra). */
     _skyline(x, w, h, hz, col) {
@@ -144,10 +211,16 @@
       x.fillStyle = mix('#3e5a3c', sc[1], 0.74); x.beginPath(); x.moveTo(0, hz + 10); for (let i = 0; i <= 8; i++) x.quadraticCurveTo(w * (i - 0.5) / 8, hz - h * (0.12 + 0.08 * Math.abs(Math.sin(i * 1.7))), w * i / 8, hz - h * 0.05 * (i % 2)); x.lineTo(w, gy); x.lineTo(0, gy); x.closePath(); x.fill();
       x.fillStyle = haze; for (let px = 0; px < w; px += w * (0.02 + r.next() * 0.03)) { const th = h * (0.1 + r.next() * 0.12), by = hz + h * 0.06; for (let k = 0; k < 3; k++) { const ww = (h * 0.03 - k * h * 0.007) * (th / (h * 0.16)); x.beginPath(); x.moveTo(px - ww, by - k * th * 0.28); x.lineTo(px + ww, by - k * th * 0.28); x.lineTo(px, by - (k + 1) * th * 0.34 - h * 0.01); x.closePath(); x.fill(); } x.fillRect(px - 1.5, by, 3, gy - by); }
       // troncos do meio da mata e a copa. O pé vai até o chão, alargando na raiz: parando antes, o fundo parecia cortado no ar
-      x.fillStyle = mix(corrupt ? '#2e2434' : '#2a3626', sc[1], 0.22);
-      for (let px = w * 0.03; px < w; px += w * (0.05 + r.next() * 0.06)) { const tw2 = h * (0.018 + r.next() * 0.02); x.beginPath(); x.moveTo(px - tw2 * 1.8, gy); x.quadraticCurveTo(px - tw2, gy - h * 0.012, px - tw2 * 0.95, gy - h * 0.06); x.lineTo(px - tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.95, gy - h * 0.06); x.quadraticCurveTo(px + tw2, gy - h * 0.012, px + tw2 * 1.8, gy); x.closePath(); x.fill(); }
+      { const mg = x.createLinearGradient(0, hz, 0, gy); mg.addColorStop(0, sc[2] + '00'); mg.addColorStop(1, sc[2] + (corrupt ? '22' : '70')); x.fillStyle = mg; x.fillRect(0, hz, w, gy - hz); }      // bruma no pé da mata de trás: separa os dois planos
+      const trunks = []; x = this._layer(0, gy, 0.64); x.fillStyle = mix(corrupt ? '#2e2434' : '#2a3626', sc[1], 0.22);
+      for (let px = w * 0.03; px < w; px += w * (0.05 + r.next() * 0.06)) { const tw2 = h * (0.018 + r.next() * 0.02); trunks.push([px, tw2]); x.beginPath(); x.moveTo(px - tw2 * 1.8, gy); x.quadraticCurveTo(px - tw2, gy - h * 0.012, px - tw2 * 0.95, gy - h * 0.06); x.lineTo(px - tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.6, 0); x.lineTo(px + tw2 * 0.95, gy - h * 0.06); x.quadraticCurveTo(px + tw2, gy - h * 0.012, px + tw2 * 1.8, gy); x.closePath(); x.fill(); }
+      if (!corrupt) { x.globalCompositeOperation = 'source-atop'; for (const q of trunks) { x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(q[0] + q[1] * 0.12, 0, q[1] * 1.7, gy); x.fillStyle = 'rgba(255,244,200,.1)'; x.fillRect(q[0] - q[1] * 0.62, 0, q[1] * 0.26, gy); } x.globalCompositeOperation = 'source-over'; }
       // moitas baixas na borda da clareira, escondendo a risca reta onde a mata encontra o chão
       for (let px = 0; px < w;) { const rr = h * (0.012 + r.next() * 0.022); x.beginPath(); x.ellipse(px, gy - 3, rr * 1.5, rr, 0, Math.PI, 0); x.fill(); px += rr * (1.6 + r.next() * 3); }
+      if (!corrupt && !rain && this.L.day > 0.45) {        // réstias de sol: pintadas antes da copa, que tapa o começo delas
+        const lg = x.createLinearGradient(0, 0, 0, gy); lg.addColorStop(0, 'rgba(255,246,200,.24)'); lg.addColorStop(1, 'rgba(255,246,200,0)'); x.fillStyle = lg; x.beginPath();
+        for (const [bx, bw] of [[0.2, 0.05], [0.33, 0.025], [0.56, 0.06], [0.74, 0.03]]) { x.moveTo(w * bx, 0); x.lineTo(w * (bx + bw), 0); x.lineTo(w * (bx + bw * 1.8 + 0.1), gy); x.lineTo(w * (bx + 0.1), gy); x.closePath(); } x.fill();
+      }
       x.fillStyle = mix(corrupt ? '#2a1e30' : '#24402a', sc[1], 0.14); x.fillRect(0, 0, w, h * 0.06); for (let px = -w * 0.05; px < w * 1.05; px += w * (0.07 + r.next() * 0.05)) { x.beginPath(); x.ellipse(px, h * (0.06 + r.next() * 0.05), w * (0.06 + r.next() * 0.04), h * (0.06 + r.next() * 0.03), 0, 0, 6.283); x.fill(); }
       if (corrupt) {   // a árvore morta do Coração ao fundo, com o oco aceso
         const cx = w * 0.62, tw2 = h * 0.07; x.fillStyle = '#2e2232'; x.beginPath(); x.moveTo(cx - tw2 * 2.6, gy); x.quadraticCurveTo(cx - tw2 * 1.5, gy - h * 0.015, cx - tw2 * 1.5, gy - h * 0.09); x.lineTo(cx - tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 0.7, h * 0.08); x.lineTo(cx + tw2 * 1.5, gy - h * 0.09); x.quadraticCurveTo(cx + tw2 * 1.5, gy - h * 0.015, cx + tw2 * 2.6, gy); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2.5; x.stroke();
@@ -156,12 +229,13 @@
       }
       // dois troncos grandes nas bordas emolduram a luta (luz da esquerda: sombra recortada à direita)
       for (const [tx, tw2] of [[w * 0.04, h * 0.09], [w * 0.95, h * 0.11]]) {
-        const col = corrupt ? '#3a2a3c' : '#5d4330'; x.fillStyle = col; x.beginPath(); x.moveTo(tx - tw2 * 1.4, gy + h * 0.03); x.lineTo(tx - tw2 * 0.8, 0); x.lineTo(tx + tw2 * 0.8, 0); x.lineTo(tx + tw2 * 1.4, gy + h * 0.03); x.closePath(); x.fill();
+        x = this._layer(0, gy + h * 0.04, 1, tx - tw2 * 1.5, tx + tw2 * 1.5); const col = corrupt ? '#3a2a3c' : '#5d4330'; x.fillStyle = col; x.beginPath(); x.moveTo(tx - tw2 * 1.4, gy + h * 0.03); x.lineTo(tx - tw2 * 0.8, 0); x.lineTo(tx + tw2 * 0.8, 0); x.lineTo(tx + tw2 * 1.4, gy + h * 0.03); x.closePath(); x.fill();
         x.save(); x.clip(); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(tx + tw2 * 0.25, 0, tw2 * 2, gy + h * 0.05); x.restore();
         x.strokeStyle = ink; x.lineWidth = 3; x.beginPath(); x.moveTo(tx - tw2 * 1.4, gy + h * 0.03); x.lineTo(tx - tw2 * 0.8, 0); x.moveTo(tx + tw2 * 0.8, 0); x.lineTo(tx + tw2 * 1.4, gy + h * 0.03); x.stroke();
         x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 1.6; for (let i = 0; i < 9; i++) { const yy = r.next() * gy, xx = tx + (r.next() - 0.5) * tw2; x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx, yy - h * 0.05); x.stroke(); }
       }
       // chão: capim nas bordas, terra batida no meio (onde se luta), pedrinhas e tufos
+      x = this._layer(gy - 4, h, 1);
       let gr = x.createLinearGradient(0, gy - 4, 0, h); gr.addColorStop(0, corrupt ? '#3a3040' : '#4a6a34'); gr.addColorStop(1, corrupt ? '#241c2a' : '#2e4422'); x.fillStyle = gr; x.fillRect(0, gy - 4, w, h - gy + 4);
       x.fillStyle = rain ? (corrupt ? '#3a2e36' : '#5a4a32') : (corrupt ? '#4a3a44' : '#7a6444'); x.beginPath(); x.ellipse(w * 0.5, gy + (h - gy) * 0.42, w * 0.46, (h - gy) * 0.36, 0, 0, 6.283); x.fill();
       x.strokeStyle = corrupt ? '#1a1220' : '#24361c'; x.lineWidth = 1.6; for (let i = 0; i < 80; i++) { const xx = r.next() * w, yy = gy + r.next() * (h - gy); x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx - 2, yy - 7); x.moveTo(xx, yy); x.lineTo(xx + 3, yy - 8); x.stroke(); }
@@ -181,9 +255,11 @@
       const hill = (col, base, amp, n, peaks) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, gy); x.lineTo(0, base);
         for (let i = 0; i <= n; i++) { const px = w * i / n, py = base - amp * (peaks ? (i % 2 ? 1 : 0.35) * (0.6 + r.next() * 0.5) : 0.4 + r.next() * 0.6); if (peaks) x.lineTo(px, py); else x.quadraticCurveTo(px - w / n / 2, py - amp * 0.3, px, py); }
         x.lineTo(w, gy); x.closePath(); x.fill(); };
+      x = this._layer(this.biome === 'serra' ? h * 0.22 : this.biome === 'ermo' ? h * 0.33 : h * 0.355, hz + h * 0.06, 0.25);
       hill(fade(B.far, 0.55), hz - h * 0.02, h * (this.biome === 'serra' ? 0.2 : 0.09), this.biome === 'serra' ? 7 : 5, this.biome === 'serra');
       if (this.biome === 'ermo') { x.fillStyle = fade(B.rock, 0.42); for (let i = 0; i < 3; i++) { const mx = w * (0.15 + i * 0.33 + r.next() * 0.08), mw = w * (0.08 + r.next() * 0.06), mh = h * (0.07 + r.next() * 0.06); x.beginPath(); x.moveTo(mx - mw, hz + h * 0.04); x.lineTo(mx - mw * 0.7, hz - mh); x.lineTo(mx + mw * 0.7, hz - mh); x.lineTo(mx + mw, hz + h * 0.04); x.closePath(); x.fill(); x.fillStyle = 'rgba(0,0,0,.1)'; for (let k = 1; k < 4; k++) x.fillRect(mx - mw * 0.75, hz - mh + k * mh / 4, mw * 1.5, 2 * s); x.fillStyle = fade(B.rock, 0.42); } }
       if (this.biome === 'costa') { const sy = hz + h * 0.01; x.fillStyle = fade('#6fa3cc', 0.3); x.fillRect(0, sy - h * 0.02, w, h * 0.03); x.fillStyle = 'rgba(255,255,255,.3)'; for (let i = 0; i < 18; i++) x.fillRect(r.next() * w, sy - h * 0.018 + r.next() * h * 0.024, 12 + r.next() * 26, 1.6 * s); }
+      x = this._layer(hz - h * 0.01, hz + h * 0.11, 0.5);
       hill(fade(B.mid, 0.2), hz + h * 0.07, h * 0.06, 6, false);
       // árvores (ou pedras) da terra no plano do meio, contorno escuro e sombra recortada à direita
       const tree = (tx, ty, sz) => {
@@ -194,6 +270,7 @@
         for (const [bx, by, br] of blobs) { x.beginPath(); x.ellipse(tx + bx * sz, ty + by * sz, br * sz, br * sz * 0.86, 0, 0, 6.283); x.fillStyle = fade(B.leaf, 0.06); x.fill(); x.stroke(); }
         x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.ellipse(tx + sz * 0.3, ty - sz * 1.06, sz * 0.32, sz * 0.3, 0, 0, 6.283); x.fill();
       };
+      x = this._layer(this.biome === 'serra' ? h * 0.24 : this.biome === 'ermo' ? h * 0.35 : h * 0.28, gy, 0.82);
       // capim da terra ANTES das árvores: pintado depois, ele cobria o pé delas e os troncos saíam cortados
       let gr = x.createLinearGradient(0, hz + h * 0.1, 0, h); gr.addColorStop(0, fade(B.ground, 0.05)); gr.addColorStop(1, fade(B.ground2 || B.ground, 0)); x.fillStyle = gr; x.fillRect(0, hz + h * 0.1, w, h - hz - h * 0.1);
       const ry0 = gy - h * 0.12, ry1 = gy - h * 0.035;
@@ -204,16 +281,17 @@
       x.fillStyle = fade(rain ? mix(B.road, '#4a4038', 0.35) : B.road, 0); x.beginPath(); x.moveTo(0, ry0); x.quadraticCurveTo(w * 0.5, ry0 - h * 0.02, w, ry0 + h * 0.01); x.lineTo(w, ry1); x.quadraticCurveTo(w * 0.5, ry1 + h * 0.015, 0, ry1); x.closePath(); x.fill();
       x.strokeStyle = 'rgba(0,0,0,.14)'; x.lineWidth = 2.2 * s; for (const f of [0.32, 0.7]) { x.beginPath(); x.moveTo(0, ry0 + (ry1 - ry0) * f); x.quadraticCurveTo(w * 0.5, ry0 + (ry1 - ry0) * f - h * 0.008, w, ry0 + (ry1 - ry0) * f + h * 0.006); x.stroke(); }
       x.fillStyle = 'rgba(0,0,0,.12)'; x.fillRect(0, ry1, w, 3 * s);
-      x.fillStyle = fade(B.grass, 0); x.fillRect(0, gy - 4, w, h - gy + 4);
+      this._mark(x, w, h, ry1, s, fade('#d8cfb8', 0), ink); x = this._layer(gy - 4, h, 1); x.fillStyle = fade(B.grass, 0); x.fillRect(0, gy - 4, w, h - gy + 4);
       x.fillStyle = rain ? 'rgba(60,48,36,.35)' : 'rgba(120,96,60,.3)'; x.beginPath(); x.ellipse(w * 0.5, gy + (h - gy) * 0.42, w * 0.44, (h - gy) * 0.34, 0, 0, 6.283); x.fill();
       x.strokeStyle = mix(B.grass, '#1f2a14', 0.45); x.lineWidth = 1.6 * s; x.beginPath(); for (let i = 0; i < 90; i++) { const xx = r.next() * w, yy = gy + r.next() * (h - gy); x.moveTo(xx, yy); x.lineTo(xx - 2, yy - 7 * s); x.moveTo(xx, yy); x.lineTo(xx + 3, yy - 6 * s); } x.stroke();
       for (let i = 0; i < 10; i++) { x.fillStyle = fade(B.rock, 0); x.beginPath(); x.ellipse(r.next() * w, gy + 8 + r.next() * (h - gy - 12), 3 + r.next() * 5, 2 + r.next() * 3, 0, 0, 6.283); x.fill(); }
-      // um marco de légua na beira (a estrada continua)
-      const mx = w * 0.88, my = ry1 + h * 0.01; x.fillStyle = fade('#d8cfb8', 0); x.beginPath(); x.moveTo(mx - 10 * s, my); x.lineTo(mx - 9 * s, my - 34 * s); x.quadraticCurveTo(mx, my - 42 * s, mx + 9 * s, my - 34 * s); x.lineTo(mx + 10 * s, my); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2 * s; x.stroke();
       if (rain) for (let i = 0; i < 7; i++) { const px = r.next() * w, py = gy + 14 + r.next() * (h - gy - 24); x.globalAlpha = 0.4; x.fillStyle = sc[1]; x.beginPath(); x.ellipse(px, py, 30 + r.next() * 90, 3 + r.next() * 6, 0, 0, 6.283); x.fill(); x.globalAlpha = 1; }
       x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(0, gy - 4, w, 5);
       this._staticDone = true;
     }
+
+    /** Um marco de légua na beira (a estrada continua). */
+    _mark(x, w, h, ry1, s, col, ink) { const mx = w * 0.88, my = ry1 + h * 0.01; x.fillStyle = col; x.beginPath(); x.moveTo(mx - 10 * s, my); x.lineTo(mx - 9 * s, my - 34 * s); x.quadraticCurveTo(mx, my - 42 * s, mx + 9 * s, my - 34 * s); x.lineTo(mx + 10 * s, my); x.closePath(); x.fill(); x.strokeStyle = ink; x.lineWidth = 2 * s; x.stroke(); }
 
     /** Rua da cidade (luta com vampiro na praça, à noite): o casario no traço da praça — parede chapada nas cores da cidade, contorno
      *  escuro, sombra recortada à direita, janelas de madeira e telhado de cada arquitetura —, calçada e chão de pedra. As janelas
@@ -221,7 +299,7 @@
     _street(x, w, h, hz, gy, sc, r, rain) {
       const P = this.pal, mix = R.Sky.mix, ink = '#24180f', s = h / 540, arch = this.city.arch || 'marble', L = this.L, wins = this._wins = [];
       const fade = col => mix(col, sc[1], 0.12 + L.night * 0.1);
-      this._skyline(x, w, h, hz, mix(P.wall2 || '#8a7a60', sc[1], 0.6 + L.night * 0.2));
+      this._skyline(this._layer(h * 0.13, hz - h * 0.1, 0.3), w, h, hz, mix(P.wall2 || '#8a7a60', sc[1], 0.6 + L.night * 0.2)); x = this._layer(h * 0.18, gy, HOUSE_F);
       const by = gy - h * 0.03, line = (lw = 3) => { x.lineWidth = lw * s; x.strokeStyle = ink; x.stroke(); };
       // casas lado a lado, cada uma com a sua altura e cor (parede da cidade alternando os dois tons)
       let px = -w * 0.04, i = 0;
@@ -254,9 +332,8 @@
         if (i === 2) { const sx = px + bw * 0.06, sy = top + bh * 0.42; x.strokeStyle = '#2e2620'; x.lineWidth = 3 * s; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx - 30 * s, sy); x.stroke(); x.beginPath(); x.rect(sx - 34 * s, sy + 4 * s, 26 * s, 20 * s); x.fillStyle = fade(P.accent || '#2f6fb0'); x.fill(); line(2.2); }
         px += bw; i++;
       }
-      // postes nas pontas (a chama é viva, em draw) e calçada
-      this._lamps = [w * 0.07, w * 0.93];
-      for (const lx of this._lamps) { x.fillStyle = '#2e2620'; x.fillRect(lx - 3 * s, gy - h * 0.3, 6 * s, h * 0.3); x.fillRect(lx - 10 * s, gy - 6 * s, 20 * s, 8 * s); x.beginPath(); x.rect(lx - 9 * s, gy - h * 0.34, 18 * s, h * 0.045); x.fillStyle = '#3a3028'; x.fill(); line(2); }
+      // calçada
+      x = this._layer(by, h, 1);
       x.fillStyle = fade(mix(P.wall2 || '#cbbd9d', '#5a5048', 0.45)); x.fillRect(0, by, w, gy - by); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(0, by, w, 3 * s);
       // chão de pedra: fiadas que crescem perto da câmera
       let gr = x.createLinearGradient(0, gy - 4, 0, h); gr.addColorStop(0, rain ? '#5e5a56' : '#8a8478'); gr.addColorStop(1, rain ? '#3a3734' : '#5a564e'); x.fillStyle = gr; x.fillRect(0, gy - 4, w, h - gy + 4);
@@ -266,6 +343,9 @@
       x.stroke();
       if (rain) for (let k = 0; k < 7; k++) { const qx = r.next() * w, qy = gy + 14 + r.next() * (h - gy - 24); x.globalAlpha = 0.4; x.fillStyle = sc[1]; x.beginPath(); x.ellipse(qx, qy, 30 + r.next() * 90, 3 + r.next() * 6, 0, 0, 6.283); x.fill(); x.globalAlpha = 1; }
       x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(0, gy - 4, w, 5);
+      // postes nas pontas (a chama é viva, em draw) de pé na calçada
+      this._lamps = [w * 0.07, w * 0.93];
+      for (const lx of this._lamps) { x = this._layer(gy - h * 0.35, gy + 4, 1, lx - 14 * s, lx + 14 * s); x.fillStyle = '#2e2620'; x.fillRect(lx - 3 * s, gy - h * 0.3, 6 * s, h * 0.3); x.fillRect(lx - 10 * s, gy - 6 * s, 20 * s, 8 * s); x.beginPath(); x.rect(lx - 9 * s, gy - h * 0.34, 18 * s, h * 0.045); x.fillStyle = '#3a3028'; x.fill(); line(2); }
     }
 
     /** Cripta do Ritual de Sangue: parede de pedra escura, três arcos góticos (no do meio a rosácea com a lua vermelha; nos dos lados,
@@ -369,10 +449,12 @@
       const s = h / 540, ink = '#2a2218', by = gy - h * 0.03, mix = R.Sky.mix, L = this.L, line = (lw = 3) => { x.lineWidth = lw * s; x.strokeStyle = ink; x.stroke(); };
       const fade = col => mix(col, sc[1], 0.08 + L.night * 0.2);
       // morros ao longe (dois planos)
+      x = this._layer(h * 0.4, by, 0.3);
       for (const [k, col, amp] of [[0, mix('#8aa07a', sc[1], 0.55), 0.06], [1, mix('#6f8a5e', sc[1], 0.35), 0.04]]) {
         x.beginPath(); x.moveTo(0, by); for (let xx = 0; xx <= w + 20; xx += 20) x.lineTo(xx, hz + h * (0.02 + k * 0.05) - Math.sin(xx / w * (5 + k * 3) + k) * h * amp - r.next() * 3 * s); x.lineTo(w, by); x.closePath(); x.fillStyle = col; x.fill();
       }
       // terraço de mármore
+      x = this._layer(0, h, 1);
       x.beginPath(); x.rect(0, by - h * 0.025, w, h * 0.025); x.fillStyle = fade('#e4ddcc'); x.fill(); line(2.4);
       // raios de sol na diagonal (pintados por baixo das colunas: a coluna corta o raio)
       if (!rain && L.day > 0.4) {
@@ -471,19 +553,19 @@
     dawnTo(time = 8) {
       if (!this.static_ || !this.w || this.place === 'crypt' || this.place === 'cave') return false;
       const L = this.L; if (L.night < 0.15 && L.dusk < 0.3) return false;               // já é dia claro
-      const copy = src => { if (!src) return null; const cv = AoB.canvas(src.width, src.height); cv.getContext('2d').drawImage(src, 0, 0); return cv; };
-      const old = { bg: copy(this.static_), fore: copy(this.fore_), L, a: 1 };
+      const old = { sky: this.static_, skyH: this.skyH, layers: this.layers, L, a: 1 };        // as telas da noite só mudam de dono: o dia pinta em telas novas
       this.time = time; this.L = R.Sky.light(time); this.wx.set(time, this.weather, true);
-      this.static_ = null; this.fore_ = null; this.resize(this.w, this.h, this.dpr); this._old = old; return true;
+      this.static_ = null; this.layers = []; this.resize(this.w, this.h, this.dpr); this._old = old; return true;
     }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
-    draw(c, torchScale = 1) {
-      if (!this.static_) return; c.drawImage(this.static_, 0, 0, this.w, this.h);
+    /** pan: quanto a câmera está fora do centro (px do mundo). Os planos de trás andam menos que ela (paralaxe). */
+    draw(c, torchScale = 1, pan = 0) {
+      if (!this.static_) return;
       const t = this.t, w = this.w, h = this.h, gy = this.groundY, P = this.pal;
-      // arena e rua: céu, depois as nuvens andando, depois o cenário por cima delas
-      if (this.fore_) { this.wx.drawSky(c, w, h, h * 0.5, h / 540); c.drawImage(this.fore_, 0, 0, w, h); }
-      if (this._old) { c.globalAlpha = this._old.a; c.drawImage(this._old.bg, 0, 0, w, h); if (this._old.fore) c.drawImage(this._old.fore, 0, 0, w, h); c.globalAlpha = 1; }
+      // céu, depois as nuvens andando, depois os planos do cenário por cima delas, do mais longe ao mais perto
+      const now = this._now || (this._now = {}); now.sky = this.static_; now.skyH = this.skyH; now.layers = this.layers; this._planes(c, now, pan);
+      if (this._old) { c.globalAlpha = this._old.a; this._planes(c, this._old, pan); c.globalAlpha = 1; }
       if (this.place === 'crypt') {     // cripta: as velas (reacendendo na abertura) e brasas subindo devagar; sem céu nem clima
         if (this._candles) for (const cd of this._candles) this._candle(c, cd.x, cd.y, this._candleOn(cd.i));
         c.fillStyle = 'rgba(255,90,70,.35)'; for (const d of this.dust) { const x = d.x * w, y = gy - ((d.y + t * d.v * 0.4) % 1) * h * 0.55; c.fillRect(x, y, d.s * 0.8, d.s * 0.8); }
@@ -504,7 +586,7 @@
         const lit = this.torchLit; if (lit > 0.22 && this._lamps) for (const lx of this._lamps) this._torch(c, lx, gy - h * 0.305, torchScale * 0.8, lit);
         // janelas acesas: atrás de quem luta (o corpo cobre a janela, nunca o contrário); a hora não muda na luta, então a força é fixa
         const on = this._winsOn = this._wins ? clamp((Math.max(this.L.night, this.L.dusk) - 0.3) / 0.5, 0, 1) : 0;
-        if (on > 0) { c.fillStyle = `rgba(255,196,112,${(on * 0.9).toFixed(3)})`; for (const wv of this._wins) c.fillRect(wv.x + 2, wv.y + 2, wv.w - 4, wv.h - 4); }
+        if (on > 0) { c.fillStyle = `rgba(255,196,112,${(on * 0.9).toFixed(3)})`; const hx = this._houseX = pan * (1 - HOUSE_F); for (const wv of this._wins) c.fillRect(wv.x + hx + 2, wv.y + 2, wv.w - 4, wv.h - 4); }
         this.wx.drawFog(c, w, h, gy + h * 0.02, h / 540); return;
       }
       if (this.place) {    // clareira: sem plateia, bandeiras nem tochas; pólen de dia, vagalumes à noite
@@ -512,13 +594,9 @@
         if (this.weather !== 'rain') for (const d of this.dust) { const x = ((d.x + t * d.v * (this.weather === 'wind' ? 4 : 0.6)) % 1) * w, y = gy - h * 0.38 + d.y * h * 0.42 + Math.sin(t * 0.8 + d.ph) * 10, a = night ? 0.5 + Math.sin(t * 3 + d.ph * 3) * 0.5 : 1; c.globalAlpha = a; c.fillRect(x, y, d.s + (night ? 1 : 0), d.s + (night ? 1 : 0)); }
         c.globalAlpha = 1; this.wx.drawFog(c, w, h, gy + h * 0.02, h / 540); return;
       }
-      // plateia: ombros na cor da roupa e cabeça em tom de pele (gente, não confete); agrupada por cor para poucos fillStyle
-      const amp = 0.8 + this.cheer * 3.2, sp = 2.4 + this.cheer * 2, byColor = this._byColor || (this._byColor = {}), bySkin = this._bySkin || (this._bySkin = SKINS.map(() => []));
-      for (const k in byColor) byColor[k].length = 0; for (const l of bySkin) l.length = 0;
-      for (const a of this.audience) { a.yy = a.y - Math.abs(Math.sin(t * sp + a.ph)) * amp * (a.s / 4); (byColor[a.c] = byColor[a.c] || []).push(a); bySkin[a.sk].push(a); }
-      for (const col in byColor) { const L2 = byColor[col]; if (!L2.length) continue; c.fillStyle = col; c.beginPath(); for (const a of L2) { const sy = a.yy + a.s * 2.1; c.moveTo(a.x - a.s * 1.7, sy + a.s * 0.9); c.ellipse(a.x, sy + a.s * 0.9, a.s * 1.7, a.s * 1.5, 0, Math.PI, 0); } c.fill(); }
-      for (let i = 0; i < SKINS.length; i++) { const L2 = bySkin[i]; if (!L2.length) continue; c.fillStyle = SKINS[i]; c.beginPath(); for (const a of L2) { c.moveTo(a.x + a.s, a.yy); c.arc(a.x, a.yy, a.s, 0, 6.283); } c.fill(); }
-      c.fillStyle = 'rgba(8,5,4,.38)'; c.fillRect(0, gy - h * 0.205, w, h * 0.012);
+      // plateia viva: um ou outro se levanta de vez em quando; na hora do aplauso pulam de braços para cima. Vem tudo da mesma folha
+      const sx = pan * 0.22, ch = Math.min(1, this.cheer), sp = 5 + ch * 4; c.translate(sx, 0);
+      for (const a of this.audience) { const idle = Math.max(0, Math.sin(t * 0.7 + a.ph * 5) - 0.72) * 3, hop = Math.abs(Math.sin(t * sp + a.ph)) * ch; this._stampFan(c, a, Math.min(1.6, 0.12 + idle * 0.8 + hop * 1.5), ch > 0.12 && Math.sin(t * 2.4 + a.ph * 3) < ch * 1.6 - 0.5 || idle > 0.6 ? 1 : 0); }
       // bandeiras da cidade: tremulam mais com vento (desenho vivo, não pintado)
       const wv = this.weather === 'wind' ? 2.2 : this.weather === 'rain' ? 0.6 : 1, ac = this.theme.gold ? '#e6b84a' : P.accent, wt = this._wallTop || h * 0.37;
       for (let i = 0; i < 4; i++) {
@@ -528,6 +606,7 @@
         for (let j = 5; j >= 0; j--) c.lineTo(bx + 1.5 + j * L0 / 5, top + H0 - j * H0 * 0.12 + Math.sin(t * 4 * wv - j * 0.9 + i) * 2.4 * wv * (j / 5));
         c.closePath(); c.fill(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(bx + 1.5, top + H0 * 0.42, L0 * 0.9, 2);
       }
+      c.translate(-sx, 0);
       // tochas (e braseiros nas ligas altas) acesas quando escurece
       const lit = this.torchLit;
       if (lit > 0.22) { for (const tx of TORCH_X) this._torch(c, tx * w, gy - h * 0.125, torchScale, lit); }
@@ -557,9 +636,9 @@
           }
           if (lit > 0.22 && this.place === 'street' && this._lamps) for (const lx of this._lamps) { const [sx, sy] = cam.toS(lx, gy - h * 0.32); D.hole(sx, sy, h * 0.34 * z, lit, lit * 0.55); }
           else if (lit > 0.22) { for (const tx of TORCH_X) { const [sx, sy] = cam.toS(tx * w, gy - h * 0.14); D.hole(sx, sy, h * 0.36 * z * f, lit, lit * 0.55); } if (this.theme.braziers) for (const bx of [w * 0.17, w * 0.83]) { const [sx, sy] = cam.toS(bx, gy - h * 0.05); D.hole(sx, sy, h * 0.3 * z * f, lit, lit * 0.6); } }
-          if (strip) { const [, sy] = cam.toS(0, strip.y); D.rect(0, sy, w, strip.h * z, 0.55); }
+          if (strip) { const [, sy] = cam.toS(0, strip.y); D.band(sy, strip.h * z, 0.55); }
           // janelas acesas da rua (pintadas ATRÁS dos lutadores, em draw): a noite é recortada nelas para o brilho passar
-          if (this._winsOn > 0) for (const wv of this._wins) { const [sx, sy] = cam.toS(wv.x, wv.y); D.rect(sx, sy, wv.w * z, wv.h * z, 0.85 * this._winsOn); }
+          if (this._winsOn > 0) for (const wv of this._wins) { const [sx, sy] = cam.toS(wv.x + (this._houseX || 0), wv.y); D.rect(sx, sy, wv.w * z, wv.h * z, 0.85 * this._winsOn); }
           if (lights) for (const p of lights) { const [sx, sy] = cam.toS(p.x, p.y - h * 0.12); D.hole(sx, sy, h * 0.3 * z, 0.62); }
           D.hole(w * 0.5, h * 0.05, h * 0.5, L.night * 0.25 * (this.weather === 'clear' ? 1 : 0.3));   // luar de cima
         }

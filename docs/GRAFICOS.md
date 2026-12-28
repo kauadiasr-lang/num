@@ -63,3 +63,46 @@ Três versões foram medidas e descartadas:
 | 320 partículas e 8 clarões | 6,0 → 6,3 | 79,1 → 89,8 |
 
 O último caso é um exagero que o jogo não produz; ele melhora na etapa 3, junto com as partículas.
+
+## 3. Golpes e partículas
+
+`src/render/fx.js` desenha; `src/scenes/combat.js` decide quando.
+
+- **Partículas:** 320 objetos fixos, sempre os mesmos. Saem em lotes por cor e transparência (no máximo 48 desenhos para as 320). Lascas e faíscas quicam e param no chão (`fx.ground`).
+- **Matéria e luz são coisas diferentes:** poeira e lascas são desenhadas antes da camada da noite (`drawMatter`), então escurecem com o lugar; faíscas e brasas vêm depois dela.
+- **Rastro da lâmina** (`Ribbon`): segue a ponta e a mão do desenho, quadro a quadro, e só aparece quando a ponta anda rápido. Fica atrás dos lutadores. Punho e estocada continuam com o risco.
+- **Acerto:** estrela no ponto de contato, do lado de quem bateu (não tapa o rosto), e lascas do material de quem apanhou. O encantamento aparece em todo golpe: brasa, gelo, raio, gota.
+- **Leve, pesado e feitiço:** tamanho da estrela, anel, clarão e perfil do tremor (`SHAKE` em `engine.js`) mudam juntos.
+- **Tempo:** número, faísca e tranco saem no mesmo passo em que a arma chega (antes, um respiro de 0,02 s depois). No congelamento a imagem fica no ponto exato; antes voltava um passo.
+
+O tremor usa ondas suaves, não sorteio por quadro: tem o mesmo jeito em 60, 90 ou 144 Hz. O zoom só cobre a borda que o tremor descobre.
+
+Custo: igual ao de antes, dentro da variação da medida (golpes sem parar: 56,5 → 54,0 ms; partículas demais: js 7,8 → 7,2).
+
+## 4. Cenários em planos
+
+Cada plano é uma tela só do tamanho que ocupa (`Arena._layer(y0, y1, f)`). `f` diz quanto ele acompanha a câmera: 1 junto de quem luta, 0 parado na tela. O deslocamento é `pan × (1 − f)`. A câmera anda no máximo o que o zoom sobra, então nenhum plano descobre a borda e não é preciso pintar margem.
+
+| lugar | planos (f) | telas pintadas por quadro |
+|---|---|---|
+| arena | céu 0,08 · cidade 0,3 · arquibancada 0,78 · muro e areia 1 | 2,0 → 1,34 |
+| rua | céu · telhados ao longe 0,3 · casas 0,86 · calçada e postes 1 | 2,0 → 1,67 |
+| beira da estrada | céu · morros 0,25 e 0,5 · árvores e estrada 0,82 · capim 1 | 1,0 → 1,6 |
+| mata | céu e pinheiros 0,28 · troncos e copa 0,64 · clareira 1 | 1,0 → 2,1 |
+| templo | céu · morros 0,3 · mármore 1 | 1,0 → 1,9 |
+
+Cripta e covil são salas fechadas: um plano só. "Reduzir movimento" desliga a paralaxe.
+
+- **Arquibancada** (`_stands`): galeria de arcos, quatro degraus, escadarias e toldo. Quanto mais longe, mais puxa para a cor do céu.
+- **Plateia** (`_crowdSheet`): uma folha com 18 pessoas em duas poses e dois tons. Dois terços são pintados no degrau; um terço é vivo, levanta e comemora. Tem menos contraste que os lutadores de propósito.
+- **Consertado junto:** a pista clara à noite terminava num corte reto; a luta na estrada à noite tinha manchas de luz de tochas que não existem lá.
+
+| cena | quadro antes → depois | js antes → depois |
+|---|---|---|
+| luta de dia, na arena | 50,6 → 42,6 | 4,1 → 4,5 |
+| golpes sem parar, à noite | 53,9 → 44,7 (melhor de duas) | 5,4 → 5,1 |
+| rua à noite | 43,8 → 40,4 | 3,9 → 3,7 |
+| mata | 31,5 → 43,4 | 3,2 → 3,6 |
+| beira da estrada | 30,5 → 40,6 | 3,4 → 3,7 |
+
+Mata e estrada ficaram mais caras porque antes eram um quadro chapado. Continuam abaixo do que a arena custava. Os testes de cobertura estão em `tests/verify.js` (seção "planos do cenário").

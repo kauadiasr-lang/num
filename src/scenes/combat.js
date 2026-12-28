@@ -1167,7 +1167,7 @@
       const maxPan = w / 2 * (1 - 1 / cam.z), pan = clamp((cam.x - w / 2) * 0.55, -maxPan, maxPan);
       const inCam = () => { c.save(); c.translate(w / 2, L.gy); c.scale(cam.z, cam.z); c.translate(-(w / 2 + pan), -L.gy); };
       inCam();
-      arena.draw(c);
+      arena.draw(c, 1, AoB.Settings.get('reduceMotion') ? 0 : pan);
       lightUp(); fx.lights.drawBack(c, L.gy);                       // a luz cai no cenário e no chão, atrás de quem luta
       if (riteFx) R.VigilArt.candleRows(c, w, h, arena.groundY, riteFx.rows, time, riteFx.fresh);
       drawLane(c);

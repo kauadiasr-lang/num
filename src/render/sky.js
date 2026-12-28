@@ -180,6 +180,8 @@
     hole(sx, sy, r, power = 1, warm = 0) { if (this.on && r > 0 && this.alpha > 0) this.ops.push(1, sx, sy, r, 0, power, warm); }
     /** Faixa clareada (ex.: a pista do combate, que é informação de jogo e nunca pode sumir no escuro). */
     rect(x0, y0, w, h, power = 1) { if (this.on && this.alpha > 0) this.ops.push(2, x0, y0, w, h, power, 0); }
+    /** Faixa clara que atravessa a tela e se desfaz em cima e embaixo (a borda reta aparecia na areia como um corte). */
+    band(y0, h, power = 1) { if (this.on && this.alpha > 0) this.ops.push(3, 0, y0, this.w, h, power, 0); }
     // cada operação ocupa 7 números: [tipo, a, b, c, d, força, quente] (buraco: a,b = centro, c = raio; faixa: a,b,c,d = retângulo)
     _signature(off) {
       let h = (Math.round(this.alpha * 64) * 131) | 0; for (let i = 0; i < this.color.length; i++) h = (h * 31 + this.color.charCodeAt(i)) | 0;
@@ -191,7 +193,7 @@
       x.setTransform(this.s, 0, 0, this.s, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, W, h);
       x.fillStyle = this.color; x.globalAlpha = this.alpha; x.fillRect(0, 0, W, h);
       x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000';
-      for (let i = 0; i < o.length; i += 7) { x.globalAlpha = clamp(o[i + 5], 0, 1); if (o[i] === 1) { const r = o[i + 3]; x.drawImage(this.disc, o[i + 1] + off - r, o[i + 2] - r, r * 2, r * 2); } else x.fillRect(o[i + 1] + off, o[i + 2], o[i + 3], o[i + 4]); }
+      for (let i = 0; i < o.length; i += 7) { x.globalAlpha = clamp(o[i + 5], 0, 1); if (o[i] === 1) { const r = o[i + 3]; x.drawImage(this.disc, o[i + 1] + off - r, o[i + 2] - r, r * 2, r * 2); } else if (o[i] === 3) { const e = o[i + 4]; x.drawImage(bandSprite(), 0, o[i + 2] - e, W, e * 3.4); } else x.fillRect(o[i + 1] + off, o[i + 2], o[i + 3], o[i + 4]); }
       x.globalCompositeOperation = 'source-over';
       for (let i = 0; i < o.length; i += 7) if (o[i] === 1 && o[i + 6] > 0) { const r = o[i + 3] * 0.8; x.globalAlpha = clamp(o[i + 6], 0, 1); x.drawImage(this.warmDisc, o[i + 1] + off - r, o[i + 2] - r, r * 2, r * 2); }
       x.globalAlpha = 1;
@@ -214,6 +216,8 @@
   function tintDisc(rgbS) { const s = canvas(64, 64), x = cpu(s), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, `rgba(${rgbS},.55)`); gr.addColorStop(1, `rgba(${rgbS},0)`); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return s; }
   /** Vinheta pronta no tamanho exato da tela pequena (pintada uma vez por tamanho de tela, nunca por quadro). */
   function vigSprite(W, H) { const s = canvas(W, H), x = cpu(s), gr = x.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.95); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)'); x.fillStyle = gr; x.fillRect(0, 0, W, H); return s; }
+  let bandCv = null; const bandSprite = () => { if (!bandCv) { bandCv = canvas(4, 68); const x = cpu(bandCv), gr = x.createLinearGradient(0, 0, 0, 68); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.29, '#000'); gr.addColorStop(0.59, '#000'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 4, 68); } return bandCv; };
+  AoB.bus.on('gfx-reset', () => { bandCv = null; });
   R.Darkness = Darkness;
 
   /* Luz que é do fundo (janela acesa) é pintada depois da camada da noite, para brilhar, mas continua ATRÁS de quem está na
