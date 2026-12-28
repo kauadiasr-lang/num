@@ -11,6 +11,7 @@
   // #116: a besta solta o virote com o mesmo estalo de corda do arco (mais grave, ver 'attack'); o chicote corta o ar; a tocha pesa e queima
   const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', xbow: 'arrow_shot', whip: 'swing_light', torch: 'swing_heavy', throw: 'swing_light' };
   const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', xbow: 'hit_arrow', whip: 'hit_flesh', torch: 'fire_hit', throw: 'fire_hit' };
+  const FLOOR_SND = { crypt: 'step_stone', cave: 'step_stone', temple: 'step_stone', street: 'step_stone', forest: 'step_grass' };      // o resto é areia ou terra
   const SHOOTS = { bow: 1, xbow: 1 };
   const FLASK = { bomb: '#ff9a3a', po_atordoa: '#ffe08a', po_enfraquece: '#8fbf6a', frasco_veneno: '#7ee06a', frasco_solar: '#ffb030', frasco_cova: '#c8c0a0' };   // cor do que cada frasco leva
   const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge',
@@ -606,10 +607,11 @@
           impacted = false; const E0 = p.equip.ench && D.enchants[p.equip.ench], f = side === 'p' ? hero : foe, kind = swingKindFor(ev, f, p), heavy = !!ev.heavy, sk = D.skills[ev.skill];
           const magic = SPELL_KINDS.has(kind); if (magic) incant(p, side, ev.skill); const scls = ev.dry ? 'staff' : ev.cls;
           const snd = magic ? (SPELL_SND[ev.skill] || 'cast') : (heavy ? 'swing_heavy' : (SWING_SND[scls] || 'swing_light'));
-          AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: side === 'p' ? -0.2 : 0.2, rate: scls === 'xbow' ? 0.72 : 1 }); if (magic) AoB.Audio.play('cast', { vol: 0.5 });
           if (scls === 'xbow') AoB.Audio.play('latch', { vol: 0.55, rate: 1.7 });       // a trava da besta solta antes da corda (som de trinco, agudo)
           if (sk && sk.dash) fx.dust(p.anchor('feet', 1).x, p.y, 8);
           p.attack(kind, { speed: heavy && !SKILL_SWING[ev.skill] && kind !== R.HEAVY_SWING[ev.cls] ? 0.78 : 1, heavy, onDone: () => { p.spell = null; }, onBeat: () => swingBeat(p, side, kind, ev), onHit: () => { impacted = true; swingFx(p, side, kind, ev, heavy, magic); } });
+          // o corte no ar passa junto com a lâmina: o ponto mais forte do som cai um instante antes do acerto
+          { const hitIn = p.swing ? p.swing.dur * p.swing.K.hitAt : 0.3; AoB.Audio.play(snd, { vol: heavy ? 1 : 0.85, pan: panOf(p.x), rate: scls === 'xbow' ? 0.72 : 1, peakAt: Math.max(0.03, hitIn - (magic || SHOOTS[scls] ? 0 : 0.05)) }); if (magic) AoB.Audio.play('cast', { vol: 0.5 }); }
           fx.trails[side].start(E0 && E0.color, heavy); snap = true;
           waitFor = () => impacted || p.state !== 'swing'; hitCount = 0; break;
         }
@@ -650,7 +652,8 @@
           }
           if (ev.kind === 'pull' || ev.kind === 'push') { mover.moveTo(nx); mover.setState('hurt'); mover.stT = 0; fx.dust(mover.anchor('feet', 1).x, mover.y, 9); AoB.Audio.play('step_dirt', { vol: 0.9, rate: 0.8 }); waitFor = () => Math.abs(mover.x - nx) < 4; break; }
           mover.moveTo(nx); if (ev.kind !== 'dash') mover.setState('walk', { dir: dir || 1 }); mover.stT = 0;
-          AoB.Audio.play('step_dirt', { vol: 0.7, rate: 1 + (ev.kind === 'retreat' ? 0.08 : 0) }); fx.dust(mover.anchor('feet', 1).x, mover.y, 5);
+          if (ev.kind === 'dash') AoB.Audio.play(FLOOR_SND[arena.place] || 'step_dirt', { vol: 0.7, pan: panOf(mover.x) }); else mover._step = -1;      // andando, cada pisada soa sozinha (update)
+          fx.dust(mover.anchor('feet', 1).x, mover.y, 5);
           waitFor = () => Math.abs(mover.x - nx) < 4; if (ev.kind === 'dash') wait = 0.04; break;
         }
         case 'telegraph': {
@@ -987,12 +990,12 @@
       if (BEAMS[ev.skill] && !ev.i) { const from = chestOf(ev.src), [wid, col] = BEAMS[ev.skill]; fx.slash(from.x + a.facing * 30, from.y - 8, c.x, c.y - 6, { color: col, life: 0.4, width: wid, bend: 0 }); fx.slash(from.x + a.facing * 30, from.y - 8, c.x, c.y - 6, { color: '#ffffff', life: 0.25, width: wid * 0.35, bend: 0 }); }
       if (ev.kind === 'bleed' || ev.kind === 'burn') { fx.text(headOf(ev.dst).x, headOf(ev.dst).y, String(ev.dmg), { color: ev.kind === 'burn' ? '#ff9a3a' : '#e8594e', size: 20 }); AoB.Audio.play(ev.kind, { vol: 0.6 }); d.setState('hurt'); wait = 0.3; return; }
       if (ev.guarded) {
-        AoB.Audio.play('block', { vol: 1 }); AoB.Audio.play('guard', { vol: 0.5 }); fx.spark(c.x + d.facing * 24, c.y, { n: 12, color: '#bfd8f4', dir: d.facing > 0 ? 0 : Math.PI, speed: 300 }); if (d.equip.shield) fx.chips(c.x + d.facing * 26, c.y, { n: 3 + Math.round(weight * 5), color: d.equip.shieldTier ? '#c3cbd5' : '#a77b4c', dir: d.facing > 0 ? -0.6 : -2.54, speed: 220 });
+        AoB.Audio.play('block', { vol: 0.6 + weight * 0.4, pan: panOf(d.x), hit: true }); AoB.Audio.play('guard', { vol: 0.4, pan: panOf(d.x), hit: true }); fx.spark(c.x + d.facing * 24, c.y, { n: 12, color: '#bfd8f4', dir: d.facing > 0 ? 0 : Math.PI, speed: 300 }); if (d.equip.shield) fx.chips(c.x + d.facing * 26, c.y, { n: 3 + Math.round(weight * 5), color: d.equip.shieldTier ? '#c3cbd5' : '#a77b4c', dir: d.facing > 0 ? -0.6 : -2.54, speed: 220 });
         fx.burst(c.x + d.facing * 30 * L.sc, c.y - 4, { r: (16 + weight * 12) * L.sc, n: 4, color: '#cfe2f8', life: 0.09 }); fx.ring(c.x + d.facing * 24, c.y, { r1: 46, color: '#9fc2e8', life: 0.26 });
         fx.text(headOf(ev.dst).x, headOf(ev.dst).y, `Bloqueado ${ev.dmg}`, { color: '#9fc2e8', size: 24 }); AoB.Engine.shake(0.14 + weight * 0.2, a.facing * 0.25, 0, 'light'); AoB.Engine.hitstop(30 + weight * 40); wait = 0.22; return;
       }
-      const hs = SND_FOR(cls, magic, sk, ev); AoB.Audio.play(hs.s, { vol: 0.5 + weight * 0.5, pan: ev.dst === 'p' ? -0.25 : 0.25 }); if (hs.s2) AoB.Audio.play(hs.s2, { vol: 0.6 });
-      if (ev.crit) { AoB.Audio.play('crit_accent', { vol: 0.9 }); fx.flash('#fff1c0', 0.18, 120); AoB.Engine.punchZoom(0.7); arena.roar(0.4); }
+      hitSound(cls, magic, sk, ev, d, weight, heavy);
+      if (ev.crit) { AoB.Audio.play('crit_accent', { vol: 0.9, hit: true, pan: panOf(d.x) }); fx.flash('#fff1c0', 0.18, 120); AoB.Engine.punchZoom(0.7); arena.roar(0.4); }
       fx.spark(c.x, c.y, { n: 8 + Math.round(weight * 14), color: ev.crit ? '#ffd36b' : magic ? '#bfe4ff' : '#ffe9b0', dir: ev.src === 'p' ? 0 : Math.PI, spread: 2.0, speed: 280 + weight * 260 });
       // leve: estrela pequena e poucas lascas. Pesado: estrela grande, anel, lascas e clarão. Feitiço: tudo na cor dele e a onda lenta do tremor
       const EN = !magic && a.equip.ench && !a.unarmed ? D.enchants[a.equip.ench] : null, spell = magic ? SPELL_COL[ev.skill] || '191,228,255' : null, side0 = c.x - a.facing * 25 * L.sc;      // no lado de quem bateu: a estrela fica entre os dois, longe do rosto
@@ -1008,9 +1011,17 @@
       if (ev.dst === 'p' && weight > 0.45) fx.flash('#c01818', 0.16, 180);
       wait = gap < 350 ? 0.16 : 0.12; void gap; hitCount++;
     }
-    function SND_FOR(cls, magic, sk, ev) {
-      if (magic) return { s: sk.id === 'frost_lance' ? 'ice' : 'fire_hit' };
-      const base = HIT_SND[cls] || 'hit_flesh'; return { s: sk.heavy ? 'hit_heavy' : base, s2: ev.crit ? null : 'hit_flesh' };
+    /** De que lado da tela o som vem: a posição de quem o fez, não o lado em que a pessoa começou a luta. */
+    const panOf = x => clamp((x - w / 2) / (w / 2), -1, 1) * 0.4;
+    /** Som do acerto, no máximo três camadas: a arma, o material em que pegou e o peso. Golpe de força soma o baque ao som da própria arma
+     *  (antes ele o trocava: espada e martelo pesados soavam iguais). O crítico entra no lugar da carne. */
+    function hitSound(cls, magic, sk, ev, d, weight, heavy) {
+      const A = AoB.Audio, pan = panOf(d.x), vol = 0.45 + weight * 0.5;
+      if (magic) A.play(sk.id === 'frost_lance' ? 'ice' : 'fire_hit', { vol, pan, hit: true }); else A.play(HIT_SND[cls] || 'hit_flesh', { vol: heavy ? vol * 0.8 : vol, pan, hit: true });
+      if (heavy && !magic) A.play('hit_heavy', { vol: 0.4 + weight * 0.4, pan, hit: true });
+      else if (isMetal(d.equip) && !magic && cls !== 'fist') A.play('clash', { vol: 0.16 + weight * 0.3, rate: 1.25, pan, hit: true });
+      else if (!ev.crit && !magic) A.play('hit_flesh', { vol: 0.4, pan, hit: true });
+      if (heavy || ev.crit) A.dip(0.4 + weight * 0.6);
     }
 
     // ---------- fim da luta ----------
@@ -1093,6 +1104,7 @@
         if (minionPup.fadeT > 0 && (minionPup.fadeT -= dt) <= 0) minionPup = null;
       }
       for (const p of [pu.p, pu.e]) {
+        if (p.state === 'walk') { const n = Math.floor(p.t * 9 / Math.PI); if (n !== p._step) { p._step = n; AoB.Audio.play(FLOOR_SND[arena.place] || 'step_dirt', { vol: 0.55, rate: 1 + (p.height > 190 ? -0.12 : 0), pan: panOf(p.x) }); } }
         // passos levantam pó a cada passada e o empurrão risca a areia; quem cai bate no chão quando o corpo chega nele
         const go = Math.abs(p.x - p.px); if (p.lift) p._stride = 0; else if (go > 0.4 && (p.state === 'walk' || p.state === 'hurt')) { p._stride = (p._stride || 0) + go; if (p._stride > (p.state === 'hurt' ? 16 : 40) * L.sc) { p._stride = 0; fx.dust(p.x - Math.sign(p.x - p.px) * 10 * L.sc, p.y, 2); } }
         if (p.state === 'dead' && !p._thud && p.stT > 0.4 && phase === 'ending') { p._thud = true; fx.dust(p.x - p.facing * 40 * L.sc, p.y, 14); fx.dust(p.x - p.facing * 90 * L.sc, p.y, 10); AoB.Engine.shake(0.3, 0, 0.5, 'heavy'); AoB.Audio.play('hit_blunt', { vol: 0.4, rate: 0.6 }); }

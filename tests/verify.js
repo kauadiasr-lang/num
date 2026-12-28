@@ -3562,5 +3562,29 @@ section('Gráficos: planos do cenário e plateia (docs/GRAFICOS.md)', () => {
   ok('a beira da estrada não tem luz de tocha (não há tochas lá)', /get torchLit\(\) \{ if \([^)]*this\.place === 'road'/.test(ar));
 });
 
+section('Áudio: a batida soa junto com a imagem (docs/GRAFICOS.md)', () => {
+  const vm = require('vm'), src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), started = [], gains = [], pans = [], targets = [];
+  const node = x => Object.assign({ connect() {} }, x), param = (v, on) => ({ value: v, setTargetAtTime(...z) { if (on) on.push(z); }, setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const ctx = { currentTime: 10, state: 'running', createGain: () => { const n = node({ gain: param(1) }); gains.push(n); return n; }, createStereoPanner: () => { const n = node({ pan: param(0) }); pans.push(n); return n; },
+    createBufferSource: () => node({ playbackRate: param(1), start(w, off) { started.push([w - 10, off || 0]); }, stop() {} }) };
+  // gravação de mentira: sopro fraco, batida, cauda
+  const rec = (pre, amp, sr = 8000) => { const d = new Float32Array(sr); for (let i = 0; i < sr; i++) { const s = i / sr; d[i] = (s < pre ? 0.05 : amp * Math.exp(-(s - pre) * 12)) * (i % 2 ? 1 : -1); } return { duration: 1, sampleRate: sr, getChannelData: () => d }; };
+  const AoB = { clamp: (v, a, b) => Math.max(a, Math.min(b, v)), bus: { on() {}, emit() {} }, Settings: { get: () => 0 }, cosmetic: { next: () => 0.5 }, AudioManifest: { golpe: { group: 'combat', files: ['g1', 'g2'] }, corte: { group: 'combat', files: ['c1'] } } };
+  const box = { AoB, console, Math, Float32Array, document: { addEventListener() {} } }; box.window = box; box.globalThis = box; vm.runInNewContext(src('src/core/audio.js'), box);
+  const A = AoB.Audio; A.ctx = ctx; A.bus = { sfx: node({}), amb: node({}) }; A.buffers = { g1: rec(0.12, 0.9), g2: rec(0, 0.3), c1: rec(0.3, 0.8) };
+  const m = A.measure(A.buffers.g1.getChannelData(0), 8000); ok('acha onde a batida começa depois do sopro', Math.abs(m.on - 0.12) < 0.013, m.on);
+  A.play('golpe', { variant: 0, hit: true, vol: 0.5 }); const s0 = started.pop(), v0 = gains[gains.length - 1].gain.value; ok('golpe: pula o sopro e soa já', s0[0] === 0 && Math.abs(s0[1] - 0.114) < 0.013, s0);
+  A.play('golpe', { variant: 1, hit: true, vol: 0.5, minGap: 0 }); const s1 = started.pop(), v1 = gains[gains.length - 1].gain.value; ok('gravação que já começa batendo não é cortada', s1[1] < 0.007, s1); ok('a variante mais fraca sobe e a mais forte desce (o peso manda no volume)', v1 > v0, [v0, v1]);
+  A.play('golpe', { variant: 0, minGap: 0 }); ok('sem pedir, o som toca do começo e no volume pedido', started.pop()[1] === 0 && gains[gains.length - 1].gain.value === 1);
+  A.play('corte', { peakAt: 0.1, jitter: 0 }); const c1 = started.pop(); ok('corte que chegaria tarde entra adiantado', c1[0] === 0 && Math.abs(c1[1] - 0.2) < 0.03, c1);
+  A.play('corte', { peakAt: 0.5, jitter: 0, minGap: 0 }); const c2 = started.pop(); ok('corte que chegaria cedo espera', c2[1] === 0 && Math.abs(c2[0] - 0.2) < 0.03, c2);
+  A.under = node({ gain: param(1, targets) }); A.dip(1); ok('golpe forte: música cede e volta ao volume cheio', targets.length === 2 && targets[0][0] === 0.5 && targets[1][0] === 1 && targets[1][1] > targets[0][1], targets);
+  // na luta: todo som de acerto pede o alinhamento, e a posição sai de uma largura que existe na cena
+  const sc = src('src/scenes/combat.js'), hs = sc.slice(sc.indexOf('function hitSound('), sc.indexOf('\n    }\n', sc.indexOf('function hitSound(')));
+  ok('todo som de acerto é alinhado', (hs.match(/A\.play\(/g) || []).length === (hs.match(/hit: true/g) || []).length && (hs.match(/A\.play\(/g) || []).length === 5, hs.match(/A\.play\(/g));
+  ok('o lado do som usa a largura da cena (w), não um campo que não existe', /const panOf = x => clamp\(\(x - w \/ 2\) \/ \(w \/ 2\)/.test(sc) && /let P, B, hero, foe, pu, arena, fx, w = 960/.test(sc));
+  const mf = {}; new Function('window', src('src/data/audio-manifest.js'))(mf); const fl = sc.match(/const FLOOR_SND = \{([^}]*)\}/)[1].match(/step_\w+/g); ok('o som do passo de cada chão existe', fl.length === 5 && fl.every(x => mf.AoB.AudioManifest[x]), fl);
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

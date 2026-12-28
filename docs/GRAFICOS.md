@@ -106,3 +106,23 @@ Cripta e covil são salas fechadas: um plano só. "Reduzir movimento" desliga a 
 | beira da estrada | 30,5 → 40,6 | 3,4 → 3,7 |
 
 Mata e estrada ficaram mais caras porque antes eram um quadro chapado. Continuam abaixo do que a arena custava. Os testes de cobertura estão em `tests/verify.js` (seção "planos do cenário").
+
+## 6. Áudio e retorno do golpe
+
+Nenhum som novo e nenhuma síntese: as gravações já eram boas, o defeito era a hora e o volume. Tudo em `src/core/audio.js`.
+
+- **`hit: true`** — a batida soa agora. Muitas gravações têm um sopro antes da batida; o motor mede cada arquivo uma vez (`measure`) e pula essa parte.
+- **`peakAt: s`** — o ponto mais forte cai daqui a `s` segundos. O corte no ar passa junto com a lâmina.
+- **Volume nivelado** — as variantes do mesmo golpe diferiam até 9 dB; o peso do golpe só muda 6 dB. Um golpe leve podia soar mais alto que um pesado.
+- **Camadas** (`hitSound` em `combat.js`) — no máximo três: a arma, o material (metal ou carne) e o baque, só no golpe de força.
+- **`dip(k)`** — no golpe forte, música e multidão cedem por 0,13 s e voltam.
+- **Lado e chão** — o som sai de onde o lutador está; o passo é de pedra, grama ou terra conforme o lugar, um por pisada.
+
+| | antes | depois |
+|---|---|---|
+| atraso da batida, média de 27 gravações | 55 ms | 5 ms |
+| pior atraso (explosão de fogo) | 1.068 ms | 41 ms |
+| diferença de volume entre variantes do soco | 9,1 dB | 1,7 dB |
+| pico na saída (1,0 distorce) | 0,86 | 0,89 |
+
+Vozes ao mesmo tempo numa troca de golpes: 6 de 24. Por isso não há prioridade nem "roubo" de vozes: não traria ganho.
