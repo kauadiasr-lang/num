@@ -127,6 +127,8 @@ Mata e estrada ficaram mais caras porque antes eram um quadro chapado. Continuam
 
 A troca custa 20 a 30 ms na luta e até 0,3 s nas cenas de andar; acontece no máximo duas vezes.
 
+**Memória:** entrar e sair de três lutas, praça, floresta e título sete vezes: estabiliza na terceira volta (js 12,4 → 12,8 MB; telas guardadas 113 MB, sempre 169). Sem vazamento.
+
 **Medido e deixado como está:**
 
 | ideia | medida | decisão |
@@ -138,7 +140,7 @@ A troca custa 20 a 30 ms na luta e até 0,3 s nas cenas de andar; acontece no m�
 | Cortar o que está fora da tela | 1 a 6 de 60 a 94 imagens por quadro | já é cortado |
 | Prioridade de vozes no áudio | 6 de 24 em uso | não precisa |
 
-Folhas de imagens: corpo, armas e plateia já saem de folhas próprias. Mapa de relevo (normal map) não existe no Canvas 2D; o contorno de luz nos lutadores (etapa 2) faz esse papel.
+Folhas de imagens: o corpo sai de três folhas (traço, pele e pano) e a plateia, de uma. As armas são desenhadas em código e ficam guardadas prontas. Mapa de relevo (normal map) não existe no Canvas 2D; o contorno de luz nos lutadores (etapa 2) faz esse papel.
 
 ## 6. Áudio e retorno do golpe
 
