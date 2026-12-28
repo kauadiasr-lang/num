@@ -43,6 +43,7 @@
   AoB.Scenes.combat = function () {
     const S = { id: 'combat' };
     let P, B, hero, foe, pu, arena, fx, w = 960, h = 540, L = { x0: 0, cell: 0, gy: 0, sc: 1 };
+    let distShown = -1;                      // a distância escrita na tela
     let hudY = 0, hudYT = -9, lastCast = { side: null, t: -9 };          // base dos painéis de vida na tela (para os textos não sumirem atrás deles)
     let bossIntro = false, bossT = 0, letterbox = null;
     let riteFx = null;                       // rito da Vigília (src/game/vigil.js): pavios na tela, fileiras de velas e a descida do anjo
@@ -81,7 +82,7 @@
       arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, biome: P.foe.biome || null, room: P.foe.cave ? P.foe.cave.room : 0, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
-      const mk = (f, side, isHero) => new R.Puppet({ fight: true, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(lookOf(f, isHero), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
+      const mk = (f, side, isHero) => new R.Puppet({ fight: true, lit: { side: arena.lit.side * (side === 'p' ? 1 : -1), rgb: arena.lit.rgb, a: arena.lit.a }, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(lookOf(f, isHero), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
       riteFx = vg ? { wave: vg.wave, of: vg.of, rows: vg.wave - 1, fresh: 1, flame: vg.rite.flame, max: Game.VIGIL.FLAME, hurt: 0, drop: vg.wave === vg.of ? 0 : -1, dawned: false, won: false } : null;
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null, candles: [] };
@@ -99,7 +100,7 @@
       else if (wild) AoB.Audio.ambience({ amb_birds: night || wd.weather === 'rain' ? 0 : 0.3, amb_crickets: night && wd.weather !== 'rain' ? 0.3 : 0, amb_wind: wd.weather === 'wind' ? 0.4 : 0.16, amb_rain: wd.weather === 'rain' ? 0.45 : 0 });
       else if (bossIntro) AoB.Audio.ambience({ amb_crowd: 0.14, amb_wind: 0.12 });
       else AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
-      buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
+      distShown = -1; buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
       pu.p.x = pu.p.px = pu.p.tx = bodyX('p', hf.pos); pu.e.x = pu.e.px = pu.e.tx = bodyX('e', ff.pos); pu.p.y = pu.e.y = L.gy;
       kingArm = null; crownFly = null; mounds.length = 0;
       if (P.foe.king) { pu.e.riseAt(1.15); pu.e.unarmed = true; kingArm = { x: pu.e.x + pu.e.facing * 92 * L.sc, done: {} }; mounds.push({ x: pu.e.x, k: 1.15, t: 0, hold: 1.15 }); AoB.Audio.play('rubble', { vol: 0.7 }); fx.dust(pu.e.x, L.gy, 16); }   // o Rei da Cova sai da cripta, de baixo da terra
@@ -1136,6 +1137,7 @@
       const inCam = () => { c.save(); c.translate(w / 2, L.gy); c.scale(cam.z, cam.z); c.translate(-(w / 2 + pan), -L.gy); };
       inCam();
       arena.draw(c);
+      lightUp(); fx.lights.drawBack(c, L.gy);                       // a luz cai no cenário e no chão, atrás de quem luta
       if (riteFx) R.VigilArt.candleRows(c, w, h, arena.groundY, riteFx.rows, time, riteFx.fresh);
       drawLane(c);
       if (riteFx) {
@@ -1163,7 +1165,7 @@
       camMap.z = cam.z; camMap.pan = pan;
       // o súdito também recebe luz: ele está na frente do Rei e leva os golpes, então precisa ser lido como os dois lutadores
       const lit = minionPup ? order.concat(minionPup) : order;
-      arena.drawFront(c, camMap, disp.candles.length ? lit.concat(disp.candles.map(k => ({ x: candleX(k.side, k.cell), y: L.gy }))) : lit, { y: L.gy - 6, h: Math.max(10, h * 0.034) + 16 });
+      arena.drawFront(c, camMap, disp.candles.length ? lit.concat(disp.candles.map(k => ({ x: candleX(k.side, k.cell), y: L.gy }))) : lit, { y: L.gy - 6, h: Math.max(10, h * 0.034) + 16 }, undefined, fx.lights);
       // a faixa de mundo que cabe na tela (inverso do inCam): os textos de quem está na ponta da pista não saem cortados e, no
       // celular, não sobem para trás dos painéis de vida (a base deles é lida do DOM duas vezes por segundo, não a cada quadro)
       if (time - hudYT > 0.5 && hud.pp) { hudYT = time; const cv = c.canvas.getBoundingClientRect(); hudY = Math.max(hud.pp.root.getBoundingClientRect().bottom, hud.pe.root.getBoundingClientRect().bottom) - cv.top; }
@@ -1171,9 +1173,25 @@
       inCam(); fx.drawWorld(c); fx.drawText(c, { x0: toW(0), x1: toW(w), y0: toWy(hudY + 4) }); c.restore();
       arena.drawWeather(c, W, H);
       fx.drawTop(c, W, H);
-      if (B.p.hp / B.p.d.hpMax < 0.25 && !B.over) { c.globalAlpha = 0.18 + Math.sin(time * 6) * 0.08; const lg = c.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9); lg.addColorStop(0, 'rgba(160,0,0,0)'); lg.addColorStop(1, 'rgba(160,0,0,1)'); c.fillStyle = lg; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
-      hud.dist && (hud.dist.textContent = `Distância ${C().dist(B)}`);
+      if (B.p.hp / B.p.d.hpMax < 0.25 && !B.over) { c.globalAlpha = 0.18 + Math.sin(time * 6) * 0.08; c.drawImage(R.redVignette(), 0, 0, W, H); c.globalAlpha = 1; }
+      // escrever o mesmo texto a cada quadro refazia o layout da página 60 vezes por segundo: só quando o número muda
+      const dn = C().dist(B); if (hud.dist && dn !== distShown) { distShown = dn; hud.dist.textContent = `Distância ${dn}`; }
     };
+    /** Luz do quadro: a arma encantada de cada um, e o que ela faz com os corpos (para que lado a sombra cai e de que
+     *  lado o contorno acende). Um clarão forte vence por um instante: a sombra foge dele e o corpo pega a cor. */
+    function lightUp() {
+      const Q = fx.lights; Q.begin(); Q.level(arena.place === 'crypt' || arena.place === 'cave' ? 1 : arena.L.night); const lt = arena.lit;
+      for (const p of [pu.p, pu.e, minionPup]) {
+        if (!p) continue; if (p.litOf !== lt) { p.litOf = lt; p.lit = { side: lt.side * p.facing, rgb: lt.rgb, a: lt.a }; } const eq = p.equip, E = eq.ench && !p.unarmed && D.enchants[eq.ench];
+        if (E && E.glow) { const t = p.anchor('tip', 1), h0 = p.anchor('hand', 1); Q.steady((t.x + h0.x) / 2, (t.y + h0.y) / 2, 52 * L.sc, R.rgbOf(E.glow), 0.3); }
+        if (p.spell && p.pose.glow > 0.04) { const h1 = p.anchor('hand', 1); Q.steady(h1.x, h1.y, 78 * L.sc, p.spell.c, 0.5 * Math.min(1, p.pose.glow)); }   // conjurando: as mãos iluminam o lugar
+        const s = p.shade || (p.shade = { dx: 0, a: 0.4, rx: 0, ry: 0, k: 0, rgb: '', first: true }), m = p.rim || (p.rim = { dx: 0, dy: 0, a: 0, rgb: '' });
+        arena.shadeAt(p.x, SH); Q.at(p.x, p.y - p.height * 0.55, SF); const f = Math.min(1, SF.fa * 1.6), e = s.first ? 1 : 0.22; s.first = false;
+        s.dx += (SH.dx * (1 - f) + clamp(SF.fx * 1.3, -0.9, 0.9) * f - s.dx) * e; s.a = SH.a;
+        const hot = SF.rgb && f > 0.22; m.a = hot ? Math.min(0.85, 0.3 + f * 0.7) : 0; if (hot) { m.rgb = SF.rgb; m.dx = -Math.sign(SF.fx || -p.facing) * p.facing; m.dy = -0.45; }
+      }
+    }
+    const SH = {}, SF = {};
     function brazierX() { return cellX(0) - L.cell * 0.05; }
     function drawImages(c, p, n) {
       for (let i = 0; i < Math.min(2, n); i++) {

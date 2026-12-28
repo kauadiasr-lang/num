@@ -259,7 +259,8 @@
       this.walkDir = 1; this.dead = false; this.blink = 0; this.champion = !!o.champion; this.statusFx = {};
       this.rise = 1; this.riseDur = 0; this.headOff = null; this.fadeT = 0;   // rise: 1 = inteiro; sai do chão em riseAt(); headOff: cabeça que caiu (loseHead)
       this.unarmed = false; this.crownOff = false;                             // a arma ainda vem voando (drawLoose); a coroa foi arremessada
-      this.fight = !!o.fight; this.emb = []; this.embT = 0; this.spell = null;   // emb: partículas do encantamento da arma; spell: cor do feitiço sendo proferido
+      this.fight = !!o.fight; this.lit = o.lit || null; this.emb = [];   // lit: luz constante do lugar, pintada no corpo (só na luta)
+      this.embT = 0; this.spell = null;   // emb: partículas do encantamento da arma; spell: cor do feitiço sendo proferido
       if (R.Body && R.Body.ready) R.Body.warm(this);                                  // pinta o corpo agora (≈6 ms), não no primeiro quadro da luta
       const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench];   // e a aura da arma encantada, pelo mesmo motivo
       if (E && R.Weapons && R.Weapons.aura) R.Weapons.aura(this.equip.cls === 'fist' ? 'fist' : this.equip.wArt || this.equip.cls, this.equip.wTier, E.glow, this.equip.bone ? this.equip.ench : null);
@@ -377,7 +378,15 @@
       c.restore();
     }
     _shadow(c, P) {
-      const k = clamp(1 + P.oy / 40, 0.5, 1); c.fillStyle = 'rgba(8,5,3,.42)'; c.beginPath(); c.ellipse(0, 1, 40 * k, 6.8 * k, 0, 0, 6.283); c.fill();
+      const k = clamp(1 + P.oy / 40, 0.5, 1), S = this.shade;
+      // S (a luta preenche): { dx: para que lado e quão longe a sombra cai, -1..1 em px de tela; a: força }. A sombra projetada sai dos pés
+      // para o lado oposto da luz; o oval de contato embaixo dos pés encolhe um pouco, senão as duas viravam uma mancha só
+      if (S && R.castShadow) {
+        const d = S.dx * this.facing, len = Math.abs(d);
+        if (len > 0.06) { const L = (62 + 104 * len) * k; c.save(); if (d < 0) c.scale(-1, 1); c.globalAlpha *= Math.min(1, S.a * 1.5) * (1 - len * 0.2); c.drawImage(R.castShadow(), -15, -8.5 * k, L, 19 * k); c.restore(); }
+        const u = Math.min(1, len * 2), w = (40 - 11 * u) * k; c.fillStyle = 'rgba(8,5,3,.38)'; c.beginPath(); c.ellipse(0, 1, w, (6.8 - 1.2 * u) * k, 0, 0, 6.283); c.fill(); return;
+      }
+      c.fillStyle = 'rgba(8,5,3,.42)'; c.beginPath(); c.ellipse(0, 1, 40 * k, 6.8 * k, 0, 0, 6.283); c.fill();
     }
     // Desenho no estilo "Swords and Sandals" visto de perfil: contorno grosso, cores chapadas com uma sombra só, torso em V,
     // membros grossos e afunilados, sandálias com tiras, rosto com expressão. Cada peça de equipamento muda a silhueta.

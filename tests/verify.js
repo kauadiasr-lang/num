@@ -2024,7 +2024,8 @@ section('armas desenhadas', () => {
   ok('_weapon desenha pelo arquivo novo (pelo desenho da peça, que pode não ser o da classe)', /RW && RW\.has\(art, wt\)\) tipX = RW\.draw\(c, art/.test(glad) && /const art = this\.equip\.wArt \|\| cls/.test(glad));
   ok('equipLook leva o id da arma (sem arma: mão nua, sem peça de punho)', /wId: w \? w\.id : null/.test(glad) && /eq\.cls === 'fist' && eq\.wId/.test(body));
   ok('peças de punho nos dois antebraços', /n === 'armB_lo' \|\| n === 'armF_lo'/.test(body) && /rig\.hand : rig\.bhand/.test(body));
-  ok('boot carrega weapons.js depois de hair.js e antes de fx.js', /'src\/render\/hair\.js', 'src\/render\/weapons\.js', 'src\/render\/fx\.js'/.test(boot));
+  const pos = f => boot.indexOf(`'src/render/${f}.js'`), chain = ['hair', 'weapons', 'lights', 'fx', 'arena'].map(pos);
+  ok('boot carrega weapons.js depois de hair.js e antes de fx.js (e as luzes antes dos efeitos que as usam)', chain.every((v, i) => v > 0 && (!i || v > chain[i - 1])), chain.join());
   ok('ícone de item: arma usa o desenho, o resto segue com o ícone de linha', /item\(it, size/.test(ico) && /it\.slot === 'weapon'/.test(ico));
   const ui = ['src/ui/panels.js', 'src/ui/inventory.js', 'src/ui/result.js', 'src/ui/runes.js', 'src/ui/rest.js'].map(src).join('\n');
   ok('loja, bolsa, espólio, runas e banco usam o ícone de item', (ui.match(/Icons\.item\(it|I\(\)\.item\(it/g) || []).length >= 8, (ui.match(/Icons\.item\(it|I\(\)\.item\(it/g) || []).length);
@@ -3501,6 +3502,22 @@ section('Alquimia: Destilaria, elixires, arremessos e quem pode beber', () => {
   ok('o jogo carrega as regras e a tela', boot.includes("'src/game/alchemy.js'") && boot.includes("'src/ui/alchemy.js'") && boot.indexOf("'src/ui/regions.js'") < boot.indexOf("'src/ui/alchemy.js'"));
   ok('o Vale tem a Destilaria e a mancha dá para colher', rd('src/game/regions.js').includes("id: 'still'") && ui.includes('Game.harvestShroom') && ui.includes('AoB.AlchemyUI.open'));
   ok('todo cartão de poção de cura do jogo está marcado como poção', Object.values(D.consumables).every(c => !(c.use && c.use.heal) || c.pocao || /^xp_/.test(c.id)), Object.values(D.consumables).filter(c => c.use && c.use.heal && !c.pocao).map(c => c.id));
+});
+
+section('Gráficos: luzes da luta (docs/GRAFICOS.md)', () => {
+  // o módulo roda aqui com uma tela de mentira: só a conta das luzes importa, não o desenho
+  const vm = require('vm'), draws = [], ctx2d = new Proxy({}, { get: (t, k) => k in t ? t[k] : /Gradient/.test(k) ? () => ({ addColorStop() {} }) : () => {}, set: (t, k, v) => (t[k] = v, true) });
+  const set = { reduceFlash: false }, box = { AoB: { clamp: (v, a, b) => Math.max(a, Math.min(b, v)), bus: { on() {} }, canvas: (w, h) => ({ width: w, height: h, getContext: () => ctx2d }), Settings: { get: k => set[k] } } };
+  box.window = box; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src/render/lights.js'), 'utf8'), box); const R = box.AoB.Render, L = new R.Lights(), c = { globalAlpha: 1, drawImage() { draws.push(c.globalAlpha); } };
+  const pool = L.l.slice(); for (let i = 0; i < 60; i++) L.flash(i, 0, { r: 80, a: 0.9 });
+  ok('60 clarões seguidos reaproveitam as mesmas luzes (nada novo é criado)', L.l.length === pool.length && L.l.every((q, i) => q === pool[i]), L.l.length);
+  L.level(1); const sum = L.l.reduce((a, q) => a + (q.on ? q.p : 0), 0) * L.k; ok('a soma do brilho tem teto, por mais clarões que haja', sum <= 1.41, sum);
+  L.drawBack(c, 0); L.drawFront(c); ok('nenhum carimbo de luz chega a cobrir quem luta (até 85% atrás, até 45% na frente)', draws.length > 0 && draws.every(a => a <= 0.85) && c.globalAlpha === 1, Math.max(...draws));
+  const full = L.k; set.reduceFlash = true; L.level(1); ok('"menos flashes" corta a luz dos clarões pela metade', Math.abs(L.k - full / 2) < 1e-9); set.reduceFlash = false;
+  for (let i = 0; i < 60; i++) L.update(1 / 60); ok('todo clarão se apaga sozinho', L.l.every(q => !q.on) && L.peak() === 0);
+  L.begin(); for (let i = 0; i < 30; i++) L.steady(0, 0, 10, '1,2,3', 0.5); ok('luzes acesas também têm limite', L.ns === L.s.length && L.ns <= 8, L.ns);
+  const o = {}; L.flash(0, 0, { r: 60 }); L.level(1); L.at(40, 0, o); const right = o.fx; L.at(-40, 0, o); ok('a sombra foge do clarão, para o lado oposto', right > 0 && o.fx < 0, [right, o.fx]);
+  ok('cores em qualquer escrita viram a mesma luz', R.rgbOf('#ff8000') === '255,128,0' && R.rgbOf('rgba(1,2,3,.5)') === '1,2,3' && R.rgbOf('9,8,7') === '9,8,7' && R.rgbOf('rgba(255,140,60,') === '255,140,60');
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

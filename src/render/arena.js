@@ -64,7 +64,7 @@
       let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, sc[0]); gr.addColorStop(0.6, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, hz + 4);
       if (L.night > 0.45 && !cloudy) for (let i = 0; i < 110; i++) { x.fillStyle = `rgba(255,255,240,${((0.25 + r.next() * 0.65) * L.night).toFixed(3)})`; const s = r.next() < 0.1 ? 2.2 : 1.3; x.fillRect(r.next() * w, r.next() * hz * 0.72, s, s); }
       // sol ou lua andando pelo céu pela hora; nuvens fechadas escondem o sol, mas a lua ainda vaza
-      const isDay = L.day > 0.5, f = isDay ? clamp((this.time - 6) / 13, 0, 1) : clamp(((this.time + 24 - 19) % 24) / 11, 0, 1);
+      const { day: isDay, f } = this.sun;
       const bx = w * (0.12 + f * 0.76), by = hz * (0.78 - Math.sin(f * Math.PI) * 0.6), br = h * 0.045;
       if (!cloudy || !isDay) {
         const halo = x.createRadialGradient(bx, by, br * 0.6, bx, by, br * (isDay ? 6 : 4.5));
@@ -106,6 +106,7 @@
       const wl = x.createLinearGradient(0, gy - h * 0.1, 0, gy); wl.addColorStop(0, T.wall[0]); wl.addColorStop(1, T.wall[1]); x.fillStyle = wl; x.fillRect(0, gy - h * 0.1, w, h * 0.1);
       x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, gy - h * 0.1, w, 3); x.fillStyle = 'rgba(255,230,180,.22)'; x.fillRect(0, gy - h * 0.1 + 3, w, 2);
       const bw = w / 18; for (let i = 0; i < 18; i++) { x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(i * bw, gy - h * 0.1 + 6, 1.5, h * 0.1 - 6); }
+      if (this.torchLit > 0.22) for (const tx of TORCH_X) this._firePool(x, tx * w, gy - h * 0.14, h * 0.2, this.torchLit);
       // suportes das tochas no muro (o fogo é desenhado vivo)
       for (const tx of TORCH_X) {   // arandela de ferro: haste curva saindo do muro e uma cuia (o fogo é desenhado vivo)
         const ax = tx * w, ay = gy - h * 0.125; x.strokeStyle = '#1a120d'; x.lineWidth = 3; x.beginPath(); x.moveTo(ax, ay + h * 0.05); x.quadraticCurveTo(ax, ay + h * 0.012, ax, ay + 4); x.stroke(); x.lineWidth = 1;
@@ -427,6 +428,43 @@
     /** Quanto a vela i está acesa: apagadas na abertura, reacendem uma a uma (de fora para dentro) em ~1,6 s. */
     _candleOn(i) { const order = [0, 7, 1, 6, 2, 5, 3, 4].indexOf(i); return clamp((this.t - 0.5 - order * 0.14) / 0.25, 0, 1); }
 
+    /** Sol ou lua agora: f = 0 (nascendo, à esquerda) a 1 (se pondo, à direita), x na tela (0..1), low = quão baixo, k = quanto passa pelas
+     *  nuvens. O desenho do céu, a sombra e o contorno dos corpos leem daqui, então nunca discordam. */
+    get sun() {
+      const key = this.time + '|' + this.weather; if (this._sun && this._sun.key === key) return this._sun; const day = this.L.day > 0.5;
+      const f = day ? clamp((this.time - 6) / 13, 0, 1) : clamp(((this.time + 24 - 19) % 24) / 11, 0, 1);
+      return (this._sun = { key, day, f, x: 0.12 + f * 0.76, low: 1 - Math.sin(f * Math.PI), k: this.weather === 'rain' || this.weather === 'cloud' ? 0.35 : 1 });
+    }
+    /** De onde vem a luz em x (px da arena): out = { dx: para que lado cai a sombra (−1..1, com o comprimento), a: força da sombra,
+     *  rx, ry: direção DA luz para o contorno do corpo, k: força do contorno, rgb: cor }. Sol ou lua ao ar livre; tochas, postes, velas
+     *  e a bacia do templo onde elas mandam. Só conta posições já conhecidas: não cria nada. */
+    shadeAt(x, out) {
+      const w = this.w, L = this.L, S = this.sun, lit = this.torchLit, P = this.place; let sx = 0, sw = 0;
+      const lamp = (lx, k, reach) => { const d = x - lx, f = k / (1 + (d / reach) * (d / reach)); sx += clamp(d / (w * 0.12), -1, 1) * f; sw += f; };
+      out.ry = -0.45;
+      if (P === 'crypt') { if (this._candles) for (const cd of this._candles) lamp(cd.x, this._candleOn(cd.i), w * 0.12); out.rgb = '255,120,96'; out.k = 0.42; }
+      else if (P === 'cave') { if (this._caveTorch) for (const tc of this._caveTorch) lamp(tc.x, 1, w * 0.18); out.rgb = '255,164,84'; out.k = 0.46; }
+      else if (P === 'temple' && L.night > 0.3) { if (this._basin) lamp(this._basin.x, 1, w * 0.3); out.rgb = '255,232,170'; out.k = 0.4; }
+      else if (lit > 0.22 && P === 'street' && this._lamps) { for (const lx of this._lamps) lamp(lx, 1, w * 0.14); out.rgb = '255,178,96'; out.k = 0.46 * lit; }
+      else if (lit > 0.22 && !P) { for (const tx of TORCH_X) lamp(tx * w, 1, w * 0.09); out.rgb = '255,170,88'; out.k = 0.46 * lit; }
+      if (sw > 0) { const v = clamp(sx / sw * 1.5, -1, 1); out.dx = v * 0.62; out.a = 0.55; out.rx = -(v || 0.4); return out; }
+      // sol e lua: longe demais para mudar com o passo, então a sombra dos dois cai para o mesmo lado; baixa no céu, sombra comprida
+      const side = clamp((0.5 - S.x) * 2.2, -1, 1); out.dx = side * (0.3 + 0.6 * S.low); out.a = 0.5 * S.k * (0.55 + 0.45 * L.day); out.rx = -(Math.abs(side) < 0.25 ? Math.sign(side || 1) * 0.25 : side);
+      out.rgb = L.night > 0.5 ? '176,200,255' : L.dusk > 0.3 ? '255,190,124' : '255,244,212'; out.k = (L.night > 0.5 ? 0.34 : 0.46) * S.k; return out;
+    }
+    /** A luz de um fogo no muro e no chão, pintada junto com o cenário: ela não sai do lugar, então não custa nada por quadro. */
+    _firePool(x, fx, fy, r, k) {
+      const d = R.lightDisc('255,158,72'), gy = this.groundY; x.save(); x.globalAlpha = 0.5 * k; x.drawImage(d, fx - r * 1.25, fy - r, r * 2.5, r * 2); x.globalAlpha = 0.34 * k; x.drawImage(d, fx - r * 0.5, fy - r * 0.5, r, r); x.restore();
+    }
+    /** Luz constante sobre os corpos (contorno pintado, src/render/body.js): lado de onde ela vem na tela, cor e força. Muda só quando a
+     *  hora muda (amanhecer da Vigília). À noite a cor é a do fogo mais perto do meio; o lado segue a lua, para os dois lutadores
+     *  terem a mesma luz. */
+    get lit() {
+      const k = this.time + '|' + this.weather; if (this._lit && this._lit.k0 === k) return this._lit;
+      const o = this.shadeAt(this.w ? this.w * 0.5 : 0, {});
+      return (this._lit = { k0: k, side: this.place === 'cave' || this.place === 'crypt' ? -1 : this.sun.f < 0.5 ? -1 : 1, rgb: o.rgb, a: Math.round(Math.min(0.62, o.k * 1.25) * 20) / 20 });
+    }
+
     update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); if (this._old && (this._old.a -= dt / 2.2) <= 0) this._old = null; }
     /** O Amanhecer da Vigília: o dia nasce no meio da luta. O cenário é repintado na hora da manhã e a noite antiga se apaga por
      *  cima, em pouco mais de dois segundos. Debaixo da terra (cripta, covil) não há céu: fica só o clarão da cena. */
@@ -501,7 +539,7 @@
     /** Depois dos lutadores, em espaço de TELA: a noite com buracos de luz (tochas, braseiros, quem luta), o tom quente do fogo e a
      *  vinheta das bordas — tudo numa camada só. cam = { toS(x,y)→[sx,sy], z } converte da arena para a tela; lights = [{x,y}];
      *  strip = faixa da pista { y, h } (informação de jogo: nunca some no escuro). */
-    drawFront(c, cam, lights, strip, vignette = 0.45) {
+    drawFront(c, cam, lights, strip, vignette = 0.45, FL = null) {
       const o = this._old, mix = (a, b) => a + (b - a) * o.a;          // no amanhecer a luz também troca aos poucos
       const L = o ? { night: mix(this.L.night, o.L.night), day: mix(this.L.day, o.L.day), dusk: mix(this.L.dusk, o.L.dusk), dawn: mix(this.L.dawn, o.L.dawn) } : this.L;
       const w = this.w, h = this.h, gy = this.groundY, D = this.dark, lit = this.torchLit, z = cam.z || 1;
@@ -525,7 +563,9 @@
           if (lights) for (const p of lights) { const [sx, sy] = cam.toS(p.x, p.y - h * 0.12); D.hole(sx, sy, h * 0.3 * z, 0.62); }
           D.hole(w * 0.5, h * 0.05, h * 0.5, L.night * 0.25 * (this.weather === 'clear' ? 1 : 0.3));   // luar de cima
         }
-        D.draw(c);
+        // clarão de golpe ou feitiço: a noite inteira cede um pouco enquanto ele dura (só a transparência do carimbo muda). Abrir um buraco por
+        // clarão obrigava a repintar a camada da noite e dobrava o trabalho do quadro numa luta cheia de feitiços (docs/GRAFICOS.md)
+        const ga = c.globalAlpha; if (FL) c.globalAlpha = ga * (1 - 0.42 * Math.min(1, FL.peak())); D.draw(c); c.globalAlpha = ga;
       }
       if (L.dusk > 0.05) { c.fillStyle = `rgba(255,${L.dawn > L.dusk * 0.9 ? 150 : 118},70,${(L.dusk * 0.12).toFixed(3)})`; c.fillRect(0, 0, w, h); }
       if (this.corrupt) { c.fillStyle = 'rgba(60,18,84,.14)'; c.fillRect(0, 0, w, h); }

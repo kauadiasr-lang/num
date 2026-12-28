@@ -242,12 +242,14 @@
    *  gear = {kind, tb}: a roupa/armadura é "assada" no atlas, peça por peça, DENTRO da silhueta de cada peça do desenho — por isso ela encaixa em qualquer pose
    *  e não custa nenhum desenho extra por quadro. */
   const gk = p => (p ? p.look + p.t : '-');               // luva/calça/bota na chave do atlas: cada combinação é um atlas pintado
-  Body.atlas = function (sx, skin, cloth, lvl, gear) {
-    const key = sx + skin + cloth + (gear ? gear.kind + gear.tb + gk(gear.hands) + gk(gear.legs) + gk(gear.feet) : ''); let e = cache.get(key);
+  // lit (só na luta): { side: −1|1 no quadro do boneco, rgb, a }: a luz constante do lugar já vem pintada na beirada de cada peça, sem custo por quadro
+  Body.atlas = function (sx, skin, cloth, lvl, gear, lit) {
+    const key = sx + skin + cloth + (gear ? gear.kind + gear.tb + gk(gear.hands) + gk(gear.legs) + gk(gear.feet) : '') + (lit ? '|' + lit.side + lit.rgb + lit.a : ''); let e = cache.get(key);
     if (!e) {
       const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = AoB.canvas(w, h), t = cv.getContext('2d');
       for (const k of [tinted(S, skin, S.skin, w, h), tinted(S, cloth, S.cloth, w, h), gear ? bake(S, sx, gear, cloth) : null]) if (k) { t.drawImage(k, 0, 0); free(k); }
       t.drawImage(S.ink, 0, 0);
+      if (lit && lit.a > 0.04) { t.globalAlpha = lit.a; t.globalCompositeOperation = 'screen'; t.drawImage(Body.rim(sx, lit.side, lit.rgb), 0, 0, w, h); t.globalAlpha = 1; t.globalCompositeOperation = 'source-over'; }
       const tp = S.meta.parts.torso; e = [cv]; cv._mip0 = cv; e.px = tp.x + tp.w / 2; e.py = tp.y + tp.h / 2; cache.set(key, e);
       if (cache.size > 20) { const old = cache.keys().next().value; cache.get(old).forEach(free); cache.delete(old); }   // no máximo ~20 atlas pintados (≈2,6 MB cada, com as versões menores)
     }
@@ -258,10 +260,54 @@
     return e[lvl];
   };
 
+  // ---------- luz de contorno ----------
+  // O Canvas 2D não tem "normal map" (relevo que reage à luz pixel a pixel). O equivalente que cabe aqui: duas máscaras prontas por
+  // corpo, a beirada esquerda e a direita de cada peça, na cor da luz. A luz constante (sol, lua, fogo) é pintada uma vez no
+  // corpo (Body.atlas, lit); num clarão, enquanto ele dura, é um carimbo por membro do lado que a luz bate (o giro do braço conta). Banda dura e estreita, com o traço do desenho por cima: continua cor chapada, como o rascunho.
+  // Meia resolução (a faixa tem ~3 px na tela) e no máximo RIM_MAX guardadas (≈0,5 MB cada).
+  const rims = new Map(), RIM_MAX = 14;
+  AoB.bus.on('gfx-reset', () => rims.clear());
+  const TONES = [[255, 196, 120], [255, 120, 60], [176, 204, 255], [140, 226, 130], [186, 120, 255], [255, 246, 220], [255, 70, 70]], toneOf = new Map();
+  /** A cor do clarão cai no tom mais próximo da lista: cada tom novo custa uma pintura, então são poucos e já prontos na segunda vez. */
+  function tone(rgb) {
+    let v = toneOf.get(rgb); if (v) return v; const p = rgb.split(',').map(Number); let bd = 1e9;
+    for (const t of TONES) { const d = (t[0] - p[0]) ** 2 + (t[1] - p[1]) ** 2 + (t[2] - p[2]) ** 2; if (d < bd) { bd = d; v = t.join(); } } if (toneOf.size > 200) toneOf.clear(); toneOf.set(rgb, v); return v;
+  }
+  const maskOf = (sx, side) => {
+    const key = sx + side + 'm'; let cv = rims.get(key); if (cv) return cv;
+    const S = Body.sets[sx], [w, h] = S.meta.atlas, W = Math.round(w / 2), H = Math.round(h / 2); cv = AoB.canvas(W, H);
+    const t = cv.getContext('2d'), sil = AoB.canvas(W, H), q = sil.getContext('2d'), band = AoB.canvas(W, H), b = band.getContext('2d');
+    q.drawImage(S.skin, 0, 0, W, H); q.drawImage(S.cloth, 0, 0, W, H); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#fff'; q.fillRect(0, 0, W, H);
+    for (const [px, a] of [[9, 0.34], [4.5, 0.66]]) {          // uma faixa larga e fraca e uma estreita e forte
+      b.clearRect(0, 0, W, H);
+      for (const n of ORDER) {                                   // peça por peça: a vizinha no atlas não pode apagar a beirada desta
+        const p = S.meta.parts[n], x = p.x / 2, y = p.y / 2, pw = p.w / 2, ph = p.h / 2; b.save(); b.beginPath(); b.rect(x, y, pw, ph); b.clip();
+        b.drawImage(sil, x, y, pw, ph, x, y, pw, ph); b.globalCompositeOperation = 'destination-out'; b.drawImage(sil, x, y, pw, ph, x - side * px, y + px * 0.35, pw, ph); b.restore();
+      }
+      t.globalAlpha = a; t.drawImage(band, 0, 0);
+    }
+    t.globalAlpha = 1; t.globalCompositeOperation = 'destination-out'; t.drawImage(S.ink, 0, 0, W, H);   // o traço preto do desenho não acende
+    free(sil); free(band); rims.set(key, cv); return cv;
+  };
+  Body.rim = function (sx, side, rgb) {
+    const key = sx + side + rgb; let cv = rims.get(key); if (cv) return cv; const m = maskOf(sx, side);
+    cv = AoB.canvas(m.width, m.height); const t = cv.getContext('2d'); t.drawImage(m, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = `rgb(${rgb})`; t.fillRect(0, 0, m.width, m.height);
+    if (rims.size >= RIM_MAX) for (const [k, old] of rims) if (!k.endsWith('m')) { free(old); rims.delete(k); break; }      // as máscaras ficam; sai a cor mais antiga
+    rims.set(key, cv); return cv;
+  };
+  /** Carimba a luz de contorno numa peça. L = { dx, dy (de onde a luz vem, no quadro do boneco), a, rgb }. */
+  function rimPart(c, S, sx, T, name, L) {
+    const t = T[name], lx = (L.dx * Math.cos(t.a) + L.dy * Math.sin(t.a)) * Math.sign(t.sx || 1), a = L.a * Math.min(1, Math.abs(lx) * 1.15); if (a < 0.04) return;
+    const cv = Body.rim(sx, lx > 0 ? 1 : -1, tone(L.rgb)), p = S.meta.parts[name], pv = S.meta.joints[PIV[name]], a0 = c.globalAlpha, op = c.globalCompositeOperation;
+    c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U * (t.sx || 1), U * (t.sy || 1)); c.globalAlpha = a0 * a; c.globalCompositeOperation = 'screen';
+    c.drawImage(cv, p.x / 2, p.y / 2, p.w / 2, p.h / 2, p.ox - pv[0], p.oy - pv[1], p.w, p.h); c.restore(); c.globalAlpha = a0; c.globalCompositeOperation = op;
+  }
+
   /** Pinta o corpo de um lutador antes do primeiro desenho (evita um engasgo no primeiro quadro da cena). */
   Body.warm = function (pup) {
     const lk = pup.look || {}, sx = Body.keyOf(pup);
-    const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, Body.gearOf(eq));
+    const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, Body.gearOf(eq), pup.lit);
+    if (pup.lit) for (const s of [-1, 1]) Body.rim(sx, s, tone('255,196,120'));                                      // e o contorno do clarão de um golpe comum, dos dois lados
   };
 
   // ---------- pose → esqueleto ----------
@@ -631,13 +677,13 @@
       const skin = lk.skin || R.SKIN0[o] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c';
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
-      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq)), rig = Body.solve(this, P, sx), T = rig.T, wx = Body.wxOf(this);
+      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq), this.lit), rig = Body.solve(this, P, sx), T = rig.T, wx = Body.wxOf(this);
       const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body, atlas, lvl };
       // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
       // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
       c.save(); c.scale(wx, 1);
       // _only/_skip: montado, a perna de longe sai antes do corpo do bicho e o resto depois (src/render/mount.js, puppetPart)
-      const only = this._only, skip = this._skip;
+      const only = this._only, skip = this._skip, rim = this.rim && this.rim.a > 0.04 ? this.rim : null;   // rim: a luta diz de onde vem a luz
       for (const n of ORDER) {
         if ((only && !only.includes(n)) || (skip && skip.includes(n))) continue;
         if (n === 'armF_up') this._backArt(c, ctx);
@@ -653,7 +699,7 @@
           c.beginPath(); c.ellipse(NECK_CUT[0], NECK_CUT[1], 2, 1.1, 0, 0, 6.283); c.fillStyle = '#e6dcc2'; c.fill(); c.lineWidth = 0.7; c.stroke(); c.restore(); continue;
         }
         if (n === 'head') this._boneCrownArt(c, ctx, 'back');  // os dedos de trás ficam atrás da cabeça e da crista
-        part(c, S, atlas, lvl, T, n);
+        part(c, S, atlas, lvl, T, n); if (rim && n !== 'head') rimPart(c, S, sx, T, n, rim);
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
         if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons && !this.unarmed) {
           const E = eq.ench && AoB.Data.enchants && AoB.Data.enchants[eq.ench];
@@ -661,7 +707,7 @@
           if (w && n === 'armB_lo') { w.x *= wx; this._auraW = w; }
         }
         if (n === 'torso') this._torsoGear(c, ctx);
-        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); if (this.look.mask) this._mask(c, ctx); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (this.look.leaf) this._leafCrown(c, ctx); if (this.look.shade) this._wisps(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
+        else if (n === 'head') { this._faceArt(c, ctx, 'faces'); if (rim) rimPart(c, S, sx, T, n, rim); if (this.look.mask) this._mask(c, ctx); this._headGear(c, ctx, P); if (this.look.halo) this._halo(c, ctx); if (this.look.leaf) this._leafCrown(c, ctx); if (this.look.shade) this._wisps(c, ctx); if (eq.shield) { const h = rig.bhand; this._shieldArt(c, h.x + 6, h.y - 4, ctx, P); } }
         else if (n === 'armB_up') this._armGear(c, ctx);
       }
       c.restore();
@@ -824,7 +870,7 @@
       const eq = this.equip, lk = this.look, sx = Body.keyOf(this), S = Body.sets[sx], pv = S.meta.joints[PIV.head], hp = S.meta.parts.head, sk = SKULL[sx];
       const skin = lk.skin || R.SKIN0[this.origin] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c', tb = clamp(eq.bodyTier, 0, 4);
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;
-      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq)), T = { head: { x: (pv[0] - hp.ox - sk[0]) * U, y: (pv[1] - hp.oy - sk[1]) * U, a: 0 } };
+      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq), this.lit), T = { head: { x: (pv[0] - hp.ox - sk[0]) * U, y: (pv[1] - hp.oy - sk[1]) * U, a: 0 } };
       const ctx = { skin, hair, tint, plume, mt: METAL[tb], mtd: METAL_D[tb], tb, sx, fe: sx === 'f', S, J: S.meta.joints, T, org: this.origin, kind: eq.body, atlas, lvl };
       this._boneCrownArt(c, ctx, 'back'); part(c, S, atlas, lvl, T, 'head'); this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, { lean: 0 });
       return true;
