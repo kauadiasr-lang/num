@@ -161,3 +161,19 @@ Nenhum som novo e nenhuma síntese: as gravações já eram boas, o defeito era 
 | pico na saída (1,0 distorce) | 0,86 | 0,89 |
 
 Vozes ao mesmo tempo numa troca de golpes: 6 de 24. Por isso não há prioridade nem "roubo" de vozes: não traria ganho.
+
+## 7. Validação final
+
+Celular lento simulado (844×390, processador 4× mais lento, **sem placa de vídeo**), resolução travada em 1,5, versões intercaladas:
+
+| luta | quadro antes → depois | código antes → depois |
+|---|---|---|
+| de dia | 53,1 → 40,4 ms (2 rodadas) | 4,2 → 4,0 ms |
+| à noite | 55,7 → 46,1 ms (5 rodadas) | 4,8 → 5,0 ms |
+| golpes sem parar | 59,2 → 47,0 ms (2 rodadas; uma leitura de 138 ms do original foi descartada) | 5,6 → 5,4 ms |
+
+Com a resolução livre (seção 5), a luta de golpes chega a cerca de 30 ms. O código cabe com folga nos 16,6 ms; os 60 quadros por segundo só dá para confirmar num aparelho com placa de vídeo.
+
+- `node tests/verify.js`: 2343 verificações, 0 falhas.
+- `tests/walk.mjs` em três partes, computador e celular: 0 falhas.
+- `tests/bots.js`: os bots hábil e médio completam a campanha nos quatro estilos. Nenhum arquivo de `src/game` ou `src/data` mudou, então o balanceamento é o mesmo.
