@@ -101,7 +101,7 @@
     charge: (t) => { const s = Math.sin(t * 38) * 0.9; return { lean: -0.2, crouch: 4, fx: -9 + s * 0.3, fy: -26, wa: -2.35, bx: -3, by: -22, glow: 0.7 + Math.sin(t * 12) * 0.3, shake: 1.2, stance: 16 }; },
     cast: (t) => { const k = clamp(t / 0.55, 0, 1), s = Math.sin(k * Math.PI); return { lean: -0.05 + 0.15 * k, fx: 15 + 6 * k, fy: -24 * s + 4 * k, bx: 9 + 5 * k, by: -26 * s + 6 * k, wa: -1.2 + 1.1 * k, glow: s, crouch: 1.5 * (1 - k) }; },
     victory: (t) => { const b = Math.abs(Math.sin(t * 4)); return { lean: -0.06, fx: 8, fy: -34, bx: 4, by: -30, wa: -1.4, oy: -b * 2.5, tilt: -0.08 }; },
-    dead: (t) => { const k = easeOutCubic(clamp(t / 0.75, 0, 1)); return { rot: -1.52 * k, oy: 9 * k, ox: -10 * k, lean: 0, fx: 4, fy: 20, bx: 4, by: 20, wa: 1.2, crouch: 5 * k, tilt: -0.3 * k }; },
+    dead: (t, _k, o) => { const k = easeOutCubic(clamp(t / 0.75, 0, 1)), d = o && o.fwd ? -1 : 1; return { rot: -1.52 * k * d, oy: 9 * k, ox: -10 * k * d, lean: 0, fx: 4, fy: 20, bx: 4, by: 20, wa: 1.2, crouch: 5 * k, tilt: -0.3 * k }; },
   };
 
   // ---------- ataques: arco de 3 fases — antecipação (recua), golpe (chega), recuperação. hitAt = fração em que a arma encontra o alvo ----------
@@ -282,7 +282,7 @@
       this.px = this.x; this.t += dt; this.stT += dt;
       if (this.riseDur) { this.rise = Math.min(1, this.rise + dt / this.riseDur); if (this.rise >= 1) this.riseDur = 0; }
       if (this.headOff) this._headStep(dt);
-      if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / 0.11);
+      if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / (this.mixDur || 0.11));      // mixDur: quem se levanta da morte não salta de pé (ltzfight.js)
       // driven = quem move é a cena (a praça anda em velocidade constante); sem isso o boneco desliza até tx e volta sozinho ao repouso
       if (!this.driven) {
         const dx = this.tx - this.x; this.x += Math.abs(dx) < 0.3 ? dx : dx * Math.min(1, dt * 9);
@@ -300,7 +300,7 @@
       // pose-alvo
       let tgt;
       if (this.state === 'swing' && this.swing) tgt = this.swing.K.f(clamp(this.stT / this.swing.dur, 0, 1));
-      else { const fn = POSE[this.state] || POSE.idle, o = { dir: this.walkDir, cls: this.equip.cls, fight: this.fight, gait: this.gait || 0 }; tgt = fn(this.stT, 0, o); if (this.state === 'idle' || this.state === 'hold' || this.state === 'guard' || this.state === 'charge' || this.state === 'stun' || this.state === 'walk' || this.state === 'ride') tgt = fn(this.t, 0, o); }
+      else { const fn = POSE[this.state] || POSE.idle, o = { dir: this.walkDir, cls: this.equip.cls, fight: this.fight, gait: this.gait || 0, fwd: this.fallFwd }; tgt = fn(this.stT, 0, o); if (this.state === 'idle' || this.state === 'hold' || this.state === 'guard' || this.state === 'charge' || this.state === 'stun' || this.state === 'walk' || this.state === 'ride') tgt = fn(this.t, 0, o); }
       const P = Object.assign({}, BASE, tgt), m = easeOutCubic(this.mix), out = this.pose;
       for (const key in BASE) out[key] = lerp(this.from[key] === undefined ? BASE[key] : this.from[key], P[key], m);
       // a fase da caminhada precisa continuar de onde estava (não pode interpolar)
@@ -378,6 +378,8 @@
       c.restore();
     }
     _shadow(c, P) {
+      // caído: a mancha estica e vai para baixo do corpo inteiro (antes ficava sozinha onde os pés estavam)
+      if (this.dead && Math.abs(P.rot) > 0.2) { const q = Math.min(1, Math.abs(P.rot) / 1.5), d = P.rot > 0 ? 1 : -1; c.fillStyle = 'rgba(8,5,3,.42)'; c.beginPath(); c.ellipse(d * 66 * q, 3, 40 + 44 * q, 6.8 + 1.6 * q, 0, 0, 6.283); c.fill(); return; }
       const k = clamp(1 + P.oy / 40, 0.5, 1), S = this.shade;
       // S (a luta preenche): { dx: para que lado e quão longe a sombra cai, -1..1 em px de tela; a: força }. A sombra projetada sai dos pés
       // para o lado oposto da luz; o oval de contato embaixo dos pés encolhe um pouco, senão as duas viravam uma mancha só

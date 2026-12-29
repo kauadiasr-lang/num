@@ -1101,7 +1101,7 @@ section('avisos primeira vez', () => {
   ok('tabela existe e tem os avisos da praça, estrada e luta', ids.length >= 20 && ['move', 'npc', 'night', 'road', 'combat_range', 'combat_telegraph', 'loot'].every(i => T[i]), ids.length);
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inputSrc = read('src/core/input.js'), actions = new Set(eval(inputSrc.match(/const ACTIONS = (\[[^\]]*\])/)[1]));
-  const allSrc = ['src/ui/dawn.js', 'src/scenes/heaven.js', 'src/scenes/skycity.js', 'src/scenes/angelfight.js', 'src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/ui/alchemy.js', 'src/ui/cityquests.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
+  const allSrc = ['src/ui/dawn.js', 'src/scenes/heaven.js', 'src/scenes/skycity.js', 'src/scenes/angelfight.js', 'src/scenes/ltzfight.js', 'src/scenes/plaza.js', 'src/scenes/road.js', 'src/scenes/unlock.js', 'src/ui/unlocks.js', 'src/scenes/forest.js', 'src/scenes/cave.js', 'src/scenes/region.js', 'src/ui/regions.js', 'src/ui/alchemy.js', 'src/ui/cityquests.js', 'src/scenes/combat.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/ui/result.js', 'src/ui/side.js', 'src/ui/sheet.js', 'src/ui/worldmap.js', 'src/scenes/ride.js'].map(read).join('\n');
   const jsUnder = d => fs.readdirSync(path.join(__dirname, '..', d)).filter(f => f.endsWith('.js')).map(f => read(d + '/' + f)).join('\n');
   const pages = new Set([...['src/ui', 'src/scenes', 'src/game'].map(jsUnder).join('\n').matchAll(/(?:Guide\.page|guidePage)\(\{ id: '([a-z]+)'/g)].map(m => m[1]));
   const VARS = new Set(['n', 'city', 'weapons', 'res', 'how', 'rule']);       // o que quem chama preenche (o resto vira tecla)
@@ -3607,7 +3607,7 @@ section('Gráficos: planos do cenário e plateia (docs/GRAFICOS.md)', () => {
   ok('nenhum plano descobre a borda, nem com a câmera no extremo (5 lugares)', bare === 0, bare); ok('os planos vão do mais longe ao mais perto', back === 0, back);
   ok('a arena pinta bem menos que as duas telas cheias de antes', area < 1.45, area.toFixed(2)); ok('só parte da plateia é viva (o resto está pintado no degrau)', fans > 15 && fans < 90, fans);
   const ar = src('src/render/arena.js'), sc = src('src/scenes/combat.js');
-  ok('com "reduzir movimento" os planos andam juntos (sem paralaxe)', /arena\.draw\(c, 1, AoB\.Settings\.get\('reduceMotion'\) \? 0 : pan\)/.test(sc));
+  ok('com "reduzir movimento" os planos andam juntos (sem paralaxe)', /panNow = AoB\.Settings\.get\('reduceMotion'\) \? 0 : pan;\s+arena\.draw\(c, 1, panNow\)/.test(sc));
   ok('a beira da estrada não tem luz de tocha (não há tochas lá)', /get torchLit\(\) \{ if \([^)]*this\.place === 'road'/.test(ar));
 });
 
@@ -3800,6 +3800,9 @@ section('MARLENIOLTZ I: as armas dos quatro, movidas pela mente (src/game/ltz.js
     B.round = T.list.martelo.back; start(B); ok('e a devolvida volta depois de um tempo', T.list.martelo.state === 'float'); }
   { const B = mkB(mk()); arm(B, ['martelo']); B.addStatus(B.e, 'stun', 1, { src: B.p }); const hp = B.p.hp; start(B); ok('atordoar derruba as armas antes do golpe', B.p.hp === hp && W.every(id => B.blades.list[id].state === 'down')); }
   { const B = mkB(mk()), hit = () => rule.onTakeHit({ B, f: B.e, a: B.p, o: {}, dmg: 100 }); const r1 = hit(), r2 = hit(); B.round += L.SHIELD_CD; ok('o Escudo do II apara um golpe e leva três rodadas para voltar', r1 === 50 && r2 === 100 && hit() === 50); }
+  // o empurrão joga mesmo para longe (a dica prometia e nada movia o herói), e a segunda metade é avisada uma vez só
+  { let far = 0, n = 0; for (let i = 1; i < 12; i++) { const B = mkB(mk(), i); B.p.pos = 4; B.e.pos = 6; B.hit(B.e, B.p, D.skills.lt_empurra, { heavy: false }); n++; if (B.p.pos === 4 - L.PUSH) far++; } ok('o Empurrão da Mente joga três casas para trás', far === n, [far, n]); }
+  { const B = mkB(mk()); B.e.hp = Math.round(B.e.d.hpMax * 0.5); const a = start(B).filter(e => e.what === 'stage').length, b = start(B).filter(e => e.what === 'stage').length; ok('a segunda metade avisa uma vez', a === 1 && b === 0, [a, b]); }
   // a volta da morte: uma vez
   { const B = mkB(mk()), e = B.e; B.turnOf = 'p'; B.dealDamage(B.p, e, 9e6, { src: 'teste' }); e.hp = Math.min(e.hp, 5); B.blades.shield = 99; for (let i = 0; i < 6 && !B.blades.again; i++) { e.hp = 5; B.dealDamage(B.p, e, 9e6, { src: 'teste' }); } const up = e.hp / e.d.hpMax; e.hp = 5; for (let i = 0; i < 6 && e.hp > 0; i++) B.dealDamage(B.p, e, 9e6, { src: 'teste' }); ok('ele cai, volta da morte uma vez, e só uma', B.blades.again && up > 0.25 && up < 0.4 && e.hp <= 0, [up, e.hp]); }
   { const B = mkB(mk()); let same = 0; for (let i = 0; i < 40; i++) { const m = B.blades.mind, o = B.out.length; G.AI.choose(B, B.e); if (B.blades.mind === m && B.out.length === o) same++; } ok('escolher não mexe na luta (o jogador com Olhos da Vigília vê o plano antes)', same === 40, same); }

@@ -1164,6 +1164,38 @@ const STEPS = [
     // descer voando em outra cidade
     await at(4060, 'view'); await p.evaluate(() => [...document.querySelectorAll('.sky-list .btn--primary')].pop().click()); await t.scene('plaza', 12000); t.check('desceu voando em outra cidade', await p.evaluate(() => window.__st.world.city !== 'porto'));
   }],
+  ['marlenioltz', async (p, t) => {
+    // O líder do Coliseu (src/game/ltz.js, src/scenes/ltzfight.js): o cartão abre depois dos quatro, as armas saem da mão deles, a cena
+    // mostra a cada turno o mesmo que a regra (arma por arma), ele cai, volta uma vez, e o prêmio flutua ao lado do herói na luta seguinte
+    await newRun(p, { level: 40, time: 12, city: 'porto' });
+    await p.evaluate(() => { const st = window.__st, h = st.hero; h.lineage = 'luz'; h.dawned = 1; h.look.wings = 'cova_aurora'; h.equipment.weapon = 'ca_w_sword_4'; h.grace = { s: 'in', who: AoB.Game.graceCast(st) }; h.colis = { n: 4 }; });
+    await p.evaluate(() => AoB.Engine.go('skycity', { state: window.__st, slot: 1, at: 2760 }, { instant: true })); await t.scene('skycity', 9000); await p.waitForTimeout(700); await closeTips(p);
+    await p.evaluate(() => AoB.qaSky.go('colis')); await p.waitForTimeout(600); await p.evaluate(() => document.querySelector('.sky-foe--lead').scrollIntoView({ block: 'end' })); await t.layout('Coliseu/líder'); await t.shot('ltz_cartao');
+    t.check('o cartão do líder diz a resposta de cada arma', await p.locator('.sky-foe--lead.is-next .sky-answer').count() === 4);
+    await p.locator('.sky-foe--lead .btn').click(); await t.scene('combat', 14000); await p.waitForTimeout(300);
+    t.check('na entrada as armas estão com os donos, na arquibancada', await p.evaluate(() => Object.values(__aob.combat.ag.qa.W).every(w => w.state === 'home') && __aob.combat.ag.qa.stand.length === 4));
+    await p.waitForSelector('.cb-cry', { timeout: 9000 }).catch(() => {}); await p.waitForTimeout(400); await t.shot('ltz_fala'); t.check('ele fala antes da luta', await p.locator('.cb-cry').count() === 1);
+    await p.waitForFunction(() => __aob.combat.phase === 'input', null, { timeout: 25000 }); await p.waitForTimeout(400); await closeTips(p); await t.layout('líder/luta'); await t.shot('ltz_flutua');
+    await p.evaluate(() => {
+      const G = AoB.Game, log = window.__ltz = { bad: [], turns: 0, aims: 0, breaks: 0, again: false, win: null }; let n = 0;
+      const iv = setInterval(() => {
+        const c = window.__aob.combat; if (!c || !c.B || !c.ag) return clearInterval(iv); const B = c.B; if (B.over) { AoB.Engine.timeScale = 1; log.win = B.result; return clearInterval(iv); }
+        AoB.Engine.timeScale = 4; for (const b of document.querySelectorAll('.coach button')) if (!/Guia/.test(b.textContent)) b.click(); if (c.phase !== 'input') return;
+        const Q = c.ag.qa, T = B.blades, note = w => { if (log.bad.length < 6) log.bad.push(`${w} (rodada ${B.round})`); }; log.turns++; log.breaks = T.breaks; log.again = T.again; if (T.aims.length) log.aims++;
+        for (const id in T.list) { const a = T.list[id].state; if ((a === 'out' ? 'home' : a) !== Q.W[id].state) note(`${id}: regra ${a}, cena ${Q.W[id].state}`); }
+        if ((T.broken > 0) !== Q.broken) note('joelhos'); if ((T.aims.length > 0) === document.querySelector('.cb-tell--mind').hidden) note('aviso'); if (+document.querySelector('.cb-mind .bar__text').textContent !== Math.round(T.mind)) note('medidor');
+        if (B.p.hp < B.p.d.hpMax * 0.6) B.p.hp = B.p.d.hpMax;                       // o herói do teste não cai: a prova é da cena
+        const o = G.Combat.options(B, B.p), ok = k => o.find(x => x.type === k && x.ok), an = T.aims.length && ++n % 4 ? G.bladesAnswer(B)[0] : null, a = (an && ok(an.type || an)) || ok('strike') || ok('advance') || ok('guard') || o.find(x => x.ok); c.act({ type: a.type, id: a.id });
+      }, 40);
+    });
+    await p.waitForFunction(() => window.__ltz.win, null, { timeout: 120000, polling: 100 }).catch(() => {}); const log = await p.evaluate(() => window.__ltz);
+    t.check('a cena mostra o mesmo que a regra em todos os turnos', log.turns > 8 && !log.bad.length, log); t.check('ele apontou armas, perdeu o controle e voltou da morte uma vez', log.aims > 2 && log.breaks > 0 && log.again, log); t.check('o herói venceu', log.win === 'win', log.win);
+    await p.waitForTimeout(700); await t.shot('ltz_cai'); await p.waitForSelector('.panel--result', { timeout: 15000 }); await p.waitForTimeout(1500); await t.layout('líder/resultado'); await t.shot('ltz_resultado');
+    t.check('o prêmio está na bolsa e o Coliseu completo', await p.evaluate(() => window.__st.hero.bag.includes('ml_mente') && AoB.Game.colisWon(window.__st.hero) === 5) && !/null|undefined/.test(await p.locator('.panel--result').innerText()));
+    // o prêmio, numa luta comum: a secundária sai das costas e flutua
+    await p.evaluate(() => { const h = window.__st.hero; AoB.UI.closeAll(); h.hpf = 1; h.equipment.charm = 'ml_mente'; h.equipment.alt = 'w_axe_4'; }); await go(p, 'combat', 'G.quickDuels(window.__st)[0]'); await p.waitForFunction(() => __aob.combat && !__aob.combat.ag && __aob.combat.phase === 'input', null, { timeout: 25000 }).catch(() => {}); await closeTips(p); await p.waitForTimeout(300); await t.shot('ltz_premio');
+    t.check('com o amuleto a secundária não está mais nas costas', await p.evaluate(() => !__aob.combat.pu.p.equip.alt && __aob.combat.B.p.equip.alt === 'w_axe_4'));
+  }],
   ['ronda', async (p, t) => {
     // a Ordem da Vigília (src/scenes/ronda.js): a Guardiã de noite, a ronda dos lampiões até o pagamento, a loja e o clarão
     await newRun(p, { level: 24, time: 22, prof: { for: 4, agi: 3, int: 1, def: 4, pre: 3, sor: 1 } });

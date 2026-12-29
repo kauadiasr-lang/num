@@ -30,7 +30,12 @@ body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { 
 .cb-intent { display: inline-flex; align-self: flex-end; align-items: center; gap: .3rem; padding: .12rem .55rem; border-radius: 99px; font-size: .82rem; color: #ffe9b0; background: rgba(40,30,8,.8); border: 1px solid rgba(255,214,120,.55); }
 .cb-intent[hidden] { display: none; } .cb-intent b { color: #fff4cf; } .cb-intent.is-in { animation: intentin .25s ease-out; }
 @keyframes intentin { from { transform: translateY(-5px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .cb-flame__p.pop, .cb-intent.is-in { animation: none; } }
+/* MARLENIOLTZ I: a Concentração dele, no lugar onde o herói tem o recurso do estilo, e o aviso com uma linha por arma */
+.cb-mind { display: flex; align-items: center; gap: .4rem; color: #ffe9b0; } .cb-mind i { display: inline-flex; flex: none; } .cb-mind span { font: 600 .72rem var(--font-title); letter-spacing: .1em; text-transform: uppercase; } .cb-mind .bar { flex: 1; min-width: 0; } .cb-mind .bar__text { font-size: .74rem; }
+.cb-mind .bar__fill { background: linear-gradient(180deg, #fff3c4, #e2a93a); } .cb-mind.is-hit { animation: mindhit .4s ease-out; } @keyframes mindhit { 0% { transform: translateX(5px); filter: brightness(1.8); } 40% { transform: translateX(-4px); } 100% { transform: none; filter: none; } }
+.cb-tell.cb-tell--mind { flex-direction: column; align-items: stretch; gap: .35rem; max-width: 25rem; } .cb-mindrow { display: flex; align-items: center; gap: .55rem; } .cb-mindrow i { display: inline-flex; flex: none; width: 1.9rem; height: 1.9rem; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid var(--c); background: #1a120c; }
+.cb-tell.cb-tell--mind svg { color: var(--c); animation: none; } .cb-mindrow + .cb-mindrow { border-top: 1px solid rgba(255,214,150,.35); padding-top: .35rem; }
+@media (prefers-reduced-motion: reduce) { .cb-flame__p.pop, .cb-intent.is-in, .cb-mind.is-hit { animation: none; } }
 .cb-plate--e .cb-status { justify-content: flex-end; }
 .cb-mid { display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .25rem 1.8rem .55rem; justify-self: center;
   background: radial-gradient(closest-side, rgba(10,7,5,.78), rgba(10,7,5,.5) 60%, rgba(10,7,5,0)); }   /* véu esfumado: a rodada se lê também sobre fundo claro (mármore do templo, céu de meio-dia) */
@@ -84,6 +89,7 @@ body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { 
   body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { top: 10.2rem; }
   .cb-top { grid-template-columns: minmax(0, 13rem) 1fr minmax(0, 13rem); gap: .4rem; top: 6px; } .plate { padding: .3rem .45rem; gap: .18rem; } .plate__name { font-size: .78rem; }
   .bar--lg { height: 1.15rem; } .bar--sm { height: .95rem; } .cb-reslabel { display: none; } .cb-flame__l { display: none; } .cb-intent { font-size: .72rem; } .cb-tell { max-width: 15rem; padding: .3rem .5rem; } .cb-tell__t span { display: none; }
+  .cb-mind span { display: none; } .cb-tell.cb-tell--mind { max-width: 17rem; } .cb-mindrow i { width: 1.5rem; height: 1.5rem; } .cb-tell--mind { gap: .2rem; } .cb-mindrow .cb-tell__t b { font-size: .8rem; }
   .cb-tell.is-snuff .cb-tell__t b::after { content: ' · Guarde!'; color: #ffe08a; } .act--holy .act__s { display: block; font-size: .56rem; }
   .cb-bar { bottom: 4px; padding: .3rem .4rem .35rem; gap: .3rem; } .cb-grp__t { display: none; } .act { min-width: 3.3rem; min-height: 3rem; padding: .25rem .3rem .2rem; font-size: .68rem; } .act__n { display: block; } .act__s { display: none; } .act--hero { min-width: 4.4rem; min-height: 3.4rem; }
   /* com 5 ou 6 técnicas a barra quebrava em duas fileiras e tapava as pernas dos lutadores: nomes em duas linhas e menos vão */
@@ -985,8 +991,9 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .sky-bust { flex: none; width: 5.4rem; height: 5.4rem; border-radius: 50%; background: radial-gradient(circle at 50% 36%, #fff3cf, #f0c27a 46%, #6f97da 100%); border: 2px solid #e8b54a; }
 .sky-foe.is-locked .sky-bust { background: radial-gradient(circle at 50% 36%, #5b72b0, #2b3a6e 70%); border-color: rgba(255,217,138,.35); }
 .sky-foe__rule b { color: #ffd98a; } .sky-foe__prize { color: #ffe9b8; } .sky-foe__prize span { vertical-align: -.15em; }
-.sky-foe--lead { border-style: dashed; } .sky-foe--lead .lin-ico { width: 5.4rem; text-align: center; color: #ffd98a; flex: none; }
-@media (max-width: 640px), (max-height: 460px) { .sky-bust, .sky-foe--lead .lin-ico { width: 3.6rem; height: 3.6rem; } .sky-foe { gap: .55rem; padding: .35rem .5rem .35rem .35rem; } .sky-foe .item__meta, .sky-list .order-item .item__meta { font-size: .8rem; line-height: 1.25; } }
+.sky-foe--lead { border-style: double; border-width: 4px; } .sky-answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr)); gap: .25rem .6rem; margin: .35rem 0; }
+.sky-answer { display: flex; align-items: center; gap: .4rem; font-size: .88rem; line-height: 1.2; } .sky-answer i { display: inline-flex; flex: none; width: 1.6rem; height: 1.6rem; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid var(--c); color: var(--c); background: rgba(16,12,30,.55); }
+@media (max-width: 640px), (max-height: 460px) { .sky-bust { width: 3.6rem; height: 3.6rem; } .sky-answers { grid-template-columns: 1fr 1fr; } .sky-answer { font-size: .78rem; } .sky-answer i { width: 1.35rem; height: 1.35rem; } .sky-foe { gap: .55rem; padding: .35rem .5rem .35rem .35rem; } .sky-foe .item__meta, .sky-list .order-item .item__meta { font-size: .8rem; line-height: 1.25; } }
 /* A dica desce quando há um aviso de golpe no alto: o aviso é o que decide o turno, nada passa por cima dele. */
 body[data-scene='combat']:has(.cb-tell:not([hidden])) .coach:not(.is-held) { top: 11.2rem; }
 /* Placa do rival: o nível nunca quebra em duas linhas, e o nome comprido encolhe em vez de empurrar a vida para baixo. */

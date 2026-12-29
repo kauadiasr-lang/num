@@ -306,6 +306,13 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Entrar numa luta do Coliseu | `drum_deep` + `cheer` | o tambor de chefe e a arquibancada cheia |
 | MARLENIO V perde um pedaço da vida (`src/scenes/combat.js`) | `rubble` (1.25) + `drum_deep` (1.2 → 0.8) | pedra que quebra, mais grave a cada pedaço |
 | Os quatro vencidos: o líder se levanta | `rubble` (0.6) + `bell_toll` (0.7) | algo pesado sai do lugar, lá no alto |
+| MARLENIOLTZ I chega (`src/scenes/ltzfight.js`) | `drum_deep`, `creak` + `rubble` quando as armas saem da mão dos donos, `thunder`, `growl`, depois `boss_heart` | silêncio primeiro, a arquibancada range, e a música só entra com o nome dele |
+| Uma arma mira | `telegraph` + `creak` | o mesmo aviso das outras lutas, com madeira forçada |
+| Espada, martelo, machado e arco caem | `swing_light`/`swing_heavy` + `clash`; `slam` + `rubble`; `swing_heavy` duas vezes; `arrow_shot` + `arrow_whizz` | cada arma soa como ela é, com o golpe no instante da queda |
+| Ele perde o controle | `mirror_chime` + `clash` + `bone_fall` | algo de cristal que quebra e as quatro armas no chão |
+| Pisar numa arma caída | `pickup` + `whiff` + `cheer` | ela sai voando, e o dono comemora na arquibancada |
+| Ele morre e volta | `death`, `heartbeat`, depois `thunder` + `growl` | dois segundos de silêncio com um coração batendo antes do trovão |
+| Mente do Primeiro ataca | `swing_light` ou `arrow_shot` | a mesma arma, sem mão |
 | Descer voando do mirante | `wings` (0.8) + `whiff` (0.6) | asas grandes e o ar que passa |
 | Devoto furioso na praça | `gasp`, depois `telegraph` (0.9) | alguém se espanta antes do grito |
 | Semente Voraz brota | `trap_trigger` (1.25) + `heal` (0.8) | estalo de madeira + vida voltando |

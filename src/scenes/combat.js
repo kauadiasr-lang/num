@@ -49,7 +49,7 @@
     let distShown = -1;                      // a distância escrita na tela
     let hudY = 0, hudYT = -9, lastCast = { side: null, t: -9 };          // base dos painéis de vida na tela (para os textos não sumirem atrás deles)
     let bossIntro = false, bossT = 0, letterbox = null;
-    let ag = null;                           // a luta contra quem tem asas (src/scenes/angelfight.js); null nas outras
+    let ag = null, mindArm = null, panNow = 0;   // ag: a luta contra quem tem asas (src/scenes/angelfight.js) ou contra MARLENIOLTZ I (ltzfight.js); null nas outras. mindArm: a Mente do Primeiro do herói
     let riteFx = null;                       // rito da Vigília (src/game/vigil.js): pavios na tela, fileiras de velas e a descida do anjo
     let queue = [], wait = 0, waitFor = null, phase = 'intro', introT = 0, impacted = false, time = 0, cam = { z: 1.07, x: 480 }, hud = {}, disp, busyUntilIdle = false, endT = 0, preview = null, tele = null, hitCount = 0, lastHitAt = -9;
     const cleanups = [];
@@ -91,8 +91,12 @@
       riteFx = vg ? { wave: vg.wave, of: vg.of, rows: vg.wave - 1, fresh: 1, flame: vg.rite.flame, max: Game.VIGIL.FLAME, hurt: 0, drop: vg.wave === vg.of ? 0 : -1, dawned: false, won: false } : null;
       // quem tem asas (Seraphiel e os anjos do Céu): a descida, o voo e os golpes de luz moram em src/scenes/angelfight.js
       if (P.foe.look && P.foe.look.angel) R.Angels.warm(P.foe.look.angel, P.foe.wrath ? 3 : 1);
-      ag = (P.foe.wrath || P.foe.heaven) && AoB.AngelFight ? AoB.AngelFight({ P, B, L, pu, fx, arena, hud: () => hud.root, hold: s => { wait = Math.max(wait, s); }, chest: chestOf, head: headOf, w: () => w, h: () => h,
+      const mod = (P.foe.wrath || P.foe.heaven) ? AoB.AngelFight : P.foe.colis && P.foe.colis.id === 'ltz' ? AoB.LtzFight : null, hold = s => { wait = Math.max(wait, s); };
+      // top(): a altura do mundo logo abaixo dos painéis de vida (as armas que flutuam nunca passam por trás deles)
+      ag = mod ? mod({ P, B, L, pu, fx, arena, hud: () => hud.root, hold, chest: chestOf, head: headOf, w: () => w, h: () => h, cell: cellX, body: bodyX, pos, pan: () => panNow, top: () => (hudY ? (hudY + 4 - L.gy) / cam.z + L.gy : L.gy - 210 * L.sc),
         letterbox: () => { const lb = el('div', { class: 'cb-letterbox', 'aria-hidden': 'true' }, el('i'), el('i')); doc.getElementById('hud').append(lb); letterbox = lb; } }) : null;
+      // Mente do Primeiro: a secundária sai das costas e flutua ao lado dele
+      mindArm = AoB.MindArm && hf.d.rules.some(r => r.id === 'mente') ? AoB.MindArm({ pup: pu.p, f: hf, side: 'p', L, fx, chest: chestOf, head: headOf, hold }) : null; if (mindArm) pu.p.equip.alt = null;
       disp = { p: snapshot(hf), e: snapshot(ff), round: 1, turn: null, candles: [] };
       AoB.Input.setTouchLayout('none'); doc.getElementById('btn-pause').hidden = false;
       // trilha pelo lugar: o Coração corrompido, campeões, a rua do vampiro, a cripta, o templo, a mata; na arena, rodízio de três temas
@@ -100,7 +104,7 @@
       // murmúrio, um tambor, e só no cartão de título a música dele entra do primeiro compasso. Na revanche ou no "tentar de novo",
       // entra direto (o jogador já viu)
       bossIntro = !vg && !!(P.foe.boss || P.foe.final) && !SEEN_BOSS.has(P.foe.id); if (bossIntro) SEEN_BOSS.add(P.foe.id);
-      const pl = P.foe.place; if (bossIntro || P.foe.wrath) AoB.Music.stop(0.6); else AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' || pl === 'cave' ? 'combat_crypt' : pl === 'temple' || pl === 'sky' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
+      const pl = P.foe.place; if (bossIntro || (ag && ag.cine)) AoB.Music.stop(0.6); else AoB.Music.play(P.foe.heart ? 'boss_heart' : P.foe.champion ? 'boss' : pl === 'street' ? 'combat_street' : pl === 'crypt' || pl === 'cave' ? 'combat_crypt' : pl === 'temple' || pl === 'sky' ? 'combat_temple' : pl === 'forest' || pl === 'road' ? 'combat_forest' : 'combat');
       AoB.Music.prefetch('victory'); AoB.Music.prefetch('defeat');   // a vinheta do fim sai na hora
       // cripta: só o crepitar baixo das velas e uma corrente de ar; ao ar livre (mata, rua, templo): pássaros, grilos, vento e chuva da hora
       if (P.foe.place === 'crypt') AoB.Audio.ambience({ amb_fire: 0.2, amb_wind: 0.06 });
@@ -135,12 +139,12 @@
         bossT = g.setTimeout(() => { if (hud.root) UI.banner(P.foe.name, P.foe.title + edgeSub, { kind: 'gold', ms: 2100, sound: 'fanfare_boss' }); }, 2000);
       } else UI.banner(P.foe.name, (P.foe.title || '') + edgeSub, { kind: P.foe.champion ? 'gold' : 'bronze', ms: 1900, sound: P.foe.champion ? 'fanfare_boss' : riteFx ? 'owl' : 'whistle' });
       if (!wild && !bossIntro) AoB.Audio.play('cheer', { vol: 0.5 }); AoB.Engine.crumb('combate vs ' + (P.foe.id || 'duelo'));
-      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, fx, get minion() { return minionPup; }, get kingArm() { return kingArm; }, get crownFly() { return crownFly; }, act: doAction, play: enqueue };
+      if (AoB.qa) window.__aob.combat = { B, get phase() { return phase; }, S, pu, fx, get ag() { return ag; }, get minion() { return minionPup; }, get kingArm() { return kingArm; }, get crownFly() { return crownFly; }, act: doAction, play: enqueue };
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
       cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
     };
     S.exit = function () { g.clearTimeout(bossT); if (AoB.Tips) AoB.Tips.hide(true);      // a dica da luta sai com a luta (ficava por cima da cena seguinte)
-       if (ag) ag.exit(); ag = null; if (letterbox) { letterbox.remove(); letterbox = null; } for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
+       if (ag) ag.exit(); ag = mindArm = null; if (letterbox) { letterbox.remove(); letterbox = null; } for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
 
     function setTrialPill(round) { if (!hud.trial) return; hud.trial.innerHTML = AoB.Icons.svg('flag', 14); hud.trial.append(el('span', null, Game.trialShort(P.foe.trialRule, round).join(' · '))); }
     function snapshot(f) { return { hp: f.hp, hpMax: f.d.hpMax, mp: f.mp, mpMax: f.d.mpMax, res: f.res, resMax: (f.style && D.styles[f.style] && D.styles[f.style].res.max) || 0, flame: f.flame || 0, flameMax: f.flameMax || 0, status: {}, charging: null }; }
@@ -560,6 +564,7 @@
         if (crownFly.n && crownFly.t < CROWN.back) { queue.unshift(ev); waitFor = () => !crownFly || crownFly.t >= CROWN.back; return; }
         crownFly.n++;
       }
+      if (ev.t === 'blade' && ev.what === 'ally') { if (mindArm) mindArm.ally(); return; } if (mindArm && ev.skill === 'lt_sua') ev.wcls = mindArm.cls;
       if (ag && ag.event(ev, queue)) return;
       const side = ev.side || ev.src, p = side ? puppetOf(side) : null;
       switch (ev.t) {
@@ -708,7 +713,7 @@
         // arma secundária (#116): a mão de trás busca a peça nas costas (ou no chão, depois do chicote) e o nome dela sobe curto
         case 'ammo': { const am = ev.max; if (ev.left === 0) p.equip.dry = true; if (ev.left > 0 && (am <= 3 || ev.left <= 3)) fx.text(headOf(ev.side).x + p.facing * 34, headOf(ev.side).y - 14, `${ev.left} ${ev.cls === 'xbow' ? (ev.left > 1 ? 'virotes' : 'virote') : (ev.left > 1 ? 'flechas' : 'flecha')}`, { color: '#e6d9b8', size: 15, life: 0.8 }); break; }
         case 'swap': if (ev.alt !== undefined || ev.pickup) {
-          const f = ev.side === 'p' ? hero : foe; p.equip = Object.assign(lookOf(f, ev.side === 'p'), { ench: f.enchant || null, dry: !!f.dry });
+          const f = ev.side === 'p' ? hero : foe; p.equip = Object.assign(lookOf(f, ev.side === 'p'), { ench: f.enchant || null, dry: !!f.dry }); if (mindArm && ev.side === 'p') p.equip.alt = null;
           p.attack('use', {}); const c0 = chestOf(side), w = D.item(f.equip.weapon);
           fx.spark(c0.x + p.facing * 20, c0.y - 10, { n: 10, color: '#e8eef6', speed: 140, gravity: 220, life: 0.45, spread: 2.6, dir: -1.57 });
           if (ev.pickup) { fx.dust(p.anchor('feet', 1).x + p.facing * 18, p.y, 6); AoB.Audio.play('pickup', { vol: 0.8 }); AoB.Audio.play('equip', { vol: 0.9, delay: 0.12 }); }
@@ -992,7 +997,7 @@
     }
     function hitEvent(ev) {
       const d = puppetOf(ev.dst), a = puppetOf(ev.src), dd = disp[ev.dst], sk = D.skills[ev.skill] || { id: 'strike' };
-      const W0 = (ev.src === 'p' ? hero : foe).d.W, cls = W0.dry ? 'staff' : W0.cls, magic = sk.stat === 'int' || sk.kind === 'cast';
+      const W0 = (ev.src === 'p' ? hero : foe).d.W, cls = ev.wcls || (W0.dry ? 'staff' : W0.cls), magic = sk.stat === 'int' || sk.kind === 'cast';
       const frac = ev.real / Math.max(1, dd.hpMax), heavy = !!sk.heavy || frac > 0.2, weight = clamp(frac * 3.2 + (ev.crit ? 0.35 : 0) + (sk.heavy ? 0.3 : 0), 0.15, 1);
       const c = chestOf(ev.dst);
       // multi-golpe: cada golpe extra espera um instante, com sua própria batida
@@ -1135,7 +1140,7 @@
     // ---------- laço ----------
     S.update = function (dt) {
       time += dt; arena.update(dt); fx.update(dt); pu.p.update(dt); pu.e.update(dt);
-      if (ag) ag.update(dt);
+      if (ag) ag.update(dt); if (mindArm) mindArm.update(dt);
       if (minionPup) {
         minionPup.x = minionPup.tx = minionMid(); minionPup.y = L.gy; minionPup.scale = L.sc; minionPup.update(dt);
         if (minionPup.fadeT > 0 && (minionPup.fadeT -= dt) <= 0) minionPup = null;
@@ -1217,11 +1222,11 @@
       // O recorte da câmera nunca pode sair da arena (senão aparece uma faixa preta na borda): o deslocamento lateral é limitado pelo que o zoom sobra.
       const maxPan = w / 2 * (1 - 1 / cam.z), pan = clamp((cam.x - w / 2) * 0.55, -maxPan, maxPan);
       const inCam = () => { c.save(); c.translate(w / 2, L.gy); c.scale(cam.z, cam.z); c.translate(-(w / 2 + pan), -L.gy); };
-      inCam();
-      arena.draw(c, 1, AoB.Settings.get('reduceMotion') ? 0 : pan);
+      inCam(); panNow = AoB.Settings.get('reduceMotion') ? 0 : pan;
+      arena.draw(c, 1, panNow);
       lightUp(); fx.lights.drawBack(c, L.gy);                       // a luz cai no cenário e no chão, atrás de quem luta
       if (riteFx) R.VigilArt.candleRows(c, w, h, arena.groundY, riteFx.rows, time, riteFx.fresh);
-      drawLane(c);
+      drawLane(c); if (ag && ag.mid) ag.mid(c);
       if (riteFx) {
         if (riteFx.drop >= 0 && riteFx.drop < 1) R.VigilArt.beam(c, pu.e.x, L.gy, 92 * L.sc, Math.min(1, introT * 1.2) * (1 - Math.max(0, riteFx.drop - 0.7) / 0.3));
         if (riteFx.rise > 0.7) R.VigilArt.beam(c, pu.e.x, L.gy, 92 * L.sc, Math.min(1, (riteFx.rise - 0.7) * 1.6));          // ela volta pela mesma luz
@@ -1230,7 +1235,7 @@
       if (ag && phase === 'intro') ag.back(c, introT);
       // sombra no chão e gladiadores; quem está mais perto do jogador desenha por cima. Anjo vai atrás: as asas abertas dele cobriam o herói de perto
       const order = pu.e.look.angel ? [pu.e, pu.p] : [pu.p, pu.e], frozen = AoB.Engine.hitstopT > 0 && hitP;
-      fx.trails.p.draw(c); fx.trails.e.draw(c);                  // atrás dos dois: o rastro nunca tapa um rosto nem um golpe
+      fx.trails.p.draw(c); fx.trails.e.draw(c); if (mindArm) mindArm.draw(c);                  // atrás dos dois: o rastro nunca tapa um rosto nem um golpe
       for (const p of order) {
         // estados que se veem no corpo: no Véu o lutador vira meio sombra; Enraizado, raízes sobem pelos pés (por cima)
         const st = disp[p === pu.p ? 'p' : 'e'].status;

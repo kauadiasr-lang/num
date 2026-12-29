@@ -23,7 +23,7 @@
   const AoB = g.AoB, D = AoB.Data, Game = AoB.Game, RULES = Game.ITEM_RULES, K = Game.COLIS, { clamp } = AoB, LANE = Game.LANE;
   
   const L = Game.LTZ = {
-    ORDER: ['espada', 'arco', 'martelo', 'machado'], MIND: 100, HIT: 9, ANSWER: 22, REST: 1, HOLD: 5, BROKEN: 2, BARE: 0.8, OUT: 6, SHIELD: 0.5, SHIELD_CD: 3, NEAR: 2, DRINK: 0.35,
+    ORDER: ['espada', 'arco', 'martelo', 'machado'], MIND: 100, HIT: 9, ANSWER: 22, REST: 1, HOLD: 5, BROKEN: 2, BARE: 0.8, OUT: 6, SHIELD: 0.5, SHIELD_CD: 3, NEAR: 2, PUSH: 3, DRINK: 0.35,
     LOOSE: [0.65, 0.75, 0.9], PAIR_AT: 0.6, BACK: 0.3,
     // força: [nível, vida ×, dano ×], como a dos quatro (docs/CEU.md)
     FORCE: [[30, 1.8, 2.5], [45, 2.0, 2.9], [59, 2.0, 3.4], [60, 2.1, 3.2], [75, 2.1, 3.6]],
@@ -123,7 +123,7 @@
     // começo do turno dele: cai tudo o que foi avisado no turno passado
     onTurn(c) {
       const B = c.B, f = c.f, T = B.blades; if (!T) return;
-      if (T.stage === 1 && f.hp / f.d.hpMax <= L.PAIR_AT) T.stage = 2;
+      if (T.stage === 1 && f.hp / f.d.hpMax <= L.PAIR_AT) { T.stage = 2; B.emit({ t: 'blade', what: 'stage', stage: 2 }); }
       if (f.status.stun && T.broken <= 0 && T.mind > 0) { T.mind = 0; B.emit({ t: 'blade', what: 'mind', value: 0, max: L.MIND, why: 'stun' }); breakMind(B, f); }
       if (T.broken > 0) { T.broken--; if (T.broken === 0) { T.mind = L.MIND; lift(B); B.emit({ t: 'blade', what: 'mind', value: T.mind, max: L.MIND }); T.run = 1; } else return; }
       const aims = T.aims; T.aims = []; T.struck = aims.length > 0;
@@ -138,7 +138,7 @@
         if (a.id === 'machado' && hurt && f.hp < f.d.hpMax) B.heal(f, Math.max(1, Math.round(B.p.d.hpMax * 0.1 * L.DRINK)), 'vampirico');
         if (right) { B.stats.counters++; spend(B, f, L.ANSWER, 'answer'); if (T.broken > 0) return; }
       }
-      if (T.mind < L.MIND) { T.mind = Math.min(L.MIND, T.mind + L.REST); }
+      if (T.mind < L.MIND) { T.mind = Math.min(L.MIND, T.mind + L.REST); B.emit({ t: 'blade', what: 'mind', value: T.mind, max: L.MIND, why: 'rest' }); }
       for (const id of L.ORDER) { const w = T.list[id]; if (w.state === 'out' && B.round >= w.back) { lift(B); break; } }
     },
     // fim do turno dele: aponta as próximas. Uma vez a cada duas (três em cada quatro depois que volta da morte)
@@ -161,6 +161,7 @@
       T.shield = B.round + L.SHIELD_CD; B.emit({ t: 'blade', what: 'shield' }); return Math.max(1, Math.round(c.dmg * L.SHIELD));
     },
     onHurt(c) { if (c.dmg > 0) spend(c.B, c.f, L.HIT, 'hit'); },
+    onHit(c) { if (c.skill.id === 'lt_empurra' && c.dmg > 0) c.B.push(c.t, L.PUSH); },          // é o empurrão que faz o Machado perigoso: joga você para onde ele varre
     // "ele é tão forte que conseguiu voltar a vida": uma vez
     onLethal(c) {
       const B = c.B, f = c.f, T = B.blades; if (!T || T.again) return 0; T.again = true; T.stage = 3; T.aims = []; T.broken = 0; T.mind = L.MIND; T.run = 0;
@@ -190,7 +191,7 @@
   // ---------- quem ele é ----------
   K.LTZ = K.ORDER.length;                                              // o quinto e último: só desce para quem venceu os quatro
   K.CAST.ltz = { name: 'MARLENIOLTZ I', num: 'I', title: 'O líder do Coliseu, o que voltou da morte', origin: 'humano', weapon: null, offhand: null, body: 'light', head: null, ai: 'cauteloso', skills: ['lt_empurra', 'lt_solta'], rule: 'ml_ltz', prize: 'ml_mente',
-    profile: { for: 4, agi: 1, def: 4, pre: 3, int: 0, sor: 1 }, look: { sex: 'm', skin: '#86ad58', hair: '#ffe27a', tint: '#f7efdc', plume: '#f0bd48', beard: 5, hairStyle: 27, snout: true, halo: true, scale: 1.2, robe: { c: '#fbf4e2', m: '#8c1f2c', g: '#f0bd48' } },
+    profile: { for: 4, agi: 1, def: 4, pre: 3, int: 0, sor: 1 }, look: { sex: 'm', skin: '#86ad58', hair: '#ffe27a', tint: '#f7efdc', plume: '#f0bd48', beard: 14, hairStyle: 18, snout: true, halo: true, scale: 1.3 },      // sem armadura e sem arma, só a capa: ele não precisa de nenhuma das duas
     intro: 'As arquibancadas ficam em silêncio. As armas dos quatro começam a tremer.', line: 'Eu voltei da morte para acabar com os MARLENIOS. Sinto esse sangue em você.', defeat: 'Só podia sobrar um... e não sou eu.' };
   K.FORCE.ltz = L.FORCE;
   // o prêmio: o mesmo poder, na mão de quem venceu

@@ -42,7 +42,7 @@ e não cura.
 
 GOAT não conta como criatura sombria: o Céu o perdoou, e a arma consagrada não bate mais forte nele.
 
-**MARLENIOLTZ I** aparece no alto da lista e se levanta quando os quatro caem. A luta com ele ainda não existe.
+**MARLENIOLTZ I** aparece no fim da lista e desce quando os quatro caem (seção própria, abaixo).
 
 Vitórias dos robôs em 20 lutas por estilo, com três poções. "Lê" responde ao truque; "ignora" joga como em qualquer luta:
 
@@ -54,6 +54,41 @@ Vitórias dos robôs em 20 lutas por estilo, com três poções. "Lê" responde 
 
 A Dança é a que mais vence. O Predador sofre no meio do jogo: 0% a 20% contra o GOAT e 10% a 15% contra o V até o nível 50. A força é uma
 reta entre pontos de nível (`Game.COLIS.FORCE`), com um degrau em 59 → 60, onde o herói ganha as peças de nível 5.
+
+## MARLENIOLTZ I
+
+Pedido do jogador: "MARLENIOLTZ vai usar as armas de todos os outros marlenios controlando elas com a mente que flutua pelo mapa". Ele não
+segura arma nenhuma: as quatro saem da mão dos donos, na arquibancada, e flutuam na arena presas a ele por um fio de luz. As regras estão em
+`src/game/ltz.js` (puro) e a cena em `src/scenes/ltzfight.js`.
+
+Cada arma avisa um turno antes, com a casa marcada no chão, e tem uma resposta própria:
+
+| arma | o que faz | resposta |
+| --- | --- | --- |
+| Espada do II | persegue você | guardar |
+| Arco do IV | mira uma casa e atravessa a guarda | sair da casa |
+| Martelo do V | esmaga três casas e atordoa | andar duas casas |
+| Machado do GOAT | varre a pista, vai e volta | chegar perto dele |
+
+- **Concentração** (100): acertar um golpe tira 9, responder certo tira 22, atordoar tira tudo, e ela volta 1 por turno. No zero as armas
+  caem e ele fica 2 turnos de joelhos, levando 80% a mais de dano.
+- **Arma no chão**: pisar nela a devolve ao dono, e ela fica 6 rodadas fora da luta.
+- **Escudo do II**: corta um golpe pela metade e leva 3 rodadas para voltar.
+- **Segunda metade** (60% da vida): duas armas de uma vez, só em pares que uma única ação resolve.
+- **Voltou da morte**: cai uma vez e se levanta com 30% da vida.
+- **Aprende**: repete mais a arma que você errou e menos a que você já responde bem.
+- **Prêmio, Mente do Primeiro**: a sua arma secundária flutua ao seu lado e ataca sozinha a cada 3 turnos seus, de qualquer distância, com
+  40% da sua força. Sem secundária, uma cópia da arma principal faz isso com 25%.
+
+Vitórias dos robôs, com três poções. O hábil responde aos avisos quase sempre, o médio às vezes, o descuidado nunca:
+
+| nível | hábil | médio | descuidado | rodadas |
+| --- | --- | --- | --- | --- |
+| 34 | 56% | 5% | 0% | 41 |
+| 50 | 63% | 9% | 0% | 37 |
+| 67 | 50% | 11% | 0% | 31 |
+
+É de propósito a distância entre o hábil e o médio: é a luta que mais depende de ler o aviso, e a mais difícil do jogo.
 
 ## Marlene Abener
 

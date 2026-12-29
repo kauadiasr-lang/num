@@ -15,7 +15,7 @@
     citizen: ['Dizem que MARLENIO V já caiu quatro vezes. Ele conta para todo mundo.', 'A Marlene me vendeu uma nuvem. Era só uma sandália, mas eu juro que era uma nuvem.', 'Se MARLENIO IV começar a contar, corra para perto dele.', 'Ninguém senta na cadeira do líder. Nem para limpar.', 'O GOAT bebe da fonte à noite, quando acha que ninguém vê.', 'Você tem o queixo dos MARLENIOS. Não diga isso perto do Coliseu.'],
     marlene: ['Entre, entre! Não olhe o preço antes de olhar a peça.', 'Abener. Com A. Os do Coliseu são MARLENIOS, eu sou MARLENE: não é parente, é azar.', 'Tudo aqui caiu do lado certo da nuvem.'],
     bought: ['Ficou melhor em você do que no gancho.', 'Leve. E volte inteiro, que freguês morto não elogia.'],
-    beaten: { m2: 'Reli a nossa luta inteira. Você ainda me surpreende na mesma página.', m4: 'Eu parei no três. Pense nisso: no três.', m5: 'Cinco pedaços, e você achou todos. Estou colando.', goat: 'Se um dia a sede vencer, quero que seja você na porta.' } };
+    beaten: { m2: 'Reli a nossa luta inteira. Você ainda me surpreende na mesma página.', m4: 'Eu parei no três. Pense nisso: no três.', m5: 'Cinco pedaços, e você achou todos. Estou colando.', goat: 'Se um dia a sede vencer, quero que seja você na porta.', ltz: 'Morri duas vezes. A segunda foi por sua conta. Agora trate de continuar vivo: alguém precisa ser o primeiro.' } };
 
   AoB.Scenes.skycity = function () {
     const S = { id: 'skycity' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels, HV = R.SkyCity, W = HV.W, AT = HV.AT;
@@ -38,7 +38,7 @@
       [520, 1810, 2420, 3760].forEach((x, i) => { const n = names[i], o = ['humano', 'elfo', 'orc', 'humano'][i], sex = fem[n] ? 'f' : 'm';
         person('citizen', i, n, { sex, skin: r.pick(D.npcSkins[o]), hair: r.pick(D.looks.hair), tint: ['#f4ead8', '#cfe0f6', '#f6d9dc', '#dcecd2'][i], plume: '#f0bd48', ...Game.npcHair(r, sex, o), scale: 1, halo: true, robe: [{ c: '#fffaf0', m: '#6f97da' }, { c: '#dfeafc', m: '#f0c25a' }, { c: '#fdeee9', m: '#d9688c' }, { c: '#f3f7e8', m: '#8a78cc' }][i] }, o, bare, x, { walk: 190, dy: -4 + (i % 2) * 6 }); });
       const n = Game.colisWon(hero0), t = Game.tierOf(hero0.level);
-      Game.COLIS.ORDER.slice(0, n).forEach((id, i) => { const M = Game.COLIS.CAST[id]; person('beaten', id, M.name, M.look, M.origin, R.equipLook({ weapon: `w_${M.weapon}_${t}`, body: `b_${M.body}_${t}`, head: null, offhand: M.offhand ? `${M.offhand}_${t}` : null }), [2540, 2670, 3210, 3480, 2820][i], { face: i < 2 || i === 4 ? 1 : -1, scale: 1, dy: i % 2 ? 4 : -6 }); });
+      Game.COLIS.ORDER.concat('ltz').slice(0, n).forEach((id, i) => { const M = Game.COLIS.CAST[id]; person('beaten', id, M.name, M.look, M.origin, R.equipLook({ weapon: M.weapon ? `w_${M.weapon}_${t}` : null, body: `b_${M.body}_${t}`, head: null, offhand: M.offhand ? `${M.offhand}_${t}` : null }), [2540, 2670, 3210, 3480, 2820][i], { face: i < 2 || i === 4 ? 1 : -1, scale: 1, dy: i % 2 ? 4 : -6 }); });
     }
 
     // ---------- HUD (a mesma placa da praça) ----------
@@ -54,13 +54,13 @@
     }
     function buildPins() {
       const tr = hud.track; tr.innerHTML = '';
-      for (const id in AT) { const p = PLACE[id], quest = id === 'colis' && Game.colisWon(state.hero) < Game.COLIS.ORDER.length || id === 'fountain' && Game.prayWhy(state).ok, b = el('button', { type: 'button', class: 'pz-map__pin' + (quest ? ' is-quest' : ''), style: { left: (AT[id] / W * 100).toFixed(2) + '%' }, 'aria-label': p.name, 'data-tip': p.name, onclick: () => walkTo(AT[id], id) }); b.innerHTML = AoB.Icons.svg(p.icon, 16); tr.append(b); }
+      for (const id in AT) { const p = PLACE[id], quest = id === 'colis' && Game.colisWon(state.hero) <= Game.COLIS.LTZ || id === 'fountain' && Game.prayWhy(state).ok, b = el('button', { type: 'button', class: 'pz-map__pin' + (quest ? ' is-quest' : ''), style: { left: (AT[id] / W * 100).toFixed(2) + '%' }, 'aria-label': p.name, 'data-tip': p.name, onclick: () => walkTo(AT[id], id) }); b.innerHTML = AoB.Icons.svg(p.icon, 16); tr.append(b); }
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
     }
     function refreshHud(force) {
       const hr = state.hero, need = Game.xpToNext(hr.level), tears = (hr.mats && hr.mats.lagrima) || 0, n = Game.colisWon(hr), sig = [hr.level, hr.xp, hr.gold, tears, n, Math.round(Game.hpf(hr) * 100), hr.fatigue].join('|'); if (!force && sig === shown) return; shown = sig;
       hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`); hud.vit.refresh(force); hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold'));
-      hud.info.innerHTML = ''; hud.info.append(UI.chip('trophy', `Coliseu ${n}/${Game.COLIS.ORDER.length}`, 'chip--gold', 'Quantos do Coliseu você já venceu'), UI.chip('drop', String(tears), '', 'Lágrimas de Vigília'));
+      hud.info.innerHTML = ''; hud.info.append(UI.chip('trophy', `Coliseu ${n}/${Game.COLIS.LTZ + 1}`, 'chip--gold', 'Quantos do Coliseu você já venceu'), UI.chip('drop', String(tears), '', 'Lágrimas de Vigília'));
     }
 
     // ---------- ações ----------
@@ -120,7 +120,7 @@
       cleanups.push(AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'skycity') openPause(); }), AoB.bus.on('world-changed', () => { if (hud.root) refreshHud(true); }));
       const later = (ms, f) => g.setTimeout(() => { if (AoB.Engine.sceneId === 'skycity' && hero) f(); }, ms);
       if (params.from !== 'combat') { later(500, () => { UI.banner('Cidade do Céu', Game.colisWon(state.hero) ? 'Bem-vindo de volta' : 'Os portões se fecham atrás de quem precisa descansar', { kind: 'gold', ms: 2600 }); AoB.Audio.play('chimes', { vol: 0.7 }); }); later(3400, () => { if (AoB.Tips) AoB.Tips.first('sky_city'); }); }
-      else if (params.won) later(600, () => { const f = folk.find(x => x.kind === 'beaten' && x.id === params.won); if (f) { stop(f.pup.x); showSay(f.pup, f.name, params.first ? Game.COLIS.CAST[params.won].defeat : TALK.beaten[params.won], 5); } if (params.first && Game.colisWon(state.hero) === Game.COLIS.ORDER.length) later(2600, () => { AoB.Audio.play('rubble', { vol: 0.5, rate: 0.6 }); AoB.Audio.play('bell_toll', { vol: 0.6, rate: 0.7 }); UI.banner('MARLENIOLTZ I', 'Alguém se levantou na cadeira do líder', { kind: 'gold', ms: 3000 }); }); });
+      else if (params.won) later(600, () => { const f = folk.find(x => x.kind === 'beaten' && x.id === params.won); if (f) { stop(f.pup.x); showSay(f.pup, f.name, params.first ? Game.COLIS.CAST[params.won].defeat : TALK.beaten[params.won], 5); } if (params.first && Game.colisWon(state.hero) === Game.COLIS.ORDER.length) later(2600, () => { AoB.Audio.play('rubble', { vol: 0.5, rate: 0.6 }); AoB.Audio.play('bell_toll', { vol: 0.6, rate: 0.7 }); UI.banner('MARLENIOLTZ I', 'Alguém se levantou na cadeira do líder', { kind: 'gold', ms: 3000 }); }); if (params.first && params.won === 'ltz') later(2800, () => { AoB.Audio.play('bell_toll', { vol: 0.6 }); AoB.Audio.play('cheer', { vol: 0.6, delay: 0.3 }); UI.banner('Só pode haver um', 'O Coliseu do Céu é seu', { kind: 'gold', ms: 3000 }); }); });
       Run.save();
       if (AoB.qa) AoB.qaSky = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, 110, W - 110); cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x: clamp(x, 110, W - 110), run: true }; }, near: () => near && (near.f ? near.f.name : near.kind), use: () => use(near), go: id => use({ kind: id }), folk: () => folk.map(f => ({ kind: f.kind, name: f.name, x: f.pup.x })), AT };
     };

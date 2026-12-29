@@ -184,7 +184,7 @@
       x.globalAlpha = 0.2; x.fillRect(0, 0, cv.width, ch * 2); x.globalAlpha = 0.4; x.fillRect(0, ch * 2, cv.width, ch * 2); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     }
     /** up: quanto a pessoa se levanta (em cabeças, até 1,7). O corpo é cortado na linha do degrau, então ninguém flutua. */
-    _stampFan(c, a, up, pose) { const s = a.s, v = 6.5 + up; c.drawImage(this._crowdCv, a.v * this._cw, (a.t * 2 + pose) * this._ch, this._cw, v / 8.2 * this._ch, a.x - 2.7 * s, a.y - v * s, 5.4 * s, v * s); }
+    _stampFan(c, a, up, pose) { const s = a.s, v = 6.5 + up, o = this._old; c.drawImage(o && o.crowd && o.a > 0.5 ? o.crowd : this._crowdCv, a.v * this._cw, (a.t * 2 + pose) * this._ch, this._cw, v / 8.2 * this._ch, a.x - 2.7 * s, a.y - v * s, 5.4 * s, v * s); }
     /** Muro da arena: pedra em duas fiadas, beiral claro, panos na cor da cidade e a base mais escura onde encosta na areia. */
     _wall(x, w, h, wt, gy, sc, r) {
       const T = this.theme, mix = R.Sky.mix, H = gy - wt, wl = x.createLinearGradient(0, wt, 0, gy); wl.addColorStop(0, T.wall[0]); wl.addColorStop(1, T.wall[1]); x.fillStyle = wl; x.fillRect(0, wt, w, H);
@@ -578,6 +578,7 @@
      *  mesma passagem do amanhecer: uma camada por cima da tela a cada quadro custaria caro no celular. grade: [cor multiplicada, véu]. */
     gradeTo(grade) {
       if (!this.static_ || !this.w) return; const old = { sky: this.static_, skyH: this.skyH, layers: this.layers, L: this.L, a: 1 };
+      if (this._crowdCv && this.crowdK) { const k = this._crowdCv, q = old.crowd = AoB.canvas(k.width, k.height); q.getContext('2d').drawImage(k, 0, 0); }      // a plateia que se mexe troca de cor no meio da passagem, junto do fundo
       this.grade = grade; this.static_ = null; this.layers = []; this.resize(this.w, this.h, this.dpr); this._old = old;
     }
     _grade() {
@@ -586,7 +587,7 @@
         c.globalCompositeOperation = 'multiply'; c.fillStyle = this.grade[0]; c.fillRect(0, 0, cv.width, cv.height); c.globalCompositeOperation = 'source-over'; c.fillStyle = this.grade[1]; c.fillRect(0, 0, cv.width, cv.height);
         c.globalCompositeOperation = 'destination-in'; c.drawImage(k, 0, 0); c.restore(); k.width = k.height = 0;     // devolve a transparência: a cor não pode pintar o vazio entre as colunas
       };
-      tint(this.static_); for (const l of this.layers) tint(l.cv);
+      tint(this.static_); for (const l of this.layers) tint(l.cv); if (this._crowdCv && this.crowdK) tint(this._crowdCv);      // quem se mexe na plateia é carimbado à parte: sem isso ficava claro no meio dos outros
     }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
@@ -699,5 +700,5 @@
       c.fillStyle = '#ffd77a'; c.beginPath(); c.moveTo(x - h * 0.014, y - h * 0.06); c.quadraticCurveTo(x, y - h * 0.1 * f, x + h * 0.014, y - h * 0.06); c.fill(); c.globalAlpha = 1;
     }
   }
-  R.Arena = Arena; R.ARENA_THEMES = THEMES;
+  R.Arena = Arena; Arena.DRAPES = DRAPES; R.ARENA_THEMES = THEMES;
 })(typeof window !== 'undefined' ? window : globalThis);
