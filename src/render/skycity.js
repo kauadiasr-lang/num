@@ -9,7 +9,7 @@
   const AoB = g.AoB, R = AoB.Render, A = R.AngelArt, HA = R.HeavenArt, { P, fs2, clipped, lin, rad, light, feather, GOLD } = A, INK = R.INK || '#1a120c', TAU = 6.283185;
   const H0 = 540, W = 4400, WALK = 462, BACK = 424, FRONT = 498, WATER = 350;
   // onde fica cada lugar da rua (a cena usa os mesmos números)
-  const AT = { gate: 250, fountain: 860, shop: 1480, house: 2090, colis: 2960, view: 4060 };
+  const AT = { gate: 250, fountain: 860, shop: 1480, house: 2090, colis: 2960, stable: 3560, view: 4060 };
   const rngOf = seed => { const s = AoB.makeRng(seed); return () => s.next(); };
   // três distâncias, três tintas: longe tudo clareia e puxa para o lilás da aurora
   const FAR = { ink: '#a08cba', lw: 1, wall: '#fbe9df', sh: '#e2cbdc', gold: '#f5d59c', gsh: '#dcb188', roof: '#bccdf0', rsh: '#a2b5df', win: '#fff0c4', leaf: '#b4cfb0', lsh: '#98b8a4', bloom: '#f6cfdd' };
@@ -225,6 +225,20 @@
     A.pair(c, 6, -232, 0.62, 'ouro', 0.35); const sun = P(); sun.arc(0, -232, 17, 0, TAU); fs2(c, sun, '#ffe08a', 2.4); const in2 = P(); in2.arc(0, -232, 9, 0, TAU); fs2(c, in2, '#6f97da', 1.8);
     vines(c, T, -152, -92, -238, 26, 101); vines(c, T, 92, 152, -238, 26, 105); fs2(c, rect(-160, -8, 320, 8), '#e2d3dc', 1.8);
   }
+  function stable(c) {                                     // a Estrebaria das Nuvens: pavilhão aberto, teto azul e a ferradura de ouro
+    const T = NEAR;
+    block(c, T, 0, 0, 270, 138, { rim: 6 });
+    const door = arch(0, 0, 160, 128); fs2(c, door, '#cdbcd4', 2.3); clipped(c, door, () => { c.fillStyle = '#b4a0c0'; c.fillRect(-80, -130, 160, 44); c.fillStyle = '#f2d58a'; for (let i = 0; i < 26; i++) { const x = -78 + i * 6.2; c.fillRect(x, -9 - (i % 3) * 4, 4, 12); } });
+    c.lineWidth = 5; c.strokeStyle = GOLD; c.stroke(arch(0, 1, 170, 136));
+    for (const m of [-1, 1]) { column(c, m * 146, 0, 150, 18); fs2(c, P(`M${m * 108},0 L${m * 108},-26 Q${m * 122},-40 ${m * 136},-26 L${m * 136},0 Z`), '#f2d58a', 1.8); for (let i = 0; i < 3; i++) { c.lineWidth = 1.4; c.strokeStyle = '#b98434'; c.beginPath(); c.moveTo(m * 110, -8 - i * 8); c.lineTo(m * 134, -10 - i * 8); c.stroke(); } }
+    const roof = P('M-178,-146 C-138,-156 -106,-182 -74,-206 C-44,-228 44,-228 74,-206 C106,-182 138,-156 178,-146 L164,-136 L-164,-136 Z'); fs2(c, roof, T.roof, 2.4);
+    clipped(c, roof, () => { c.fillStyle = T.rsh; c.beginPath(); c.moveTo(-178, -140); c.quadraticCurveTo(-100, -180, -60, -230); c.lineTo(-190, -230); c.fill(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 3; for (let i = -3; i <= 3; i++) { c.beginPath(); c.moveTo(i * 20, -222); c.quadraticCurveTo(i * 34, -184, i * 50, -140); c.stroke(); } });
+    fs2(c, rect(-170, -142, 340, 9), T.gold, 2);
+    const med = P(); med.arc(0, -184, 25, 0, TAU); fs2(c, med, '#fdf5ea', 2.3);
+    c.lineCap = 'round'; for (const [w, col] of [[11, INK], [6.4, GOLD]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.arc(0, -186, 12, Math.PI * 0.72, Math.PI * 2.28); c.stroke(); }
+    spire(c, T, 0, -224, 10, 26);
+    for (const [x, y, r] of [[-176, -6, 20], [-154, -2, 15], [160, -4, 17], [180, -8, 21]]) puff(c, x, y, r, '#dfe6fb', '#ffffff', '#a08cba', 1.4, 400 + x);
+  }
   function lamp(c) { fs2(c, P('M-10,0 L10,0 L6,-10 L-6,-10 Z'), GOLD, 1.8); fs2(c, rect(-2.6, -104, 5.2, 96), '#f1e5de', 1.7); for (const m of [-1, 1]) { c.lineWidth = 3.4; c.strokeStyle = INK; c.beginPath(); c.moveTo(0, -100); c.quadraticCurveTo(m * 18, -112, m * 20, -96); c.stroke(); c.lineWidth = 1.8; c.strokeStyle = GOLD; c.stroke(); const b = P(); b.arc(m * 20, -86, 8.5, 0, TAU); light(c, m * 20, -86, 34, '255,232,160', 0.55); fs2(c, b, '#fff3c4', 1.7); } const t = P(); t.arc(0, -108, 5, 0, TAU); fs2(c, t, GOLD, 1.6); }
   function pole(c) { fs2(c, rect(-2.8, -176, 5.6, 176), '#e6d8da', 1.8); const t = P(); t.arc(0, -182, 6, 0, TAU); fs2(c, t, GOLD, 1.7); banner(c, 19, -166, 32, 96, '#5b7fd0', '#4263ac'); }
   function bed(c) { for (let i = 0; i < 9; i++) { const x = -96 + i * 24, r = 17 + (i % 3) * 4; puff(c, x, -6, r, NEAR.lsh, NEAR.leaf, INK, 0.9, 300 + i); } const rnd = rngOf(5); for (let i = 0; i < 46; i++) { const x = -112 + rnd() * 224, y = -22 + rnd() * 24, k = ['#ff9ab8', '#fff4e0', '#ffd76a', '#c9a6ff'][i % 4]; c.fillStyle = k; for (let j = 0; j < 5; j++) { c.beginPath(); c.arc(x + Math.cos(j * 1.257) * 2.6, y + Math.sin(j * 1.257) * 2.6, 2, 0, TAU); c.fill(); } c.fillStyle = '#e8902c'; c.beginPath(); c.arc(x, y, 1.5, 0, TAU); c.fill(); } }
@@ -264,10 +278,10 @@
       this.rail = this._cv(WT, BACK - 48, BACK + 8, c => street(c, WT)); this.road = this._cv(WT, BACK + 8, H0 + 1, c => { c.fillStyle = '#d9c9e4'; c.fillRect(0, BACK, WT, H0); street(c, WT); }, 0, true);
       const at = (wu, y0, f) => this._cv(wu, y0, BACK + 6, c => { c.translate(0, BACK + 4); f(c); }, -wu / 2);
       this.props = [
-        { x: AT.gate, o: at(350, 96, gate) }, { x: AT.fountain, o: at(280, 170, fountain) }, { x: AT.shop, o: at(570, 84, shop) }, { x: AT.house, o: at(420, 140, house) }, { x: AT.colis, o: at(830, 98, coliseum) }, { x: AT.view, o: at(320, 74, belvedere) },
+        { x: AT.gate, o: at(350, 96, gate) }, { x: AT.fountain, o: at(280, 170, fountain) }, { x: AT.shop, o: at(570, 84, shop) }, { x: AT.house, o: at(420, 140, house) }, { x: AT.colis, o: at(830, 98, coliseum) }, { x: AT.stable, o: at(410, 150, stable) }, { x: AT.view, o: at(320, 74, belvedere) },
       ];
       const tr = [at(240, 200, c => blossom(c, NEAR, 0, 0, 204, 7)), at(210, 236, c => blossom(c, NEAR, 0, 0, 168, 21, ['#fbe3b4', '#fff6dc', '#e0a84a'])), at(70, 250, c => cypress(c, NEAR, 0, 0, 160))], lp = at(100, 290, lamp), pl = at(90, 226, pole);
-      this.props = [[500, tr[0]], [1130, tr[1]], [1172, tr[2]], [1836, tr[2]], [2376, tr[1]], [3480, tr[0]], [3560, tr[2]], [3760, tr[1]], [410, lp], [660, lp], [1064, lp], [1240, lp], [1770, lp], [2330, lp], [2470, lp], [3420, lp], [3660, lp], [3850, lp], [560, pl], [1010, pl], [2430, pl], [3430, pl], [3700, pl]].map(([x2, o]) => ({ x: x2, o })).concat(this.props);
+      this.props = [[500, tr[0]], [1130, tr[1]], [1172, tr[2]], [1836, tr[2]], [2376, tr[1]], [3800, tr[1]], [410, lp], [660, lp], [1064, lp], [1240, lp], [1770, lp], [2330, lp], [2470, lp], [3360, lp], [3860, lp], [560, pl], [1010, pl], [2430, pl]].map(([x2, o]) => ({ x: x2, o })).concat(this.props);
       this.med = this._cv(260, BACK + 14, BACK + 74, c => medal(c, 0, 122), -130); this.bed = this._cv(280, H0 - 46, H0 + 6, c => { c.translate(0, H0 + 2); bed(c); }, -140);
       water(); mist(); glint(); petal(); mote(); dove(0); dove(1); boat();
     }

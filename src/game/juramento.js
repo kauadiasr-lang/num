@@ -125,8 +125,8 @@
   // ---------- o Avesso ----------
   // o outro lado, para quem sacrifica: uma subregião que não fica em estrada nenhuma (fora de D.regionOrder) e onde ninguém ataca
   D.regions.avesso = {
-    name: 'O Avesso', land: 'ermo', side: 'passo', at: 0, icon: 'moon', color: '#e08ac0', lv: 16, W: 3200, hour: 1, moon: true, dim: 0.2,
-    rule: { name: 'Do outro lado', icon: 'moon', text: 'O mundo de cabeça para baixo. Ninguém ataca quem chegou. A Fonte Negra fecha as feridas, o Lago devolve você mesmo para um duelo e a Feira vende o que a noite guarda.' },
+    name: 'O Avesso', land: 'ermo', side: 'passo', at: 0, icon: 'moon', color: '#e08ac0', lv: 16, W: 3900, hour: 1, moon: true, dim: 0.2,
+    rule: { name: 'Do outro lado', icon: 'moon', text: 'O mundo de cabeça para baixo. Ninguém ataca quem chegou. A Fonte Negra fecha as feridas, o Lago devolve você mesmo para um duelo, a Feira vende o que a noite guarda e sete lumes andam soltos.' },
     sign: 'O AVESSO — aqui o chão é o céu',
     pal: { skyTop: '#4a2468', skyMid: '#8c3a80', skyLow: '#f08a9c', night: '#0a0412', far: '#2c1838', mid: '#3c2446', ground: '#2a1e34', accent: '#e08ac0' },
     music: 'forest_night', amb: { amb_wind: 0.14 },
@@ -134,8 +134,9 @@
       { id: 'exit', x: 230, kind: 'exit', art: 'av_door' },
       { id: 'font', x: 980, kind: 'blackfont', art: 'av_font', name: 'Fonte Negra', icon: 'drop', verb: 'Beber' },
       { id: 'mirror', x: 1750, kind: 'mirror', art: 'av_mirror', name: 'Lago Espelho', icon: 'mirror', verb: 'Olhar' },
-      { id: 'shop', x: 2550, kind: 'shop', shop: 'sombrios', art: 'av_stall', name: 'Feira dos Sombrios', icon: 'bag', verb: 'Comprar' }],
-    pop: 4, kit: 'sombra' };
+      { id: 'shop', x: 2550, kind: 'shop', shop: 'sombrios', art: 'av_stall', name: 'Feira dos Sombrios', icon: 'bag', verb: 'Comprar' },
+      { id: 'den', x: 3420, kind: 'den', art: 'av_den', name: 'Toca da Pantera', icon: 'ghost', verb: 'Entrar' }],
+    pop: 4, kit: 'sombra', ride: 'avesso' };
   { const R = D.regions.avesso; R.place = id => R.places.find(p => p.id === id); }
   D.regionKits.sombra = { origins: ['humano', 'elfo', 'orc', 'anao'], weapons: ['dagger', 'staff', 'spear'], tint: ['#3a2450', '#2a1a3a', '#4a2040'], title: 'Sombra|Sombra',
     skins: ['#b7a8c8', '#a898bc', '#c0b4cc'], eyes: 'ghoul', creature: null,
@@ -161,6 +162,28 @@
       line: 'Eu sei o que você vai fazer.', intro: 'A água para. O seu reflexo sai dela, seco, com as suas armas.', defeat: 'Volte amanhã. Vou ter aprendido.' };
   };
   Game.mirrorDone = state => { Game.regionState(state, 'avesso').did.mirror = 1; };
+
+  // ---------- os lumes ----------
+  // Sete luzes soltas pelo Avesso, todo dia em lugares um pouco diferentes; as ariscas (shy) fogem de quem chega perto. Pegar as sete:
+  // na primeira vez a Pantera escolhe o herói (é o único jeito de tê-la, src/game/mount.js); depois, o que elas deixam cair.
+  D.lumes = [{ x: 620, h: 70 }, { x: 1270, h: 92 }, { x: 1520, h: 58, shy: 1 }, { x: 2180, h: 80 }, { x: 2900, h: 62, shy: 1 }, { x: 3080, h: 96 }, { x: 3700, h: 66 }];
+  Game.LUMES = { N: D.lumes.length, TOUCH: 46, SCARE: 230, FLEE: 250, ROAM: 260 };
+  Game.lumeList = function (state) {
+    const rs = Game.regionState(state, 'avesso'), got = rs.did.lumes || [], r = AoB.dailyRng(state.seed, state.world.day, 'lumes');
+    return D.lumes.map((l, i) => ({ i, x: l.x + r.int(-70, 70), h: l.h, shy: !!l.shy, got: got.includes(i) }));
+  };
+  /** Pega o lume i. → null (já pego) | { n, all, pantera? (ela escolheu você agora), mats? } */
+  Game.lumeTake = function (state, i) {
+    const rs = Game.regionState(state, 'avesso'), got = rs.did.lumes || [];
+    if (!(i >= 0 && i < Game.LUMES.N) || got.includes(i)) return null;
+    rs.did.lumes = got.concat(i);
+    const out = { n: rs.did.lumes.length, all: rs.did.lumes.length === Game.LUMES.N };
+    if (!out.all) return out;
+    const h = state.hero; h.mounts = h.mounts || [];
+    if (!h.mounts.includes('pantera')) { h.mounts.push('pantera'); h.mount = 'pantera'; h.riding = true; delete h.mountRent; out.pantera = true; }
+    else { out.mats = ['presa', 'terra_cova']; for (const m of out.mats) Game.addMat(h, m, 1); }
+    return out;
+  };
 
   // ---------- save ----------
   Game.sanitizeJur = function (out, h) {

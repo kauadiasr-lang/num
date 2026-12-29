@@ -138,6 +138,8 @@
     function hostileStep(b, dt, vx, running) {
       const lead = b[0].pup, dx = hero.x - lead.x, d = Math.abs(dx), moving = Math.abs(vx) > 1;
       if (d < 900 && b.mode === 'calm' && AoB.Tips) AoB.Tips.first('road_ambush');     // aviso de primeira vez: dá para chegar de surpresa
+      const unseen = !!(o.cover && o.cover());        // voando no pégaso ou no breu da pantera (src/scenes/ride.js)
+      if (unseen && b.mode === 'alert') { b.mode = 'back'; b.cool = 6; }
       if (b.mode === 'alert') {
         // um respiro entre o "!" e a corrida: dá para ver, decidir e fugir (correndo, o herói é mais rápido que eles)
         if (b.react > 0) { b.react -= dt; for (const f of b) { f.pup.facing = Math.sign(hero.x - f.pup.x) || f.pup.facing; } return; }
@@ -154,7 +156,7 @@
       // calmo: de dia olham para um lado e para o outro; à noite cochilam em volta do fogo
       if (!b.sleep && (b.turnT -= dt) <= 0) { b.turnT = C.float(2.5, 6); lead.facing = -lead.facing; }
       const behind = dx * lead.facing < 0, R0 = Game.encNoticeR(moving, running, b.sleep, behind);
-      if (d < R0) b.sus = Math.min(1, b.sus + dt * (0.55 + (1 - d / R0) * 1.9) * (running ? 1.6 : 1));
+      if (d < R0 && !unseen) b.sus = Math.min(1, b.sus + dt * (0.55 + (1 - d / R0) * 1.9) * (running ? 1.6 : 1));
       else b.sus = Math.max(0, b.sus - dt * 0.35);
       if (b.sus >= 1) {
         b.mode = 'alert'; b.react = 0.8; b.sleep = false; for (const f of b) { f.pup.setState('idle'); }
@@ -185,6 +187,9 @@
         AoB.Audio.play('telegraph', { vol: 0.55 }); AoB.Audio.play('swing_heavy', { vol: 0.3, delay: 0.12, rate: 0.8 });
         shout(p, f.def.name, f.def.line); if (!UI.stack.length) UI.banner('Atacado!', 'Ele corre mais que você: o primeiro golpe é dele', { kind: 'red', ms: 1500 });
       };
+      if (o.cover && o.cover()) {                    // não vê o herói: fica onde está; quem ia correndo para e procura
+        if (p.state === 'walk') p.setState('idle'); if (b.mode === 'charge') { b.mode = 'alert'; b.react = 0.5; } return;
+      }
       if (b.mode === 'hide') {                       // no mato: sai pelas costas de quem ACABOU de passar (ou de quem chegou perto demais)
         if ((dx > 150 && dx < 700) || d < 120) { AoB.Audio.play('shuffle', { vol: 0.6 }); AoB.Audio.play('step_grass', { vol: 0.5, delay: 0.1 }); alarm(); }
         return;

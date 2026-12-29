@@ -8,6 +8,7 @@
  *  - Posto do Gelo: o calor do corpo acaba longe dos braseiros; em zero, o frio tira vida. Altar do Sol: de dia o calor sobe fora
  *    da sombra do obelisco (que anda com a hora). Mosteiro: ninguém corre. Recife: com a maré alta, sair custa o barqueiro.
  *  - Vale dos Cogumelos: quem sai descobre que passaram horas. Desterrados: o dono da banca roubada parte para cima.
+ *  - Avesso: anda-se na Pantera (src/scenes/ride.js) e há sete lumes soltos para juntar (src/game/juramento.js).
  * Mesmo jeito de andar da praça, da floresta e dos covis: teclas, joystick ou um toque no destino; usar de perto. */
 (function (g) {
   'use strict';
@@ -21,6 +22,7 @@
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0;
     let hud = {}, cleanups = [], say = null, meter = null, pick = null, walked = 0, clockAcc = 0, warned = {}, keeper = null, abbot = null, markT = 0, mark = null, questSig = '';
     let W = 3400, grace = 0;          // grace: segundos de fôlego na volta de uma luta (ninguém pega o herói enquanto a conta da luta fecha)
+    let ride = null, lumes = [], lumeDay = 0, bursts = [];
 
     const tierNow = () => Game.tierOf(state.hero.level);
     const night = () => Game.nightKey(state) !== null;
@@ -113,9 +115,39 @@
       requestAnimationFrame(() => root.classList.add('is-in'));
       buildPins(); refreshHud(true);
     }
+    // ---------- os lumes do Avesso ----------
+    function makeLumes() {
+      lumeDay = state.world.day; bursts = [];
+      lumes = id === 'avesso' ? Game.lumeList(state).map(l => Object.assign(l, { y: RG.WALK - l.h, home: l.x, dir: 0 })) : [];
+    }
+    function takeLume(l) {
+      l.got = true; const r = Game.lumeTake(state, l.i); if (!r) return;
+      bursts.push({ x: l.x, y: l.y, t: 0 }); AoB.Audio.play('chimes', { vol: 0.3, rate: 1 + r.n * 0.08 }); AoB.Audio.play('pickup', { vol: 0.45 });
+      Run.save(); refreshHud(true); buildPins(); syncView();
+      if (AoB.Tips && !r.all) AoB.Tips.first('lumes');
+      if (!r.all) return;
+      AoB.Audio.play('reveal_legend', { vol: 0.8, delay: 0.2 });
+      if (r.pantera) { AoB.Audio.play('growl', { vol: 0.7, rate: 0.7, delay: 0.7 }); UI.banner('A Pantera escolheu você', 'Ela anda no Avesso e, lá fora, vai com você. De noite ninguém a vê.', { kind: 'gold', ms: 4200 }); }
+      else UI.banner('Os sete lumes', `+1 ${r.mats.map(m => D.mats[m].name).join(' · +1 ')}`, { kind: 'gold', ms: 3000 });
+    }
+    function stepLumes(dt) {
+      if (state.world.day !== lumeDay) { makeLumes(); buildPins(); refreshHud(true); }      // virou o dia: as sete voltam
+      const L = Game.LUMES;
+      for (const l of lumes) {
+        if (l.got) continue; const dx = l.x - hero.x, d = Math.abs(dx); l.dir = 0;
+        if (d < L.TOUCH && !UI.stack.length) { takeLume(l); continue; }
+        if (!l.shy) continue;
+        // a arisca foge, mas não vai além do seu pedaço: encurralada na ponta, dá para pegar
+        const goal = d < L.SCARE ? clamp(l.x + (Math.sign(dx) || 1) * L.FLEE * dt, l.home - L.ROAM, l.home + L.ROAM) : d > L.SCARE + 200 ? l.x + clamp(l.home - l.x, -60 * dt, 60 * dt) : l.x;
+        l.dir = Math.sign(goal - l.x); l.x = goal;
+      }
+      for (let i = bursts.length - 1; i >= 0; i--) if ((bursts[i].t += dt) > 0.6) bursts.splice(i, 1);
+    }
+
     function buildPins() {
       const tr = hud.track; if (!tr) return; tr.innerHTML = '';
       const pc = x => (x / W * 100).toFixed(2) + '%';
+      for (const l of lumes) if (!l.got) tr.append(el('span', { class: 'pz-map__dot pz-map__dot--lume', style: { left: pc(l.home) }, 'aria-hidden': 'true' }));
       for (const p of Rd.places) {
         if (p.kind === 'deco' || p.kind === 'obelisk') continue;
         const tip = p.kind === 'exit' ? 'Saída para a estrada' : p.kind === 'stall' ? (Game.feiraStalls(state)[p.slot] || {}).name || 'Banca' : p.name;
@@ -127,12 +159,13 @@
     let shown = {};
     function refreshHud(force) {
       const hr = state.hero, need = Game.xpToNext(hr.level), wd = state.world;
-      const sig = `${hr.level}|${hr.xp}|${hr.gold}|${wd.day}|${Math.floor(wd.time)}|${Math.round(Game.hpf(hr) * 100)}|${hr.fatigue}|${hr.bounty || 0}|${Game.maskOf(state)}`;
+      const sig = `${hr.level}|${hr.xp}|${hr.gold}|${wd.day}|${Math.floor(wd.time)}|${Math.round(Game.hpf(hr) * 100)}|${hr.fatigue}|${hr.bounty || 0}|${Game.maskOf(state)}|${lumes.filter(l => l.got).length}`;
       if (!force && sig === shown.sig) return; shown = { sig };
       hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`); hud.vit.refresh(force);
       hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold'));
       const t = wd.time; hud.clock.innerHTML = '';
-      hud.clock.append(UI.chip(night() ? 'moon' : 'sun', `Dia ${wd.day} · ${AoB.pad(Math.floor(t), 2)}h`));
+      hud.clock.append(UI.chip(night() || Rd.moon ? 'moon' : 'sun', `Dia ${wd.day} · ${AoB.pad(Math.floor(t), 2)}h`));
+      if (lumes.length) { const n = lumes.filter(l => l.got).length; hud.clock.append(UI.chip('sparkle', `Lumes ${n}/${lumes.length}`, n === lumes.length ? 'chip--gold' : '', 'Sete luzes soltas pelo Avesso')); }
       hud.clock.append(UI.chip(Rd.rule.icon, Rd.rule.name, '', Rd.rule.text));
       // o que a regra do lugar quer que você saiba agora (sem frase: ícone e número)
       if (id === 'uivos') { const m = Game.moonNow(state), n = Game.daysToMoon(Game.moonDay(state, wd.day), 'cheia'); hud.clock.append(UI.chip('moon', m.id === 'cheia' ? 'Lua cheia' : `Cheia em ${n}d`, Game.wolfNight(state) ? 'chip--danger' : '', m.name)); }
@@ -261,7 +294,7 @@
       view.ate = rs.did.ate || []; view.chest = !!rs.did.chest;
       view.kingOpen = id === 'necropole' && !!Game.kingWhy && Game.kingWhy(state).ok;
       view.caps = {}; if (id === 'cogumelos') for (const s of Game.shrooms(state)) view.caps[s.slot] = s.hex;
-      view.doorOpen = !!Game.jurDest(state.hero); view.used = id === 'avesso' ? { font: rs.did.font, mirror: rs.did.mirror } : null;
+      view.doorOpen = !!Game.jurDest(state.hero); view.used = id === 'avesso' ? { font: rs.did.font, mirror: rs.did.mirror, den: !!(state.hero.mounts && state.hero.mounts.includes('pantera')) } : null;
       view.moon = Game.moonNow(state).n; view.lit = id === 'uivos' && Game.wolfNight(state);
       for (const p of Rd.places) if (p.shop) { const v = Game.regionShop(state, p.shop); view.shut[p.id] = !v || !v.open; }
       const ob = Rd.places.find(p => p.kind === 'obelisk');
@@ -285,7 +318,8 @@
       // o medidor começa cheio (calor do corpo) ou vazio (sol) a cada visita; voltando de uma luta, de onde parou
       if (id === 'gelo') meter = { v: rs.v.warm != null ? rs.v.warm : Game.COLD.MAX };
       if (id === 'sol') meter = { v: rs.v.heat != null ? rs.v.heat : 0 };
-      makeFolk(); keeper = makeKeeper(); abbot = makeAbbot(); syncView();
+      ride = Rd.ride && AoB.Ride ? AoB.Ride.make({ state, hero, place: Rd.ride, y: RG.WALK, save: () => Run.save() }) : null;
+      makeFolk(); keeper = makeKeeper(); abbot = makeAbbot(); makeLumes(); syncView();
       buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       AoB.Music.play(Rd.music); ambience();
@@ -305,10 +339,11 @@
       Run.save();
       if (AoB.qa) AoB.qaRegion = { id: () => id, x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, 110, W - 110); cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x: clamp(x, 110, W - 110), run: autoRun() }; },
         near: () => near && (near.kind === 'folk' ? 'folk' : near.p ? near.p.id : near.kind), use: () => use(near), keeper: () => keeper && { x: keeper.pup.x, mark, name: keeper.K.name }, meter: () => meter && meter.v, setMeter: v => { if (meter) meter.v = v; },
-        folk: () => folk.map(f => ({ i: f.res.i, x: Math.round(f.pup.x), hostile: f.hostile, sleep: f.sleep, name: f.res.name })), state: () => JSON.parse(JSON.stringify(Game.regionState(state, id))), pick: () => pick && pick.t };
+        folk: () => folk.map(f => ({ i: f.res.i, x: Math.round(f.pup.x), hostile: f.hostile, sleep: f.sleep, name: f.res.name })), lumes: () => lumes.map(l => ({ i: l.i, x: Math.round(l.x), got: l.got, shy: l.shy })), ride: () => ride, state: () => JSON.parse(JSON.stringify(Game.regionState(state, id))), pick: () => pick && pick.t };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
+      if (ride) ride.exit(); ride = null; lumes = []; bursts = []; AoB.Audio.bedsStop && AoB.Audio.bedsStop();
       if (meter && rs) { if (id === 'gelo') rs.v.warm = Math.round(meter.v); if (id === 'sol') rs.v.heat = Math.round(meter.v); }
       if (hud.root) hud.root.remove(); hud = {}; say = null;
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
@@ -359,10 +394,10 @@
       if (gustT > 0 && (gustT -= dt) <= 0) ambience();
       const In = AoB.Input, ax = In.axis().x, runKey = In.down('run') && !Rd.calm, pace = Game.jurSpeed(state.hero);
       if (In.down('run') && Rd.calm && !warned.calm && !UI.stack.length) { warned.calm = 1; showSay(hero, 'Monge', 'Devagar. Aqui ninguém corre.'); }
-      let vx = 0;
-      if (Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * (runKey ? RUN_SPD : WALK_SPD) * pace; }
+      let vx = 0; const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : (r ? RUN_SPD : WALK_SPD) * pace);      // na Pantera: trote e galope
+      if (Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * spdOf(runKey); }
       else if (target) {
-        const tx = target.x, dx = tx - hero.x, spd = ((target.run && !Rd.calm) || runKey ? RUN_SPD : WALK_SPD) * pace;
+        const tx = target.x, dx = tx - hero.x, spd = spdOf((target.run && !Rd.calm) || runKey);
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = tx; const t0 = target; target = null;
           if (t0.place) use(t0.place.kind === 'exit' ? { kind: 'exit' } : { kind: 'place', p: t0.place });
@@ -376,12 +411,17 @@
         const nx = clamp(hero.x + vx * dt, 110, W - 110), moved = Math.abs(nx - hero.x);
         hero.x = nx; hero.tx = hero.x; walked += moved;
         // o relógio anda com os passos, no mesmo ritmo da estrada (a lua, a maré e o sol dependem da hora)
-        clockAcc += moved / Game.ROAD.LEN * Game.ROAD.HOURS; if (clockAcc >= 0.02) { const hh = clockAcc; clockAcc = 0; Game.advanceTime(state, hh); view.setTime(state.world.time, state.world.weather); }
-        const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
-        if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
-        hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);
-        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(Rd.land === 'serra' || id === 'desterrados' ? 'step_stone' : id === 'recife' ? 'step_wood' : 'step_dirt', { vol: running ? 0.28 : 0.18, rate: 0.92 + AoB.cosmetic.float(-0.08, 0.08) }); }
+        clockAcc += moved / Game.ROAD.LEN * Game.ROAD.HOURS * (riding ? ride.hours() : 1); if (clockAcc >= 0.02) { const hh = clockAcc; clockAcc = 0; Game.advanceTime(state, hh); view.setTime(state.world.time, state.world.weather); }
+        if (!riding) {      // montado, o passo, o som e o boneco ficam com o ride.step
+          const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
+          if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
+          hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);
+          const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(Rd.land === 'serra' || id === 'desterrados' ? 'step_stone' : id === 'recife' ? 'step_wood' : 'step_dirt', { vol: running ? 0.28 : 0.18, rate: 0.92 + AoB.cosmetic.float(-0.08, 0.08) }); }
+        }
       } else if (hero.state === 'walk') hero.setState('idle');
+      if (ride) ride.step(dt, vx);
+      if (In.pressed('mount') && ride && !UI.stack.length) ride.toggle();
+      if (lumes.length) stepLumes(dt);
 
       // Mortalha (src/game/regiontools.js): andando devagar, quem dorme não acorda e quem anda só nota de perto; correr rasga o pano
       if (id === 'necropole' && running && Game.shroudOn(state)) {
@@ -491,7 +531,7 @@
       view.drawBack(c, cx);
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
-      drawList.length = 0; for (const f of folk) if (!f.sleep) drawList.push(f.pup); if (keeper) drawList.push(keeper.pup); if (abbot) drawList.push(abbot); drawList.push(hero); drawList.sort((a, b) => a.y - b.y);
+      drawList.length = 0; for (const f of folk) if (!f.sleep) drawList.push(f.pup); if (keeper) drawList.push(keeper.pup); if (abbot) drawList.push(abbot); drawList.push(hero); if (ride) ride.pups(drawList); drawList.sort((a, b) => a.y - b.y);
       const shrouded = id === 'necropole' && Game.shroudOn(state);
       for (const p of drawList) {
         if (p.x < vl || p.x > vr) continue;
@@ -502,6 +542,13 @@
         if (p === hero && shrouded) { c.globalAlpha = 0.55; p.draw(c, alpha); c.globalAlpha = 1; continue; }
         p.draw(c, alpha);
       }
+      for (const l of lumes) if (!l.got && l.x > vl && l.x < vr) view.lume(c, l);
+      for (const b of bursts) {      // o lume pego: um anel de faíscas que abre e some
+        const a = b.t / 0.6; c.globalAlpha = 1 - a; c.fillStyle = '#f6e0ff';
+        for (let i = 0; i < 10; i++) { const g2 = i / 10 * 6.283; c.beginPath(); c.arc(b.x + Math.cos(g2) * (14 + a * 70), b.y + Math.sin(g2) * (14 + a * 70), 4.5 * (1 - a) + 1, 0, 6.283); c.fill(); }
+        c.globalAlpha = 1;
+      }
+      if (ride) ride.drawFront(c);
       // perto da figura o botão "Pedido/Entregar" toma o lugar do sinal (os dois na mesma cabeça se cobriam)
       if (keeper && mark && keeper.pup.x > vl && keeper.pup.x < vr && !(near && near.kind === 'keeper' && !UI.stack.length)) drawMark(c, keeper.pup, mark);
       c.restore();

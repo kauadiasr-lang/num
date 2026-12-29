@@ -2154,16 +2154,18 @@ section('cidade grande', () => {
 section('montaria', () => {
   // ideia 16: um animal por povo, cada um com o próprio verbo (src/game/mount.js). Aqui as regras, sem navegador.
   const M = D.mounts, R = G.ROAD;
-  ok('quatro animais, um por estábulo, cada um da sua cidade', D.mountOrder.length === 4 && D.mountOrder.every(k => M[k] && D.stableOf[M[k].city] === k) && Object.keys(D.stableOf).length === 4);
-  ok('cada animal tem um verbo diferente e um ícone que existe', new Set(D.mountOrder.map(k => M[k].verb)).size === 4 && D.mountOrder.every(k => iconNames.has(M[k].icon)));
+  const town = D.mountOrder.filter(k => M[k].city), world = D.mountOrder.filter(k => M[k].world);
+  ok('quatro animais de estábulo, um por cidade, e dois de fora do mundo (Céu e Avesso)', D.mountOrder.length === 6 && town.length === 4 && town.every(k => D.stableOf[M[k].city] === k) && Object.keys(D.stableOf).length === 4 && world.join() === 'pegaso,pantera' && M.pegaso.world === 'ceu' && M.pantera.world === 'avesso' && !M.pegaso.city && !M.pantera.city);
+  ok('cada animal tem um verbo diferente e um ícone que existe', new Set(D.mountOrder.map(k => M[k].verb)).size === D.mountOrder.length && D.mountOrder.every(k => iconNames.has(M[k].icon)));
   ok('montado é mais rápido que a pé (210 andando, 370 correndo) em todo animal', D.mountOrder.every(k => M[k].trot > 210 && M[k].gallop > 370 && M[k].gallop > M[k].trot));
-  ok('o cavalo é o mais rápido e o que menos gasta do relógio; o carneiro o mais lento', D.mountOrder.every(k => M.cavalo.gallop >= M[k].gallop && M.cavalo.hours <= M[k].hours && M.carneiro.gallop <= M[k].gallop));
+  ok('entre os de estábulo, o cavalo é o mais rápido e o que menos gasta do relógio; o carneiro o mais lento', town.every(k => M.cavalo.gallop >= M[k].gallop && M.cavalo.hours <= M[k].hours && M.carneiro.gallop <= M[k].gallop));
   ok('todo fator de horas fica entre 0,4 e 1 (montar nunca deixa a viagem mais longa)', D.mountOrder.every(k => M[k].hours >= 0.4 && M[k].hours < 1));
   // a viagem de 6 h: tempo real galopando (60 000 passos) e horas do relógio
   const real = k => (R.LEN / M[k].gallop).toFixed(0), walk = (R.LEN / 210).toFixed(0);
   ok(`viagem galopando: cavalo ${real('cavalo')} s, carneiro ${real('carneiro')} s (a pé ${walk} s)`, R.LEN / M.cavalo.gallop < R.LEN / 210 / 2.5 && R.LEN / M.carneiro.gallop < R.LEN / 210 / 2);
   // onde se monta
   ok('estrada e praça: todos; floresta: só o cervo; covil e luta: nenhum', D.mountOrder.every(k => G.mountCanRide(k, 'road') && G.mountCanRide(k, 'plaza') && !G.mountCanRide(k, 'cave') && !G.mountCanRide(k, 'combat')) && D.mountOrder.filter(k => G.mountCanRide(k, 'forest')).join() === 'cervo');
+  ok('no Céu só o Pégaso; no Avesso só a Pantera', D.mountOrder.filter(k => G.mountCanRide(k, 'ceu')).join() === 'pegaso' && D.mountOrder.filter(k => G.mountCanRide(k, 'avesso')).join() === 'pantera');
   // barulho: o que carniçais e bandos ouvem como "correndo"
   ok('cavalo é barulhento até andando; cervo nunca; lobo e carneiro só galopando', G.mountNoisy('cavalo', true, false) && !G.mountNoisy('cavalo', false, false) && !G.mountNoisy('cervo', true, true) && !G.mountNoisy('lobo', true, false) && G.mountNoisy('lobo', true, true) && G.mountNoisy('carneiro', true, true));
   // estábulo: comprar
@@ -2214,16 +2216,48 @@ section('montaria', () => {
   ok('save estranho: animal que não existe some, repetido some, escolha cai no primeiro', o2.mounts.join() === 'cavalo' && o2.mount === 'cavalo' && !o2.mountRent && o2.riding === true);
   const old = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); delete old.hero.mounts; delete old.hero.mount; delete old.hero.riding;
   ok('save de antes da montaria: a pé, sem campo novo', (h => !('mounts' in h) && !('mount' in h) && !h.riding && G.mountOf({ hero: h }) === null)(sv(old)));
+  // ---------- o Pégaso: voo ----------
+  const F = G.MOUNT.FLIGHT;
+  const fly = (f, secs, wants, free) => { for (let i = 0; i < Math.round(secs * 60); i++) G.flightStep(f, 1 / 60, wants, free); return f; };
+  let fl = fly({ alt: 0, stamina: 1, spent: false }, 1, true);
+  ok('galopando, sobe até o alto em menos de meio segundo', fl.alt === 1 && fl.stamina < 1);
+  fl = fly({ alt: 0, stamina: 1, spent: false }, F.SECS + 2, true);
+  ok(`o fôlego dura ${F.SECS} s; depois desce e não volta a subir enquanto galopa`, fl.alt === 0 && fl.spent && fl.stamina < F.AGAIN, fl);
+  fly(fl, F.REFILL * 0.5, false); ok('no chão o fôlego volta e dá para decolar de novo', !fl.spent && fl.stamina > F.AGAIN && fly(fl, 0.5, true).alt > 0.9, fl);
+  fl = fly({ alt: 0, stamina: 1, spent: false }, 60, true, true); ok('na cidade do Céu não cansa', fl.alt === 1 && fl.stamina === 1 && !fl.spent);
+  // comprar na estrebaria das nuvens
+  let sky = mk('porto', 100); ok('Pégaso: sem ouro não compra (e diz quanto falta)', /Faltam \d+/.test(G.mountBuySky(sky).why || '') && !sky.hero.mounts?.length && sky.hero.gold === 100);
+  sky = mk('porto', 9000); const price = G.mountPrice(sky, 'pegaso'), bs = G.mountBuySky(sky);
+  ok('Pégaso: paga, guarda, escolhe e sai montado', bs.ok && sky.hero.gold === 9000 - price && sky.hero.mounts.join() === 'pegaso' && sky.hero.mount === 'pegaso' && sky.hero.riding === true);
+  ok('Pégaso: não se compra duas vezes', !G.mountBuySky(sky).ok && sky.hero.gold === 9000 - price);
+  // o que esconde quem está montado
+  ok('voando alto nada no chão alcança; baixo, alcança', G.mountCover(sky, 1, 'road') === 'air' && G.mountCover(sky, 0.2, 'road') === null && (sky.hero.riding = false, G.mountCover(sky, 1, 'road') === null));
+  const cat = mk('porto', 100); cat.hero.mounts = ['pantera']; cat.hero.mount = 'pantera'; cat.hero.riding = true;
+  cat.world.time = 12; const day = G.mountCover(cat, 0, 'road'); cat.world.time = 23; const late = G.mountCover(cat, 0, 'road'); cat.world.time = 4; const dawn = G.mountCover(cat, 0, 'road'); cat.world.time = 12;
+  ok('Pantera: de noite esconde; de dia não; no Avesso sempre', day === null && late === 'veil' && dawn === 'veil' && G.mountCover(cat, 0, 'avesso') === 'veil');
+  const both = mk('porto', 9000); G.mountBuySky(both); both.hero.mounts.push('pantera'); both.hero.mount = 'pegaso';
+  ok('no mundo de cada um anda o animal de lá, mesmo com outro escolhido; na floresta nenhum dos dois', G.mountHere(both, 'avesso') === 'pantera' && G.mountHere(both, 'ceu') === 'pegaso' && G.mountHere(both, 'road') === 'pegaso' && G.mountHere(both, 'forest') === null);
+  ok('os dois voltam do save', (h => h.mounts.join() === 'pegaso,pantera' && h.mount === 'pegaso')(sv(both)));
+  // ---------- a Pantera: os sete lumes do Avesso ----------
+  const L = G.LUMES, lum = mk('gorkhal', 100);
+  const list = G.lumeList(lum), again = G.lumeList(lum);
+  ok('sete lumes, nos mesmos lugares no mesmo dia, dois ariscos, todos dentro do Avesso', list.length === L.N && L.N === 7 && D.lumes.length === 7 && list.filter(l => l.shy).length === 2 && list.every((l, i) => l.x === again[i].x && l.x > 0 && l.x < D.regions.avesso.W && !l.got && (!l.shy || (l.x - L.ROAM > 0 && l.x + L.ROAM < D.regions.avesso.W))));
+  lum.world.day += 1; ok('no dia seguinte eles mudam de lugar', G.lumeList(lum).some((l, i) => l.x !== list[i].x)); lum.world.day -= 1;
+  const first = G.lumeTake(lum, 0); ok('um lume conta uma vez só', first.n === 1 && !first.all && G.lumeTake(lum, 0) === null && G.lumeTake(lum, 9) === null && G.lumeList(lum)[0].got);
+  let last = null; for (let i = 1; i < 7; i++) last = G.lumeTake(lum, i);
+  ok('os sete no mesmo dia: a Pantera escolhe você e sai montada', last.all && last.pantera && lum.hero.mounts.join() === 'pantera' && lum.hero.mount === 'pantera' && lum.hero.riding === true);
+  lum.world.day += 1; const p0 = lum.hero.mats.presa || 0, t0 = lum.hero.mats.terra_cova || 0; for (let i = 0; i < 7; i++) last = G.lumeTake(lum, i);
+  ok('com ela já sua, os sete dão uma Presa e uma Terra de Cova', last.all && !last.pantera && last.mats.join() === 'presa,terra_cova' && lum.hero.mats.presa === p0 + 1 && lum.hero.mats.terra_cova === t0 + 1 && lum.hero.mounts.length === 1 && D.mats.presa && D.mats.terra_cova);
   // tecla, botão, desenho, cena e estábulo ligados
   const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const inp = rd('src/core/input.js'), html = rd('index.html'), boot = rd('src/boot.js');
   ok('ação "mount" com tecla F e RT no controle', /'mount'/.test(inp) && /mount:\s*\['KeyF'\]/.test(inp) && /7:\s*'mount'/.test(inp));
   ok('botão Montar no toque', /id="tb-mount"[^>]*data-act="mount"/.test(html));
   ok('desenho, controlador e estábulo carregam (na ordem)', ['src/render/mount.js', 'src/scenes/ride.js', 'src/ui/stable.js'].every(f => boot.includes(f)) && boot.indexOf('src/render/mount.js') < boot.indexOf('src/scenes/ride.js'));
-  ok('estrada, praça e floresta usam o controlador', ['src/scenes/road.js', 'src/scenes/plaza.js', 'src/scenes/forest.js'].every(f => /AoB\.Ride\.make\(/.test(rd(f)) && /ride\.exit\(\)/.test(rd(f)) && /bedsStop\(\)/.test(rd(f))));
+  ok('estrada, praça, floresta, Céu e Avesso usam o controlador', ['src/scenes/road.js', 'src/scenes/plaza.js', 'src/scenes/forest.js', 'src/scenes/skycity.js', 'src/scenes/region.js'].every(f => /AoB\.Ride\.make\(/.test(rd(f)) && /ride\.exit\(\)/.test(rd(f)) && /bedsStop\(\)/.test(rd(f))));
   ok('o estábulo abre pela praça e tem tema e guia', /stable: \(\) => P\.stable\(\)/.test(rd('src/scenes/plaza.js')) && /stable: 'stable'/.test(rd('src/core/ui.js')) && /guidePage\(\{ id: 'montaria'/.test(rd('src/ui/stable.js')));
   const man = (() => { const sb = {}; new Function('window', rd('src/data/audio-manifest.js'))(sb); return sb.AoB.AudioManifest; })();
-  ok('sons dos animais existem (relincho, bufo, rosnado, balido, cascos)', ['neigh', 'snort', 'growl', 'bleat', 'hoof_trot', 'hoof_gallop'].every(k => man[k]));
+  ok('sons dos animais existem (relincho, bufo, rosnado, balido, cascos, asas)', ['neigh', 'snort', 'growl', 'bleat', 'hoof_trot', 'hoof_gallop', 'wings', 'step_dirt'].every(k => man[k]));
 });
 
 section('subregiões e vertentes', () => {
@@ -4018,7 +4052,7 @@ section('Juramento: o caminho de locomoção, de qualquer linhagem (src/game/jur
   st = sworn('sangue', 18); r = G.jurHop(st, { kind: 'final' });
   ok('quem sacrifica: o Avesso (o Céu continua fechado)', r.ok && r.scene === 'region' && r.id === 'avesso' && !G.heavenWhy(st).ok && !G.welcomed(st.hero) && G.regionState(st, 'avesso').v.passo === 1);
   const A = D.regions.avesso;
-  ok('o Avesso: fora da estrada, sem ninguém hostil, com saída, fonte, lago e feira', !D.regionOrder.includes('avesso') && A.places.map(p => p.kind).join() === 'exit,blackfont,mirror,shop' && iconNames.has(A.icon) && !!D.regionKits[A.kit] && G.regionCast(st, 'avesso').every(c => !G.regionHostile(st, 'avesso', c)) && D.regionShops.sombrios.stock.every(e => D.mats[e.mat]));
+  ok('o Avesso: fora da estrada, sem ninguém hostil, com saída, fonte, lago e feira', !D.regionOrder.includes('avesso') && A.places.map(p => p.kind).join() === 'exit,blackfont,mirror,shop,den' && A.ride === 'avesso' && D.lumes.every(l => l.x < A.W) && iconNames.has(A.icon) && !!D.regionKits[A.kit] && G.regionCast(st, 'avesso').every(c => !G.regionHostile(st, 'avesso', c)) && D.regionShops.sombrios.stock.every(e => D.mats[e.mat]));
   st.hero.hpf = 0.2; st.hero.fatigue = 2; const e0 = st.hero.mats.ess_vamp || 0;
   ok('Fonte Negra: vida cheia, sem cansaço e uma Essência, uma vez por dia', !!G.blackFont(st) && st.hero.hpf === 1 && st.hero.fatigue === 0 && st.hero.mats.ess_vamp === e0 + 1 && !G.blackFont(st));
   const def = G.mirrorFoe(st), mf = G.fighterFromFoe(def);

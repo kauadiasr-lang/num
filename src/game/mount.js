@@ -12,6 +12,12 @@
  *  - Cervo Branco de Sylvaneth (Passo leve): galope sem barulho, bicho raro não foge, e é o único que entra na Floresta Ancestral.
  * Cada estábulo vende o animal da própria cidade (comprar é para sempre; os seus vão com você e se trocam em qualquer estábulo) e
  * aluga o mesmo animal por uma viagem, para quem ainda não tem ouro: o alugado volta sozinho na chegada.
+ *
+ * Duas montarias de fora do mundo (pedido do jogador), cada uma anda também no próprio lugar, onde nenhuma outra entra:
+ *  - Pégaso da Aurora, do Céu (Voo): galopando, abre as asas e passa por cima de tudo; nada no chão alcança. O fôlego acaba em
+ *    ~5 s e volta com as quatro patas no chão. Na cidade do Céu as nuvens sustentam: voa sem cansar.
+ *  - Pantera do Avesso (Breu): de noite, montado, ninguém vê nem ouve. No Avesso é sempre noite. Não se vende: vem para quem
+ *    acende os sete lumes de lá (src/game/juramento.js).
  * Montado não se luta (o herói apeia para a luta e volta à sela depois) nem se entra em covil. A viagem de 60 000 passos leva
  * ~4 min 46 s andando; galopando, de 1 min 34 s (cavalo) a 2 min 8 s (carneiro). O relógio do mundo anda pela distância vezes o
  * fator de horas do animal: a viagem de 6 h vira 2,7 h a cavalo (a caravana paga continua levando 6 h). */
@@ -39,11 +45,23 @@
       verb: 'Passo leve', icon: 'leaf', color: '#ece6da',
       rule: 'Galopa sem barulho: carniçais e bandos só ouvem você andando. Bicho raro não foge dele. O único que entra na Floresta Ancestral.',
       desc: 'Os elfos não vendem os cervos brancos: emprestam para sempre. Ele escolhe ficar.' },
+    // de fora do mundo: city null (nenhuma praça vende nem aluga), world diz o lugar onde só ele anda
+    pegaso: { id: 'pegaso', name: 'Pégaso da Aurora', short: 'Pégaso', city: null, world: 'ceu', price: 2600, trot: 320, gallop: 600, hours: 0.45, fly: true,
+      verb: 'Voo', icon: 'wings', color: '#f6f1e6',
+      rule: 'Galopando, voa: passa por cima de criatura, bando e salteador, e nada no chão alcança. O fôlego das asas dura uns 5 segundos e volta no chão.',
+      desc: 'Branco, crina de ouro e um aro pequeno sobre a cabeça, como o povo de lá. Só come o que cai das árvores de cima.' },
+    pantera: { id: 'pantera', name: 'Pantera do Avesso', short: 'Pantera', city: null, world: 'avesso', price: 0, trot: 310, gallop: 540, hours: 0.55, veil: true,
+      verb: 'Breu', icon: 'ghost', color: '#2a1c42',
+      rule: 'De noite, montado, ninguém vê nem ouve você: criatura, bando e salteador passam direto. De dia é uma montaria rápida como as outras.',
+      desc: 'Duas caudas de fumaça e olhos que acendem. Não se vende: segue quem acende o caminho dela no Avesso.' },
   };
-  D.mountOrder = ['cavalo', 'lobo', 'carneiro', 'cervo'];
+  D.mountOrder = ['cavalo', 'lobo', 'carneiro', 'cervo', 'pegaso', 'pantera'];
+  /** Voo: SECS de fôlego; REFILL para encher no chão; RISE/FALL sobe e desce; H altura (unidades do mundo); AIR a partir de quanto
+   *  nada alcança; AGAIN fôlego mínimo para decolar de novo depois de cair sem ar (senão o bicho quica no chão). */
+  const FLIGHT = { SECS: 5, REFILL: 7, RISE: 0.45, FALL: 0.55, H: 150, AIR: 0.45, AGAIN: 0.35 };
   /** O animal de cada estábulo (a cidade vende o próprio). */
   D.stableOf = { porto: 'cavalo', gorkhal: 'lobo', kharzum: 'carneiro', sylvaneth: 'cervo' };
-  const M = Game.MOUNT = { RENT_BASE: 30, RENT_LVL: 4, RAM_KNOCK: 420, RAM_STUN: 3 };
+  const M = Game.MOUNT = { RENT_BASE: 30, RENT_LVL: 4, RAM_KNOCK: 420, RAM_STUN: 3, FLIGHT };
 
   /** Preço de compra (com o desconto da fama, como nas lojas). */
   Game.mountPrice = (state, kind) => { const m = D.mounts[kind]; return m ? Math.round(m.price * (1 - (Game.renownDiscount ? Game.renownDiscount(state) : 0))) : 0; };
@@ -54,12 +72,13 @@
     const h = state.hero; if (h.mountRent && D.mounts[h.mountRent]) return h.mountRent;
     return h.mount && D.mounts[h.mount] && (h.mounts || []).includes(h.mount) ? h.mount : null;
   };
-  /** Pode estar montado num lugar? 'road' e 'plaza' sim; 'forest' só o cervo; 'cave' (covis) e a luta nunca. */
+  /** Pode estar montado num lugar? 'road' e 'plaza' sim; 'forest' só o cervo; 'ceu' só o pégaso; 'avesso' só a pantera; 'cave'
+   *  (covis) e a luta nunca. */
   Game.mountCanRide = function (kind, place) {
     const m = D.mounts[kind]; if (!m) return false;
     if (place === 'road' || place === 'plaza') return true;
     if (place === 'forest') return !!m.forest;
-    return false;
+    return m.world === place;
   };
   /** Velocidade montado: trote, ou galope segurando Correr. */
   Game.mountSpeed = (kind, run) => { const m = D.mounts[kind]; return m ? (run ? m.gallop : m.trot) : 0; };
@@ -72,6 +91,31 @@
     if (m.quiet) return false; if (m.loud) return moving; return galloping;
   };
 
+  // ---------- voo e breu ----------
+  /** Um passo do voo. f = { alt 0..1, stamina 0..1, spent }; wants = galopando; free = na cidade do Céu (não cansa). → f */
+  Game.flightStep = function (f, dt, wants, free) {
+    const up = wants && (free || (f.stamina > 0 && !f.spent));
+    f.alt = Math.max(0, Math.min(1, f.alt + (up ? dt / FLIGHT.RISE : -dt / FLIGHT.FALL)));
+    if (free) { f.stamina = 1; f.spent = false; }
+    else if (up) { f.stamina = Math.max(0, f.stamina - dt / FLIGHT.SECS); if (!f.stamina) f.spent = true; }
+    else if (!f.alt) f.stamina = Math.min(1, f.stamina + dt / FLIGHT.REFILL);
+    if (f.spent && f.stamina >= FLIGHT.AGAIN) f.spent = false;
+    return f;
+  };
+  /** O animal que anda neste lugar: o escolhido, se couber; nos dois de fora do mundo, o de lá, mesmo com outro escolhido (ninguém
+   *  precisa ir a um estábulo de cidade para montar o Pégaso no Céu). */
+  Game.mountHere = function (state, place) {
+    const k = Game.mountOf(state); if (k && Game.mountCanRide(k, place)) return k;
+    return (state.hero.mounts || []).find(m => D.mounts[m] && D.mounts[m].world === place) || null;
+  };
+  /** O que esconde o herói montado: 'air' (voando alto), 'veil' (pantera de noite, ou sempre no Avesso) ou null. */
+  Game.mountCover = function (state, alt, place) {
+    const k = Game.mountHere(state, place || 'road'), m = k && state.hero.riding ? D.mounts[k] : null; if (!m) return null;
+    if (m.fly) return alt > FLIGHT.AIR ? 'air' : null;
+    if (m.veil) { const t = state.world.time; return place === 'avesso' || t >= 20 || t < 6 ? 'veil' : null; }
+    return null;
+  };
+
   // ---------- estábulo ----------
   /** Comprar o animal do estábulo desta cidade. → { ok, why } */
   Game.mountBuy = function (state, kind) {
@@ -82,6 +126,14 @@
     const p = Game.mountPrice(state, kind); if (h.gold < p) return { ok: false, why: `Faltam ${p - h.gold} de ouro.` };
     h.gold -= p; h.mounts.push(kind); h.mount = kind; h.riding = true;          // sai do estábulo montado
     if (h.mountRent === kind) delete h.mountRent;           // comprou o que tinha alugado: o aluguel acaba ali
+    return { ok: true, price: p };
+  };
+  /** Comprar o pégaso na estrebaria das nuvens (a cidade do Céu; quem chegou lá já foi aceito). → { ok, why } */
+  Game.mountBuySky = function (state) {
+    const h = state.hero, p = Game.mountPrice(state, 'pegaso');
+    h.mounts = h.mounts || []; if (h.mounts.includes('pegaso')) return { ok: false, why: 'Você já tem esse animal.' };
+    if (h.gold < p) return { ok: false, why: `Faltam ${p - h.gold} de ouro.` };
+    h.gold -= p; h.mounts.push('pegaso'); h.mount = 'pegaso'; h.riding = true; delete h.mountRent;
     return { ok: true, price: p };
   };
   /** Alugar o animal desta cidade por uma viagem (volta sozinho na chegada). → { ok, why } */

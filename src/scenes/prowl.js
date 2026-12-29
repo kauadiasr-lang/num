@@ -21,7 +21,13 @@
     m.t += dt; p.update(dt);
     const walk = (dir, spd) => { p.facing = dir || p.facing; if (p.state !== 'walk') p.setState('walk', { dir: 1 }); p.x += dir * spd * dt; p.tx = p.x; p.t += dt * (spd / 210 - 1); };
     // acordou: grita e, depois de um respiro (react), corre; o carniçal acordado com o herói colado salta na hora (passar correndo por ele não escapa)
-    const fill = rate => { m.sus = clamp(m.sus + rate * dt, 0, 1); if (m.sus >= 1) { m.mode = 'alert'; m.react = P.react; p.setState('idle'); p.facing = s; h.alarm(m); if (P.pounce && d < P.pounce) h.catch(m); } };
+    const unseen = !!(h.cover && h.cover());        // no ar ou no breu: não há o que ouvir nem alcançar
+    if (unseen) {
+      m.sus = Math.max(0, m.sus - dt);
+      if (m.mode === 'alert' || m.mode === 'chase') { m.mode = m.kind === 'afogado' ? 'sink' : 'back'; m.sus = 0; if (m.kind === 'carnical') m.wary = P.wary; p.setState('idle'); h.lost(m); return; }
+      if (m.mode === 'rise') { m.mode = 'sink'; return; }
+    }
+    const fill = rate => { if (unseen) return; m.sus = clamp(m.sus + rate * dt, 0, 1); if (m.sus >= 1) { m.mode = 'alert'; m.react = P.react; p.setState('idle'); p.facing = s; h.alarm(m); if (P.pounce && d < P.pounce) h.catch(m); } };
     switch (m.mode) {
       case 'feed':
         if (p.state !== 'feed') p.setState('feed');
@@ -31,7 +37,7 @@
         fill(AoB.Game.prowlSus('carnical', { d, moving, running, mode: m.wary > 0 ? 'wary' : 'feed' }));
         return;
       case 'hide':
-        if (d < P.rise && !(h.spare && h.spare(m.kind))) { m.mode = 'rise'; m.rise = 0; p.facing = s; p.setState('idle'); h.alarm(m); }
+        if (d < P.rise && !unseen && !(h.spare && h.spare(m.kind))) { m.mode = 'rise'; m.rise = 0; p.facing = s; p.setState('idle'); h.alarm(m); }
         return;
       case 'rise':
         p.facing = s; m.rise = Math.min(1, m.rise + dt / P.react); if (m.rise >= 1) m.mode = 'chase';
@@ -99,6 +105,7 @@
       spare: kind => !!(o.state && AoB.Game.deadSpare && AoB.Game.deadSpare(o.state.hero, kind)),
       // o = { ram(pup) }: montado no carneiro, a marrada da viagem derruba quem alcançou o herói e a luta não acontece
       catch: m => { if (o.ram && o.ram(m.pup)) { knock(m); return; } fight(m, false); },
+      cover: o.cover,
       alarm: m => {
         const P = AoB.Data.prowlers[m.kind], B = BANNER[m.kind];
         if (m.kind === 'afogado') { AoB.Audio.play('cave_drip', { vol: 0.6, rate: 0.7 }); AoB.Audio.play('gasp', { vol: 0.4, rate: 0.5, delay: 0.25 }); }

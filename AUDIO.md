@@ -300,6 +300,9 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Beber o Cálice de Seraphiel | `potion` + `reveal_legend` + `wings` (0.75) | a bebida, a luz e as asas que abrem |
 | Anjo grita e mergulha, no Céu (`src/scenes/heaven.js`) | `telegraph` + `wings` | o mesmo aviso de quem ataca correndo, mais as asas |
 | Oração no portão do Céu | `chimes` + `heal` | sininhos e a vida que volta |
+| Pégaso (montar, parado, voar) | `neigh` (1.18), `snort`, `wings` (uma batida a cada 0,57 s) | é um cavalo com asas: o mesmo relincho, mais agudo |
+| Pantera (montar, chamar, passos) | `growl` (0.72), `step_dirt` baixo (1.12) | felino grande: o rosnado mais grave e a pata quase muda |
+| Lume pego no Avesso, e os sete juntos | `chimes` (sobe a cada um) + `pickup`; `reveal_legend` + `growl` | o brilho que se junta; no sétimo, ela chega |
 | Sino do Perdão (`src/scenes/heaven.js`) | `bell_toll` + `wings` | é um sino de bronze, e outros cinco descem na hora |
 | O portão se abre e a chegada na cidade | `door_open` + `chimes` | folhas pesadas de madeira e ouro, e os sininhos da rua |
 | Rua da cidade do Céu (`src/scenes/skycity.js`) | `amb_birds` + `amb_wind` + `amb_sea` baixinhos; `chimes` ou `wings` a cada 14–26 s; `step_stone` | pássaros, altura e a água do canal; passos em mármore |

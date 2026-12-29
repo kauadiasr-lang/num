@@ -3,6 +3,8 @@
  * que se lê de longe, no escuro: o pescoço comprido e a crina trançada com fita azul do cavalo; a juba eriçada, as presas e o rabo
  * cheio do lobo; a lã em cachos e o chifre enrolado do carneiro; a galhada grande com folhas do cervo branco. A sela e o pano têm as
  * cores da cidade de cada um (azul do Porto, vermelho de Gorkhal, bronze com runas de Kharzum, verde de Sylvaneth).
+ * As duas de fora: o pégaso (o cavalo em branco e ouro, asas que dobram sobre o flanco e abrem no voo, um aro sobre a cabeça) e a
+ * pantera (lombo baixo, duas caudas de fumaça, listras e olhos acesos — sem a luz, um bicho preto sumia no chão do Avesso).
  *
  * Camadas, para o herói sentar NO bicho (não na frente dele): draw(layer 'back') = sombra e as pernas do lado de lá; depois a perna
  * de longe do herói; draw(layer 'front') = pernas de cá, rabo, corpo, sela, pescoço e cabeça; as rédeas; e o resto do herói por cima
@@ -28,10 +30,17 @@
       col: '#ece3ce', dark: '#4a3c30', belly: '#cfc1a2', hoof: '#2a1f18', cloth: '#c47a2a', trim: '#8fd3ff', rein: '#4a2a16' },
     cervo: { B: -52, T: -88, r0: -56, ch: 52, fx: 36, hx: -40, lf: [9, 5.5], lh: [13, 5.5], seat: [-8, -93], stride: 150, hs: 1.15,
       col: '#f1ece2', dark: '#8a90a2', belly: '#ffffff', hoof: '#4a4038', cloth: '#4f8a52', trim: '#e6d6ae', rein: '#5a7a3a' },
+    pegaso: { B: -56, T: -95, r0: -66, ch: 60, fx: 40, hx: -46, lf: [12, 7], lh: [17, 7], seat: [-10, -100], stride: 150, hs: 1.15,
+      col: '#f7f3ea', shade: '#d3cce6', dark: '#e8b442', belly: '#ffffff', hoof: '#c99a3a', cloth: '#5b7fd0', trim: '#f6cd58', rein: '#8a6a2a' },
+    pantera: { B: -42, T: -76, r0: -60, ch: 56, fx: 38, hx: -44, lf: [13, 9], lh: [18, 9], seat: [-8, -82], stride: 140, hs: 1.15,
+      col: '#33224f', shade: '#1e1233', dark: '#140c24', belly: '#4e3876', cloth: '#7a2a80', trim: '#f09ad0', rein: '#c83a8a', glow: '#c088ff' },
   };
+  /** Quem anda de pata (a frente reta, o pé redondo) em vez de casco. */
+  const PAWS = { lobo: 1, pantera: 1 };
 
   /** Balanço do corpo num instante: { bob (y), rot (giro do lombo) }. gait: 0 parado, 1 trote, 2 galope; p = fase. */
-  function sway(kind, gait, p, t) {
+  function sway(kind, gait, p, t, air) {
+    if (air) return { bob: Math.sin(t * 11 - 1.6) * 5, rot: -0.035 + Math.sin(t * 2.3) * 0.02 };      // voando: o corpo sobe a cada batida
     if (gait >= 2) return { bob: -(0.5 + 0.5 * Math.sin(p - 0.9)) * 8, rot: Math.sin(p) * 0.045 };
     if (gait >= 1) return { bob: -Math.abs(Math.sin(p)) * 3.2, rot: Math.sin(p * 2) * 0.008 };
     return { bob: Math.sin(t * 2.1) * 0.6, rot: 0 };
@@ -48,19 +57,24 @@
   const pawF = (x, B) => [x, B + 4, x + 1, -16, x + 5, -3];
   const pawH = (x, B) => [x, B, x - 12, -22, x - 6, -3];
 
-  function legs(c, kind, K, near, gait, p, far) {
+  // no ar as pernas param de galopar: as da frente dobradas junto ao peito, as de trás soltas para trás
+  const AIR_F = [0.55, -1.35, 0.5], AIR_H = [-0.6, 0.75, -0.3];
+  function legs(c, kind, K, near, gait, p, far, air, t) {
     const A = gait >= 2 ? 0.62 : gait >= 1 ? 0.38 : 0, U = gait >= 2 ? 1.15 : gait >= 1 ? 0.8 : 0;
     // galope: as duas da frente quase juntas, as duas de trás meio ciclo depois; trote: pares diagonais
     const qNF = p, qFF = gait >= 2 ? p + 0.55 : p + Math.PI, qNH = gait >= 2 ? p + Math.PI : p + Math.PI, qFH = gait >= 2 ? p + Math.PI + 0.5 : p;
     const col = far ? sh(K.col, kind === 'carneiro' ? -0.12 : -0.3) : K.col, lcol = kind === 'carneiro' ? (far ? sh(K.dark, -0.25) : K.dark) : col;
-    const dx = far ? -5 : 0, paw = kind === 'lobo';
-    const one = (pts, da, w, foot) => {
+    const dx = far ? -5 : 0, paw = !!PAWS[kind];
+    const fly = (base, s) => base.map((v, i) => v + Math.sin(t * 3 + i + s) * 0.07);
+    const one = (pts, sw, w, foot) => {
+      const da = air ? fly(pts.hind ? AIR_H : AIR_F, far ? 2 : 0) : sw;
       const P = leg(c, pts, da, w[0], w[1], foot ? lcol : lcol, paw ? null : K.hoof);
       if (paw) { const n = P.length - 2, x = P[n], y = P[n + 1]; c.beginPath(); c.ellipse(x + 3, y + 0.5, 7.5, 4, 0, 0, 6.283); ink(c, lcol, 2.4); strokes(c, [x + 4, y - 2, x + 4.5, y + 3, x + 7, y - 1.5, x + 7.5, y + 3], 1.3, 0.7); }
       return P;
     };
-    if (far) { one((paw ? pawF : hoofF)(K.fx + dx, K.B), swingF(qFF, A, U), K.lf); one((paw ? pawH : hoofH)(K.hx + dx, K.B), swingH(qFH, A, U), K.lh); }
-    else { one((paw ? pawF : hoofF)(K.fx, K.B), swingF(qNF, A, U), K.lf); one((paw ? pawH : hoofH)(K.hx, K.B), swingH(qNH, A, U), K.lh); }
+    const hind = pts => { pts.hind = 1; return pts; };
+    if (far) { one((paw ? pawF : hoofF)(K.fx + dx, K.B), swingF(qFF, A, U), K.lf); one(hind((paw ? pawH : hoofH)(K.hx + dx, K.B)), swingH(qFH, A, U), K.lh); }
+    else { one((paw ? pawF : hoofF)(K.fx, K.B), swingF(qNF, A, U), K.lf); one(hind((paw ? pawH : hoofH)(K.hx, K.B)), swingH(qNH, A, U), K.lh); }
   }
 
   // ---------- corpos ----------
@@ -71,7 +85,11 @@
       c.moveTo(r0 + 8, T + 6); c.bezierCurveTo(mid - 10, T + 2, ch - 30, T - 8, ch - 12, T - 6);
       c.bezierCurveTo(ch + 4, T - 4, ch + 8, B - 8, ch - 6, B + 2); c.bezierCurveTo(ch - 20, B + 8, mid, B + 2, r0 + 16, B - 2);
       c.bezierCurveTo(r0 - 6, B - 4, r0 - 8, T + 12, r0 + 8, T + 6);
-    } else {                     // cavalo e cervo: cernelha (o calombo atrás do pescoço), lombo, garupa redonda, peito cheio
+    } else if (kind === 'pantera') {   // felina: anca alta e redonda, lombo que cede, ombro forte e a barriga recolhida
+      c.moveTo(r0 + 6, T + 9); c.bezierCurveTo(r0 + 20, T - 7, mid - 14, T + 5, mid + 2, T + 7); c.bezierCurveTo(mid + 20, T + 7, ch - 28, T - 7, ch - 11, T - 5);
+      c.bezierCurveTo(ch + 8, T - 1, ch + 10, B - 8, ch - 6, B + 2); c.bezierCurveTo(ch - 20, B + 8, mid + 12, B - 7, mid - 6, B - 5);
+      c.bezierCurveTo(r0 + 32, B - 2, r0 + 22, B + 7, r0 + 9, B + 1); c.bezierCurveTo(r0 - 10, B - 7, r0 - 8, T + 18, r0 + 6, T + 9);
+    } else {                     // cavalo, pégaso e cervo: cernelha (o calombo atrás do pescoço), lombo, garupa redonda, peito cheio
       c.moveTo(r0 + 8, T + 2); c.bezierCurveTo(mid - 8, T - 2, ch - 26, T + 3, ch - 16, T - 3);
       c.quadraticCurveTo(ch - 10, T - 6, ch - 6, T + 1);
       c.bezierCurveTo(ch + 6, T + 2, ch + 9, B - 8, ch - 4, B + 1);
@@ -94,7 +112,15 @@
   function tail(c, kind, K, t, gait, swish) {
     const { r0, T, B } = K, sw = Math.sin(t * 1.6) * 3 + swish * 6, fly = gait >= 2 ? 1 : gait >= 1 ? 0.5 : 0;
     c.save();
-    if (kind === 'cavalo') {     // rabo comprido, escuro, que sobe e esvoaça no galope
+    if (kind === 'pantera') {     // duas caudas que sobem em curva e se desfazem em fumaça
+      for (const [i, lift] of [[1, 0.55], [0, 1]]) {
+        const w1 = Math.sin(t * 1.7 + i * 2.4) * 8, w2 = Math.sin(t * 2.3 + i * 1.3) * 11, x0 = r0 + 8, y0 = T + 12;
+        const pts = [[x0, y0], [x0 - 34 - i * 6, y0 + 8 - fly * 10], [x0 - 40 - fly * 14 + w1, y0 - 40 * lift], [x0 - 20 - fly * 30 + w2, y0 - 58 * lift - 4]];
+        const at = u => { const v = 1 - u; return [v * v * v * pts[0][0] + 3 * v * v * u * pts[1][0] + 3 * v * u * u * pts[2][0] + u * u * u * pts[3][0], v * v * v * pts[0][1] + 3 * v * v * u * pts[1][1] + 3 * v * u * u * pts[2][1] + u * u * u * pts[3][1]]; };
+        for (const pass of [0, 1]) for (let n = 1; n <= 16; n++) { const a = at((n - 1) / 16), b = at(n / 16), w = 12 - n * 0.5; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineWidth = pass ? w : w + 5; c.strokeStyle = pass ? (n > 11 ? K.glow : i ? K.shade : K.col) : INK; c.stroke(); }
+        const e = at(1); for (let j = 0; j < 3; j++) { const a = (t * 0.8 + j / 3 + i * 0.5) % 1; c.fillStyle = `rgba(192,136,255,${((1 - a) * 0.55).toFixed(3)})`; c.beginPath(); c.arc(e[0] - a * 14 + Math.sin(t * 3 + j) * 4, e[1] - a * 22, 5 * (1 - a) + 1.5, 0, 6.283); c.fill(); }
+      }
+    } else if (kind === 'cavalo' || kind === 'pegaso') {     // rabo comprido, que sobe e esvoaça no galope
       const tx = r0 - 16 - fly * 18 + sw, ty = B + 22 - fly * 26;
       c.beginPath(); c.moveTo(r0 + 6, T + 4); c.bezierCurveTo(r0 - 12, T + 2, r0 - 20 - fly * 10, B - 6, tx - 4, ty);
       c.quadraticCurveTo(tx + 2, ty + 6, tx + 8, ty - 2); c.bezierCurveTo(r0 - 6, B - 4, r0 - 4, T + 16, r0 + 8, T + 12); c.closePath(); ink(c, K.dark, OL);
@@ -125,10 +151,15 @@
       return;
     }
     hide(c, () => bodyPath(c, kind, K), K.col, () => {
-      c.fillStyle = sh(K.col, kind === 'cervo' ? -0.1 : -0.2); c.beginPath(); c.ellipse(mid, B + 3, (ch - r0) * 0.62, (B - T) * 0.42, 0, 0, 6.283); c.fill();   // a sombra (uma só)
+      c.fillStyle = K.shade || sh(K.col, kind === 'cervo' ? -0.1 : -0.2); c.beginPath(); c.ellipse(mid, B + 3, (ch - r0) * 0.62, (B - T) * 0.42, 0, 0, 6.283); c.fill();   // a sombra (uma só)
       c.fillStyle = K.belly; c.beginPath(); c.ellipse(mid + 6, B + 1, (ch - r0) * 0.28, 4.5, 0, 0, 6.283); c.fill();
       if (kind === 'lobo') {     // o dorso mais escuro (a "sela" do lobo) e a juba começando no ombro
         c.fillStyle = K.dark; c.globalAlpha = 0.55; c.beginPath(); c.ellipse(mid - 4, T + 4, (ch - r0) * 0.42, 9, -0.06, 0, 6.283); c.fill(); c.globalAlpha = 1;
+      }
+      if (kind === 'pantera') {       // listras acesas no flanco e a luz de cima no lombo (o que separa o bicho do escuro)
+        c.strokeStyle = K.glow; c.lineWidth = 3.4; c.globalAlpha = 0.9; c.beginPath();
+        for (const [x, l] of [[r0 + 20, 1], [mid - 8, 0.8], [ch - 30, 0.9]]) { c.moveTo(x, T + 2); c.quadraticCurveTo(x + 11, T + 14 * l, x + 3, T + 24 * l); }
+        c.stroke(); c.globalAlpha = 0.55; c.lineWidth = 6; c.beginPath(); c.moveTo(r0 + 4, T + 12); c.bezierCurveTo(r0 + 22, T - 4, mid - 14, T + 9, mid + 2, T + 10); c.bezierCurveTo(mid + 20, T + 10, ch - 28, T - 4, ch - 8, T - 1); c.stroke(); c.globalAlpha = 1;
       }
       if (kind === 'cervo') { c.fillStyle = '#ffffff'; c.globalAlpha = 0.7; c.beginPath(); c.ellipse(mid - 6, T + 9, (ch - r0) * 0.3, 5, -0.05, 0, 6.283); c.fill(); c.globalAlpha = 1; }   // o brilho prateado do lombo
       c.globalAlpha = 0.45; c.strokeStyle = INK; c.lineWidth = 2.2; c.beginPath(); c.arc(K.hx + 4, (B + T) / 2 + 2, (B - T) * 0.42, -1.25, 1.1); c.stroke();   // a dobra da anca
@@ -150,7 +181,7 @@
     c.strokeStyle = INK; c.lineWidth = 7; c.beginPath(); c.moveTo(sx + 8, y0 + 28); c.lineTo(sx + 11, K.B + 5); c.stroke(); c.strokeStyle = '#6a4228'; c.lineWidth = 3.4; c.stroke();
     // sela de couro: patilha atrás, cabeçote na frente, assento fundo no meio
     const seat = () => { c.beginPath(); c.moveTo(sx - 22, y0); c.quadraticCurveTo(sx - 24, y0 - 13, sx - 15, y0 - 12); c.quadraticCurveTo(sx - 2, y0 - 4, sx + 11, y0 - 9); c.quadraticCurveTo(sx + 18, y0 - 18, sx + 20, y0 - 8); c.quadraticCurveTo(sx + 20, y0 + 1, sx + 12, y0 + 3); c.lineTo(sx - 18, y0 + 4); c.closePath(); };
-    hide(c, seat, kind === 'lobo' ? '#4a3226' : '#7a4524', () => { c.fillStyle = 'rgba(255,230,190,.25)'; c.beginPath(); c.ellipse(sx - 4, y0 - 7, 12, 3, 0, 0, 6.283); c.fill(); }, 2.6);
+    hide(c, seat, kind === 'lobo' ? '#4a3226' : kind === 'pegaso' ? '#e8b442' : kind === 'pantera' ? '#4a2458' : '#7a4524', () => { c.fillStyle = 'rgba(255,230,190,.25)'; c.beginPath(); c.ellipse(sx - 4, y0 - 7, 12, 3, 0, 0, 6.283); c.fill(); }, 2.6);
     if (kind === 'lobo') { c.fillStyle = '#efe6d0'; for (const x of [sx - 18, sx + 14]) { poly(c, [x - 3, y0 - 8, x + 3, y0 - 8, x, y0 - 20]); ink(c, '#efe6d0', 2); } }    // dois espinhos de osso na sela orc
   }
   function emblem(c, kind, x, y, K) {
@@ -158,6 +189,8 @@
     if (kind === 'cavalo') { c.beginPath(); for (let i = 0; i < 3; i++) { c.moveTo(-8, -3 + i * 4); c.quadraticCurveTo(-4, -6 + i * 4, 0, -3 + i * 4); c.quadraticCurveTo(4, i * 4, 8, -3 + i * 4); } c.stroke(); }   // ondas do mar
     else if (kind === 'lobo') { poly(c, [-6, -5, 6, -5, 0, 7]); c.fill(); c.fillStyle = K.cloth; c.beginPath(); c.arc(0, -1, 2, 0, 6.283); c.fill(); }   // presa
     else if (kind === 'carneiro') { c.lineWidth = 2.4; c.beginPath(); c.moveTo(-6, 5); c.lineTo(0, -6); c.lineTo(6, 5); c.moveTo(-3, 0); c.lineTo(3, 0); c.stroke(); for (const sx of [-12, 12]) { c.beginPath(); c.arc(sx, 0, 2.2, 0, 6.283); c.fill(); } }   // runa e cravos
+    else if (kind === 'pegaso') { c.beginPath(); c.arc(0, 0, 3.6, 0, 6.283); c.fill(); c.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; c.moveTo(Math.cos(a) * 5.6, Math.sin(a) * 5.6); c.lineTo(Math.cos(a) * 9, Math.sin(a) * 9); } c.stroke(); }   // sol
+    else if (kind === 'pantera') { c.beginPath(); c.arc(0, 0, 7.5, 0.7, 5.6); c.quadraticCurveTo(-1, 0, 5.8, 4.8); c.fill(); }   // lua minguante
     else { c.beginPath(); c.moveTo(0, -7); c.quadraticCurveTo(7, 0, 0, 7); c.quadraticCurveTo(-7, 0, 0, -7); c.fill(); c.strokeStyle = K.cloth; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, -5); c.lineTo(0, 5); c.stroke(); }   // folha
     c.restore();
   }
@@ -264,19 +297,73 @@
     c.strokeStyle = INK; c.lineWidth = 3.6; c.beginPath(); c.moveTo(-2, -4); c.quadraticCurveTo(10, 6, 20, 10); c.stroke(); c.strokeStyle = K.rein; c.lineWidth = 1.8; c.stroke();   // o laço de cipó
     return [20, 10];
   }
-  const HEADS = { cavalo: horseHead, lobo: wolfHead, carneiro: ramHead, cervo: stagHead };
+  function pantherHead(c, K, o) {
+    const lw = OL / K.hs, op = o.growl * 0.3;
+    pointy(c, -7, -10, -0.45 - o.flick * 0.1, 6, 13, K.dark, null);
+    c.save(); c.translate(6, 9); c.rotate(op);
+    hide(c, () => { c.beginPath(); c.moveTo(-9, -3); c.lineTo(20, -2); c.quadraticCurveTo(21, 6, 12, 7); c.quadraticCurveTo(0, 9, -7, 4); c.closePath(); }, K.belly, () => {}, lw);
+    c.restore();
+    hide(c, () => { c.beginPath(); c.moveTo(-13, -3); c.bezierCurveTo(-11, -19, 13, -20, 22, -9); c.quadraticCurveTo(33, -6, 33, 2); c.quadraticCurveTo(32, 11, 22, 11); c.bezierCurveTo(10, 17, -12, 14, -13, -3); c.closePath(); }, K.col, () => {
+      c.fillStyle = K.belly; c.beginPath(); c.ellipse(25, 5, 9, 6.5, 0, 0, 6.283); c.fill();
+      c.strokeStyle = K.glow; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-3, -16); c.quadraticCurveTo(2, -11, 1, -7); c.moveTo(5, -17); c.quadraticCurveTo(8, -12, 8, -9); c.moveTo(-11, 1); c.lineTo(-3, 4); c.stroke();
+    }, lw);
+    poly(c, [29, -3, 35, -2, 32, 2.5]); ink(c, '#d86ab0', 1.6);                                                                  // nariz
+    c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.moveTo(32, 2.5); c.lineTo(31, 6); c.quadraticCurveTo(26, 10, 20, 8); c.stroke();
+    c.fillStyle = '#fff'; for (const x of [21.5, 27.5]) { poly(c, [x, 8.4, x + 3.4, 8, x + 1.6, 13.5 + op * 5]); c.fill(); c.lineWidth = 0.9; c.stroke(); }   // presas
+    c.fillStyle = 'rgba(232,150,255,.28)'; c.beginPath(); c.arc(9, -4, 9, 0, 6.283); c.fill();                                      // o olho acende
+    c.beginPath(); c.moveTo(3, -4); c.quadraticCurveTo(10, -10, 17, -5); c.quadraticCurveTo(10, 0, 3, -4); c.closePath(); ink(c, '#f6b8ff', 1.8);
+    c.fillStyle = INK; c.beginPath(); c.ellipse(11, -4.4, 1.3, 3.4, 0, 0, 6.283); c.fill();
+    c.strokeStyle = INK; c.lineWidth = 2.6; c.beginPath(); c.moveTo(1, -9); c.lineTo(18, -8); c.stroke();
+    pointy(c, 2, -13, 0.1 - o.flick * 0.2, 6.5, 15, K.col, '#c86ab8');
+    c.strokeStyle = '#e6d8ff'; c.lineWidth = 1; c.globalAlpha = 0.8; c.beginPath(); c.moveTo(25, 4); c.quadraticCurveTo(34, 1, 43, 3); c.moveTo(25, 6); c.quadraticCurveTo(34, 6, 42, 11); c.stroke(); c.globalAlpha = 1;
+    c.strokeStyle = INK; c.lineWidth = 4.6; c.beginPath(); c.moveTo(-9, 6); c.quadraticCurveTo(-1, 13, 9, 13); c.stroke(); c.strokeStyle = K.rein; c.lineWidth = 2.4; c.stroke();   // a coleira
+    return [-4, 11];
+  }
+  /** Asa do pégaso, apontada para trás: open 0 = dobrada sobre o flanco; 1 = aberta, batendo (phase). */
+  function wing(c, K, open, phase, far) {
+    const a = lerp(0.3, 1.08 + Math.sin(phase) * 0.62, open), wid = lerp(0.6, 1.2, open), L = lerp(96, 138, open);
+    const col = far ? K.shade : '#ffffff', gold = far ? sh(K.dark, -0.18) : K.dark;
+    c.save(); c.translate(K.ch - 30 - (far ? 9 : 0), K.T + 13 - (far ? 6 : 0)); c.rotate(a); c.scale(1, wid);
+    const path = (len, bulge, drop) => {
+      c.beginPath(); c.moveTo(9, 3); c.bezierCurveTo(-len * 0.16, -24, -len * 0.62, -bulge, -len, -9);
+      const n = 6, edge = u => [lerp(-len, -5, u), lerp(-9, 15, u) + Math.sin(u * Math.PI) * drop];
+      for (let i = 1; i <= n; i++) { const m = edge((i - 0.5) / n), e = edge(i / n); c.quadraticCurveTo(m[0] - 7, m[1] + 13, e[0], e[1]); }
+      c.closePath();
+    };
+    hide(c, () => path(L, 30, 19), col, () => { c.fillStyle = gold; c.beginPath(); c.ellipse(-L + 6, -2, L * 0.24, 26, 0, 0, 6.283); c.fill(); }, 2.8);
+    c.strokeStyle = INK; c.lineWidth = 1.6; c.globalAlpha = 0.5; c.beginPath(); for (let i = 1; i <= 4; i++) { const x = -L * 0.16 * i; c.moveTo(x + 2, -4); c.quadraticCurveTo(x - 12, 9, x - 24, 14); } c.stroke(); c.globalAlpha = 1;
+    hide(c, () => path(L * 0.56, 24, 9), far ? sh(K.shade, 0.08) : '#eef0ff', () => {}, 1.8);
+    c.strokeStyle = gold; c.lineWidth = 3; c.beginPath(); c.moveTo(6, -1); c.bezierCurveTo(-L * 0.16, -21, -L * 0.55, -25, -L * 0.82, -15); c.stroke();
+    c.restore();
+  }
+  const HEADS = { cavalo: horseHead, lobo: wolfHead, carneiro: ramHead, cervo: stagHead, pegaso: horseHead, pantera: pantherHead };
   // pescoço: base (no corpo), ponta (cabeça erguida) e a grossura; o lobo leva a cabeça baixa, para a frente (fareja)
   const NECK = {
     cavalo: { nb: [-12, 12], up: [22, -42], dn: [30, -6], w: [19, 12.5], ha: 0.62 },
     lobo: { nb: [-8, 14], up: [16, -12], dn: [24, 10], w: [17, 13], ha: 0.18 },
     carneiro: { nb: [-8, 14], up: [12, -14], dn: [16, 10], w: [16, 12], ha: 0.42 },
     cervo: { nb: [-10, 10], up: [16, -36], dn: [22, -4], w: [12, 8], ha: 0.45 },
+    pegaso: { nb: [-12, 12], up: [22, -42], dn: [30, -6], w: [19, 12.5], ha: 0.62 },
+    pantera: { nb: [-10, 14], up: [17, -15], dn: [24, 8], w: [18, 13], ha: 0.16 },
   };
 
   function mane(c, kind, K, q, t, gait) {
     // q = quadrilátero do pescoço (borda de cima: q[0..3]). O cavalo: crina escura em mechas com fitas azuis do porto;
     // o lobo: juba eriçada que cobre a base do pescoço; o cervo: o babado branco da garganta.
-    if (kind === 'cavalo') {
+    if (kind === 'pegaso') {          // crina de ouro: mechas compridas que saem da nuca e correm para trás
+      const fl = gait >= 2 ? 15 : gait >= 1 ? 8 : 3;
+      for (let i = 5; i >= 0; i--) {
+        const k = i / 5, x = lerp(q[0], q[2], k), y = lerp(q[1], q[3], k), wv = Math.sin(t * 5 + i * 1.5) * (1.5 + fl * 0.25);
+        const tx = x - 25 - fl - (i % 2) * 5, ty = y + 9 - fl * 0.55 + wv;
+        c.beginPath(); c.moveTo(x + 7, y + 3); c.bezierCurveTo(x - 3, y - 11, x - 17, y - 5 - wv, tx, ty); c.bezierCurveTo(x - 15, y + 5 + wv * 0.4, x - 7, y + 4, x - 3, y + 11); c.closePath();
+        ink(c, i % 2 ? '#ffe08a' : K.dark, 2.2);
+      }
+    } else if (kind === 'pantera') {   // fumaça na nuca: línguas violeta que sobem do pescoço
+      for (let i = 0; i < 5; i++) {
+        const k = i / 5, x = lerp(q[0], q[2], k), y = lerp(q[1], q[3], k), h = 12 + Math.sin(t * 4.5 + i * 2.1) * 5 + gait * 3;
+        c.fillStyle = i % 2 ? 'rgba(192,136,255,.75)' : 'rgba(122,74,190,.85)'; c.beginPath(); c.moveTo(x - 6, y + 4); c.quadraticCurveTo(x - 10, y - h * 0.5, x - 9 - gait * 6 + Math.sin(t * 3 + i) * 3, y - h); c.quadraticCurveTo(x + 2, y - h * 0.45, x + 8, y + 3); c.closePath(); c.fill();
+      }
+    } else if (kind === 'cavalo') {
       const n = 6, fl = gait >= 2 ? 6 : gait >= 1 ? 3 : 1.5;
       c.beginPath(); c.moveTo(q[0] + 4, q[1] + 2);
       for (let i = 0; i <= n; i++) { const k = i / n, x = lerp(q[0], q[2], k), y = lerp(q[1], q[3], k), wv = Math.sin(t * 6 + i) * fl * 0.4; c.lineTo(x - 7 - fl - wv, y - 3 + (i % 2) * 5); }
@@ -293,23 +380,26 @@
   }
 
   /** Desenha o animal. (x, y) = chão embaixo do meio do corpo; facing ±1; o = { t, gait (0 parado, 1 trote, 2 galope), p (fase do passo),
-   *  layer ('back' | 'front' | 'all'), growl (0..1, lobo), saddle (padrão true), out (recebe o ponto do freio em coordenadas do aparelho) }. */
+   *  layer ('back' | 'front' | 'all'), growl (0..1, lobo), saddle (padrão true), alt (altura do voo, unidades), veil (a pantera no
+   *  breu), out (recebe o ponto do freio em coordenadas do aparelho) }. */
   function draw(c, kind, x, y, facing, o = {}) {
     const K = SPEC[kind] || SPEC.cavalo, t = o.t || 0, gait = o.gait || 0, p = o.p || 0, layer = o.layer || 'all';
-    const sw = sway(kind, gait, p, t);
+    const alt = o.alt || 0, air = alt > 24, sw = sway(kind, gait, p, t, air), wingOpen = clamp(alt / 60, 0, 1);
     c.save(); c.translate(x, y); c.scale(facing, 1); c.lineJoin = 'round'; c.lineCap = 'round';
-    if (layer !== 'front') {     // sombra no chão (encolhe quando o corpo sobe no galope)
-      const k = 1 + sw.bob / 40; c.fillStyle = 'rgba(8,5,3,.36)'; c.beginPath(); c.ellipse(-2, 2, (K.ch - K.r0) * 0.62 * k, 7 * k, 0, 0, 6.283); c.fill();
+    if (layer !== 'front') {     // sombra no chão (encolhe quando o corpo sobe no galope; no voo, fica lá embaixo)
+      const k = (1 + sw.bob / 40) * (1 - alt / 340); c.fillStyle = 'rgba(8,5,3,.36)'; c.beginPath(); c.ellipse(-2, 2, (K.ch - K.r0) * 0.62 * k, 7 * k, 0, 0, 6.283); c.fill();
+      if (K.glow) for (const [rw, al] of [[0.82, 0.1], [0.58, 0.14]]) { c.fillStyle = `rgba(192,136,255,${al})`; c.beginPath(); c.ellipse(-2, 2, (K.ch - K.r0) * rw, 10 * rw, 0, 0, 6.283); c.fill(); }   // a pantera pisa em luz violeta
     }
-    c.translate(0, sw.bob); c.rotate(sw.rot);
-    if (layer !== 'front') legs(c, kind, K, false, gait, p, true);
+    c.translate(0, sw.bob - alt); c.rotate(sw.rot);
+    if (layer !== 'front') { if (kind === 'pegaso') wing(c, K, wingOpen, t * 11 - 0.5, true); legs(c, kind, K, false, gait, p, true, air, t); }
     if (layer !== 'back') {
-      legs(c, kind, K, true, gait, p, false);
+      legs(c, kind, K, true, gait, p, false, air, t);
       // de vez em quando: o cavalo bate o casco e abana o rabo; o lobo fareja (cabeça baixa); o carneiro rumina; o cervo ergue a cabeça
       const idle = gait ? 0 : 1, swish = Math.max(0, Math.sin(t * 0.7) - 0.85) * 6 * idle, flick = Math.max(0, Math.sin(t * 2.3 + 1) - 0.88) * 8;
       tail(c, kind, K, t, gait, swish);
       body(c, kind, K);
       if (o.saddle !== false) saddle(c, kind, K);
+      if (kind === 'pegaso') wing(c, K, wingOpen, t * 11, false);
       const N = NECK[kind], low = kind === 'lobo' ? (gait ? 0.35 : 0.35 + Math.max(0, Math.sin(t * 0.5)) * 0.5) : kind === 'cervo' ? (gait ? 0 : Math.max(0, Math.sin(t * 0.4) - 0.6) * 1.4) : 0;
       const nb = { x: K.ch + N.nb[0], y: K.T + N.nb[1] }, up = { x: K.ch + N.up[0], y: K.T + N.up[1] }, dn = { x: K.ch + N.dn[0], y: K.T + N.dn[1] };
       const lift = gait >= 2 ? Math.sin(p + 0.6) * 3 : 0, hp = { x: lerp(up.x, dn.x, low), y: lerp(up.y, dn.y, low) + lift };
@@ -320,6 +410,14 @@
       if (o.out) { const m = c.getTransform(); o.out.bit = { x: m.a * bit[0] + m.c * bit[1] + m.e, y: m.b * bit[0] + m.d * bit[1] + m.f }; }
       c.restore();
       if (o.out) { const m = c.getTransform(), sx = K.seat[0] + 16, sy = K.T - 8; o.out.horn = { x: m.a * sx + m.c * sy + m.e, y: m.b * sx + m.d * sy + m.f }; }
+      if (kind === 'pegaso') {         // o aro, como o do povo do Céu, boiando sobre a cabeça
+        const hx = hp.x + 6, hy = hp.y - 36 + Math.sin(t * 2) * 2;
+        for (const [w, col] of [[5.5, INK], [2.6, K.trim]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.ellipse(hx, hy, 15, 4.6, -0.12, 0, 6.283); c.stroke(); }
+      }
+      if (o.veil) for (let i = 0; i < 9; i++) {      // no breu: faíscas miúdas subindo em volta (nada de fiapo por cima do corpo: lia como tinta escorrendo)
+        const a = (t * 0.5 + i * 0.37) % 1, wx = K.r0 - 14 + (i / 8) * (K.ch - K.r0 + 44) + Math.sin(t * 2 + i) * 5, wy = -2 - a * 96, r = 2.6 * (1 - a) + 0.8;
+        c.fillStyle = `rgba(198,150,255,${(Math.sin(a * 3.1416) * 0.75).toFixed(3)})`; c.beginPath(); c.arc(wx, wy, r, 0, 6.283); c.fill();
+      }
     }
     c.restore();
     return sw;
@@ -361,12 +459,12 @@
    *  O boneco é posto no assento só durante o desenho (pup.x/y voltam ao que eram: a cena continua mandando nele). */
   function drawRider(c, pup, alpha, r) {
     const K = SPEC[r.kind] || SPEC.cavalo, f = r.facing, out = {};
-    const sw = sway(r.kind, r.gait, r.p, r.t);
+    const alt = r.alt || 0, sw = sway(r.kind, r.gait, r.p, r.t, alt > 24);
     // o assento acompanha o lombo (balanço e giro); o cavaleiro amortece metade do sobe-e-desce do galope
     const cs = Math.cos(sw.rot), sn = Math.sin(sw.rot), sx = K.seat[0] * cs - K.seat[1] * sn, sy = K.seat[0] * sn + K.seat[1] * cs + sw.bob * 0.85;
     const ox = pup.x, opx = pup.px, oy = pup.y, of = pup.facing, dx = f * sx;
-    pup.facing = f; pup.x = ox + dx; pup.px = opx + dx; pup.y = r.y + sy + hipOf(pup) + (r.lift || 0);      // lift: o pulo de subir (vem de baixo até a sela)
-    const ro = { t: r.t, gait: r.gait, p: r.p, growl: r.growl || 0, out };
+    pup.facing = f; pup.x = ox + dx; pup.px = opx + dx; pup.y = r.y + sy - alt + hipOf(pup) + (r.lift || 0);      // lift: o pulo de subir (vem de baixo até a sela)
+    const ro = { t: r.t, gait: r.gait, p: r.p, growl: r.growl || 0, alt, veil: !!r.veil, out };
     try {
       draw(c, r.kind, r.x, r.y, f, Object.assign({}, ro, { layer: 'back' }));
       puppetPart(c, pup, alpha, LEG_F, null);
@@ -385,7 +483,7 @@
   /** Quanto a fase do passo anda em dx unidades (o casco acompanha o chão). */
   const phaseStep = (kind, dx, gait) => { const K = SPEC[kind] || SPEC.cavalo; return Math.abs(dx) / (K.stride * (gait >= 2 ? 1.7 : 1)) * 6.283; };
   /** Caixa do animal (para recortes e para saber se está na tela): meia-largura e altura. */
-  const box = kind => { const K = SPEC[kind] || SPEC.cavalo; return { hw: (K.ch - K.r0) / 2 + 50, h: -K.T + 70 }; };
+  const box = kind => { const K = SPEC[kind] || SPEC.cavalo; return { hw: (K.ch - K.r0) / 2 + (K.glow ? 62 : 50), h: -K.T + (kind === 'pegaso' ? 86 : 70) }; };
 
   R.Mount = { SPEC, draw, drawRider, drawAlone, phaseStep, sway, box, puppetPart, clamp };
 })(typeof window !== 'undefined' ? window : globalThis);

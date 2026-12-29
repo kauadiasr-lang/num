@@ -139,7 +139,14 @@
     const ok = await UI.confirm({ theme: 'necro', title: 'Lago Espelho', icon: 'mirror', yes: 'Lutar', no: 'Desviar o olhar', extra: P.foeRead(foe), text: 'A água para. O que está lá embaixo tem o seu corpo, as suas armas e as suas técnicas. Perder não custa nada.' });
     if (ok && AoB.Engine.sceneId === 'region') ctx.fight(foe, { stay: true });
   };
-  Object.assign(R.KIND, { abbot: ctx => U.abbot(ctx), offering: ctx => U.offering(ctx), threshold: ctx => U.threshold(ctx), blackfont: ctx => U.blackfont(ctx), mirror: ctx => U.mirror(ctx) });
+  // a Toca da Pantera: antes dos sete lumes, só os olhos; depois, chama a Pantera para quem está a pé
+  U.den = function (ctx) {
+    const { state } = ctx, has = !!(state.hero.mounts && state.hero.mounts.includes('pantera')), n = Game.lumeList(state).filter(l => l.got).length;
+    if (!has) { AoB.Audio.play('growl', { vol: 0.45, rate: 0.7 }); ctx.say(n ? `Os olhos acompanham as luzes que você traz. ${Game.LUMES.N - n === 1 ? 'Falta um.' : `Faltam ${Game.LUMES.N - n}.`}` : 'Dois olhos abrem no escuro. Ela só segue quem acende o caminho: há sete lumes soltos por aqui.', 'Na toca'); return; }
+    if (state.hero.riding) { ctx.say('A toca está quente. É para cá que ela volta quando você vai embora.', 'Na toca'); return; }
+    state.hero.riding = true; AoB.Audio.play('growl', { vol: 0.5, rate: 0.72 }); save(); ctx.refresh();
+  };
+  Object.assign(R.KIND, { den: ctx => U.den(ctx), abbot: ctx => U.abbot(ctx), offering: ctx => U.offering(ctx), threshold: ctx => U.threshold(ctx), blackfont: ctx => U.blackfont(ctx), mirror: ctx => U.mirror(ctx) });
 
   // ---------- na Ficha (aba Linhagem) e no Portão ----------
   U.card = function (redraw) {

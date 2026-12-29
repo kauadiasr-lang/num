@@ -48,7 +48,7 @@
 
   // ---------- os lugares de usar (0,0 = meio do pé, na linha do chão) ----------
   Object.assign(Rg.SIZE, { mo_gate: [340, 370], mo_bell: [320, 420], mo_hall: [500, 390], mo_well: [300, 250], mo_abbot: [400, 320], mo_door: [280, 340],
-    av_door: [280, 320], av_font: [300, 250], av_mirror: [360, 320], av_stall: [360, 270] });
+    av_door: [280, 320], av_font: [300, 250], av_mirror: [360, 320], av_stall: [360, 270], av_den: [340, 240] });
   Object.assign(Rg.ART, {
     mo_gate(c) {                                             // o portal da saída: a escadaria que desce para a estrada
       steps(c, 270, 3, 10);
@@ -128,6 +128,17 @@
       poly(c, [-56, -6, -58, -200, -38, -232, 0, -244, 38, -232, 58, -200, 56, -6]); ink(c, '#e8a8d0', 2.4);
       poly(c, [-38, -6, -40, -188, -22, -212, 0, -220, 22, -212, 40, -188, 38, -6]); c.fillStyle = 'rgba(255,240,250,.75)'; c.fill();
       for (const s of [-1, 1]) { circle(c, s * 118, -150, 13, '#d8b0ff', 2); strokes(c, [s * 118, -137, s * 114, -112], 2, 0.8); }
+    },
+    av_den(c) {                                              // a Toca da Pantera: pedra funda, com a marca das garras
+      oval(c, 0, -3, 158, 13, '#150a1e', 2.4);
+      poly(c, [-152, -4, -138, -82, -104, -150, -58, -196, 2, -212, 70, -188, 112, -140, 144, -70, 154, -4]); ink(c, '#4a3458', 3);
+      c.fillStyle = 'rgba(0,0,0,.22)'; poly(c, [30, -204, 70, -188, 112, -140, 144, -70, 154, -4, 96, -4, 84, -96]); c.fill();
+      strokes(c, [-138, -82, -96, -96, -104, -150, -62, -144, 112, -140, 76, -128], 2, 0.45);
+      c.beginPath(); c.moveTo(-84, -4); c.bezierCurveTo(-92, -90, -56, -138, 2, -140); c.bezierCurveTo(60, -138, 92, -90, 84, -4); c.closePath(); ink(c, '#0c0612', 3);
+      c.fillStyle = 'rgba(168,116,240,.2)'; c.beginPath(); c.ellipse(0, -8, 70, 26, 0, Math.PI, TAU); c.fill();
+      for (let i = 0; i < 3; i++) strokes(c, [44 + i * 13, -186 + i * 4, 30 + i * 13, -148 + i * 4], 5, 1, '#c088ff');
+      for (const [x, h] of [[-122, 46], [-104, 28], [126, 38]]) { poly(c, [x - 9, -4, x - 3, -h, x + 5, -h + 8, x + 9, -4]); ink(c, '#c8a0f0', 2); }
+      strokes(c, [-40, -8, -20, -14, 30, -9, 48, -16], 3, 0.8, '#e8dcc8');
     },
     av_font(c) {                                             // a Fonte Negra
       poly(c, [-112, 0, -98, -36, 98, -36, 112, 0]); ink(c, '#3a2a48', 3); c.fillStyle = 'rgba(0,0,0,.25)'; poly(c, [20, -36, 98, -36, 112, 0, 26, 0]); c.fill();
@@ -242,9 +253,7 @@
     const far = mixc(P.far, P.skyMid, 0.34), near = mixc(P.far, '#12061c', 0.35);
     const peaks = []; for (let x = 0; x < tw; x += 190 + r() * 90) peaks.push({ x, h: 80 + r() * 110, w: 130 + r() * 70 });
     wrap(tw, peaks, (p, x) => { flat(c, [x - p.w, -2, x - p.w * 0.3, p.h * 0.62, x, p.h, x + p.w * 0.28, p.h * 0.56, x + p.w, -2], far); });
-    for (const x of [430, 1180]) { flat(c, [x - 90, -2, x - 46, 44, x + 48, 46, x + 96, -2], near);
-      for (let i = 0; i < 4; i++) { const w = 62 - i * 11, y = 46 + i * 22; c.fillStyle = near; c.fillRect(x - w / 2, y, w, 18); flat(c, [x - w / 2 - 15, y + 16, x - w / 2 - 3, y + 19, x, y + 29, x + w / 2 + 3, y + 19, x + w / 2 + 15, y + 16], near); c.fillStyle = mixc('#ffd0f0', P.skyMid, 0.35); c.fillRect(x - 3, y + 5, 6, 8); } }
-    for (const [x, y, w] of [[140, 190, 46], [760, 160, 62], [1450, 205, 38]]) { flat(c, [x - w, y, x - w * 0.4, y - 16, x + w * 0.5, y - 12, x + w, y + 3, x + w * 0.2, y + 34, x - w * 0.3, y + 26], near); c.strokeStyle = near; c.lineWidth = 4; c.beginPath(); c.moveTo(x, y + 26); c.lineTo(x - 4, y + 58); c.lineTo(x - 18, y + 72); c.moveTo(x - 4, y + 58); c.lineTo(x + 12, y + 76); c.stroke(); }
+    for (const [x, y, w] of [[140, 190, 40], [1450, 215, 34]]) { flat(c, [x - w, y, x - w * 0.4, y - 16, x + w * 0.5, y - 12, x + w, y + 3, x + w * 0.2, y + 34, x - w * 0.3, y + 26], near); c.strokeStyle = near; c.lineWidth = 4; c.beginPath(); c.moveTo(x, y + 26); c.lineTo(x - 4, y + 58); c.lineTo(x - 18, y + 72); c.moveTo(x - 4, y + 58); c.lineTo(x + 12, y + 76); c.stroke(); }
   };
   S.FAR.avesso = function (c, tw, P, r) {               // o mar parado: ruínas ao longe e o reflexo delas, ao contrário
     const sil = mixc(P.far, P.skyLow, 0.16), water = '#1a0c26', y = BASE - 64;
@@ -258,12 +267,17 @@
     c.strokeStyle = 'rgba(240,170,220,.35)'; c.lineWidth = 2; c.beginPath(); for (let i = 0; i < 40; i++) { const x = r() * (tw - 60), yy = y + 6 + r() * 54; c.moveTo(x, yy); c.lineTo(x + 16 + r() * 36, yy); } c.stroke();
     strokes(c, [0, y, tw, y], 2, 0.5, '#f0a8d8');
   };
-  S.MID.avesso = function (c, tw, P) {                  // árvores secas com lanternas pálidas e pedras soltas no ar
-    const dead = (x, h) => { strokes(c, [x, BASE, x - 6, BASE - h * 0.5, x - 6, BASE - h * 0.5, x + 6, BASE - h, x - 4, BASE - h * 0.6, x - 44, BASE - h * 0.86, x, BASE - h * 0.74, x + 46, BASE - h * 0.9, x + 6, BASE - h, x - 8, BASE - h - 26], 9, 1, '#1e0f2a'); };
-    const lamp = (x, y) => { c.beginPath(); c.arc(x, y, 24, 0, TAU); c.fillStyle = 'rgba(216,176,255,.16)'; c.fill(); strokes(c, [x, y - 26, x, y - 10], 1.6, 0.8, '#1e0f2a'); oval(c, x, y, 9, 11, '#e8ccff', 2); };
-    for (const [x, h] of [[140, 170], [520, 130], [900, 190]]) dead(x, h);
-    lamp(96, BASE - 120); lamp(946, BASE - 146); lamp(566, BASE - 96);
-    for (const [x, y, w] of [[330, BASE - 150, 30], [700, BASE - 108, 22], [1100, BASE - 170, 36]]) { poly(c, [x - w, y, x - w * 0.3, y - 14, x + w * 0.7, y - 9, x + w, y + 4, x + w * 0.1, y + 26]); ink(c, sh(P.mid, 0.12), 2.2); lamp(x, y + 54); }
+  S.MID.avesso = function (c, tw, P) {                  // o meio-plano: a árvore de raízes para o ar, o arco quebrado e a escada solta
+    const dark = '#1e0f2a', stone = sh(P.mid, 0.1);
+    const lamp = (x, y) => { c.beginPath(); c.arc(x, y, 22, 0, TAU); c.fillStyle = 'rgba(216,176,255,.16)'; c.fill(); strokes(c, [x, y - 26, x, y - 10], 1.6, 0.8, dark); oval(c, x, y, 8, 10, '#e8ccff', 2); };
+    // a árvore plantada ao contrário: a copa enterrada, o tronco sobe e as raízes abrem no ar
+    for (const [x0, y0, x1, y1, lw] of [[176, 0, 160, -84, 17], [160, -84, 170, -150, 12], [170, -150, 118, -184, 7], [170, -150, 214, -196, 8], [170, -150, 168, -214, 6], [118, -184, 92, -180, 4], [118, -184, 106, -212, 4], [214, -196, 250, -200, 4], [214, -196, 224, -228, 4], [160, -84, 122, -112, 5]]) strokes(c, [x0, BASE + y0, x1, BASE + y1], lw, 1, dark);
+    for (const [x, y] of [[92, -180], [106, -212], [168, -214], [224, -228], [250, -200]]) { c.beginPath(); c.arc(x, BASE + y, 3.2, 0, TAU); c.fillStyle = '#f0a8d8'; c.fill(); }
+    // o arco quebrado, com uma lanterna pálida
+    poly(c, [500, BASE, 506, BASE - 138, 528, BASE - 146, 532, BASE]); ink(c, stone, 2.2); poly(c, [618, BASE, 614, BASE - 92, 634, BASE - 108, 646, BASE]); ink(c, stone, 2.2);
+    poly(c, [498, BASE - 138, 530, BASE - 184, 576, BASE - 192, 586, BASE - 168, 552, BASE - 166, 528, BASE - 144]); ink(c, stone, 2.2); lamp(562, BASE - 130);
+    // a escada de pedras soltas, subindo para lugar nenhum
+    for (let i = 0; i < 4; i++) { const x = 872 + i * 44, y = BASE - 46 - i * 27, w = 26 - i * 2; poly(c, [x - w, y, x + w, y, x + w - 3, y + 9, x + w * 0.15, y + 19, x - w * 0.35, y + 12, x - w + 3, y + 9]); ink(c, stone, 2); strokes(c, [x - w + 2, y + 1, x + w - 2, y + 1], 2.4, 0.8, '#f0a8d8'); }
     box(c, -4, BASE - 18, tw + 8, 22, '#24142e', 2.4);
   };
   S.GROUND.avesso = function (c, tw, P, r) {            // pedra preta com rachaduras acesas
@@ -272,7 +286,59 @@
   };
   S.DECO_ART.ghost_lamp = { light: [0, -124], draw(c) { strokes(c, [0, 0, 0, -96, 0, -96, 14, -116], 7, 1, '#1e0f2a'); oval(c, 0, -124, 17, 21, '#e8ccff', 2.4); strokes(c, [-8, -138, -10, -110, 8, -138, 10, -110], 1.4, 0.35); box(c, -12, -150, 24, 6, '#4a3458', 2); box(c, -12, -104, 24, 6, '#4a3458', 2); } };
   S.DECO_ART.float_rock = { draw(c, r) { c.beginPath(); c.ellipse(0, -4, 34, 7, 0, 0, TAU); c.fillStyle = 'rgba(0,0,0,.35)'; c.fill(); const y = -78 - r() * 30; poly(c, [-40, y, -14, y - 18, 28, y - 12, 42, y + 6, 4, y + 38, -18, y + 24]); ink(c, '#4a3458', 2.6); strokes(c, [-24, y + 2, 4, y - 6, 24, y + 4], 2, 0.4, '#f0b8e0'); } };
-  S.DECO.avesso = ['ghost_lamp', 'urns', 'float_rock', 'ghost_lamp', 'dead_tree'];
+  S.DECO.avesso = ['ghost_lamp', 'ghost_lamp', 'float_rock'];
+
+  // a vista: a cidade de cima, pendurada no céu (o "chão é o céu" do lugar), e as luzes que caem para cima, do mar até ela
+  S.VISTA = S.VISTA || {};
+  const HANG = -312;                                     // a linha do chão da cidade pendurada
+  S.VISTA.avesso = {
+    at: 0.53, par: 0.12, w: 660, h: 420,
+    lights: [[-216, -252], [-10, -268], [0, -214], [160, -266], [236, -250]],
+    paint(c, P) {
+      const rock = mixc(P.far, '#12061c', 0.3), rockL = mixc(P.far, P.skyMid, 0.34), town = mixc(P.mid, P.skyMid, 0.16), townD = mixc(town, '#0e0414', 0.32), rim = mixc(P.skyLow, '#ffffff', 0.1);
+      const fill = (pts, col) => flat(c, pts, col), edge = (pts, a = 0.75, w = 2) => strokes(c, pts, w, a, rim);
+      const lit = (x, y, w = 7, h = 11, col = '#ffd6a0') => { c.fillStyle = col; c.fillRect(x - w / 2, y, w, h); };
+      // a grossura do chão (acima de quem olha) e a beira dele
+      fill([-300, -420, 300, -420, 330, -384, 296, -362, 318, -342, 282, HANG, -290, HANG, -324, -336, -300, -356, -332, -392], rock);
+      fill([-236, -420, -120, -420, -170, -372, -214, -366], rockL); fill([60, -420, 190, -420, 150, -380, 96, -356], rockL);
+      edge([-324, -336, -290, HANG, -290, HANG, 282, HANG, 282, HANG, 318, -342]);
+      // o coliseu pendurado (os arcos viram para baixo)
+      fill([-278, HANG, -122, HANG, -128, -262, -148, -238, -200, -230, -252, -238, -272, -262], town);
+      fill([-200, HANG, -122, HANG, -128, -262, -148, -238, -200, -230], townD);
+      for (const [y, n, w] of [[-300, 6, 24], [-272, 5, 24]]) for (let i = 0; i < n; i++) { const x = -200 + (i - (n - 1) / 2) * w; c.beginPath(); c.moveTo(x - 7, y); c.lineTo(x + 7, y); c.lineTo(x + 7, y + 10); c.arc(x, y + 10, 7, 0, Math.PI); c.closePath(); c.fillStyle = (i + n) % 3 ? '#1a0a24' : '#ffd6a0'; c.fill(); }
+      edge([-278, HANG, -272, -262, -272, -262, -252, -238, -252, -238, -200, -230, -200, -230, -148, -238]);
+      // o mosteiro de cabeça para baixo, no meio: quatro andares e a agulha apontando para o chão
+      let y = HANG;
+      for (let i = 0; i < 4; i++) {
+        const w = 124 - i * 25, hh = 24 - i * 2;
+        fill([-w / 2, y, w / 2, y, w / 2 - 4, y + hh, -w / 2 + 4, y + hh], i % 2 ? townD : town);
+        for (let j = 0; j < 4 - i; j++) lit((j - (3 - i) / 2) * 22, y + 6, 8, hh - 12, j % 2 ? '#f6b0e8' : '#ffd6a0');
+        const e = y + hh, ov = w / 2 + 20;
+        fill([-w / 2 + 6, e, w / 2 - 6, e, w / 2 + 4, e + 4, ov, e + 17, w / 2 - 8, e + 10, -w / 2 + 8, e + 10, -ov, e + 17, -w / 2 - 4, e + 4], townD);
+        edge([-ov, e + 17, -w / 2 + 8, e + 10, -w / 2 + 8, e + 10, w / 2 - 8, e + 10, w / 2 - 8, e + 10, ov, e + 17], 0.7, 1.8);
+        y = e + 10;
+      }
+      strokes(c, [0, y, 0, y + 40], 4, 1, townD); for (const dy of [12, 24]) { c.beginPath(); c.arc(0, y + dy, 5 - dy / 12, 0, TAU); c.fillStyle = rim; c.fill(); }
+      // as casas penduradas
+      const house = (x, w, h, col, win) => { fill([x - w / 2, HANG, x + w / 2, HANG, x + w / 2, HANG + h, x - w / 2, HANG + h], col); fill([x - w / 2 - 9, HANG + h, x + w / 2 + 9, HANG + h, x, HANG + h + w * 0.55], townD); edge([x - w / 2 - 9, HANG + h, x, HANG + h + w * 0.55, x, HANG + h + w * 0.55, x + w / 2 + 9, HANG + h]); for (const [dx, dy] of win) lit(x + dx, HANG + dy); };
+      house(112, 40, 34, town, [[-8, 12], [8, 12]]); house(160, 46, 62, townD, [[0, 16], [-10, 38], [10, 38]]); house(212, 38, 26, town, [[0, 8]]); house(250, 30, 48, townD, [[0, 26]]);
+      // raízes, correntes com lanterna e pedras que se soltaram
+      for (const [x, l] of [[-304, 44], [-116, 30], [-92, 52], [80, 34], [276, 40]]) strokes(c, [x, HANG, x - 7, HANG + l * 0.6, x - 7, HANG + l * 0.6, x + 3, HANG + l], 3.4, 1, rock);
+      for (const [x, l] of [[-98, 92], [74, 74]]) { strokes(c, [x, HANG, x, HANG + l], 1.6, 0.8, townD); c.beginPath(); c.ellipse(x, HANG + l + 9, 7, 9, 0, 0, TAU); c.fillStyle = '#ffd6f4'; c.fill(); }
+      for (const [x, yy, w] of [[-262, -186, 26], [250, -178, 19], [206, -140, 10]]) { fill([x - w, yy, x - w * 0.3, yy - w * 0.5, x + w * 0.8, yy - w * 0.3, x + w, yy + w * 0.2, x, yy + w * 0.9], townD); edge([x - w, yy, x - w * 0.3, yy - w * 0.5, x - w * 0.3, yy - w * 0.5, x + w * 0.8, yy - w * 0.3]); }
+    },
+    live(c, t) {                                         // as luzes que sobem do mar parado até a cidade
+      c.fillStyle = '#f6c6ff';
+      for (let s = 0; s < 4; s++) {
+        const x = [-250, -66, 92, 268][s];
+        for (let i = 0; i < 9; i++) {
+          const a = (t * (0.11 + s * 0.012) + i / 9 + s * 0.27) % 1, r = 3.6 - a * 2.2;
+          c.globalAlpha = Math.sin(a * Math.PI) * 0.85; c.beginPath(); c.ellipse(x + Math.sin(a * 8 + s * 2) * 10 * (1 - a * 0.6), -66 - a * 168, r * 0.7, r * 1.5, 0, 0, TAU); c.fill();
+        }
+      }
+      c.globalAlpha = 1;
+    },
+  };
 
   // ---------- o que vive ----------
   const P2 = Rg.prototype;
@@ -284,6 +350,36 @@
     for (let i = 0; i < 6; i++) { const a = t * 0.7 + i * 1.05, rr = 18 + ((t * 22 + i * 24) % 120); c.strokeStyle = `rgba(255,255,255,${(0.75 * (1 - rr / 140)).toFixed(3)})`; c.lineWidth = 5; c.beginPath(); c.ellipse(x, y, rr * 0.6, rr, Math.sin(a) * 0.25, a, a + 4.4); c.stroke(); }
     for (let i = 0; i < 10; i++) { const a = (t * 0.35 + i / 10) % 1; c.fillStyle = `rgba(255,255,255,${(1 - a).toFixed(3)})`; c.fillRect(x - 44 + (i * 37) % 88, BASE - 40 - a * 200, 3, 3); }
     c.restore();
+  };
+  /** A toca ainda ocupada (this.used.den = a Pantera já é sua): dois olhos no escuro, que piscam. */
+  P2._den = function (c, p) {
+    if (this.used && this.used.den) return;
+    const t = this.t, x = p.x, y = BASE - 104, open = (t % 4.3) < 0.14 ? 0.12 : 1, look = Math.sin(t * 0.5) * 7;
+    for (const s of [-1, 1]) {
+      const ex = x + look + s * 17;
+      c.fillStyle = 'rgba(232,150,255,.22)'; c.beginPath(); c.ellipse(ex, y, 15, 11, 0, 0, TAU); c.fill();
+      c.fillStyle = '#f6b8ff'; c.beginPath(); c.ellipse(ex, y, 8.5, 5 * open, -s * 0.28, 0, TAU); c.fill();
+      c.fillStyle = '#160a1e'; c.beginPath(); c.ellipse(ex, y, 1.5, 4.4 * open, 0, 0, TAU); c.fill();
+    }
+  };
+  // um lume: a luz pintada uma vez (dois tons: a arisca é rosada) e carimbada onde estiver, com o rabicho de faíscas
+  let lumes = [];
+  AoB.bus.on('gfx-reset', () => { lumes = []; });
+  const lumeArt = shy => {
+    const k = shy ? 1 : 0; if (lumes[k]) return lumes[k];
+    const cv = AoB.canvas(128, 128), x = cv.getContext('2d'), col = shy ? '255,140,208' : '190,140,255', gr = x.createRadialGradient(64, 64, 8, 64, 64, 62);
+    gr.addColorStop(0, `rgba(${col},1)`); gr.addColorStop(0.45, `rgba(${col},.5)`); gr.addColorStop(1, `rgba(${col},0)`); x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+    // uma chama clara com rosto: a ponta para cima é o que a separa das partículas do lugar
+    x.beginPath(); x.moveTo(64, 30); x.bezierCurveTo(70, 44, 86, 52, 86, 68); x.bezierCurveTo(86, 80, 76, 89, 64, 89); x.bezierCurveTo(52, 89, 42, 80, 42, 68); x.bezierCurveTo(42, 52, 58, 44, 64, 30); x.closePath();
+    x.fillStyle = '#fff8ff'; x.fill(); x.lineWidth = 3.4; x.strokeStyle = shy ? '#c8388a' : '#7a3ac0'; x.lineJoin = 'round'; x.stroke();
+    for (const s of [-1, 1]) { x.fillStyle = '#2a1240'; x.beginPath(); x.ellipse(64 + s * 7.5, 68, 3.4, shy ? 5.4 : 4.2, 0, 0, TAU); x.fill(); }
+    return (lumes[k] = cv);
+  };
+  /** l = { x, y (mundo), shy, dir (para onde está indo), i } */
+  P2.lume = function (c, l) {
+    const t = this.t + l.i * 1.7, y = l.y + Math.sin(t * 2.2) * 8, x = l.x + Math.sin(t * 1.3) * 4, s = 92 + Math.sin(t * 3.1) * 7;
+    for (let n = 1; n <= 3; n++) { c.globalAlpha = 0.8 - n * 0.2; c.fillStyle = l.shy ? '#ffb0e0' : '#d8b8ff'; c.beginPath(); c.arc(x - (l.dir || 0) * n * 17 + Math.sin(t * 4 + n * 2) * 5, y + 20 + n * 8 + Math.cos(t * 3 + n) * 3, 6 - n * 1.4, 0, TAU); c.fill(); }
+    c.globalAlpha = 1; c.drawImage(lumeArt(l.shy), x - s / 2, y - s / 2, s, s);
   };
   /** A Fonte Negra e o Lago Espelho: bolhas e anéis. this.used[id] apaga o que já foi usado hoje. */
   P2._voidWater = function (c, p) {

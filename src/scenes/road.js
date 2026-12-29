@@ -130,6 +130,7 @@
     function stepHunter(dt) {
       const p = hunter.pup, dx = hero.x - p.x; p.update(dt); hunter.t += dt;
       if (hunter.locked) return;
+      if (ride && ride.cover()) { if (p.state === 'walk') p.setState('idle'); return; }     // no ar ou no breu: perde você de vista
       if (Math.abs(dx) < 64) {                                     // alcançou: a luta começa com o golpe dele
         hunter.locked = true; stop(p.x); trip.hunt = (trip.hunt || 0) + 1; huntWalk = 0;
         g.setTimeout(() => { if (AoB.Engine.sceneId === 'road' && hunter) fight(Object.assign({}, hunter.def, { charged: true })); }, 450);
@@ -389,14 +390,14 @@
       if (Game.encEnsure) Game.encEnsure(state);
       // covis trancados (src/game/unlocks.js): o selo por cima de cada boca ainda fechada
       road.sealed = new Set(road.caves.filter(cv => Game.caveUnlocked && !Game.caveUnlocked(state, cv.id)).map(cv => cv.id));
-      const encO = { state, place: 'road', hero, road, mounted: () => !!(ride && ride.on), G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
+      const encO = { state, place: 'road', hero, road, mounted: () => !!(ride && ride.on), cover: () => !!(ride && ride.cover()), G: { WALK: RR.WALK, NPC_Y: RR.NPC_Y, PROP: RR.ROAD_T + 4 }, say: showSay, stop, fight, save: () => Run.save(),
         refresh: () => { refreshHud(true); buildPins(); }, changed: () => { buildPins(); refreshQuests(); }, body: castBody, isNight, after, ram: p => !!(ride && ride.ram(p)) };
       enc = AoB.Enc && Game.encList ? AoB.Enc.make(encO) : null;
       // jornadas das cidades (src/scenes/journey.js): as paradas da vez entram junto com os encontros, no mesmo controlador
       // … e as missões que abrem os covis (src/scenes/unlock.js): a etapa da vez de cada uma
       if (enc && AoB.Journey && Game.journeyStops) enc = AoB.Journey.join(enc, AoB.Journey.make(encO), AoB.Unlock && Game.unlockStops ? AoB.Unlock.make(encO) : null);
       // criaturas da noite (src/scenes/prowl.js): aparecem andando pela estrada, cada uma acha o herói de um jeito
-      prowl = AoB.Prowl ? AoB.Prowl.make({ state, hero, G: { NPC_Y: RR.NPC_Y }, fight, say: showSay, place: 'road', ram: p => !!(ride && ride.ram(p)) }) : null; prowlT = 2;
+      prowl = AoB.Prowl ? AoB.Prowl.make({ state, hero, G: { NPC_Y: RR.NPC_Y }, fight, say: showSay, place: 'road', ram: p => !!(ride && ride.ram(p)), cover: () => !!(ride && ride.cover()) }) : null; prowlT = 2;
       // montaria (src/scenes/ride.js): montado ou apeado com o bicho seguindo; volta da luta e da caverna como estava
       ride = AoB.Ride && Game.mountOf ? AoB.Ride.make({ state, hero, place: 'road', y: RR.WALK, save: () => Run.save() }) : null;
       rebuildAll(); buildHud();
@@ -417,7 +418,7 @@
       { const disc = Game.discover && Game.discover(state, 'biome:' + zone); if (disc && AoB.SideUI) AoB.SideUI.discovered(disc, params.arrive ? 2500 : 600); }   // a terra da saída também conta
       Run.save();
       // tp (só nos testes) cancela uma caminhada pedida antes: sem isso o herói teleportado voltava andando para o alvo velho
-      if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, maxX()); trip.x = hero.x; cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
+      if (AoB.qa) AoB.qaRoad = { x: () => hero && hero.x, ride: () => ride, tp: x => { hero.x = hero.px = hero.tx = clamp(x, EDGE, maxX()); trip.x = hero.x; cam.x = cam.px = hero.x; target = null; }, walk: x => { target = { x, run: true }; }, near: () => near && near.kind, use: () => use(near),
         cross: () => ({ open: !trip.to, max: maxX(), asked: crossAsk, arms: road.cross.arms.map(a => a.id) }), choose: id => chooseCity(id), forest: () => toForest(), cart: dx => { carts.length = 0; makeCart(hero.x + dx); rebuildAll(); },
         prowls: () => (prowl ? prowl.list().map(m => ({ kind: m.kind, x: Math.round(m.pup.x), mode: m.mode, sus: +m.sus.toFixed(2) })) : []), trip: () => trip,
         prowlAdd: (kind, dx) => { const at = hero.x + dx, b = Game.biomeAt(L, at); return prowl.add(kind, at, Game.prowlFoe(state, kind, 90 + prowl.list().length, b)).mode; },      // QA: uma criatura num ponto conhecido
@@ -568,6 +569,7 @@
       if (hero.x > LEN * 0.36 && hero.x < LEN * 0.64 && AoB.Tips && !UI.stack.length) AoB.Tips.first('mapkey');
       if (Math.abs(hero.x - (CROSS - 60)) < 180) { near = { kind: 'cross' }; } else if (hero.x < CROSS - 500) crossAsk = false;      // a placa ganha de quem passa
       for (const G of road.gates) if (Math.abs(hero.x - (G.x + (G.id === 'to' ? -90 : 90))) < 170) near = { kind: 'gate', id: G.id };   // o portão ganha de quem estiver perto
+      if (ride && ride.aloft()) near = null;      // voando, nada do chão está ao alcance (nem o botão de conversar)
       if ((In.pressed('interact') || In.pressed('confirm')) && near) use(near);
       if (In.pressed('mount') && ride && !UI.stack.length) ride.toggle();
       if (In.pressed('sheet')) openSheet();

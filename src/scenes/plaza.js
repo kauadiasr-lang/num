@@ -484,6 +484,7 @@
       // a ronda pesa mais que quem passa: a Guardiã e os lampiões não podem perder o botão para um morador que cruza a frente
       // a Ordem ganha de quem só conversa: o morador para para falar, e parado ali ele segurava o botão da Guardiã
       { const r = ronda && ronda.near(); if (r && (r.d * 0.35 < best || near.kind === 'talk')) { best = r.d * 0.35; near = { kind: 'ronda', r }; } }
+      if (ride && ride.aloft()) near = null;      // voando, portas e conversas ficam lá embaixo
       if (near && near.kind === 'place' && AoB.Tips && moved && !UI.stack.length) {
         AoB.Tips.first('npc');
         if (near.p.id === 'gate' || near.p.id === 'beco' || near.p.id === 'bank' || near.p.id === 'stable') AoB.Tips.first(near.p.id);

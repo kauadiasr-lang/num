@@ -290,7 +290,7 @@
       const S = R.RegionScape; this.haze = null; this.front = null; this.vista = this.mid0 = this.cap = null;
       const V = S && S.VISTA && S.VISTA[this.id], C = S && S.CAP && S.CAP[this.id];       // a vista da chegada e a ponta da esquerda (só quem tem: src/render/mascaras.js)
       if (V) { o = this._canvas(V.w, V.h); o.x.translate(V.w / 2, V.h); V.paint(o.x, this.P, this._rng('vista')); this.vista = { cv: o.cv, V };
-        o = this._canvas(1200, BASE + 4); V.mid0(o.x, 1200, this.P, this._rng('mid')); this.mid0 = o.cv; }
+        if (V.mid0) { o = this._canvas(1200, BASE + 4); V.mid0(o.x, 1200, this.P, this._rng('mid')); this.mid0 = o.cv; } }
       if (C) { o = this._canvas(C.w, C.h); o.x.translate(C.ax, C.h - 18); C.paint(o.x, this.P); this.cap = { cv: o.cv, C }; }
       if (S && S.HAZE[this.id]) { o = this._canvas(1600, BASE + 4); S.HAZE[this.id](o.x, 1600, this.P, this._rng('haze')); this.haze = { cv: o.cv, tw: 1600, top: this._top(o, BASE + 4, 'haze') }; }
       if (S) { o = this._canvas(1400, S.FRONT_H); o.x.translate(0, -(H0 - S.FRONT_H)); S.paintFront(o.x, 1400, this.P, this.id, this._rng('front')); this.front = { cv: o.cv, tw: 1400 }; }
@@ -389,6 +389,7 @@
         if (p.kind === 'still') this._still(c, p);
         if (p.kind === 'threshold' && this.doorOpen) this._door(c, p);
         if (p.kind === 'blackfont' || p.kind === 'mirror') this._voidWater(c, p);
+        if (p.kind === 'den') this._den(c, p);
         if (p.kind === 'icechest' && this.chest) { c.fillStyle = 'rgba(255,230,140,.8)'; c.beginPath(); c.ellipse(p.x, BASE - 56, 30, 5, 0, 0, 6.283); c.fill(); }
         if (p.kind === 'tidecave' && this.tide > 0.5) { c.fillStyle = 'rgba(40,110,150,.7)'; c.fillRect(p.x - 90, BASE - 60 * this.tide, 180, 60 * this.tide); }
       }
@@ -480,6 +481,7 @@
         if (p.art === 'av_font' && !(this.used && this.used.font)) glow(this.glowV, p.x, BASE - 160, 70, 0.4 + Math.sin(t * 2.4) * 0.12);
         if (p.art === 'av_mirror') glow(this.glowV, p.x, BASE - 168, 110, 0.16 + Math.sin(t * 1.4) * 0.06);
         if (p.art === 'av_stall') for (const s of [-1, 1]) glow(this.glowV, p.x + s * 92, BASE - 124, 44, 0.45);
+        if (p.art === 'av_den') glow(this.glowV, p.x, BASE - 60, 90, 0.3);
         if (p.art === 'still') { glow(this.glow, p.x - 88, BASE - 18, 46 + Math.sin(t * 8) * 4, 0.3 + L.night * 0.4); glow(this.glowV, p.x + 96, BASE - 26, 30, 0.25 + L.night * 0.35); }
         if ((p.kind === 'shop' || p.kind === 'stall' || p.kind === 'elder' || p.kind === 'meditate') && !this.shut[p.id]) glow(this.glow, p.x, BASE - 120, 60, L.night * 0.4);
       }

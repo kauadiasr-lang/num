@@ -9,6 +9,9 @@
  *  - Faro (lobo): scent() recebe o que está escondido à frente e marca no mundo, com rosnado (uma vez por ameaça).
  *  - Marrada (carneiro): ram() é chamado por quem alcançou o herói; se a marrada da viagem está guardada, o bicho derruba quem
  *    chegou e a luta não acontece.
+ *  - Voo (pégaso): galopando ele sobe; o fôlego (barrinha em pé atrás da cauda) acaba e ele desce. Breu (pantera): de noite.
+ *    cover() diz às ameaças que não há o que ver nem alcançar.
+ * Lugares: 'road', 'plaza', 'forest' e os dois de fora do mundo, 'ceu' (só o pégaso) e 'avesso' (só a pantera).
  * O herói continua sendo o mesmo boneco (hero): montado, hero.draw desenha bicho + cavaleiro (Mount.drawRider) e o estado do boneco
  * é 'ride'. A cena chama ride.step depois de mover o herói e põe ride.pups no desenho (o animal apeado). */
 (function (g) {
@@ -17,22 +20,29 @@
   const FOLLOW = 110, REACH = 170, HOP = 0.28;
   // grito de cada bicho (montar, chamar) e o som do passo. cervo: sem gravação de cervo nas bibliotecas livres; o bufo do cavalo
   // mais agudo e baixinho fica no lugar (AUDIO.md, "Sons reaproveitados")
-  const CRY = { cavalo: ['neigh', 0.5, 1], lobo: ['growl', 0.55, 1], carneiro: ['bleat', 0.55, 1], cervo: ['snort', 0.32, 1.45] };
-  const HOOF = { cavalo: [1, 1], carneiro: [0.7, 1.22], cervo: [0.32, 1.12] };      // [volume, tom] do laço de casco
+  const CRY = { cavalo: ['neigh', 0.5, 1], lobo: ['growl', 0.55, 1], carneiro: ['bleat', 0.55, 1], cervo: ['snort', 0.32, 1.45], pegaso: ['neigh', 0.45, 1.18], pantera: ['growl', 0.42, 0.72] };
+  const HOOF = { cavalo: [1, 1], carneiro: [0.7, 1.22], cervo: [0.32, 1.12], pegaso: [0.75, 1.16] };      // [volume, tom] do laço de casco
+  const PAW = { lobo: [0.22, 0.15, 1.35], pantera: [0.14, 0.09, 1.12] };                                   // [galope, trote, tom] dos passos de pata
+  // o que se ouve ao tentar montar onde o seu bicho não entra, e ao tentar sem ter nenhum
+  const LEFT = { ceu: 'Nas nuvens só o Pégaso pisa: o seu bicho ficou lá embaixo.', avesso: 'Deste lado só a Pantera anda: o seu bicho ficou na porta.' };
+  const NONE = { ceu: 'Só o Pégaso anda aqui: a Estrebaria das Nuvens vende.', avesso: 'Só a Pantera anda aqui: ela segue quem acende os sete lumes.' };
 
-  /** o = { state, hero, place ('road'|'plaza'|'forest'), y (o chão do animal), save(), toast? } */
+  /** o = { state, hero, place ('road'|'plaza'|'forest'|'ceu'|'avesso'), y (o chão do animal), save(), toast? } */
   function make(o) {
     const { state, hero, place } = o, Game = AoB.Game, D = AoB.Data, R = AoB.Render, UI = AoB.UI, Au = AoB.Audio, C = AoB.cosmetic;
     let kind = null, on = false, gait = 0, p = 0, t = 0, hop = 0, growl = 0, stepN = 0, call = false, cryT = 0, idleT = C.float(8, 16), bonk = null;
     const pet = { x: hero.x, y: o.y, facing: hero.facing, p: 0, gait: 0, t: C.float(0, 5), height: 120 };
     const sensed = new Map();      // faro: ameaça → { x, y, t } (marca no mundo enquanto estiver perto)
     const orig = hero.draw.bind(hero);
+    const flight = { alt: 0, stamina: 1, spent: false }; let landing = false, flapT = 0;
+    // no celular o painel do herói é maior em relação à tela: voando na altura cheia o cavaleiro sumia atrás dele
+    const altPx = () => { const a = flight.alt; return a * a * (3 - 2 * a) * (g.innerHeight < 520 ? 112 : Game.MOUNT.FLIGHT.H); };   // sobe e pousa macio
+    const cover = () => (on ? Game.mountCover(state, flight.alt, place) : null);
 
     function sync() {
-      const k = Game.mountOf(state), ok = k && Game.mountCanRide(k, place);
-      kind = ok ? k : null;
+      kind = Game.mountHere(state, place);
       on = !!kind && !!state.hero.riding;
-      if (on) { hero.setState('ride'); pet.x = hero.x; } else { if (hero.state === 'ride') hero.setState('idle'); bedsOff(); }
+      if (on) { hero.setState('ride'); pet.x = hero.x; } else { if (hero.state === 'ride') hero.setState('idle'); bedsOff(); flight.alt = 0; landing = false; }
       if (kind) { pet.height = R.Mount.box(kind).h; pet.x = on ? hero.x : hero.x - hero.facing * FOLLOW; pet.facing = hero.facing; }
       button();
       return kind;
@@ -49,18 +59,18 @@
       if (AoB.Tips && AoB.Tips.first) g.setTimeout(() => { if (on) AoB.Tips.first('mount'); }, 900);       // o primeiro passeio: como galopar e apear
     }
     function getDown() {
-      on = false; state.hero.riding = false; hero.setState('idle'); Au.play('step_dirt', { vol: 0.35 }); Au.play('shuffle', { vol: 0.3, caption: false });
+      on = false; state.hero.riding = false; flight.alt = 0; landing = false; hero.setState('idle'); Au.play('step_dirt', { vol: 0.35 }); Au.play('shuffle', { vol: 0.3, caption: false });
       pet.x = hero.x + hero.facing * 6; pet.facing = hero.facing; pet.p = p; sensed.clear(); button(); bedsOff(); if (o.save) o.save();
     }
     /** {mount}: sobe se o bicho está perto; longe, chama (ele vem trotando e o herói sobe quando chegar); montado, apeia. */
     function toggle() {
       if (!kind) {
         const k = Game.mountOf(state);
-        if (k && !Game.mountCanRide(k, place) && UI) UI.toast(place === 'forest' ? `O ${D.mounts[k].short.toLowerCase()} não entra na mata: ficou esperando na beira da trilha. Só o Cervo Branco anda aqui.` : 'Aqui não dá para montar.', { icon: 'leaf' });
-        else if (!k && UI) UI.toast('Você não tem montaria. Os estábulos das cidades vendem e alugam.', { icon: 'boot' });
+        if (k && !Game.mountCanRide(k, place) && UI) UI.toast(place === 'forest' ? `${D.mounts[k].short} não entra na mata: ficou esperando na beira da trilha. Só o Cervo Branco anda aqui.` : LEFT[place] || 'Aqui não dá para montar.', { icon: 'leaf' });
+        else if (!k && UI) UI.toast(NONE[place] || 'Você não tem montaria. Os estábulos das cidades vendem e alugam.', { icon: 'boot' });
         return false;
       }
-      if (on) { getDown(); return true; }
+      if (on) { if (flight.alt > 0.02) landing = true; else getDown(); return true; }     // no ar: primeiro pousa, depois apeia
       if (Math.abs(pet.x - hero.x) < REACH) { mountUp(); return true; }
       call = true; cry(0.6); return true;          // o bicho responde e vem (o herói sobe quando ele chega)
     }
@@ -70,7 +80,7 @@
     /** Depois que a cena moveu o herói: passo, som, estado do boneco e o animal apeado. vx = velocidade deste passo. */
     function step(dt, vx) {
       // o save mudou por fora (comprou, alugou ou trocou no estábulo, pelo guia, por outro painel): acerta sem depender de quem abriu
-      { const k = Game.mountOf(state), want = k && Game.mountCanRide(k, place) ? k : null; if (want !== kind || (!!want && !!state.hero.riding) !== on) sync(); }
+      { const want = Game.mountHere(state, place); if (want !== kind || (!!want && !!state.hero.riding) !== on) sync(); }
       t += dt; if (hop > 0) hop = Math.max(0, hop - dt); if (growl > 0) growl = Math.max(0, growl - dt * 0.8); if (cryT > 0) cryT -= dt;
       const M = kind && D.mounts[kind];
       if (on) {
@@ -79,9 +89,11 @@
         if (hero.state !== 'ride') hero.setState('ride');
         hero.gait = gait; p += R.Mount.phaseStep(kind, a * dt, gait);
         pet.x = hero.x; pet.facing = hero.facing;
-        sound(dt, gait, a);
+        if (M.fly) fly(dt); if (!on) return;
+        if (flight.alt > 0.1) bedsOff(); else sound(dt, gait, a);
+        if (M.veil && cover() === 'veil' && AoB.Tips && !UI.stack.length) AoB.Tips.first('mount_veil');
         // parado um tempo: o bicho se mexe (bufa, rosna baixo, bale)
-        if (!gait && (idleT -= dt) <= 0) { idleT = C.float(10, 22); if (kind === 'cavalo') Au.play('snort', { vol: 0.25 }); else if (kind !== 'cervo') cry(0.3); }
+        if (!gait && (idleT -= dt) <= 0) { idleT = C.float(10, 22); if (kind === 'cavalo' || kind === 'pegaso') Au.play('snort', { vol: 0.25 }); else if (kind !== 'cervo') cry(0.3); }
         return;
       }
       if (!kind) return;
@@ -96,11 +108,20 @@
       // longe demais (teleporte de teste, volta da caverna): reaparece perto
       if (far > 2600) pet.x = hero.x - hero.facing * FOLLOW;
     }
+    // ---------- voo ----------
+    function fly(dt) {
+      const before = flight.alt;
+      Game.flightStep(flight, dt, gait >= 2 && !landing, place === 'ceu');
+      if (flight.alt > 0 && !before) { Au.play('wings', { vol: 0.6 }); flapT = 0.5; if (AoB.Tips && !UI.stack.length) AoB.Tips.first('mount_fly'); }
+      else if (flight.alt > 0.2 && (flapT -= dt) <= 0) { flapT = 0.57; Au.play('wings', { vol: 0.2, rate: 0.9 + C.float(-0.05, 0.05), caption: false }); }   // uma batida de asa por vez
+      if (!flight.alt && before > 0) { Au.play('step_dirt', { vol: 0.35 }); if (landing) getDown(); }
+    }
     // ---------- som do passo ----------
     function sound(dt, gt, a) {
-      if (kind === 'lobo') {         // pata: passo macio, um por pisada (2 por ciclo), sem laço de casco
+      const W = PAW[kind];
+      if (W) {         // pata: passo macio, um por pisada (2 por ciclo), sem laço de casco
         bedsOff(); if (!gt) return;
-        const n = Math.floor(p / Math.PI); if (n !== stepN) { stepN = n; Au.play('step_dirt', { vol: gt >= 2 ? 0.22 : 0.15, rate: 1.35 + C.float(-0.06, 0.06), caption: false }); }
+        const n = Math.floor(p / Math.PI); if (n !== stepN) { stepN = n; Au.play('step_dirt', { vol: gt >= 2 ? W[0] : W[1], rate: W[2] + C.float(-0.06, 0.06), caption: false }); }
         return;
       }
       const H = HOOF[kind] || HOOF.cavalo, M = D.mounts[kind];
@@ -113,6 +134,7 @@
     /** Os ouvidos da estrada: true = o herói faz barulho de quem corre. vx = velocidade; running = segurando Correr a pé. */
     function noisy(vx, running) {
       if (!on) return running;
+      if (cover()) return false;
       return Game.mountNoisy(kind, Math.abs(vx) > 1, gait >= 2);
     }
     /** Fator do relógio da estrada (montado, o do animal). */
@@ -143,6 +165,7 @@
     }
     /** As marcas do faro (patinha vermelha pulsando em cima de quem espera escondido) e a estrela da marrada. */
     function drawFront(c) {
+      if (on && kind === 'pegaso' && place !== 'ceu' && flight.stamina < 0.999) breath(c);
       if (bonk) {                    // a pancada: estrela amarela que cresce e some em meio segundo
         bonk.t += 1 / 60; const k = bonk.t / 0.5; if (k >= 1) bonk = null;
         else { c.save(); c.translate(bonk.x, bonk.y); c.rotate(k * 0.6); c.scale(0.6 + k * 0.9, 0.6 + k * 0.9); c.globalAlpha = 1 - k * k; const pts = []; for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283, r = i % 2 ? 11 : 30; pts.push(Math.cos(a) * r, Math.sin(a) * r); } c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.fillStyle = '#ffe07a'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#1f170f'; c.stroke(); c.restore(); }
@@ -157,6 +180,16 @@
         c.restore();
       }
     }
+    /** O fôlego das asas: uma barrinha em pé atrás da cauda, na altura do bicho (some quando está cheia). Em cima do cavaleiro ela
+     *  sumia atrás do painel do herói no celular. */
+    function breath(c) {
+      const x = hero.x - hero.facing * 128, y = o.y - altPx() - 40, low = flight.spent || flight.stamina < 0.3;
+      c.save(); c.lineCap = 'round';
+      for (const [w, col, len] of [[13, '#1f170f', 70], [8, 'rgba(60,50,80,.9)', 70], [8, low ? '#ff9a7a' : '#fff3c4', 70 * flight.stamina]]) {
+        if (len <= 0.5) continue; c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - len); c.stroke();
+      }
+      c.restore();
+    }
     /** O animal apeado entra na lista de desenho como mais um boneco (ordenado pela profundidade). */
     const petPup = { get x() { return pet.x; }, get y() { return pet.y - 2; }, get height() { return pet.height; }, draw: c => { if (kind && !on) R.Mount.drawAlone(c, kind, pet.x, pet.y, pet.facing, { t: pet.t, gait: pet.gait, p: pet.p }); } };
     function pups(list) { if (kind && !on) list.push(petPup); return list; }
@@ -165,12 +198,14 @@
     hero.draw = (c, a) => {
       if (!on || !kind) return orig(c, a);
       const lift = hop > 0 ? (hop / HOP) * 60 : 0;
-      R.Mount.drawRider(c, hero, a, { kind, x: hero.x, y: o.y, facing: hero.facing, t, gait, p, growl, lift });
+      R.Mount.drawRider(c, hero, a, { kind, x: hero.x, y: o.y, facing: hero.facing, t, gait, p, growl, lift, alt: altPx(), veil: cover() === 'veil' });
     };
     function exit() { bedsOff(); hero.draw = orig; const b = g.document && g.document.getElementById('tb-mount'); if (b) b.hidden = true; }
 
     sync();
-    return { sync, toggle, speed, step, noisy, hours, ram, scent, drawFront, pups, exit, get on() { return on; }, get kind() { return kind; }, get gait() { return gait; }, pet, mountUp, getDown };
+    /** Lá no alto: as cenas não oferecem nada do chão (conversar, entrar) a quem está voando. */
+    const aloft = () => on && flight.alt > 0.3;
+    return { sync, toggle, speed, step, noisy, hours, ram, scent, cover, aloft, drawFront, pups, exit, get on() { return on; }, get kind() { return kind; }, get gait() { return gait; }, get alt() { return flight.alt; }, flight, pet, mountUp, getDown };
   }
   AoB.Ride = { make };
 })(typeof window !== 'undefined' ? window : globalThis);
