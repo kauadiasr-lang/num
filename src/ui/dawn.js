@@ -122,15 +122,18 @@
 
   // ---------- o Céu ----------
   U.ascend = function () {
-    const state = Run.state; if (!Game.heavenWhy(state).ok) return; const at = Run.plazaX;
+    const state = Run.state; if (!Game.heavenWhy(state).ok) return; const at = Run.plazaX, wings = Game.dawned(state.hero);
     if (AoB.Tips) AoB.Tips.done('dawn_awake');          // o aviso manda ir ao Portão: quem já foi não precisa dele
-    UI.closeAll(); Run.save(); AoB.Audio.play('wings', { vol: 1, rate: 0.7 }); AoB.Audio.play('reveal_rare', { vol: 0.6, delay: 0.25 });
-    AoB.Engine.go('heaven', { state, slot: Run.slot, arrive: true, plazaAt: at }, { cx: 0.5, cy: 0.35 });
+    UI.closeAll(); Run.save(); if (wings) AoB.Audio.play('wings', { vol: 1, rate: 0.7 }); else AoB.Audio.play('chimes', { vol: 0.8 }); AoB.Audio.play('reveal_rare', { vol: 0.6, delay: 0.25 });
+    AoB.Engine.go('heaven', { state, slot: Run.slot, arrive: wings, step: !wings, plazaAt: at }, { cx: 0.5, cy: 0.35 });
   };
   /** O cartão no Portão (src/ui/panels.js). null para quem não tem as asas. */
   U.gateCard = function (close) {
     const state = Run.state, hero = state.hero; if (!Game.heavenWhy(state).ok) return null;
     const left = Game.heavenCast(state).filter(a => !a.done).length, gs = Game.graceCheck(state);
+    // pelo Último Passo (sem as asas): os anjos recebem, e o cartão diz isso
+    if (!Game.dawned(hero)) return el('div', { class: 'card stack gate-sky' }, el('div', { class: 'row' }, el('span', { class: 'lin-ico', html: I().svg('gate', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'O Último Passo'), el('div', { class: 'item__meta' }, 'O Céu se abre daqui mesmo: sem asas, sem guardião. Os anjos recebem quem chegou andando.')),
+      UI.btn('Subir ao Céu', { variant: 'primary', cls: 'btn--sm', icon: 'gate', sfx: 'none', onClick: () => { close(); U.ascend(); } })), U.immoralRow(hero));
     return el('div', { class: 'card stack gate-sky' }, el('div', { class: 'row' }, el('span', { class: 'lin-ico', html: I().svg('wings', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Abrir as asas'),
       el('div', { class: 'item__meta' }, gs === 'in' ? 'Os anjos são seus amigos, e o portão da cidade do Céu está aberto.' : gs === 'fault' ? 'Falta o perdão: imoralidade em zero, o sino e os cinco poupados.' : left ? `O Céu tem ${left === 1 ? '1 anjo' : left + ' anjos'} na passagem hoje, e todos atacam. Lá a chance de poupar vale o dobro.` : 'A passagem de hoje está livre. Amanhã há outros anjos.')),
       UI.btn('Subir ao Céu', { variant: 'primary', cls: 'btn--sm', icon: 'wings', sfx: 'none', onClick: () => { close(); U.ascend(); } })), U.immoralRow(hero));

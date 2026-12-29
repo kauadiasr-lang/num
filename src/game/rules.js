@@ -173,10 +173,10 @@
     f.runes = Game.heroRunes ? Game.heroRunes(hero) : [];
     f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice(); f.blessed = (hero.blessed || 0) > 0;
     f.sub = hero.sub || null; f.fx = (hero.fx || []).map(x => x.id);
-    f.vowRule = Game.vowRule ? Game.vowRule(hero) : null;          // voto do Juramentado: trava uma ação, como as Provas (src/game/combat.js)
     f.basics = (D.basics || []).slice();                           // Fuga, Salto e Recarregar: todo herói já sabe (#117)
     f.marks = (hero.trials && hero.trials.marks || []).slice();
-    f.xrules = Game.heroXrules ? Game.heroXrules(hero) : [];        // maldições que duram dias (a Mordida Real do Rei da Cova, src/game/king.js)
+    f.xrules = (Game.heroXrules ? Game.heroXrules(hero) : [])       // maldições que duram dias (a Mordida Real do Rei da Cova, src/game/king.js)
+      .concat(Game.jurRules ? Game.jurRules(hero) : []);          // passos do Juramento que valem na luta (src/game/juramento.js)
     f.dawned = !!(hero.dawned && hero.lineage === 'luz');               // Vigília despertada pelo Cálice de Seraphiel (src/game/wrath.js): a Chama vai até 8
     // quem poupa (src/game/vigil.js): cada rival poupado vale +1 de agilidade, mesmo acima do teto
     f.spared = Game.spared ? Game.spared(hero) : 0; if (f.spared) f.attrs.agi += f.spared * Game.VIGIL.AGI;

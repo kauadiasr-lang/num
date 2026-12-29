@@ -27,6 +27,9 @@
   /** Onde o herói está, numa frase. */
   function whereText(state, v, scene) {
     const w = state.world, r = w.road;
+    // subregião alcançada pelo Dar o Passo (ou o Avesso): sem estrada por trás, a saída volta para a cidade de onde se saiu
+    const rid = !r && scene === 'region' && AoB.RegionUI && AoB.RegionUI.here;
+    if (rid) return `${D.regions[rid].name}. A saída volta para ${D.cities[w.city].name}.`;
     // a trilha da floresta sai da placa do meio: lá dentro, a viagem sem destino continua guardada
     if (scene === 'forest') return r ? 'Na Floresta Ancestral, a uma hora de trilha da placa da Terra do Meio.' : `Na Floresta Ancestral, a uma hora de trilha de ${D.cities[w.city].name}.`;
     if (r) {

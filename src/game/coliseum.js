@@ -106,7 +106,7 @@
   const won = hero => clamp(((hero && hero.colis && hero.colis.n) | 0), 0, K.ORDER.length + 1), idAt = i => (i === K.ORDER.length ? 'ltz' : K.ORDER[i]);
   Game.colisWon = won;
   Game.colisWhy = function (state, i) {
-    const n = won(state.hero); if (!Game.graced(state.hero)) return { ok: false, why: 'O Coliseu é só para quem os anjos aceitaram.' };
+    const n = won(state.hero); if (!Game.welcomed(state.hero)) return { ok: false, why: 'O Coliseu é só para quem os anjos aceitaram.' };
     if (i > n) return { ok: false, why: i === K.ORDER.length ? 'Ele só desce para quem vencer os quatro.' : `Vença ${C[K.ORDER[i - 1]].name} primeiro.` };
     return { ok: true, beaten: i < n };
   };

@@ -1005,3 +1005,19 @@ body[data-scene='combat']:has(.cb-tell:not([hidden])) .coach:not(.is-held) { top
   body[data-scene='combat']:has(.cb-tell:not([hidden])) .coach:not(.is-held) { top: 43%; }
   .cb-plate--e .plate__name { font-size: .74rem; line-height: 1.08; gap: .35rem; letter-spacing: .02em; }
 }
+
+/* O Juramento (src/ui/juramento.js): a devoção numa barra com as marcas dos passos, e os cinco passos em lista */
+.jur-meter { display: grid; gap: .3rem; }
+.jur-meter b { font: 700 .95rem var(--font-num); color: var(--pn-acc, #e0b86a); }
+.jur-bar { position: relative; height: .7rem; border-radius: .4rem; background: rgba(0,0,0,.42); border: 1px solid rgba(240,224,190,.3); }
+.jur-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: .4rem; background: linear-gradient(90deg, #a8782a, #f2c14e); transition: width .45s var(--ease-out); }
+.jur-bar span { position: absolute; top: 50%; width: .7rem; height: .7rem; margin: -.35rem 0 0 -.35rem; transform: rotate(45deg); background: #2a2018; border: 1px solid rgba(240,224,190,.55); }
+.jur-bar span.is-on { background: #ffd96a; border-color: #fff0c0; }
+.jur-steps { display: grid; gap: .3rem; }
+.jur-step { display: flex; gap: .55rem; align-items: center; padding: .4rem .5rem; border: 1px solid var(--pn-rule, rgba(240,224,190,.2)); border-radius: .4rem; }
+.jur-step__ico { flex: none; display: grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; background: rgba(0,0,0,.35); color: var(--marble-dim); }
+.jur-step.is-on { border-color: rgba(242,193,78,.55); background: rgba(242,193,78,.08); }
+.jur-step.is-on .jur-step__ico { color: #2a2018; background: #f2c14e; }
+.jur-step.is-next { border-style: dashed; border-color: rgba(242,193,78,.5); }
+.jur-step:not(.is-on):not(.is-next) .item__name, .jur-step:not(.is-on):not(.is-next) .item__meta { opacity: .66; }
+.jur-places .card.is-on .item__name { color: var(--pn-title, #ffd596); }

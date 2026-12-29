@@ -349,7 +349,8 @@
       if (!hero) return;
       time += dt; forest.update(dt);
       const In = AoB.Input, ax = In.axis().x, run = In.down('run');
-      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : r ? RUN_SPD : WALK_SPD);      // no cervo: trote e galope
+      const pace = Game.jurSpeed(state.hero);      // o Passo Leve do Juramento vale só a pé (src/game/juramento.js)
+      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : (r ? RUN_SPD : WALK_SPD) * pace);      // no cervo: trote e galope
       let vx = 0;
       if (Math.abs(ax) > 0.15) { target = null; vx = ax * spdOf(run); }
       else if (target) {
@@ -369,11 +370,11 @@
         const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
         if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
         hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);
-        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 5 ? 'step_dirt' : 'step_grass', { vol: Math.abs(vx) > WALK_SPD ? 0.3 : 0.2, rate: 1 + AoB.cosmetic.float(-0.08, 0.08) }); }
+        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 5 ? 'step_dirt' : 'step_grass', { vol: Math.abs(vx) > WALK_SPD * pace ? 0.3 : 0.2, rate: 1 + AoB.cosmetic.float(-0.08, 0.08) }); }
         ambience();
       } else if (hero.state === 'walk') hero.setState('idle');
       if (ride) ride.step(dt, vx);
-      const loud = ride ? ride.noisy(vx, Math.abs(vx) > WALK_SPD + 1) : Math.abs(vx) > WALK_SPD + 1;      // o cervo galopa sem barulho
+      const loud = ride ? ride.noisy(vx, Math.abs(vx) > WALK_SPD + 1) : Math.abs(vx) > WALK_SPD * pace + 1;      // o cervo galopa sem barulho
 
       // caçadores: olham o herói e, de vez em quando, testam o arco/lança. Os vultos andam pelo controlador da noite (prowl)
       for (const f of foes) {

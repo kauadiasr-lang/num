@@ -112,7 +112,7 @@
     // ---------- ciclo de vida ----------
     S.enter = function (params) {
       state = params.state; Run.set(state, params.slot || Run.slot || 1); plazaAt = params.plazaAt != null ? params.plazaAt : null; leaving = false; praying = 0; fly = 0;
-      if (!Game.heavenWhy(state).ok || !Game.graced(state.hero)) { g.setTimeout(() => AoB.Engine.go('plaza', { state, slot: Run.slot }, { instant: true }), 0); return; }
+      if (!Game.heavenWhy(state).ok || !Game.welcomed(state.hero)) { g.setTimeout(() => AoB.Engine.go('plaza', { state, slot: Run.slot }, { instant: true }), 0); return; }
       for (const kind of new Set(((state.hero.grace && state.hero.grace.who) || []).map(a => a.k))) R.Angels.warm(kind, 1);
       view = new HV(); hero = new R.Puppet({ look: state.hero.look, origin: state.hero.origin, style: state.hero.styleId, equip: heroEquip(), facing: 1 });
       hero.driven = true; hero.y = HV.WALK; hero.x = hero.px = hero.tx = clamp(params.at != null ? params.at : AT.gate + 70, 110, W - 110); cam.x = cam.px = hero.x;
@@ -140,18 +140,18 @@
     cleanups.push(() => AoB.Engine.canvas.removeEventListener('pointerdown', onPointer));
 
     S.update = function (dt) {
-      if (!hero) return; time += dt; view.update(dt); const In = AoB.Input, ax = In.axis().x, still = leaving || praying > 0;
+      if (!hero) return; time += dt; view.update(dt); const In = AoB.Input, ax = In.axis().x, still = leaving || praying > 0, pace = Game.jurSpeed(state.hero);
       if (praying > 0 && (praying -= dt) <= 0) hero.setState('idle'); if (fly > 0) fly = Math.min(1, fly + dt * 1.15);
       let vx = 0;
-      if (!still && Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * (In.down('run') ? RUN_SPD : WALK_SPD); }
+      if (!still && Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * (In.down('run') ? RUN_SPD : WALK_SPD) * pace; }
       else if (!still && target) {
-        const dx = target.x - hero.x, spd = target.run || In.down('run') ? RUN_SPD : WALK_SPD;
+        const dx = target.x - hero.x, spd = (target.run || In.down('run') ? RUN_SPD : WALK_SPD) * pace;
         if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.folk) use({ kind: 'folk', f: t0.folk }); else if (t0.what) use({ kind: t0.what }); } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
       if (vx) {
         hero.x = clamp(hero.x + vx * dt, 110, W - 110); hero.tx = hero.x; const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f; if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
-        hero.t += dt * (Math.abs(vx) / WALK_SPD - 1); const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play('step_stone', { vol: Math.abs(vx) > WALK_SPD + 1 ? 0.28 : 0.18, rate: 1.05 + AoB.cosmetic.float(0, 0.12) }); }
+        hero.t += dt * (Math.abs(vx) / WALK_SPD - 1); const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play('step_stone', { vol: Math.abs(vx) > WALK_SPD * pace + 1 ? 0.28 : 0.18, rate: 1.05 + AoB.cosmetic.float(0, 0.12) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
       if ((chime -= dt) <= 0) { chime = 14 + AoB.cosmetic.float(0, 12); AoB.Audio.play(AoB.cosmetic.chance && AoB.cosmetic.chance(0.5) ? 'wings' : 'chimes', { vol: 0.09, rate: 0.8 + AoB.cosmetic.float(0, 0.3) }); }
 

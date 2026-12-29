@@ -19,7 +19,7 @@
     const RG = R.Region, REG = Game.REGION;
     let state, id, Rd, rs, view, hero, folk = [], all = [], drawList = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, stepN = 0, time = 0;
-    let hud = {}, cleanups = [], say = null, meter = null, pick = null, walked = 0, clockAcc = 0, warned = {}, keeper = null, markT = 0, mark = null, questSig = '';
+    let hud = {}, cleanups = [], say = null, meter = null, pick = null, walked = 0, clockAcc = 0, warned = {}, keeper = null, abbot = null, markT = 0, mark = null, questSig = '';
     let W = 3400, grace = 0;          // grace: segundos de fôlego na volta de uma luta (ninguém pega o herói enquanto a conta da luta fecha)
 
     const tierNow = () => Game.tierOf(state.hero.level);
@@ -68,6 +68,12 @@
       const pup = new R.Puppet({ look: Object.assign({ hairStyle: 0, beard: 0 }, K.look), origin: K.origin, equip: R.equipLook({ weapon: null, body: null, head: null, offhand: null }), facing: -1, scale: 0.97 });
       pup.driven = true; pup.x = pup.px = pup.tx = KEEP_X; pup.y = RG.NPC_Y + 4;
       return { K, pup, t: AoB.cosmetic.float(2, 5) };
+    }
+    // o abade (a Cadeira do Abade estava vazia): de pé no estrado; quem abre a janela é o lugar, não ele
+    function makeAbbot() {
+      const p = Rd.places.find(q => q.kind === 'abbot'); if (!p) return null;
+      const pup = new R.Puppet({ look: { sex: 'm', skin: '#d8b08c', hair: '#ece8de', tint: '#7a241e', plume: '#e0b86a', hairStyle: 0, beard: 5, robe: { c: '#e8a83a', m: '#7a241e', g: '#ffe9a0' } }, origin: 'humano', equip: R.equipLook({ weapon: null, body: null, head: null, offhand: null }), facing: -1, scale: 1.02 });
+      pup.driven = true; pup.x = pup.px = pup.tx = p.x; pup.y = RG.BASE - 46; return pup;      // em pé: sentado ou de joelhos a túnica torcia (comparado em foto)
     }
     function keeperTalk() {
       const K = keeper.K; stop(keeper.pup.x); keeper.pup.facing = hero.x >= keeper.pup.x ? 1 : -1;
@@ -163,7 +169,7 @@
           if (what === 'rematch') { go(f, false); return; }
           // a Ampulheta virou: a luta não aconteceu — volta onde estava, sem ser posto para fora
           if (what === 'rewind') { AoB.Engine.go('region', { state, slot: Run.slot, id, from: 'combat', at }, { cx: 0.5, cy: 0.6 }); return; }
-          if (!won && !o.stay) { Game.regionLeave(state, id); AoB.Engine.go('road', { state, slot: Run.slot, from: 'region', at: mouthX(), thrown: id }, { cx: 0.2, cy: 0.6 }); return; }
+          if (!won && !o.stay) { goOut({ thrown: id }); return; }
           AoB.Engine.go('region', { state, slot: Run.slot, id, from: 'combat', at, won, granted: !sub0 && state.hero.sub ? state.hero.sub : null, foeRole: f.role || null }, { cx: 0.5, cy: 0.6 });
         } }, { cx: 0.5, cy: 0.55 });
       go(def, true);
@@ -193,7 +199,7 @@
       if (UI.stack.length || AoB.Engine.busy) return;
       stop(Rd.places[0].x);
       // Recife: com a maré alta, o caminho de pedra está debaixo d'água — o barqueiro leva, e cobra
-      if (id === 'recife') {
+      if (id === 'recife' && !rs.v.passo) {
         const fare = Game.boatFare(state);
         if (fare) {
           const td = Game.tide(state);
@@ -206,10 +212,14 @@
       const warp = id === 'cogumelos' ? Game.timeWarp(state) : 0;
       AoB.Audio.play('step_stone', { vol: 0.4 });
       if (meter && meter.hurtFx) Game.fxAdd(state.hero, meter.hurtFx, 1);
-      Game.regionLeave(state, id);
       if (warp) { Game.advanceTime(state, warp); state.world.road && (state.world.road.warp = warp); }
-      Run.save();
-      AoB.Engine.go('road', { state, slot: Run.slot, from: 'region', at: mouthX(), warp }, { cx: 0.2, cy: 0.6 });
+      goOut({ warp });
+    }
+    /** Sai do lugar: para a boca dele na estrada ou, se não há viagem por trás (veio por Dar o Passo, ou é o Avesso), para a praça. */
+    function goOut(extra) {
+      const trip = !!state.world.road; Game.regionLeave(state, id); Run.save();
+      if (!trip) AoB.Engine.go('plaza', { state, slot: Run.slot }, { cx: 0.5, cy: 0.6 });
+      else AoB.Engine.go('road', Object.assign({ state, slot: Run.slot, from: 'region', at: mouthX() }, extra), { cx: 0.2, cy: 0.6 });
     }
     const mouthX = () => { const tr = state.world.road, sp = tr ? Game.regionSpots(tr.from, tr.to).find(s => s.id === id) : null; return sp ? sp.x + 150 : tr ? tr.x : 0; };
 
@@ -251,6 +261,7 @@
       view.ate = rs.did.ate || []; view.chest = !!rs.did.chest;
       view.kingOpen = id === 'necropole' && !!Game.kingWhy && Game.kingWhy(state).ok;
       view.caps = {}; if (id === 'cogumelos') for (const s of Game.shrooms(state)) view.caps[s.slot] = s.hex;
+      view.doorOpen = !!Game.jurDest(state.hero); view.used = id === 'avesso' ? { font: rs.did.font, mirror: rs.did.mirror } : null;
       view.moon = Game.moonNow(state).n; view.lit = id === 'uivos' && Game.wolfNight(state);
       for (const p of Rd.places) if (p.shop) { const v = Game.regionShop(state, p.shop); view.shut[p.id] = !v || !v.open; }
       const ob = Rd.places.find(p => p.kind === 'obelisk');
@@ -262,8 +273,10 @@
     // ---------- ciclo de vida ----------
     S.enter = function (params) {
       state = params.state; Run.set(state, params.slot || Run.slot || 1);
-      if (!state.world.road || !D.regions[params.id]) { g.setTimeout(() => AoB.Engine.go(state.world.road ? 'road' : 'plaza', { state, slot: Run.slot }, { instant: true }), 0); return; }
+      // sem viagem só se entra por Dar o Passo (src/game/juramento.js): o Último Passo e os lugares já pisados
+      if (!D.regions[params.id] || (!state.world.road && !Game.regionState(state, params.id).v.passo)) { g.setTimeout(() => AoB.Engine.go(state.world.road ? 'road' : 'plaza', { state, slot: Run.slot }, { instant: true }), 0); return; }
       id = params.id; Rd = D.regions[id]; W = Rd.W; rs = Game.regionEnter(state, id); grace = params.from === 'combat' ? 1.2 : 0;
+      AoB.RegionUI.here = id; if (state.world.road) delete rs.v.passo;                 // onde se está (Dar o Passo); com estrada por trás, a saída é ela
       view = new RG({ id, time: state.world.time, weather: state.world.weather });
       hero = new R.Puppet({ look: state.hero.look, origin: state.hero.origin, style: state.hero.styleId, equip: heroEquip(), facing: 1 });
       hero.driven = true; hero.y = RG.WALK; hero.look = heroLook();
@@ -272,7 +285,7 @@
       // o medidor começa cheio (calor do corpo) ou vazio (sol) a cada visita; voltando de uma luta, de onde parou
       if (id === 'gelo') meter = { v: rs.v.warm != null ? rs.v.warm : Game.COLD.MAX };
       if (id === 'sol') meter = { v: rs.v.heat != null ? rs.v.heat : 0 };
-      makeFolk(); keeper = makeKeeper(); syncView();
+      makeFolk(); keeper = makeKeeper(); abbot = makeAbbot(); syncView();
       buildHud();
       AoB.Input.setTouchLayout('hub'); doc.getElementById('btn-pause').hidden = false;
       AoB.Music.play(Rd.music); ambience();
@@ -300,7 +313,7 @@
       if (hud.root) hud.root.remove(); hud = {}; say = null;
       const ib = doc.getElementById('tb-interact'); if (ib) ib.classList.remove('is-ready');
       AoB.Audio.ambience({}); AoB.Input.setTouchLayout('none'); if (AoB.Tips) AoB.Tips.hide(true);
-      drawList = []; view = null; hero = null; folk = []; all = []; meter = null; pick = null; warned = {}; keeper = null; mark = null; questSig = '';
+      AoB.RegionUI.here = null; drawList = []; view = null; hero = null; folk = []; all = []; meter = null; pick = null; warned = {}; keeper = null; abbot = null; mark = null; questSig = '';
     };
     S.resize = function (W2, H2) { w = W2; h = H2; k = h / RG.H0; if (view) view.resize(w, h, AoB.Engine.dpr); };
 
@@ -344,12 +357,12 @@
       const nn = night(); if (nn !== wasNight) { wasNight = nn; ambience(); }            // grilos entram quando anoitece (antes, só ao chegar)
       for (const sd of view.sounds()) { if (sd.ev === 'gust') { gustT = sd.o.s + 0.6; ambience(); } else AoB.Audio.play(sd.ev, sd.o); }
       if (gustT > 0 && (gustT -= dt) <= 0) ambience();
-      const In = AoB.Input, ax = In.axis().x, runKey = In.down('run') && !Rd.calm;
+      const In = AoB.Input, ax = In.axis().x, runKey = In.down('run') && !Rd.calm, pace = Game.jurSpeed(state.hero);
       if (In.down('run') && Rd.calm && !warned.calm && !UI.stack.length) { warned.calm = 1; showSay(hero, 'Monge', 'Devagar. Aqui ninguém corre.'); }
       let vx = 0;
-      if (Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * (runKey ? RUN_SPD : WALK_SPD); }
+      if (Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * (runKey ? RUN_SPD : WALK_SPD) * pace; }
       else if (target) {
-        const tx = target.x, dx = tx - hero.x, spd = (target.run && !Rd.calm) || runKey ? RUN_SPD : WALK_SPD;
+        const tx = target.x, dx = tx - hero.x, spd = ((target.run && !Rd.calm) || runKey ? RUN_SPD : WALK_SPD) * pace;
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = tx; const t0 = target; target = null;
           if (t0.place) use(t0.place.kind === 'exit' ? { kind: 'exit' } : { kind: 'place', p: t0.place });
@@ -357,7 +370,7 @@
           else if (t0.keeper && keeper) use({ kind: 'keeper' });
         } else vx = Math.sign(dx) * spd;
       }
-      const running = Math.abs(vx) > WALK_SPD + 1;
+      const running = Math.abs(vx) > WALK_SPD * pace + 1;
       hero.update(dt);
       if (vx) {
         const nx = clamp(hero.x + vx * dt, 110, W - 110), moved = Math.abs(nx - hero.x);
@@ -450,6 +463,7 @@
         if (d < lim && d < best) { best = d; near = p.kind === 'exit' ? { kind: 'exit', p } : { kind: 'place', p }; }
       }
       for (const f of folk) { if (f.hostile || f.sleep) continue; const d = Math.abs(hero.x - f.pup.x); if (d < 70 && d < best) { best = d; near = { kind: 'folk', f }; } }
+      if (abbot) abbot.update(dt);
       if (keeper) { const d = Math.abs(hero.x - keeper.pup.x); if (d < 58 && d < best) { best = d; near = { kind: 'keeper' }; } }
       // quem guarda os pedidos: vira para o herói quando ele chega; o sinal e o rastreador se recalculam a cada meio segundo
       if (keeper) {
@@ -477,7 +491,7 @@
       view.drawBack(c, cx);
       c.save(); c.translate(w / 2 - cx * k, 0); c.scale(k, k);
       const vl = cx - w / k / 2 - 80, vr = cx + w / k / 2 + 80;
-      drawList.length = 0; for (const f of folk) if (!f.sleep) drawList.push(f.pup); if (keeper) drawList.push(keeper.pup); drawList.push(hero); drawList.sort((a, b) => a.y - b.y);
+      drawList.length = 0; for (const f of folk) if (!f.sleep) drawList.push(f.pup); if (keeper) drawList.push(keeper.pup); if (abbot) drawList.push(abbot); drawList.push(hero); drawList.sort((a, b) => a.y - b.y);
       const shrouded = id === 'necropole' && Game.shroudOn(state);
       for (const p of drawList) {
         if (p.x < vl || p.x > vr) continue;
@@ -515,7 +529,8 @@
         const pup = near.kind === 'folk' ? near.f.pup : near.kind === 'keeper' ? keeper.pup : null, px = pup ? pup.x : near.p.x;
         const ay = pup ? pup.y - pup.height - 16 : RG.BASE - Math.min(260, ((RG.SIZE[near.p.art] || [0, 220])[1]) * 0.8);
         const [sx, sy0] = toS(px, ay), sy = sy0 - (pup && say && say._t > 0 && say._pup === pup ? (say._h || 0) + 8 : 0);
-        hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;
+        // tela baixa (celular): o balão de um prédio alto não sobe por cima do painel de vida
+        hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(h < 500 ? 150 : 64, sy))}px) translate(-50%, -100%)`;
         hud.prompt.classList.add('is-on'); if (ib) ib.classList.add('is-ready');
       } else { hud.prompt.classList.remove('is-on'); lastPrompt = ''; if (ib) ib.classList.toggle('is-ready', !!pick); }
       if (pick) { const [sx, sy] = toS(hero.x, hero.y - hero.height - 30); hud.alert.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`; }

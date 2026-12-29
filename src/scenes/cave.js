@@ -204,11 +204,11 @@
       time += dt;
       // o bando do teto acordou com o herói chegando perto: bater de asas (um dos três, com tom sorteado)
       if (cave.update(dt, hero.x)) AoB.Audio.play('bat_flap', { vol: AoB.cosmetic.float(0.45, 0.6), rate: AoB.cosmetic.float(0.92, 1.12) });
-      const In = AoB.Input, ax = In.axis().x, run = In.down('run'), lim = wall();
+      const In = AoB.Input, ax = In.axis().x, run = In.down('run'), lim = wall(), pace = Game.jurSpeed(state.hero);
       let vx = 0;
-      if (Math.abs(ax) > 0.15) { target = null; vx = ax * (run ? RUN_SPD : WALK_SPD); }
+      if (Math.abs(ax) > 0.15) { target = null; vx = ax * (run ? RUN_SPD : WALK_SPD) * pace; }
       else if (target) {
-        const tx = Math.min(target.x, lim), dx = tx - hero.x, spd = target.run || run ? RUN_SPD : WALK_SPD;
+        const tx = Math.min(target.x, lim), dx = tx - hero.x, spd = (target.run || run ? RUN_SPD : WALK_SPD) * pace;
         if (Math.abs(dx) <= spd * dt + 0.5) {
           hero.x = tx; const t0 = target; target = null;
           if (t0.exit) use({ kind: 'exit' }); else if (t0.chest && Math.abs(hero.x - CHEST) < 110) use({ kind: 'chest' }); else if (t0.guard && guards.includes(t0.guard)) use({ kind: 'guard', g: t0.guard });
@@ -223,7 +223,7 @@
         const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
         if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
         hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);
-        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play('step_stone', { vol: Math.abs(vx) > WALK_SPD ? 0.28 : 0.18, rate: 0.92 + AoB.cosmetic.float(-0.08, 0.08) }); }
+        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play('step_stone', { vol: Math.abs(vx) > WALK_SPD * pace ? 0.28 : 0.18, rate: 0.92 + AoB.cosmetic.float(-0.08, 0.08) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
       // gota d'água na pedra, solta, com tom sorteado (o ambiente da caverna: nunca em laço)
       if ((dripT -= dt) <= 0) { dripT = AoB.cosmetic.float(2.2, 5.5); AoB.Audio.play('cave_drip', { vol: AoB.cosmetic.float(0.18, 0.4), rate: AoB.cosmetic.float(0.8, 1.25), caption: false }); }

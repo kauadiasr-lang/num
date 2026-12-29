@@ -5,7 +5,7 @@
 (function (g) {
   'use strict';
   const AoB = g.AoB, Game = AoB.Game, D = AoB.Data, UI = AoB.UI, el = AoB.el, I = () => AoB.Icons, Run = () => AoB.Run;
-  const THEME = { mascaras: 'mask', recife: 'sea', feira: 'camp', necropole: 'necro', uivos: 'grove', cogumelos: 'grove', gelo: 'snow', mosteiro: 'monk', desterrados: 'beco', sol: 'sun' };
+  const THEME = { mascaras: 'mask', recife: 'sea', feira: 'camp', necropole: 'necro', uivos: 'grove', cogumelos: 'grove', gelo: 'snow', mosteiro: 'monk', desterrados: 'beco', sol: 'sun', avesso: 'necro' };
   const coin = n => UI.chip('coin', AoB.fmt(n), 'chip--gold');
   const save = () => { Run().save(); AoB.bus.emit('gold-changed'); };
   const prose = t => el('p', { class: 'prose' }, t);
@@ -273,10 +273,11 @@
       // quem já meditou aqui alguma vez conhece o copista: o salão abre uma janela com as duas coisas (meditar e o Pergaminho do Abade)
       if (k > 0 && !o.sit) { hallWindow(ctx); return; }
       if (rs.did.med) { ctx.say('A mente já está quieta por hoje. Volte amanhã.'); return; }
-      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Salão do Silêncio', icon: 'sleep', yes: 'Meditar', no: 'Agora não', text: `Quatro horas sentado no chão de pedra. Tira um nível de cansaço e ensina um pouco (uma vez por dia).${state.hero.lineage === 'luz' && !state.hero.sub ? ` Quem carrega a Vigília e medita em 3 dias diferentes pode fazer o juramento (${k}/3).` : ''}` });
+      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Salão do Silêncio', icon: 'sleep', yes: 'Meditar', no: 'Agora não', text: `Quatro horas sentado no chão de pedra. Tira um nível de cansaço e ensina um pouco (uma vez por dia).${Game.jurCan(state, 'med', 'mosteiro').ok ? ` Também vale ${Game.JUR.MOSTEIRO} de devoção para o Juramento.` : ''}` });
       if (!ok || AoB.Engine.sceneId !== 'region') return;
-      let r; await AoB.Engine.fade(0.9, () => { r = Game.meditate(state); });
+      let r, dev; await AoB.Engine.fade(0.9, () => { r = Game.meditate(state); if (r && r.ok && Game.jurCan(state, 'med', 'mosteiro').ok) dev = Game.jurPractice(state, 'med', 'mosteiro'); });
       if (!r || !r.ok) { ctx.say(r ? r.why : '—'); return; }
+      if (dev && dev.ok) g.setTimeout(() => AoB.JurUI.gained(dev), 900);
       save(); ctx.refresh(); AoB.bus.emit('world-changed'); AoB.Audio.play('heal', { vol: 0.5 });
       UI.banner('Mente quieta', `+${r.xp} XP${r.fatigue ? ' · −1 cansaço' : ''}`, { kind: 'gold', ms: 2000 });
       if (r.levels && r.levels.length) g.setTimeout(() => { AoB.Audio.play('levelup', { vol: 0.7 }); UI.banner(`Nível ${state.hero.level}`, 'Pontos para distribuir na Ficha', { kind: 'gold', ms: 1800 }); }, 2100);
@@ -305,6 +306,8 @@
       ctx.say(`Água fria por ${r.price} de ouro. O calor some de uma vez.`);
     },
   };
+
+  U.KIND = KIND;                  // o Juramento e o Avesso acrescentam os lugares deles (src/ui/juramento.js)
 
   // ---------- loja de subregião (com quem pode comprar e quando abre) ----------
   function shop(ctx, shopId, p) {
@@ -448,7 +451,6 @@
     const cost = Object.keys(S.cost).map(m => Game.matLabel(m, S.cost[m])); if (cost.length) body.append(tip('bag', `Custa ${cost.join(' + ')} (só se vencer).`));
     const nodes = Object.values(D.linNodes).filter(n => n.sub === subId);
     if (nodes.length) body.append(el('div', { class: 'stack', style: { gap: '.3rem' } }, el('b', null, 'Os três nós (2 pontos de linhagem de presente):'), ...nodes.map(n => el('div', { class: 'item__meta' }, `• ${n.name} (${n.cost} pts): ${n.desc || (n.skill && D.skills[n.skill] ? D.skills[n.skill].desc : '')}`))));
-    if (hero.sub === subId && subId === 'juramentado') body.append(vowPicker(ctx));
     const go = UI.btn(hero.sub === subId ? 'Já desperta' : 'Pedir o rito', { variant: 'primary', icon: 'sword', disabled: !can.ok, why: can.ok ? '' : can.why, onClick: () => { UI.top().close(); AoB.Audio.play('drum_deep', { vol: 0.6 }); ctx.fight(foe, { stay: true }); } });
     open(ctx, { id: 'rg-rite', title: S.rite.title, icon: S.icon, body, width: '32rem', footer: [go, UI.btn('Sair', { variant: 'ghost', onClick: () => UI.top().close() })] });
   }
@@ -539,13 +541,6 @@
     h = open(ctx, { id: 'rg-king', title: `${foe.name}, ${foe.title}`, icon: 'crown', body, width: '32rem', footer: foot });
   }
   U.kingCard = kingCard;
-  /** O voto do Juramentado: qual ação some das lutas. Dá para trocar no Mosteiro (e na Ficha, aba Linhagem). */
-  function vowPicker(ctx) {
-    const hero = ctx.state.hero, box = el('div', { class: 'stack', style: { gap: '.35rem' } }, el('b', null, 'Seu voto:'));
-    const paint = () => { box.querySelectorAll('.vow').forEach(n => n.remove()); for (const v of Object.values(D.vows)) box.append(el('button', { type: 'button', class: `card row vow${hero.vow === v.id ? ' is-on' : ''}`, style: { gap: '.5rem', alignItems: 'center', textAlign: 'left' }, onclick: () => { Game.setVow(hero, v.id); AoB.Audio.play('equip', { vol: 0.5 }); save(); paint(); } }, el('span', { html: I().svg(v.icon, 20) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, v.name), el('div', { class: 'item__meta' }, v.text)))); };
-    paint(); return box;
-  }
-  U.vowPicker = vowPicker;
   U.riteCard = riteCard;
 
   /** Necrópole: vestir a Máscara de Osso na entrada (os mortos tratam você como um deles nesta visita; ela racha ao sair). */
@@ -568,7 +563,7 @@
     AoB.Audio.play('cloth_tear', { vol: 0.25, rate: 0.6 }); AoB.Audio.play('equip', { vol: 0.4, delay: 0.1 }); save(); ctx.refresh();
     ctx.say('O pano frio cobre a cabeça. Devagar agora.');
   };
-  /** Voltou de uma luta: vertente nova (e o voto, se for o Juramentado). */
+  /** Voltou de uma luta: vertente nova. */
   U.afterFight = function (ctx, params) {
     const state = ctx.state;
     // porta 1 do Rei: o 3º morto da noite caiu — a terra treme e ele sai (os dois primeiros só contam, para o jogador ver chegando)
@@ -580,6 +575,8 @@
         else if (ks.kc > 0) ctx.say(`Embaixo da terra, alguém conta os seus: ${ks.kc} de ${Game.KING.CALL_KILLS}.`);
       }
     }
+    // o reflexo do Lago (o Avesso): um duelo por dia, ganhe ou perca
+    if (params.foeRole === 'mirror') { Game.mirrorDone(state); save(); ctx.refresh(); ctx.say(params.won ? 'O reflexo afunda. Amanhã ele volta, e vai ter aprendido.' : 'Ele sorri com a sua boca e volta para a água.'); }
     if (params.foeRole === 'king' && !params.won && Game.kingBitten(state.hero)) ctx.say('A mão ainda arde onde ele mordeu. Toda cura vai pela metade por uns dias.');
     // venceu o Rei com a arma consagrada: ela virou Cova e Aurora, e Seraphiel desce agora (src/ui/dawn.js). A cova do Rei espera a vez
     if (params.foeRole === 'king' && params.won && AoB.DawnUI) { const w = Game.wrathWhy(state); if (w.ok && w.first) { ctx.calm(8); g.setTimeout(() => { if (AoB.Engine.sceneId === 'region') AoB.DawnUI.descend(ctx); }, 900); return; } }
@@ -591,7 +588,6 @@
       const S = D.subs[params.granted];
       // vertente que chegou depois de uma luta com o Rei: é maldição, e pela metade (hoje o Rei não dá vertente na luta; fica para o futuro)
       UI.banner(`Vertente: ${S.name}`, params.foeRole === 'king' ? 'Meia árvore até vencer o Rei' : S.gift.name, { kind: 'gold', ms: 2600, sound: 'fanfare_boss' });
-      if (params.granted === 'juramentado') g.setTimeout(() => { if (AoB.Engine.sceneId !== 'region') return; open(ctx, { id: 'rg-vow', title: 'O juramento', icon: 'bell', body: el('div', { class: 'stack' }, prose('O abade espera. Que ação você deixa para trás em toda luta? (Dá para trocar depois, aqui ou na Ficha.)'), vowPicker(ctx)), footer: [UI.btn('Jurar', { variant: 'primary', icon: 'check', onClick: () => UI.top().close() })] }); }, 2700);
     }
   };
   // ---------- página do guia: ferramentas e os 10 itens das subregiões (lida das tabelas) ----------

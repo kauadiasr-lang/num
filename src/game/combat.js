@@ -19,7 +19,7 @@
   const usesAmmo = f => !!(f.equip && (ammoMax(f.equip.weapon) || ammoMax(f.equip.alt)));
   const lacksAmmo = f => { const q = f.ammo || {}, w = ammoMax(f.equip && f.equip.weapon), a = ammoMax(f.equip && f.equip.alt); return !!((w && q.w != null && q.w < w) || (a && q.a != null && q.a < a)); };
   // Provas de Gorkhal (src/game/trials.js): a regra da prova vem no oponente e vale só para o jogador
-  // a prova de Gorkhal (src/game/trials.js) e o voto do Juramentado (src/game/sublineages.js) usam a mesma trava de ações;
+  // a prova de Gorkhal (src/game/trials.js) trava ações; um lutador também pode trazer uma trava própria (f.vowRule);
   // label diz na interface de onde a trava vem ("Prova: sem itens", "Voto: sem recuar")
   const trialOf = (B, f) => (f && f.side === 'p' && B.foeDef && B.foeDef.trialRule) || (f && f.vowRule) || null;
   const magicSkill = sk => isSpell(sk) || sk.kind === 'heal' || !!sk.barrier;      // "sem magia": feitiço, cura e escudo arcano; o grito de guerra vale
@@ -98,13 +98,13 @@
   function shoveLegal(B, f) {
     if (canRetreat(B, f)) return { ok: false, why: '' };
     if (dist(B) > 1) return { ok: false, why: 'Sem espaço atrás de você' };
-    if (f.flags.kicked) return { ok: false, why: 'Empurrão: já usado nesta luta' };
+    if ((f.flags.kicked | 0) > (f.d.m.shoves | 0)) return { ok: false, why: 'Empurrão: já usado nesta luta' };
     if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
     if (other(B, f).d.m.noPull) return { ok: false, why: 'Pé firme: não sai do lugar' };
     return { ok: true };
   }
   function doShove(B, f) {
-    const t = other(B, f); f.flags.kicked = true;
+    const t = other(B, f); f.flags.kicked = (f.flags.kicked | 0) + 1;
     emit(B, { t: 'shove', side: f.side, dst: t.side });
     moveBy(B, t, -SHOVE, 'push');
     f.flags.retreated = true; resEvent(B, f, 'retreat');
@@ -182,6 +182,8 @@
     if (def.kind === 'bad' && has(f, 'ward')) { emit(B, { t: 'text', side: f.side, text: 'Protegido', icon: 'sun' }); return false; }
     // Chão Firme (botas cravadas): Lento não pega; o que prende os pés dura um turno a menos
     if (id === 'slow' && f.d.m.slowImmune) { emit(B, { t: 'ench', id: 'chao_firme', side: f.side }); return false; }
+    // Nada Prende (src/game/juramento.js): o que segura os pés ou arrasta o passo não pega
+    if ((def.pin || id === 'slow') && f.d.m.freeStep) { emit(B, { t: 'text', side: f.side, text: 'Solto', icon: 'boot' }); return false; }
     if (def.pin && f.d.m.pinShort) turns = Math.max(1, turns - f.d.m.pinShort);
     // a marca do osso (src/game/king.js) é o estado de base com outro nome: quem não sangra não guarda marca de sangue
     const immId = def.base && o.tag && def.base[o.tag] ? def.base[o.tag] : id;
@@ -261,7 +263,8 @@
     for (let i = 0; i < n; i++) {
       const nx = f.pos + dir; if (nx < 0 || nx > LANE - 1 || nx === o.pos) break;
       f.pos = nx; if (B.blades && Game.bladesStep) (over || (over = [])).push(nx);
-      const ti = has(f, 'voo') ? -1 : B.traps.findIndex(t => t.cell === nx && t.owner !== f.side);      // quem voa não pisa em armadilha
+      // quem voa não pisa em armadilha; quem anda pelo Juramento passa por cima sem disparar
+      const ti = has(f, 'voo') || f.d.m.freeStep ? -1 : B.traps.findIndex(t => t.cell === nx && t.owner !== f.side);
       if (ti >= 0) { triggered = B.traps.splice(ti, 1)[0]; break; }
     }
     if (f.pos !== from) { emit(B, { t: 'move', side: f.side, from, to: f.pos, kind }); f.flags.moves = (f.flags.moves || 0) + 1; if (steps < 0) f.flags.backs = (f.flags.backs || 0) + 1; }   // backs: o voto "Sem recuar" (src/game/sublineages.js)
@@ -904,7 +907,7 @@
     if (it.use.heal && potionBan(B, f)) throw new Error('item ilegal: ' + potionBan(B, f));
     if (it.use.heal && f.status.feral) throw new Error('item ilegal: forma de fera');      // Uivo (vertente Fera): garra não segura frasco
     const u = it.use; f.bag[id]--; if (u.heal) f.flags.heals = (f.flags.heals || 0) + 1; if (f.bag[id] <= 0) delete f.bag[id]; B.stats.items++;
-    f.flags.items = (f.flags.items || 0) + 1;            // o voto do Juramentado (src/game/sublineages.js) quebra com qualquer item
+    f.flags.items = (f.flags.items || 0) + 1;
     for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onItem) def.onItem({ B, f, id, rt: r.rt }); }
     emit(B, { t: 'item', side: f.side, id });
     // limpa antes de curar: uma poção que tira o Veneno não pode ter a própria cura cortada por ele

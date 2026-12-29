@@ -1159,7 +1159,7 @@ section('revisao do combate', () => {
     ok('na borda com o rival colado, Recuar vira Empurrar (shove) e é permitido', op && op.ok && op.shove, op);
     B.out = []; const ev = C.act(B, { type: 'retreat', id: 'retreat' }) || B.out;
     ok('Empurrar manda o rival 3 casas para trás e não move quem empurra', B.e.pos === 1 + G.SHOVE && B.p.pos === 0 && ev.some(e => e.t === 'shove') && ev.some(e => e.t === 'move' && e.side === 'e' && e.kind === 'push'), { e: B.e.pos, p: B.p.pos });
-    ok('Empurrar marca o uso da luta', B.p.flags.kicked === true, B.p.flags);
+    ok('Empurrar marca o uso da luta', B.p.flags.kicked === 1, B.p.flags);
     B.turnOf = 'p'; B.waiting = true; B.e.pos = 1; B.round += 20; const op2 = C.options(B, B.p).find(o => o.type === 'retreat');
     ok('um empurrão por luta: 20 turnos depois continua travado, com o motivo', op2 && !op2.ok && /já usado/.test(op2.why), op2);
     const t2 = setup('predador', 'orgrim'); t2.turn(3, 4); const op3 = C.options(t2.B, t2.B.p).find(o => o.type === 'retreat');
@@ -2227,12 +2227,12 @@ section('montaria', () => {
 });
 
 section('subregiões e vertentes', () => {
-  // 10 lugares pequenos na beira da estrada (src/game/regions.js) e 5 vertentes que brotam das linhagens (src/game/sublineages.js)
+  // 10 lugares pequenos na beira da estrada (src/game/regions.js) e 4 vertentes que brotam das linhagens (src/game/sublineages.js)
   const R = G.ROAD, RO = D.regionOrder, SO = D.subOrder;
   ok('10 subregiões, cada uma com regra, placa, saída e ícone que existe', RO.length === 10 && RO.every(id => { const X = D.regions[id]; return X.name && X.rule && X.sign && iconNames.has(X.icon) && X.places.some(p => p.kind === 'exit') && D.regionKits[X.kit]; }));
-  ok('5 vertentes, cada uma de uma subregião diferente e de linhagens que existem', SO.length === 5 && new Set(SO.map(k => D.subs[k].region)).size === 5 && SO.every(k => D.regions[D.subs[k].region] && D.subs[k].from.length && D.subs[k].from.every(l => D.lineages[l]) && iconNames.has(D.subs[k].icon)));
-  // o Morto-Vivo tem árvore própria (seção "árvore do Morto-Vivo"); as outras quatro seguem com 3 nós pagos com pontos de linhagem
-  ok('cada vertente sem árvore própria: 3 nós (2, 2 e 3 pontos), os dois primeiros com técnica que existe, o terceiro pede um deles', SO.filter(k => !D.subs[k].points).length === 4 && SO.filter(k => !D.subs[k].points).every(k => { const N = D.subs[k].nodes; return N.length === 3 && N.map(n => n.cost).join() === '2,2,3' && N.slice(0, 2).every(n => D.skills[n.skill]) && N[2].req.length && N[2].req.every(r => N.slice(0, 2).some(n => n.id === r)) && N.every(n => D.linNodes[n.id] && D.linNodes[n.id].sub === k); }));
+  ok('4 vertentes, cada uma de uma subregião diferente e de linhagens que existem', SO.length === 4 && new Set(SO.map(k => D.subs[k].region)).size === 4 && SO.every(k => D.regions[D.subs[k].region] && D.subs[k].from.length && D.subs[k].from.every(l => D.lineages[l]) && iconNames.has(D.subs[k].icon)));
+  // o Morto-Vivo tem árvore própria (seção "árvore do Morto-Vivo"); as outras três seguem com 3 nós pagos com pontos de linhagem
+  ok('cada vertente sem árvore própria: 3 nós (2, 2 e 3 pontos), os dois primeiros com técnica que existe, o terceiro pede um deles', SO.filter(k => !D.subs[k].points).length === 3 && SO.filter(k => !D.subs[k].points).every(k => { const N = D.subs[k].nodes; return N.length === 3 && N.map(n => n.cost).join() === '2,2,3' && N.slice(0, 2).every(n => D.skills[n.skill]) && N[2].req.length && N[2].req.every(r => N.slice(0, 2).some(n => n.id === r)) && N.every(n => D.linNodes[n.id] && D.linNodes[n.id].sub === k); }));
   // na estrada: nenhuma subregião em cima da placa do meio nem colada em outra, em toda viagem possível
   const trips = []; for (const a of Object.keys(D.cityBiome)) { trips.push([a, null]); for (const b of Object.keys(D.cityBiome)) if (b !== a) trips.push([a, b]); }
   const badTrip = trips.find(([a, b]) => { const sp = G.regionSpots(a, b); return sp.some((s, i) => s.x < 2000 || s.x > R.LEN - 2000 || Math.abs(s.x - R.CROSS) < R.CROSS_R + 400 || (i && s.x - sp[i - 1].x < 3000)); });
@@ -2260,8 +2260,6 @@ section('subregiões e vertentes', () => {
   ok('Máscara: o mascareiro cobra 10% menos', G.regionShop(st, 'mascareiro').rows.find(r => r.price).price === Math.round(p0 * 0.9) || Math.abs(G.regionShop(st, 'mascareiro').rows.find(r => r.price).price - p0 * 0.9) <= 1);
   st = mk('sangue'); const h0 = G.heatRate(st); G.grantSub(st, 'brasa');
   ok('Brasa: o vampiro que bebeu o sol não esquenta mais no Altar (o Sangue esquentava em dobro)', h0 === 2 && G.heatRate(st) === 0);
-  st = mk('luz'); G.grantSub(st, 'juramentado');
-  ok('Juramentado: começa com o voto "sem recuar", que trava o recuo e paga +20% de XP', st.hero.vow === 'recuo' && G.vowRule(st.hero).noRetreat && G.subXpMul(st.hero) === 1.2 && G.setVow(st.hero, 'pocao') && G.vowRule(st.hero).noItems);
   // o rito: nível, linhagem e uma vertente por herói; renunciar devolve os pontos
   ok('rito: pede nível 16, a linhagem certa, e uma vertente só', !G.canStartSubRite(mk('sangue', 15), 'zumbi').ok && /Brota de/.test(G.canStartSubRite(mk('luz'), 'zumbi').why) && /já carrega/.test(G.canStartSubRite(st, 'brasa').why));
   st = mk('natureza'); st.hero.linPoints = 0; G.grantSub(st, 'fera'); G.learnLinNode(st.hero, 'fe_1'); const lp = st.hero.linPoints; G.dropSub(st.hero);
@@ -2434,7 +2432,7 @@ section('sons e silhuetas das subregiões', () => {
   // silhuetas ao longe na estrada
   const sky = block('SKYLINE'), arts = [...sky.matchAll(/\['([a-z_]+)', -?\d+, [\d.]+/g)].map(m => m[1]);
   ok('as 10 subregiões aparecem ao longe na estrada', D.regionOrder.every(id => new RegExp('\\n    ' + id + ': \\{').test(sky)));
-  ok(`as ${arts.length} peças das silhuetas existem no desenho dos lugares`, arts.length >= 20 && arts.every(a => new RegExp('\\n    ' + a + '\\(c').test(rg) || new RegExp('ART\\.' + a + ' = ').test(sc)));
+  ok(`as ${arts.length} peças das silhuetas existem no desenho dos lugares`, arts.length >= 20 && arts.every(a => new RegExp('\\n    ' + a + '\\(c').test(rg + rd('src/render/mosteiro.js')) || new RegExp('ART\\.' + a + ' = ').test(sc)));
   ok('cada silhueta tem luzes para a noite', D.regionOrder.every(id => new RegExp(id + ': \\{[^\\n]*lights: \\[\\[|' + id + ': \\{ draw[\\s\\S]*?lights: \\[\\[').test(sky)));
   const road = rd('src/render/road.js');
   ok('estrada: silhueta em resolução baixa, no parallax do meio, luzes sem alocar por quadro', /'rgsky_' \+ rg\.id[^\n]*1\.25\)/.test(road) && /\(rg\.x \+ SKY_DX - camX\) \* 0\.42 \* k/.test(road) && /_skyLights\(camX\)/.test(road) && /pool\[out\.length\]/.test(road));
@@ -3345,7 +3343,7 @@ section('Vigília: a árvore da Chama, velas, amanhecer e anjo', () => {
   // ---- save v4 → v5 ----
   const old = mk(30); old.v = 4; old.hero.linNodes = ['lz_1', 'lz_2', 'lz_4']; old.hero.linPoints = 1; old.hero.loadout = ['l_smite', 'l_ward'].concat(old.hero.loadout).slice(0, 6);
   const viaSan = G.sanitize(JSON.parse(JSON.stringify(old)));
-  ok('save v4 → v5: os pontos pagos voltam (1 + 4), o Castigo fica e os nós antigos saem', viaSan.v === 5 && viaSan.hero.linPoints === 5 && viaSan.hero.linNodes.join() === 'lz_1' && !viaSan.hero.loadout.includes('l_ward') && viaSan.hero.vigilNews === true);
+  ok('save v4 → v5: os pontos pagos voltam (1 + 4), o Castigo fica e os nós antigos saem', viaSan.v === AoB.SAVE_VERSION && viaSan.hero.linPoints === 5 && viaSan.hero.linNodes.join() === 'lz_1' && !viaSan.hero.loadout.includes('l_ward') && viaSan.hero.vigilNews === true);
   const viaMig = G.sanitize(G.migrateVigil(JSON.parse(JSON.stringify(old))));
   ok('pela migração do Save também, sem pagar duas vezes', viaMig.hero.linPoints === 5 && G.sanitize(JSON.parse(JSON.stringify(viaMig))).hero.linPoints === 5 && /MIGRATIONS\[4\] = Game\.migrateVigil/.test(fs.readFileSync(path.join(__dirname, '..', 'src/game/lineage.js'), 'utf8')));
   const sg = mk(30); sg.v = 4; sg.hero.lineage = 'sangue'; sg.hero.linNodes = ['sg_1']; sg.hero.linPoints = 2;
@@ -3964,6 +3962,79 @@ section('Assinaturas dos chefes: uma regra só de cada um (src/game/signatures.j
   ok('os avisos novos dizem o que fazer', !!D.skills.sg_abalo.advice && !!D.skills.sg_reforja.advice);
   { let done = 0, n = 0; const seen = new Set(); for (const def of owners.map(id => D.rivals[id]).concat(D.caveOrder.map(id => G.caveFoe(bots.heroAt('danca', 30, 9), id, 2)))) for (const bot of ['skilled', 'careless']) { n++; const r = bots.fight(bots.heroAt('danca', 30, 9), def, bot); if (r && r.over) done++; seen.add(G.signatureOf(def)); }
     ok('as lutas com assinatura terminam', done === n && seen.size === 18, [done, n, seen.size]); }
+});
+
+// ======================================================================================================================
+section('Juramento: o caminho de locomoção, de qualquer linhagem (src/game/juramento.js)', () => {
+  const J = G.JUR, steps = D.juramento.steps;
+  const mk = (lin, lv = 20) => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.world.city = 'porto'; st.hero.level = lv; st.hero.gold = 9000; st.world.day = 4; st.world.time = 10; st.hero.lineage = lin || null; return st; };
+  const sworn = (lin, dev, lv = 20) => { const st = mk(lin, lv); st.hero.jur = { on: 1, dev, day: 0 }; return st; };
+  ok('5 passos em ordem, com ícone, e o último cabe no teto de devoção', steps.length === 5 && steps.every((x, i) => iconNames.has(x.icon) && x.text && (!i || x.at > steps[i - 1].at)) && steps[4].at <= J.MAX);
+  ok('quem medita e quem sacrifica: Vigília e Natureza meditam; Sangue e Sombras sacrificam', G.jurPath({ lineage: 'luz' }) === 'med' && G.jurPath({ lineage: 'natureza' }) === 'med' && G.jurPath({ lineage: 'sangue' }) === 'sac' && G.jurPath({ lineage: 'sombras' }) === 'sac' && Object.keys(D.lineages).every(l => G.jurPath({ lineage: l })));
+  ok('sem linhagem não há devoção; a prática errada é recusada com o motivo', !G.jurPractice(mk(null), 'med', 'mosteiro').ok && /sacrif/i.test(G.jurCan(mk('sombras'), 'med', 'mosteiro').why) && /meditando/.test(G.jurCan(mk('luz'), 'ouro', 'mosteiro').why));
+  let st = mk('natureza'); let r = G.jurPractice(st, 'med', 'mosteiro');
+  ok('meditar no Mosteiro vale 2, uma vez por dia', r.ok && r.gain === 2 && G.jurDev(st.hero) === 2 && !G.jurPractice(st, 'med', 'mosteiro').ok);
+  st.world.day++; ok('antes do juramento, fora do Mosteiro não conta', !G.jurPractice(st, 'med', 'fora').ok);
+  ok('o juramento é sem luta, pede nível 16 e 2 de devoção', !G.jurCanJoin((s => { s.hero.jur = { on: 0, dev: 2, day: 0 }; return s; })(mk('sombras', 15))).ok && !G.jurCanJoin(mk('sombras')).ok && G.jurJoin(st).length === 1 && G.jurStep(st.hero) === 1 && !st.hero.sub);
+  r = G.jurPractice(st, 'med', 'fora'); ok('jurado, meditar em qualquer lugar vale 1', r.ok && r.gain === 1 && G.jurDev(st.hero) === 3);
+  // o sacrifício cobra de verdade
+  st = mk('sangue'); st.hero.hpf = 1; r = G.jurPractice(st, 'sangue', 'mosteiro');
+  ok('oferenda de sangue: 35% da vida, 2 de devoção; com pouca vida é recusada', r.ok && Math.abs(G.hpf(st.hero) - 0.65) < 1e-6 && (st.world.day++, st.hero.hpf = 0.44, !G.jurPractice(st, 'sangue', 'mosteiro').ok) && st.hero.hpf === 0.44);
+  st = mk('sombras'); const price = G.jurOfferGold(st.hero), g0 = st.hero.gold; r = G.jurPractice(st, 'ouro', 'mosteiro');
+  ok('oferenda de ouro: cobra o valor do nível; sem ouro é recusada', price > 0 && r.ok && st.hero.gold === g0 - price && (st.world.day++, st.hero.gold = 0, !G.jurPractice(st, 'ouro', 'mosteiro').ok));
+  // os passos abrem na devoção certa e somem sem linhagem (renunciar não apaga a devoção)
+  ok('passos: 0/1/2/3/4/5 nas devoções 1/2/5/9/13/18', [1, 2, 5, 9, 13, 18].map(d => G.jurStep(sworn('luz', d).hero)).join() === '0,1,2,3,4,5');
+  st = sworn('luz', 18); st.hero.lineage = null; ok('sem linhagem os passos param e a devoção fica', G.jurStep(st.hero) === 0 && G.jurDev(st.hero) === 18 && !G.jurHeaven(st.hero));
+  // velocidade
+  const sp = d => G.jurSpeed(sworn('luz', d).hero);
+  ok('Passo Leve: cresce com a devoção, até +40%', sp(1) === 1 && Math.abs(sp(2) - 1.13) < 1e-9 && sp(9) > sp(5) && sp(30) === 1.4);
+  const hours = dev => { const s = dev ? sworn('luz', dev) : mk('luz'); G.startRoad(s, 'gorkhal'); const t0 = s.world.day * 24 + s.world.time; for (let i = 0; i < 40; i++) G.roadWalk(s, 500, 1); return s.world.day * 24 + s.world.time + (s.world.road.acc || 0) - t0; };
+  const h0 = hours(0), h1 = hours(18);
+  ok('na estrada, o mesmo trecho a pé gasta menos horas', h1 < h0 * 0.73 && h1 > h0 * 0.68, { h0, h1, speed: sp(18) });
+  // na luta
+  const F = dev => G.fighterFromHero(sworn('luz', dev).hero);
+  ok('Passo sem Peso: avança e recua uma casa a mais', F(5).d.moveAdv === F(2).d.moveAdv + 1 && F(5).d.moveRet === F(2).d.moveRet + 1);
+  const duel = dev => { const s = sworn('luz', dev), foe = G.quickDuels(s)[0]; const B = C.create({ hero: G.fighterFromHero(s.hero), foe: G.fighterFromFoe(foe), seed: 5, foeDef: foe }); B.out = []; C.begin(B); C.advance(B); return B; };
+  let B = duel(9);
+  ok('Nada Prende: rede, raiz, gravidade e lentidão não pegam', ['net', 'root', 'grav', 'slow'].every(id => D.statuses[id] && !B.addStatus(B.p, id, 3, { src: B.e }) && !B.p.status[id]));
+  let B2 = duel(5); ok('sem o 3º passo, a rede pega', B2.addStatus(B2.p, 'net', 2, { src: B2.e }) !== false && !!B2.p.status.net);
+  B = duel(9); B.p.pos = 1; B.e.pos = 8; B.traps.push({ cell: 2, owner: 'e', skill: 'set_trap' }); let hp = B.p.hp; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; C.act(B, { type: 'advance', id: 'advance' });
+  ok('Nada Prende: passa por cima da armadilha sem disparar', B.p.pos > 2 && B.traps.length === 1 && B.p.hp === hp, [B.p.pos, B.traps.length]);
+  const shoves = dev => { const b = duel(dev); let n = 0; for (let i = 0; i < 3; i++) { b.p.pos = 0; b.e.pos = 1; b.over = false; b.e.hp = b.e.d.hpMax; b.turnOf = 'p'; b.turnStarted = true; b.waiting = true; const op = C.options(b, b.p).find(o => o.type === 'retreat'); if (!op || !op.ok || !op.shove) break; C.act(b, { type: 'retreat', id: 'retreat' }); n++; } return n; };
+  ok('Nada Prende: o Empurrão vale duas vezes por luta (uma sem o passo)', shoves(9) === 2 && shoves(5) === 1, [shoves(9), shoves(5)]);
+  // Dar o Passo
+  st = sworn('sombras', 13); st.world.visited = ['porto', 'kharzum']; G.regionEnter(st, 'recife');
+  const places = G.jurPlaces(st, 'city:porto').map(p => p.kind + ':' + p.id);
+  ok('Dar o Passo: só lugares já pisados, menos onde se está', places.join() === 'city:kharzum,region:recife', places);
+  ok('Dar o Passo: pede o 4º passo, e não abandona quem anda junto', !G.jurHop(sworn('sombras', 9), { kind: 'city', id: 'porto' }).ok && !G.jurHop(Object.assign(sworn('sombras', 13), {}), { kind: 'city', id: 'sylvaneth' }).ok
+    && (s => { s.world.ronda = { type: 'escolta', stage: 'go' }; return !G.jurHopWhy(s).ok; })(sworn('sombras', 13)));
+  G.startRoad(st, 'gorkhal'); const t0 = st.world.day * 24 + st.world.time; r = G.jurHop(st, { kind: 'city', id: 'kharzum' });
+  ok('Dar o Passo para uma cidade: chega, a viagem acaba, passa 1 hora', r.ok && r.scene === 'plaza' && st.world.city === 'kharzum' && !st.world.road && Math.abs(st.world.day * 24 + st.world.time - t0 - J.HOP_H) < 1e-6, [r, t0, st.world.time]);
+  r = G.jurHop(st, { kind: 'region', id: 'recife' }); ok('Dar o Passo para um lugar: entra nele sem estrada', r.ok && r.scene === 'region' && r.id === 'recife' && G.regionState(st, 'recife').v.passo === 1);
+  ok('o Último Passo não abre antes do 5º', !G.jurHop(st, { kind: 'final' }).ok);
+  // o último passo: o Céu (sem asas, sem guardião) ou o Avesso
+  st = sworn('natureza', 18); r = G.jurHop(st, { kind: 'final' });
+  ok('quem medita: o Céu sem asas e sem guardião, recebido pelos anjos', r.ok && r.scene === 'heaven' && G.heavenWhy(st).ok && G.welcomed(st.hero) && !G.dawned(st.hero) && G.jurDest(st.hero) === 'ceu');
+  st = sworn('sangue', 18); r = G.jurHop(st, { kind: 'final' });
+  ok('quem sacrifica: o Avesso (o Céu continua fechado)', r.ok && r.scene === 'region' && r.id === 'avesso' && !G.heavenWhy(st).ok && !G.welcomed(st.hero) && G.regionState(st, 'avesso').v.passo === 1);
+  const A = D.regions.avesso;
+  ok('o Avesso: fora da estrada, sem ninguém hostil, com saída, fonte, lago e feira', !D.regionOrder.includes('avesso') && A.places.map(p => p.kind).join() === 'exit,blackfont,mirror,shop' && iconNames.has(A.icon) && !!D.regionKits[A.kit] && G.regionCast(st, 'avesso').every(c => !G.regionHostile(st, 'avesso', c)) && D.regionShops.sombrios.stock.every(e => D.mats[e.mat]));
+  st.hero.hpf = 0.2; st.hero.fatigue = 2; const e0 = st.hero.mats.ess_vamp || 0;
+  ok('Fonte Negra: vida cheia, sem cansaço e uma Essência, uma vez por dia', !!G.blackFont(st) && st.hero.hpf === 1 && st.hero.fatigue === 0 && st.hero.mats.ess_vamp === e0 + 1 && !G.blackFont(st));
+  const def = G.mirrorFoe(st), mf = G.fighterFromFoe(def);
+  ok('Lago Espelho: o reflexo tem os seus atributos, a sua arma e não custa ouro perder', def.attrs.for === st.hero.attrs.for && def.weapon === st.hero.equipment.weapon && def.noPenalty && mf.d.hpMax > 0);
+  G.mirrorDone(st); ok('o reflexo sai uma vez por dia', G.mirrorFoe(st) === null);
+  { let done = 0; for (const bot of ['skilled', 'careless']) { const h = bots.heroAt('danca', 24, 9); h.world.day = 7; const fd = G.mirrorFoe(h); const Bx = bots.fight(h, fd, bot); if (Bx.over) done++; } ok('a luta contra o reflexo termina', done === 2); }
+  // save: a devoção e o Avesso voltam; o Juramentado antigo vira o caminho
+  st = sworn('sombras', 11); G.regionState(st, 'avesso').did.font = 1;
+  let back = G.sanitize(JSON.parse(JSON.stringify(st)));
+  ok('save: devoção e o que já se fez no Avesso voltam', back.hero.jur.on === 1 && back.hero.jur.dev === 11 && back.world.regions.avesso.did.font === 1);
+  const old = mk('luz', 24); old.v = 5; Object.assign(old.hero, { sub: 'juramentado', vow: 'recuo', linNodes: ['jr_1', 'jr_3'], linPoints: 0 }); old.hero.loadout = ['j_aegis'].concat(old.hero.loadout).slice(0, 6);
+  old.world.regions = { mosteiro: { day: 3, gone: [], did: {}, v: {}, keep: { med: 7 } } };
+  back = G.sanitize(JSON.parse(JSON.stringify(old)));
+  ok('save v5 → v6: o Juramentado vira caminho, os pontos voltam (2 + 3) e as meditações viram devoção', back.v === 6 && back.hero.sub === null && !back.hero.vow && back.hero.jur.on === 1 && back.hero.jur.dev === 7 && back.hero.linPoints === 5 && !back.hero.loadout.includes('j_aegis'), [back.hero.jur, back.hero.linPoints]);
+  const mig = G.sanitize(G.migrateJur(JSON.parse(JSON.stringify(old))));
+  ok('pela migração do Save também, sem pagar duas vezes', mig.hero.linPoints === 5 && G.sanitize(JSON.parse(JSON.stringify(mig))).hero.linPoints === 5);
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

@@ -1672,7 +1672,7 @@ inimigos "com estratégias quanto mais fortes".
 
 | Feitiço | Custo | O que faz | Trava quando |
 | --- | --- | --- | --- |
-| Fuga | 12 PM, recarga 5 | vai para a ponta do próprio lado (os dois nunca se cruzam); se isso não abrir 5 casas, joga o outro para trás | preso, já longe e na ponta, voto "sem recuar" |
+| Fuga | 12 PM, recarga 5 | vai para a ponta do próprio lado (os dois nunca se cruzam); se isso não abrir 5 casas, joga o outro para trás | preso, já longe e na ponta |
 | Salto | 12 PM, recarga 5 | cola no rival, sem pisar em armadilha | preso, já colado |
 | Recarregar | 10 PM, recarga 4 | enche a aljava das duas armas | cheia; sem arco nem besta nem aparece |
 
@@ -1733,6 +1733,38 @@ a mesma Fúria; a Morwen passou a levantar um súdito e fechar uma barreira.
 **Equilíbrio:** cada chefe foi reajustado (`hpMul`/`dmgMul`, `BOSS_TUNE` nos covis, ×0,94 no rito de sangue, ×0,87 na Morwen)
 para o robô médio vencer mais ou menos o mesmo tanto de antes. A dificuldade veio para a regra, não para os números.
 Lutas contra Thrain, Magna e os covis do bosque e da serra ficaram alguns turnos mais longas.
+
+### 4.63 O Juramento: o caminho de locomoção (#153 e #154)
+
+Pedido do jogador: melhorar a cidade do juramento, abrir a vertente a qualquer linhagem, focá-la em locomoção (quanto mais
+meditação ou sacrifício, conforme a linhagem, melhor) e terminar no Céu, ou em outro lugar para os sombrios, sem asas e sem
+guardião. Regras em `src/game/juramento.js`, telas em `src/ui/juramento.js`, desenho em `src/render/mosteiro.js`.
+
+**Fora da vertente.** O Juramentado antigo (vertente da Vigília com voto de combate) deixou de existir. O juramento mora em
+`hero.jur = { on, dev, day }`, então Morto-Vivo, Fera, Brasa e Sem-Rosto também juram. Nível 16, sem luta. Renunciar à
+linhagem guarda a devoção e para os passos. Save v6: o Juramentado antigo recebe os pontos de volta e a devoção das
+meditações que já fez, nunca menos que o 2º passo.
+
+**Devoção (0 a 30), uma prática por dia.** Vigília e Natureza meditam; Sangue Antigo e Sombras sacrificam (35% da vida, só
+com 45% ou mais; ou ouro, 1,5 duelo do nível). No Mosteiro vale 2; pela Ficha, fora dele e já jurado, vale 1. Jurar pede 2.
+
+| Passo | Devoção | O que faz |
+|---|---|---|
+| Passo Leve | 2 | a pé, +10% e +1,5% por devoção (até +40%); as viagens gastam menos horas |
+| Passo sem Peso | 5 | na luta, avança e recua uma casa a mais |
+| Nada Prende | 9 | rede, raiz, gravidade, lentidão e puxão não pegam; armadilha não dispara; o Empurrão vale duas vezes |
+| Caminho Encurtado | 13 | Dar o Passo: ir direto a uma cidade ou subregião já pisada (1 hora) |
+| O Último Passo | 18 | quem medita vai ao Céu (os anjos recebem); quem sacrifica, ao Avesso |
+
+Dar o Passo sai da praça, da estrada ou de uma subregião; não sai com alguém esperando no portão nem em escolta. A viagem em
+curso acaba ali. Também há o cartão no Portão da cidade e a Porta sem Chave no fim do Mosteiro.
+
+**O Avesso.** Subregião fora de qualquer estrada, sempre noite, sem inimigos: Fonte Negra (vida cheia, sem cansaço e uma
+Essência Vampírica por dia), Lago Espelho (duelo contra o próprio herói, uma vez por dia, sem custo na derrota) e Feira dos
+Sombrios (terra de cova, presa, cinza solar e essência vampírica).
+
+**Mosteiro refeito.** Acima das nuvens: pico com pagode, pilares de rocha, parapeito, cerejeiras e pinheiros; portal, sino,
+Salão do Silêncio, Poço das Oferendas, Cadeira do Abade (o abade sentado nela) e a Porta sem Chave. Os monges usam túnica.
 
 ## 5. Arquitetura técnica
 

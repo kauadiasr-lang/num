@@ -160,7 +160,7 @@
         // o golpe pesado custa dois turnos e avisa: só vale contra quem não tem como responder bem (preso, encurralado, sem fôlego) ou
         // contra quem costuma trocar golpes. Quem sempre sai do alcance faz ele desistir do pesado
         const r = C.skillRange(f, sk), back = Math.min(Math.max(1, o.d.moveRet - (o.status.slow ? 1 : 0)), o.side === 'p' ? o.pos : LANE - 1 - o.pos);
-        const canLeave = !oPin && !sk.dash && (d + back > r[1] || (back === 0 && d <= 1 && !o.flags.kicked));
+        const canLeave = !oPin && !sk.dash && (d + back > r[1] || (back === 0 && d <= 1 && (o.flags.kicked | 0) <= (o.d.m.shoves | 0)));
         const R = react(B, 'charge', { hit: 1.1, guard: 1.3, back: canLeave ? 1.2 : 0 }, smart); if (!canLeave) R.back = 0;
         const full = C.estimate(B, f, o, sk, { guard: false }).total, half = C.estimate(B, f, o, sk, { guard: true }).total, n = R.hit + R.guard + R.back;
         const land = (R.hit * full + R.guard * half) / n;

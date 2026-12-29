@@ -411,7 +411,8 @@
       if (!hero) return;
       time += dt; plaza.update(dt);
       const In = AoB.Input, ax = In.axis().x, run = In.down('run');
-      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : r ? RUN_SPD : WALK_SPD);      // montado: trote e galope
+      const pace = Game.jurSpeed(state.hero);      // o Passo Leve do Juramento vale só a pé (src/game/juramento.js)
+      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : (r ? RUN_SPD : WALK_SPD) * pace);      // montado: trote e galope
       let vx = 0;
       if (Math.abs(ax) > 0.15) { target = null; vx = ax * spdOf(run); }
       else if (target) {
@@ -429,7 +430,7 @@
         const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f;
         if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
         hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);             // a passada acompanha a velocidade (correr não desliza os pés)
-        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(STEP_SND[city.arch] || 'step_stone', { vol: Math.abs(vx) > WALK_SPD ? 0.3 : 0.2, rate: 1 + AoB.cosmetic.float(-0.08, 0.08) }); }
+        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(STEP_SND[city.arch] || 'step_stone', { vol: Math.abs(vx) > WALK_SPD * pace ? 0.3 : 0.2, rate: 1 + AoB.cosmetic.float(-0.08, 0.08) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
       if (ride) ride.step(dt, vx);
       if (stock) stock.t += dt;

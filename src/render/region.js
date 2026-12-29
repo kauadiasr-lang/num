@@ -54,8 +54,8 @@
 
   // ---------- os lugares de usar: um desenho para cada art (0,0 = meio do pé, na linha do chão) ----------
   // tamanho do carimbo: w × h acima do chão (+ 40 abaixo)
-  const SIZE = { stage: [420, 300], pirate_ship: [520, 420], tide_cave: [380, 300], mausoleum: [320, 320], crypt_queen: [380, 360], crypt_king: [290, 270], stone_circle: [440, 260], bell_tower: [240, 420],
-    hall: [400, 320], obelisk: [140, 460], altar_sun: [320, 260], wagon_silver: [320, 240], tavern_ship: [380, 300], cabin_trapper: [320, 290], hut_elder: [300, 270], hut_lodge: [340, 290],
+  const SIZE = { stage: [420, 300], pirate_ship: [520, 420], tide_cave: [380, 300], mausoleum: [320, 320], crypt_queen: [380, 360], crypt_king: [290, 270], stone_circle: [440, 260], 
+    obelisk: [140, 460], altar_sun: [320, 260], wagon_silver: [320, 240], tavern_ship: [380, 300], cabin_trapper: [320, 290], hut_elder: [300, 270], hut_lodge: [340, 290],
     shack_fence: [300, 260], fairy_ring: [320, 200], board_wanted: [200, 240], still: [430, 400] };
   const ART = {
     // portões de entrada (a saída, à esquerda)
@@ -66,7 +66,6 @@
     palisade_gate(c, r) { for (let i = 0; i < 9; i++) { const x = -150 + i * 34, hh = 230 + (i % 3) * 14; if (i === 3 || i === 4 || i === 5) continue; poly(c, [x - 15, 0, x - 15, -hh, x, -hh - 20, x + 15, -hh, x + 15, 0]); ink(c, '#7a5a3a', 2.6); } box(c, -70, -250, 140, 16, '#6a4a2e'); for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(-40 + i * 40, -234); c.quadraticCurveTo(-46 + i * 40, -214, -40 + i * 40, -200); c.lineWidth = 4; c.strokeStyle = '#e8dcc0'; c.stroke(); } },
     arch_roots(c, r) { c.lineCap = 'round'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 110, 0); c.quadraticCurveTo(s * 120, -160, s * 20, -260); c.lineWidth = 30; c.strokeStyle = INK; c.stroke(); c.lineWidth = 24; c.strokeStyle = '#5a4030'; c.stroke(); } for (let i = 0; i < 5; i++) { c.beginPath(); c.ellipse(-60 + i * 30, -250 - (i % 2) * 14, 16, 10, 0, Math.PI, 0); ink(c, ['#b06ad0', '#e07ab0', '#7ab0e0'][i % 3], 2); } },
     ice_gate(c, r) { for (const s of [-1, 1]) { poly(c, [s * 70, 0, s * 96, -150, s * 84, -260, s * 60, -150, s * 52, 0]); ink(c, '#cfe6f2', 2.6); } box(c, -100, -250, 200, 18, '#6a4a2e'); for (let i = 0; i < 8; i++) { poly(c, [-90 + i * 26, -232, -84 + i * 26, -212 - (i % 3) * 6, -78 + i * 26, -232]); ink(c, '#e8f4fa', 1.4); } },
-    stair_gate(c, r) { for (let i = 0; i < 5; i++) box(c, -110 + i * 8, -i * 14 - 14, 220 - i * 16, 14, '#a89a88', 2.2); stoneArch(c, 170, 280, '#b8a890'); for (let i = 0; i < 7; i++) { const x = -70 + i * 23; poly(c, [x, -280, x + 20, -282, x + 20, -258, x, -256]); ink(c, ['#e04a3a', '#e8c04a', '#4a8ac8', '#6aa04a', '#f2f2e8'][i % 5], 1.6); } },
     gallows_gate(c, r) { box(c, -100, -280, 14, 280, '#6a4a2e'); box(c, -100, -290, 120, 14, '#6a4a2e'); strokes(c, [-90, -250, -60, -280], 8, 1, '#5a3a22'); c.beginPath(); c.moveTo(6, -276); c.lineTo(6, -200); c.lineWidth = 3; c.strokeStyle = '#c8a878'; c.stroke(); c.beginPath(); c.ellipse(6, -190, 10, 12, 0, 0, 6.283); c.stroke(); box(c, 60, -120, 70, 120, '#7a5a3a'); poly(c, [52, -120, 95, -150, 138, -120]); ink(c, '#8a6a44', 2.4); },
     arch_sun(c, r) { for (const s of [-1, 1]) { poly(c, [s * 100, 0, s * 88, -230, s * 64, -230, s * 76, 0]); ink(c, '#a85a38', 2.8); } box(c, -110, -246, 220, 20, '#8a3a24'); c.beginPath(); c.arc(0, -276, 26, 0, 6.283); ink(c, '#e0503a', 3); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; strokes(c, [Math.cos(a) * 32, -276 + Math.sin(a) * 32, Math.cos(a) * 44, -276 + Math.sin(a) * 44], 3, 1, '#e8a03a'); } },
     // Vila das Máscaras
@@ -179,10 +178,6 @@
     brazier(c, r) { const CA = R.CaveArt && R.CaveArt.P; if (CA) CA.brazier(c, r, 0, 0); else box(c, -20, -60, 40, 60, '#5a5652'); },
     cabin_trapper(c, r) { house(c, r, 230, 140, '#6a4a2e', '#e8eef2', { lit: true, roofH: 70 }); for (let i = 0; i < 4; i++) strokes(c, [-115, -130 + i * 34, 115, -130 + i * 34], 2, 0.35); box(c, 70, -250, 22, 70, '#5a5652', 2); const CA = R.CaveArt && R.CaveArt.P; if (CA) CA.hide(c, r, -150, 230); },
     ice_chest(c, r) { poly(c, [-60, 0, -66, -60, -40, -96, 20, -104, 62, -70, 60, 0]); ink(c, 'rgba(200,230,245,.9)', 2.6); box(c, -36, -56, 72, 40, '#7a4e2a', 2.4); strokes(c, [-24, -56, -24, -16, 24, -56, 24, -16], 4, 1, '#3a3430'); strokes(c, [-50, -70, -20, -90, 30, -96, 50, -60], 2, 0.6, '#ffffff'); },
-    // Mosteiro
-    bell_tower(c, r) { box(c, -60, -330, 120, 330, '#b8a890'); for (let i = 0; i < 6; i++) strokes(c, [-60, -40 - i * 50, 60, -40 - i * 50], 2, 0.25); roof(c, 0, -330, 120, 70, '#8a3a2a'); stoneArch(c, 100, 140, '#a89880'); c.save(); c.translate(0, -250); c.restore(); },
-    hall(c, r) { for (let i = 0; i < 3; i++) box(c, -190 + i * 10, -i * 12 - 12, 380 - i * 20, 12, '#a89a88', 2); box(c, -160, -220, 320, 184, '#c8b898'); for (let i = 0; i < 5; i++) box(c, -150 + i * 70, -220, 20, 184, '#b8a888', 2.2); roof(c, 0, -220, 320, 80, '#8a3a2a'); box(c, -30, -110, 60, 74, '#5a3a22', 2.4); },
-    abbot_seat(c, r) { box(c, -50, -40, 100, 40, '#7a6a5a'); box(c, -42, -140, 84, 100, '#8a6a4a'); poly(c, [-50, -140, 0, -176, 50, -140]); ink(c, '#a87a4a', 2.6); const CA = R.CaveArt && R.CaveArt.P; if (CA) { CA.candles(c, r, -100, 0); CA.candles(c, r, 100, 0); } },
     // Vila dos Desterrados
     // banca do saque: de noite o dono pendura um lampião no poste da direita (a única luz da vila, fora a fogueira do receptador)
     stall_loot(c, r) { stall(c, r, 200, '#6a4a3a', '#a89070', 4); strokes(c, [94, -150, 94, -138], 1.6, 0.9); box(c, 87, -138, 14, 18, '#f2cf72', 1.8); strokes(c, [87, -129, 101, -129], 1.2, 0.5); },
@@ -197,7 +192,8 @@
   };
 
   // ---------- fundos por terra (longe, parallax 0,2) e por lugar (meio, 0,5) ----------
-  function paintFar(c, tw, P, land, r) {
+  function paintFar(c, tw, P, land, r, id) {
+    const S = R.RegionScape; if (S && S.FAR && S.FAR[id]) { S.FAR[id](c, tw, P, r); return; }
     c.fillStyle = P.far;
     if (land === 'costa') { c.fillStyle = mixc(P.far, P.skyLow, 0.35); c.fillRect(0, BASE - 120, tw, 124); c.fillStyle = sh(P.far, -0.1); for (let i = 0; i < 3; i++) { const x = r() * tw, w = 140 + r() * 200; c.beginPath(); c.ellipse(x, BASE - 120, w / 2, 30 + r() * 30, 0, Math.PI, 0); c.fill(); } strokes(c, [0, BASE - 90, tw, BASE - 90, 0, BASE - 50, tw, BASE - 50], 2, 0.25, '#ffffff'); return; }
     const pts = [0, BASE + 4];
@@ -229,7 +225,7 @@
       return;
     }
     if (id === 'uivos') { for (let x = 0; x < tw; x += 28) { const hh = 150 + (x % 84 === 0 ? 14 : 0); poly(c, [x, BASE, x, BASE - hh, x + 13, BASE - hh - 16, x + 26, BASE - hh, x + 26, BASE]); ink(c, sh(m, 0.1), 2); } return; }
-    if (id === 'gelo' || id === 'mosteiro') { for (let x = 30; x < tw; x += 90 + r() * 70) { const hh = 120 + r() * 70; for (let j = 0; j < 4; j++) { const y = BASE - hh * (0.3 + j * 0.22), w = 46 - j * 9; poly(c, [x - w, y + 24, x, y - 30, x + w, y + 24]); ink(c, id === 'gelo' ? '#5a7a7a' : sh(m, -0.2), 2); if (id === 'gelo') { c.fillStyle = 'rgba(255,255,255,.8)'; poly(c, [x - w * 0.6, y + 6, x, y - 30, x + w * 0.6, y + 6]); c.fill(); } } } if (id === 'mosteiro') for (let x = 0; x < tw; x += 240) { strokes(c, [x, BASE - 220, x + 240, BASE - 190], 1.5, 0.6); for (let i = 0; i < 8; i++) { const fx = x + i * 30, fy = BASE - 218 + i * 3.7; poly(c, [fx, fy, fx + 14, fy + 2, fx + 14, fy + 18, fx, fy + 16]); c.fillStyle = ['#e04a3a', '#e8c04a', '#4a8ac8', '#6aa04a', '#f2f2e8'][i % 5]; c.fill(); } } return; }
+    if (id === 'gelo') { for (let x = 30; x < tw; x += 90 + r() * 70) { const hh = 120 + r() * 70; for (let j = 0; j < 4; j++) { const y = BASE - hh * (0.3 + j * 0.22), w = 46 - j * 9; poly(c, [x - w, y + 24, x, y - 30, x + w, y + 24]); ink(c, '#5a7a7a', 2); c.fillStyle = 'rgba(255,255,255,.8)'; poly(c, [x - w * 0.6, y + 6, x, y - 30, x + w * 0.6, y + 6]); c.fill(); } } return; }
     if (id === 'sol') { for (let x = 0; x < tw; x += 220 + r() * 140) { c.beginPath(); c.ellipse(x, BASE + 10, 180, 46, 0, Math.PI, 0); ink(c, sh(m, 0.25), 0); } for (let x = 100; x < tw; x += 300) strokes(c, [x, BASE, x, BASE - 90, x, BASE - 60, x - 20, BASE - 80, x, BASE - 50, x + 18, BASE - 70], 4, 1, sh(m, -0.3)); return; }
     if (id === 'desterrados') { for (let x = 40; x < tw; x += 140 + r() * 90) { const w = 70 + r() * 40, hh = 60 + r() * 30; box(c, x - w / 2, BASE - hh, w, hh, sh(m, 0.1), 2); poly(c, [x - w / 2 - 8, BASE - hh, x + w / 2 + 8, BASE - hh - 18, x + w / 2 + 8, BASE - hh + 4]); ink(c, sh(m, -0.2), 2); } return; }
     if (id === 'recife') { c.fillStyle = mixc(P.far, '#1e5a8a', 0.5); c.fillRect(0, BASE - 60, tw, 64); for (let x = 60; x < tw; x += 120 + r() * 90) { poly(c, [x - 30, BASE, x - 18, BASE - 40 - r() * 30, x + 14, BASE - 30, x + 30, BASE]); ink(c, sh(m, 0.1), 2); } return; }
@@ -252,7 +248,8 @@
   class Region {
     constructor(o) {
       this.id = o.id; this.R = AoB.Data.regions[o.id]; this.P = this.R.pal; this.W = this.R.W; this.land = this.R.land;
-      this.time = o.time; this.weather = o.weather || 'clear'; this.t = 0; this.caches = {};
+      // o Avesso não tem relógio no céu: hora fixa, sem chuva, lua própria (R.hour, R.moon, R.dim em src/game/juramento.js)
+      this.time = this.R.hour != null ? this.R.hour : o.time; this.weather = this.R.hour != null ? 'clear' : o.weather || 'clear'; this.t = 0; this.caches = {};
       // o que a cena conta para o desenho: covas cavadas, cogumelos colhidos, baú aberto, bancas fechadas, maré, sombra do obelisco
       this.dug = []; this.ate = []; this.kingOpen = false; this.chest = false; this.shut = {}; this.tide = 1; this.shadow = null; this.lit = 0;
       const pal = { skyTop: this.P.skyTop, skyMid: this.P.skyMid, skyLow: this.P.skyLow, night: this.P.night, wall2: this.P.mid, accent: this.P.accent };
@@ -269,7 +266,7 @@
     _sprites() { this.glow = glowSprite('rgba(255,180,90,.95)'); this.glowA = glowSprite(this.P.accent); this.glowG = glowSprite('rgba(170,255,140,.9)'); this.glowV = glowSprite('rgba(210,150,255,.95)'); this.glowW = glowSprite('rgba(230,240,255,.9)'); }
     gfxReset() { this._sprites(); this.wx.gfxReset(); this.dark.gfxReset(); this.sky = null; if (this.w) this.resize(this.w, this.h, this.dpr); }
     get light() { return R.Sky.light(this.time); }
-    setTime(time, weather) { if (this.life) this.life.time = time; if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, this.id === 'gelo' ? 'snow' : weather); if (this.w) this._paintSky(); }
+    setTime(time, weather) { if (this.life) this.life.time = time; if (this.R.hour != null) return; if (time === this.time && weather === this.weather) return; this.time = time; this.weather = weather; this.wx.set(time, this.id === 'gelo' ? 'snow' : weather); if (this.w) this._paintSky(); }
     resize(w, h, dpr) { this.w = w; this.h = h; this.k = h / H0; this.dpr = dpr; this._paintSky(); this._paintTiles(); this._paintProps(); }
     _canvas(wu, hu) { const s = Math.min(2, this.k * this.dpr), cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, hu * s)), x = cv.getContext('2d'); x.scale(cv.width / wu, cv.height / hu); x.lineJoin = 'round'; x.lineCap = 'round'; return { cv, x }; }
     // primeira linha com tinta de uma camada do fundo, em unidades. Essas camadas são transparentes em cima (ali aparece o céu) e
@@ -287,7 +284,7 @@
     }
     _rng(key) { const s = AoB.makeRng((AoB.hashStr(this.id + '|' + key) >>> 0) || 1); return () => s.next(); }
     _paintTiles() {
-      let o = this._canvas(1400, BASE + 4); paintFar(o.x, 1400, this.P, this.land, this._rng('far')); this.far = { cv: o.cv, tw: 1400, top: this._top(o, BASE + 4, 'far') };
+      let o = this._canvas(1400, BASE + 4); paintFar(o.x, 1400, this.P, this.land, this._rng('far'), this.id); this.far = { cv: o.cv, tw: 1400, top: this._top(o, BASE + 4, 'far') };
       o = this._canvas(1200, BASE + 4); paintMid(o.x, 1200, this.P, this.id, this._rng('mid')); this.mid = { cv: o.cv, tw: 1200, top: this._top(o, BASE + 4, 'mid') };
       o = this._canvas(840, H0 - BASE); o.x.translate(0, -BASE); paintGround(o.x, 840, this.P, this.id, this._rng('ground')); this.ground = { cv: o.cv, tw: 840 };
       const S = R.RegionScape; this.haze = null; this.front = null;
@@ -311,14 +308,19 @@
     _paintSky() {
       const w = this.w, h = this.h, dpr = this.dpr || 1, cv = this.sky || AoB.canvas(1, 1); this.sky = cv; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr * BASE / H0 + 2);
       const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const L = this.light, cloudy = this.weather === 'cloud' || this.weather === 'rain', gy = h * BASE / H0, sc = R.Sky.colors(this.skyPal, this.time, this.weather);
+      const L = this.light, cloudy = this.weather === 'cloud' || this.weather === 'rain', gy = h * BASE / H0, P0 = this.R.pal, sc = this.R.moon ? [P0.skyTop, P0.skyMid, P0.skyLow] : R.Sky.colors(this.skyPal, this.time, this.weather);   // o Avesso tem o céu dele, não o da noite
       const gr = x.createLinearGradient(0, 0, 0, gy); gr.addColorStop(0, sc[0]); gr.addColorStop(0.55, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, gy + 2);
       if (AoB.Gfx) AoB.Gfx.probe('subregião', cv, 2, 2);
       const rr = AoB.makeRng(41);
       if (L.night > 0.4 && !cloudy) for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(255,250,230,${(0.25 + rr.next() * 0.6) * L.night})`; x.fillRect(rr.next() * w, rr.next() * gy * 0.6, 1.5, 1.5); }
       const t = this.time, isDay = L.day > 0.5, f = isDay ? clamp((t - 6) / 13, 0, 1) : clamp(((t + 24 - 19) % 24) / 11, 0, 1);
       const bx = w * (0.12 + f * 0.76), by = gy * (0.7 - Math.sin(f * Math.PI) * 0.5), br = h * (this.id === 'sol' && isDay ? 0.07 : 0.045);
-      if (!cloudy || !isDay) {
+      if (this.R.moon) {                                   // a lua enorme do Avesso, parada no mesmo lugar
+        const mx = w * 0.72, my = gy * 0.3, mr = h * 0.13;
+        x.fillStyle = 'rgba(255,220,245,.16)'; x.beginPath(); x.arc(mx, my, mr * 1.6, 0, 6.283); x.fill(); x.fillStyle = '#f6e4f4'; x.beginPath(); x.arc(mx, my, mr, 0, 6.283); x.fill();
+        x.fillStyle = 'rgba(150,90,150,.28)'; for (const [dx, dy, k2] of [[-0.3, -0.2, 0.22], [0.28, 0.1, 0.16], [-0.1, 0.42, 0.12]]) { x.beginPath(); x.arc(mx + dx * mr, my + dy * mr, k2 * mr, 0, 6.283); x.fill(); }
+        for (let i = 0; i < 80; i++) { x.fillStyle = `rgba(255,230,250,${0.2 + rr.next() * 0.6})`; x.fillRect(rr.next() * w, rr.next() * gy * 0.75, 1.6, 1.6); }
+      } else if (!cloudy || !isDay) {
         x.fillStyle = isDay ? (this.id === 'sol' ? 'rgba(255,120,60,.35)' : 'rgba(255,240,190,.35)') : 'rgba(220,230,255,.18)'; x.beginPath(); x.arc(bx, by, br * 2.1, 0, 6.283); x.fill();
         x.fillStyle = isDay ? (this.id === 'sol' ? '#ff7a4a' : '#fff3c8') : '#e8ecf4'; x.beginPath(); x.arc(bx, by, br, 0, 6.283); x.fill();
         // a lua de verdade (Aldeia dos Uivos): a fase do dia, a mesma conta das regras (src/game/regionverbs.js)
@@ -339,7 +341,7 @@
       const w = this.w, h = this.h, k = this.k, t = this.t, L = this.light;
       if (!this.sky) return;
       c.drawImage(this.sky, 0, 0, w, h * BASE / H0 + 2 / (this.dpr || 1));
-      this.wx.drawSky(c, w, h, h * BASE / H0, k);
+      if (!this.R.moon) this.wx.drawSky(c, w, h, h * BASE / H0, k);
       // só a parte com tinta de cada camada (T.top: ver _top)
       const layer = (T, par) => { const top = T.top || 0, hu = BASE + 4 - top; if (hu <= 0) return; const tw = T.tw * k, sy = top / (BASE + 4) * T.cv.height; let x0 = ((-camX * par * k) % tw + tw) % tw - tw;
         AoB.stampRow(c, T.cv, sy, x0, w, tw, top * k, hu * k, this.dpr); };
@@ -369,6 +371,8 @@
         if (p.kind === 'grave' && this.dug.includes(p.slot)) this._stamp(c, 'dug', p.x, BASE + 18);
         if (p.kind === 'shroom') this._caps(c, p);
         if (p.kind === 'still') this._still(c, p);
+        if (p.kind === 'threshold' && this.doorOpen) this._door(c, p);
+        if (p.kind === 'blackfont' || p.kind === 'mirror') this._voidWater(c, p);
         if (p.kind === 'icechest' && this.chest) { c.fillStyle = 'rgba(255,230,140,.8)'; c.beginPath(); c.ellipse(p.x, BASE - 56, 30, 5, 0, 0, 6.283); c.fill(); }
         if (p.kind === 'tidecave' && this.tide > 0.5) { c.fillStyle = 'rgba(40,110,150,.7)'; c.fillRect(p.x - 90, BASE - 60 * this.tide, 180, 60 * this.tide); }
       }
@@ -408,7 +412,7 @@
       const w = this.w, h = this.h, k = this.k, L = this.light, t = this.t;
       if (!this.sky) return;
       const vl = camX - w / k / 2 - 40, vr = camX + w / k / 2 + 40, sx = wx => (wx - camX) * k + w / 2, rain = this.weather === 'rain';
-      const D = this.dark, dark = (0.04 + L.night * 0.6 + (this.R.dark || 0) + (rain ? 0.08 : 0)) * (1 - this.wx.flash * 0.8);
+      const D = this.dark, dark = this.R.dim != null ? this.R.dim : (0.04 + L.night * 0.6 + (this.R.dark || 0) + (rain ? 0.08 : 0)) * (1 - this.wx.flash * 0.8);
       const dl = camX - w / k * 0.85 - 170, dr = camX + w / k * 0.85 + 170;
       if (focus) this.heroX = focus.x;
       const S = R.RegionScape, calm = AoB.Settings && AoB.Settings.get('reduceMotion');
@@ -419,7 +423,8 @@
         for (const p of this.R.places) { if (p.x < dl || p.x > dr) continue;
           if (p.art === 'brazier') D.hole(sx(p.x), (BASE - 80) * k, 220 * k, 0.95, 0.6);
           else if (p.kind === 'shop' || p.kind === 'stall' || p.kind === 'oracle' || p.kind === 'elder' || p.kind === 'meditate') D.hole(sx(p.x), (BASE - 110) * k, 170 * k, 0.7, 0.5);
-          else if (p.kind === 'rite' || p.kind === 'fairy' || p.kind === 'shroom') D.hole(sx(p.x), (BASE - 90) * k, 150 * k, 0.55, 0.1);
+          else if (p.kind === 'rite' || p.kind === 'fairy' || p.kind === 'shroom' || p.kind === 'offering') D.hole(sx(p.x), (BASE - 90) * k, 150 * k, 0.55, 0.1);
+          else if (p.kind === 'threshold' || p.kind === 'blackfont' || p.kind === 'mirror') D.hole(sx(p.x), (BASE - 130) * k, 210 * k, 0.8, 0.2);
           else if (p.kind === 'still') D.hole(sx(p.x - 20), (BASE - 120) * k, 250 * k, 0.8, 0.4);
           // o lampião da banca só abre luz de noite e sem tom de fogo no furo (o brilho por cima já é quente): cada furo é pintado de novo
           // a cada quadro em que o herói anda, e 3 furos quentes de dia custavam ~0,8 ms por quadro no celular (medido, CPU 4×)
@@ -450,6 +455,13 @@
         if (p.art === 'altar_sun') glow(this.glow, p.x, BASE - 180, 70, 0.2 + (this.time >= 12 && this.time < 14 ? 0.4 : 0));
         if (p.art === 'stone_circle') glow(this.glowW, p.x, BASE - 60, 130, this.lit ? 0.35 : 0.06);
         if (p.art === 'stall_loot') glow(this.glow, p.x + 94, BASE - 128, 34 + Math.sin(t * 7 + p.x) * 2, L.night * 0.55);   // aceso só de noite
+        if (p.art === 'mo_well') glow(this.glow, p.x, BASE - 56, 60, 0.18 + L.night * 0.3);
+        if (p.art === 'mo_abbot') glow(this.glow, p.x, BASE - 140, 100, 0.1 + L.night * 0.3);
+        if (p.kind === 'threshold' && this.doorOpen) glow(this.glow, p.x, BASE - 150, 170, 0.3 + Math.sin(t * 2) * 0.08);
+        if (p.art === 'av_door') glow(this.glowW, p.x, BASE - 110, 130, 0.3);
+        if (p.art === 'av_font' && !(this.used && this.used.font)) glow(this.glowV, p.x, BASE - 160, 70, 0.4 + Math.sin(t * 2.4) * 0.12);
+        if (p.art === 'av_mirror') glow(this.glowV, p.x, BASE - 168, 110, 0.16 + Math.sin(t * 1.4) * 0.06);
+        if (p.art === 'av_stall') for (const s of [-1, 1]) glow(this.glowV, p.x + s * 92, BASE - 124, 44, 0.45);
         if (p.art === 'still') { glow(this.glow, p.x - 88, BASE - 18, 46 + Math.sin(t * 8) * 4, 0.3 + L.night * 0.4); glow(this.glowV, p.x + 96, BASE - 26, 30, 0.25 + L.night * 0.35); }
         if ((p.kind === 'shop' || p.kind === 'stall' || p.kind === 'elder' || p.kind === 'meditate') && !this.shut[p.id]) glow(this.glow, p.x, BASE - 120, 60, L.night * 0.4);
       }

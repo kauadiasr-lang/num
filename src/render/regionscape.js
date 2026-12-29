@@ -76,12 +76,6 @@
       for (let x = -60; x < tw + 60; x += 260 + r() * 120) { const hh = 280 + r() * 90, w = 200 + r() * 80; c.fillStyle = hazeCol(P, 0.45); poly(c, [x - w, BASE + 4, x, BASE - hh, x + w, BASE + 4]); c.fill();
         c.fillStyle = mixc('#ffffff', P.skyLow, 0.3); poly(c, [x - w * 0.36, BASE - hh * 0.64, x, BASE - hh, x + w * 0.4, BASE - hh * 0.6, x + w * 0.16, BASE - hh * 0.66, x - w * 0.1, BASE - hh * 0.58]); c.fill(); }
     },
-    mosteiro(c, tw, P, r) {   // o penhasco com o mosteiro de verdade lá no alto e a queda d'água
-      c.fillStyle = hazeCol(P, 0.55); ridge(c, tw, BASE - 160, 70, 2, 1.4, r, 8);
-      const x = 900; c.fillStyle = hazeCol(P, 0.44); poly(c, [x - 170, BASE + 4, x - 130, BASE - 260, x - 70, BASE - 330, x + 60, BASE - 336, x + 120, BASE - 280, x + 180, BASE + 4]); c.fill();
-      c.fillStyle = mixc('#e8dcc8', P.skyLow, 0.45); for (let i = 0; i < 3; i++) { const w = 90 - i * 24, y = BASE - 336 - i * 22; c.fillRect(x - w / 2, y - 18, w, 18); c.fillStyle = mixc('#8a3a2a', P.skyLow, 0.5); poly(c, [x - w / 2 - 12, y - 18, x, y - 34 - (i === 2 ? 8 : 0), x + w / 2 + 12, y - 18]); c.fill(); c.fillStyle = mixc('#e8dcc8', P.skyLow, 0.45); }
-      c.strokeStyle = mixc('#ffffff', P.skyLow, 0.25); c.lineWidth = 6; c.beginPath(); c.moveTo(x + 70, BASE - 300); c.quadraticCurveTo(x + 84, BASE - 200, x + 80, BASE - 60); c.stroke();
-    },
     desterrados(c, tw, P, r) { // mesas chatas no fim do ermo
       c.fillStyle = hazeCol(P, 0.55);
       for (let x = 40; x < tw; x += 300 + r() * 200) { const w = 160 + r() * 140, hh = 120 + r() * 70; poly(c, [x - w / 2 - 30, BASE + 4, x - w / 2, BASE - hh, x + w / 2, BASE - hh, x + w / 2 + 34, BASE + 4]); c.fill(); }
@@ -137,10 +131,6 @@
       for (let x = 160; x < tw; x += 380 + r() * 160) { const w = 90 + r() * 40, hh = 110 + r() * 40, col = sh(P.mid, 0.08); box(c, x - w / 2, BASE - hh, w, hh, col, 2); poly(c, [x - w / 2 - 8, BASE - hh, x, BASE - hh - 40, x + w / 2 + 8, BASE - hh]); ink(c, sh(col, -0.1), 2);
         c.beginPath(); c.moveTo(x - 14, BASE); c.lineTo(x - 14, BASE - 44); c.quadraticCurveTo(x, BASE - 62, x + 14, BASE - 44); c.lineTo(x + 14, BASE); ink(c, '#14100c', 1.8); strokes(c, [x, BASE - hh - 40, x, BASE - hh - 70, x - 10, BASE - hh - 58, x + 10, BASE - hh - 58], 3, 0.9); }
     },
-    mosteiro(c, tw, P, r) {   // terraços de pedra no morro, com telhadinhos de templo
-      for (let x = 200; x < tw; x += 520 + r() * 160) { c.fillStyle = sh(P.far, 0.1); poly(c, [x - 200, BASE, x - 150, BASE - 160, x + 150, BASE - 180, x + 210, BASE]); c.fill();
-        for (let j = 0; j < 3; j++) { const y = BASE - 50 - j * 46, w = 180 - j * 40; box(c, x - w / 2, y, w, 12, sh(P.mid, 0.12), 1.6); if (j === 2) { box(c, x - 30, y - 34, 60, 34, '#c8b898', 1.6); poly(c, [x - 46, y - 34, x, y - 60, x + 46, y - 34]); ink(c, '#8a3a2a', 1.6); } } }
-    },
     recife(c, tw, P, r) {     // um farol de pedra num rochedo, longe da costa
       const x = 520; poly(c, [x - 90, BASE - 50, x - 60, BASE - 120, x + 50, BASE - 130, x + 90, BASE - 50]); ink(c, sh(P.mid, 0.1), 2);
       poly(c, [x - 16, BASE - 124, x - 10, BASE - 260, x + 10, BASE - 260, x + 16, BASE - 124]); ink(c, '#e8e0d0', 2); for (let i = 0; i < 3; i++) box(c, x - 13 + i, BASE - 150 - i * 36, 26 - i * 2, 10, '#b03a2a', 1.4);
@@ -161,9 +151,6 @@
     },
     gelo(c, tw, P, r) {       // montes de neve no pé das árvores
       for (let x = 0; x < tw; x += 70 + r() * 60) { c.beginPath(); c.ellipse(x, BASE + 2, 40 + r() * 40, 14 + r() * 8, 0, Math.PI, 0); c.closePath(); ink(c, '#f2f6f8', 1.6); }
-    },
-    mosteiro(c, tw, P, r) {   // muretas de pedra no caminho do morro
-      for (let x = 0; x < tw; x += 260 + r() * 120) { const n = 3 + Math.floor(r() * 3); for (let i = 0; i < n; i++) box(c, x + i * 34, BASE - 22 - (i % 2) * 2, 32, 22, sh(P.mid, 0.18), 1.6); }
     },
     desterrados(c, tw, P, r) { // cerca torta e cactos
       for (let x = 60; x < tw; x += 260 + r() * 180) { if (r() < 0.5) { const n = 4 + Math.floor(r() * 3); for (let i = 0; i < n; i++) strokes(c, [x + i * 22, BASE, x + i * 22 + (r() - 0.5) * 6, BASE - 34 - r() * 8], 3.2, 0.9, '#5a3a22'); strokes(c, [x, BASE - 26, x + (n - 1) * 22, BASE - 22], 2.4, 0.9, '#5a3a22'); }
@@ -226,11 +213,6 @@
     gelo(c, tw, P, r) {       // neve pisada: pegadas e sombras azuis nas ondulações
       for (let i = 0; i < 10; i++) { const x = r() * tw, y = BASE + 30 + r() * 90; c.beginPath(); c.ellipse(x, y, 40 + r() * 50, 5, 0, 0, TAU); c.fillStyle = 'rgba(140,175,205,.28)'; c.fill(); }
       let x = 20; const y = BASE + 72; while (x < tw - 20) { for (const s of [-1, 1]) { c.beginPath(); c.ellipse(x, y + s * 6, 4, 2.4, 0, 0, TAU); c.fillStyle = 'rgba(120,150,180,.35)'; c.fill(); x += 22; } }
-    },
-    mosteiro(c, tw, P, r) {   // lajes retas, bem assentadas: aqui alguém varre o chão todo dia
-      const y0 = BASE + 40, y1 = BASE + 104; c.fillStyle = sh(P.ground, 0.08); c.fillRect(0, y0, tw, y1 - y0);
-      for (let y = y0, row = 0; y < y1; y += 21, row++) { strokes(c, [0, y, tw, y], 1.4, 0.25); for (let x = (row % 2) * 30; x < tw; x += 60) strokes(c, [x, y, x, y + 21], 1.4, 0.25); }
-      strokes(c, [0, y1, tw, y1], 2, 0.3);
     },
     desterrados(c, tw, P, r) { // barro rachado e sulcos de carroça
       for (let i = 0; i < 18; i++) { const x = r() * tw, y = BASE + 24 + r() * 100; let px = x, py = y; c.beginPath(); c.moveTo(px, py); for (let j = 0; j < 4; j++) { px += 6 + r() * 10; py += (r() - 0.5) * 8; c.lineTo(px, py); } c.lineWidth = 1.4; c.strokeStyle = sh(P.ground, -0.25); c.stroke(); }
@@ -298,7 +280,6 @@
     uivos: ['woodpile', 'pelt_rack', 'cauldron', 'totem', 'woodpile'],
     cogumelos: ['shroom_big', 'log_moss', 'shroom_big', 'shroom_big'],
     gelo: ['snow_pile', 'sled', 'ice_crystals', 'flag_pole', 'snow_pile'],
-    mosteiro: ['stone_lantern', 'prayer_wheel', 'incense', 'bonsai', 'stone_lantern', 'gong'],
     desterrados: ['torch_post', 'cactus', 'wagon_wreck', 'cage', 'cow_skull', 'barrels'],
     sol: ['cactus', 'sun_banner', 'red_rock', 'bones', 'sun_banner', 'cactus'],
   };
@@ -344,13 +325,14 @@
     uivos: { leaves: 9, smoke: ['elder', 'shop'] },
     cogumelos: { spores: 22 },
     gelo: { gust: true, smoke: ['barter'] },
-    mosteiro: { sky: 'garca', smoke: ['@incense'] },
+    mosteiro: { sky: 'garca', smoke: ['hall'] },
+    avesso: { fog: 3, spores: 16 },
     desterrados: { sky: 'urubu', tumble: true, dust: true, smoke: ['fence'] },
     sol: { sky: 'urubu', tumble: true, shimmer: true },
   };
   const BIRD = { gaivota: '#f2f2ee', pombo: '#8a8a96', corvo: '#1c1a1e', passaro: '#3a3a3a', garca: '#f2f2ee', urubu: '#2a2220' };
   // de onde sai a fumaça: lugar de usar (id) ou enfeite (@tipo); dy: altura da chaminé
-  const SMOKE_AT = { elder: [40, -250], shop: [-90, -250], barter: [81, -250], fence: [50, -150], '@incense': [0, -50] };
+  const SMOKE_AT = { elder: [40, -250], shop: [-90, -250], barter: [81, -250], fence: [50, -150], hall: [150, -70] };
 
   // ---------- sons do lugar (gravações em tools/audio-sources.mjs) ----------
   // Cada subregião soa como o que se vê nela: [evento, quando, intervalo mínimo e máximo (s), volume, eco, de onde].
@@ -367,6 +349,7 @@
     cogumelos: [['owl', 'noite', 14, 28, 0.26, 0.35, 'longe']],
     mosteiro: [['chimes', 'sempre', 14, 30, 0.2, 0.25, 'longe']],
     desterrados: [['hawk', 'dia', 16, 34, 0.22, 0.3, 'ceu']],
+    avesso: [['chimes', 'sempre', 20, 40, 0.14, 0.5, 'longe'], ['owl', 'sempre', 22, 46, 0.16, 0.5, 'longe']],
     sol: [['hawk', 'dia', 18, 36, 0.2, 0.35, 'ceu']],
   };
   // grito de quem levanta voo do chão perto do herói (as asas tocam sempre; o grito, às vezes)
@@ -523,20 +506,6 @@
 
   // ---------- melhora de desenhos que ficaram pobres ----------
   const ART = Region.ART;
-  // campanário: o sino de verdade no alto (antes era uma torre lisa sem sino — "Sino da Aurora" sem sino)
-  ART.bell_tower = function (c, r) {
-    box(c, -60, -330, 120, 330, '#b8a890'); c.fillStyle = 'rgba(0,0,0,.14)'; c.fillRect(8, -330, 52, 330);
-    for (let i = 0; i < 5; i++) strokes(c, [-60, -40 - i * 44, 60, -40 - i * 44], 2, 0.25);
-    c.beginPath(); c.moveTo(-40, -230); c.lineTo(-40, -292); c.quadraticCurveTo(0, -326, 40, -292); c.lineTo(40, -230); c.closePath(); ink(c, '#2a2220', 2.4);
-    strokes(c, [-34, -300, 34, -300], 4, 1, '#5a3a22');
-    c.beginPath(); c.moveTo(-6, -300); c.quadraticCurveTo(-8, -282, -22, -246); c.lineTo(22, -246); c.quadraticCurveTo(8, -282, 6, -300); c.closePath(); ink(c, '#c8902a', 2.4);
-    c.fillStyle = 'rgba(255,240,190,.5)'; c.beginPath(); c.moveTo(-3, -296); c.quadraticCurveTo(-6, -280, -15, -252); c.lineTo(-8, -252); c.quadraticCurveTo(-2, -280, -1, -296); c.fill();
-    c.beginPath(); c.arc(0, -244, 4, 0, TAU); ink(c, '#8a6a2a', 1.4);
-    roof(c, 0, -330, 120, 70, '#8a3a2a');
-    c.beginPath(); c.moveTo(-36, 0); c.lineTo(-36, -96); c.quadraticCurveTo(0, -132, 36, -96); c.lineTo(36, 0); c.closePath(); ink(c, '#4a3a2a', 2.4);
-    strokes(c, [-26, -20, 26, -20, -26, -50, 26, -50, -26, -80, 26, -80], 1.4, 0.35, '#c8b898');
-    strokes(c, [44, -230, 44, -90], 1.6, 0.6, '#c8b898');
-  };
   // navio do Recife: casco com castelo de popa, portinholas e casco escorado em vigas (está em seco, para a limpeza do casco)
   ART.pirate_ship = function (c, r) {
     for (const x of [-170, -60, 60, 170]) strokes(c, [x - 30, 0, x, -60, x + 30, 0], 6, 1, '#5a3a22');
@@ -584,7 +553,7 @@
       c.fillStyle = 'rgba(255,255,255,.55)'; for (const [sx, sy, sr] of [[-0.2, -0.16, 0.07], [0.12, -0.22, 0.05], [0.26, -0.08, 0.04]]) { c.beginPath(); c.arc(x + sx * w, -h + sy * w, sr * w, 0, TAU); c.fill(); } } },
       fog: 0.6, flag: false, lights: [[-120, -150], [50, -190], [185, -122]], wisp: true },
     gelo: { art: [['cabin_trapper', 10, 0.4], ['ice_gate', -175, 0.32], ['brazier', 165, 0.46]], lights: [[-20, -60], [165, -42]] },
-    mosteiro: { art: [['bell_tower', -70, 0.4], ['hall', 95, 0.38]], lights: [[-70, -150], [60, -70], [130, -70]] },
+    mosteiro: { art: [['mo_bell', -84, 0.36], ['mo_hall', 74, 0.3]], lights: [[-84, -110], [40, -70], [110, -70]] },
     desterrados: { art: [['shack_fence', 40, 0.4], ['gallows_gate', -165, 0.36], ['board_wanted', 195, 0.34]], lights: [[20, -55], [-150, -40]] },
     sol: { art: [['obelisk', -30, 0.44], ['altar_sun', 125, 0.36], ['tent_cult', -185, 0.32]], lights: [[125, -72], [-185, -45]] },
   };

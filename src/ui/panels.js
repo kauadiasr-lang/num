@@ -345,6 +345,7 @@
         h.close(); AoB.Audio.play('door_open', { vol: 0.45 });
         if (!Game.startRoad(state)) return; Run.save(); AoB.Engine.go('road', { state, slot: Run.slot, arrive: true }); } })));
     const sky = AoB.DawnUI && AoB.DawnUI.gateCard(() => h.close()); if (sky) box.append(sky);
+    const deep = AoB.JurUI && AoB.JurUI.gateCard(() => h.close()); if (deep) box.append(deep);
     box.append(el('p', { class: 'prose muted' }, `A caravana leva direto a outra cidade em 6 horas, sem você andar (${cost} de ouro), e não passa pela floresta. Cada cidade tem estoque, mestres e especialidades próprios; a escada de ligas e o seu herói continuam os mesmos.`));
     // todas as estradas passam pela Terra do Meio: o mapa mostra o caminho (fecha o Portão e abre a carta; Voltar não reabre o Portão)
     if (P.worldMap) box.append(el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, UI.btn('Ver o mapa do mundo', { variant: 'ghost', cls: 'btn--sm', icon: 'map', onClick: () => { h.close(); g.setTimeout(() => P.worldMap('plaza'), 200); } })));

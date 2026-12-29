@@ -77,7 +77,8 @@
   // ---------- o dia no Céu ----------
   // world.heaven = { day, res: { [posto]: 'k' (morto) | 's' (poupado) }, pray, t }. t: voltas do dia (o Sino do Perdão traz outros cinco)
   Game.heavenWhy = function (state) {
-    if (!Game.dawned || !Game.dawned(state.hero)) return { ok: false, why: 'Só quem bebeu o Cálice de Seraphiel tem asas que chegam lá.' };
+    if (Game.jurHeaven && Game.jurHeaven(state.hero)) return { ok: true, jur: true };      // o Último Passo (src/game/juramento.js)
+    if (!Game.dawned || !Game.dawned(state.hero)) return { ok: false, why: 'Só com as asas do Cálice de Seraphiel, ou pelo Último Passo do Juramento.' };
     return { ok: true };
   };
   const today = state => { const w = state.world, d = w.day; if (!w.heaven || w.heaven.day !== d) w.heaven = { day: d, res: {} }; return w.heaven; };
@@ -104,8 +105,9 @@
   Game.heavenClear = state => Game.heavenCast(state).every(a => a.done);
   Game.prayWhy = function (state) {
     const d = today(state), left = Game.heavenCast(state).filter(a => !a.done).length;
-    if (left && !(Game.graced && Game.graced(state.hero))) return { ok: false, left, why: `O portão só abre sem ninguém na passagem: ${left === 1 ? 'falta 1 anjo' : `faltam ${left} anjos`}.` };
-    if (d.pray) return { ok: false, left: 0, why: Game.graced && Game.graced(state.hero) ? 'Você já bebeu hoje. A fonte guarda o próximo gole para amanhã.' : 'Você já rezou hoje. Amanhã há outros na passagem.' };
+    const at = !!(Game.welcomed && Game.welcomed(state.hero));
+    if (left && !at) return { ok: false, left, why: `O portão só abre sem ninguém na passagem: ${left === 1 ? 'falta 1 anjo' : `faltam ${left} anjos`}.` };
+    if (d.pray) return { ok: false, left: 0, why: at ? 'Você já bebeu hoje. A fonte guarda o próximo gole para amanhã.' : 'Você já rezou hoje. Amanhã há outros na passagem.' };
     return { ok: true, left: 0 };
   };
   /** A oração do portão: fecha as feridas e paga em Lágrimas (a moeda da Ordem; nada de moeda nova). */

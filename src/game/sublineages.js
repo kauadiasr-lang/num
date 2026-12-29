@@ -1,9 +1,8 @@
 /* Vertentes (sublinhagens): um galho que brota de uma linhagem já desperta, num lugar só, com um rito só. Puro (roda no Node).
  * Pedido do jogador: "[...] cidade dos zumbis onde você só pode comprar itens próprios da cidade se for um zumbi (nova sub
- * linhagem com particularidades próprias)". São cinco, cada uma presa a uma subregião (src/game/regions.js):
+ * linhagem com particularidades próprias)". São quatro, cada uma presa a uma subregião (src/game/regions.js):
  *   Morto-Vivo  (de Sangue Antigo ou Sombras) — Necrópole de Vel-Mor, de noite, 3 Terras de Cova. Praga, sem sangue, cura pela metade.
  *   Fera        (de Natureza)                — Aldeia dos Uivos, só em noite de lua cheia, 2 Presas. O Uivo transforma no meio da luta.
- *   Juramentado (de Vigília)                 — Mosteiro do Juramento, de dia, depois de meditar em 3 dias. Um voto trava uma ação e paga força.
  *   Máscara     (de Sombras)                 — Vila das Máscaras, depois de vestir as 3 máscaras em dias diferentes. Imita a técnica do outro.
  *   Brasa       (de Sangue Antigo)           — Altar do Sol Vermelho, ao meio-dia, 3 Cinzas Solares. O vampiro que anda no sol e queima.
  * Como entram no jogo: a vertente fica em hero.sub; os nós dela moram em D.linNodes com n.sub (sem n.lineage); a regra sl_<id>
@@ -51,10 +50,6 @@
     desc: 'Vira fera por 4 turnos: +25% de dano e golpes que abrem Sangramento. Garra não segura frasco: nada de poção de vida enquanto durar.' });
   sk('f_pounce', { name: 'Bote', icon: 'fang', cost: { mp: 8 }, cd: 3, range: [2, 4], dash: 3, mult: 1.05, status: [{ id: 'bleed', ch: 70, turns: 2, power: 0.05 }],
     desc: 'Salta de 2 a 4 casas e crava as garras: 70% de abrir Sangramento.' });
-  sk('j_aegis', { name: 'Escudo do Voto', icon: 'shield', kind: 'buff', cost: { mp: 10 }, cd: 5, barrier: 0.15, self: [{ id: 'guard', turns: 1 }],
-    desc: 'A palavra dada vira escudo: Barreira de 15% da vida e Guarda até o próximo turno.' });
-  sk('j_faith', { name: 'Golpe Fiel', icon: 'sword', cost: { mp: 8 }, cd: 3, mult: 1.3, accBonus: 30, ignoresGuard: true,
-    desc: 'Golpe reto, sem truque: dano ×1,3, +30% de precisão e passa pela Guarda.' });
   sk('s_mimic', { name: 'Imitar', icon: 'mask', cost: { mp: 10 }, cd: 4, range: [1, 9], special: 'mimic',
     desc: 'Veste o rosto do oponente e faz a última técnica que ele usou nesta luta (com o seu corpo, de graça).' });
   sk('s_swap', { name: 'Rosto Trocado', icon: 'swap', kind: 'buff', cost: { mp: 8 }, cd: 5, cleanse: true, self: [{ id: 'evade', turns: 1 }],
@@ -111,17 +106,6 @@
       { id: 'fe_1', col: 0, row: 0, cost: 2, req: [], name: 'Uivo', icon: 'paw', skill: 'f_howl' },
       { id: 'fe_2', col: 1, row: 0, cost: 2, req: [], name: 'Bote', icon: 'fang', skill: 'f_pounce' },
       { id: 'fe_3', col: 2, row: 0, cost: 3, req: ['fe_1', 'fe_2'], name: 'Alfa', icon: 'crown', desc: 'Na forma de fera, golpes que acertam curam 12% do dano, e o Uivo dura 6 turnos.' } ] });
-  Game.registerSub({ id: 'juramentado', name: 'Juramentado', from: ['luz'], region: 'mosteiro', icon: 'bell', color: '#e0b86a',
-    cost: {}, when: 'day', need: { med: 3 },
-    oath: 'Dar a palavra e não voltar atrás: o voto prende uma das mãos e a outra fica mais forte.',
-    gift: { name: 'Voto', icon: 'bell', text: 'Escolha um voto (sem recuar, sem poção ou sem técnica): a ação some das suas lutas e, em troca, +15% de dano, −10% de dano recebido e +20% de experiência por vitória.' },
-    flaw: 'O voto vale sempre — até nas lutas que você preferia ter a mão livre. Trocar de voto só no Mosteiro.',
-    rite: { title: 'A Palavra do Abade', when: 'De dia, na cadeira do Abade, depois de meditar em 3 dias diferentes.', text: 'O Abade não luta: quem luta é o Irmão Silente, que fez todos os votos. Vencê-lo sem quebrar o seu é a única prova.',
-      tip: 'Ele não recua, não bebe e quase não usa técnica: é um muro. Guarde o golpe pesado dele e bata no meio.' },
-    nodes: [
-      { id: 'jr_1', col: 0, row: 0, cost: 2, req: [], name: 'Escudo do Voto', icon: 'shield', skill: 'j_aegis' },
-      { id: 'jr_2', col: 1, row: 0, cost: 2, req: [], name: 'Golpe Fiel', icon: 'sword', skill: 'j_faith' },
-      { id: 'jr_3', col: 2, row: 0, cost: 3, req: ['jr_1', 'jr_2'], name: 'Palavra de Ferro', icon: 'crown', desc: 'O voto paga mais: +10% de dano a mais e 3% da vida de volta no começo de cada turno seu.' } ] });
   Game.registerSub({ id: 'mascara', name: 'Sem-Rosto', from: ['sombras'], region: 'mascaras', icon: 'mask', color: '#d0507a',
     cost: { mascara_osso: 1 }, when: 'any', need: { masks: 3 },
     oath: 'Não ter rosto: ser qualquer um, inclusive quem está na sua frente.',
@@ -186,10 +170,6 @@
       // a cheia é a do mundo (src/game/regionverbs.js); o combate só sabe se é noite: a cena guarda a lua em B.foeDef/B.moon
       modDamage(c) { return (c.f.status.feral ? 1.25 : 1) * (c.B.night && c.B.moon === 'cheia' ? 1.15 : 1); },
       onStatusIn(c) { if (c.id === 'feral' && knows(c.f, 'fe_3') && c.turns < 6) { c.B.addStatus(c.f, 'feral', 6, { src: c.f }); return true; } return false; } },
-    sl_juramentado: { name: 'Voto', sub: 'juramentado', desc: () => D.subs.juramentado.gift.text,
-      modDamage(c) { return c.f.vowRule ? 1.15 + (knows(c.f, 'jr_3') ? 0.1 : 0) : 1; },
-      onTakeHit(c) { return c.f.vowRule ? c.dmg * 0.9 : c.dmg; },
-      onTurn(c) { if (c.f.vowRule && knows(c.f, 'jr_3') && c.f.hp < c.f.d.hpMax) c.B.heal(c.f, Math.max(1, Math.round(c.f.d.hpMax * 0.03)), 'voto'); } },
     sl_mascara: { name: 'Rosto de Ninguém', sub: 'mascara', desc: () => D.subs.mascara.gift.text, mods: { dodge: 8 },
       onTakeHit(c) { return c.dmg * 1.1; },
       modDamage(c) { return knows(c.f, 'mk_3') && c.f.flags.mimicRound === c.B.round ? 1.3 : 1; } },
@@ -209,16 +189,6 @@
     return out;
   };
 
-  // ---------- o voto do Juramentado ----------
-  D.vows = {
-    recuo: { id: 'recuo', name: 'Sem recuar', icon: 'retreat', text: 'Nunca dar um passo para trás.', rule: { noRetreat: true } },
-    pocao: { id: 'pocao', name: 'Sem poção', icon: 'potion', text: 'Nenhum frasco, nenhuma bomba: só o corpo.', rule: { noItems: true } },
-    tecnica: { id: 'tecnica', name: 'Sem técnica', icon: 'sword', text: 'Só o golpe comum, a guarda e os pés.', rule: { noSkills: true } },
-  };
-  /** A trava de ações do voto (a mesma das Provas de Gorkhal), ou null se o herói não fez voto. */
-  Game.vowRule = hero => (hero.sub === 'juramentado' && D.vows[hero.vow] ? Object.assign({ label: 'Voto', vow: hero.vow }, D.vows[hero.vow].rule) : null);
-  Game.setVow = function (hero, id) { if (hero.sub !== 'juramentado' || !D.vows[id]) return false; hero.vow = id; return true; };
-
   // ---------- o rito ----------
   const nightNow = state => Game.nightKey(state) !== null;
   /** Pode pedir o rito agora? { ok, why } */
@@ -229,7 +199,6 @@
     if (!S.from.includes(hero.lineage)) return { ok: false, why: `Brota de ${S.from.map(l => D.lineages[l].name).join(' ou ')} — não de ${D.lineages[hero.lineage].name}.` };
     if (hero.level < Game.SUB_LEVEL) return { ok: false, why: `O rito pede nível ${Game.SUB_LEVEL}.` };
     for (const m in S.cost) { const miss = S.cost[m] - (hero.mats[m] || 0); if (miss > 0) return { ok: false, why: `${miss > 1 ? 'Faltam' : 'Falta'} ${Game.matLabel(m, miss)}.` }; }
-    if (S.need && S.need.med && (Game.regionKeep(state, 'mosteiro').med || 0) < S.need.med) return { ok: false, why: `Medite no Salão do Silêncio em ${S.need.med} dias diferentes (${Game.regionKeep(state, 'mosteiro').med || 0}/${S.need.med}).` };
     if (S.need && S.need.masks) { const w = Game.masksWorn(state); if (w.length < S.need.masks) return { ok: false, why: `Vista as três máscaras do varal, em dias diferentes (${w.length}/3).` }; }
     const t = state.world.time;
     if (S.when === 'night' && !nightNow(state)) return { ok: false, why: 'Só de noite (20h–6h).' };
@@ -257,11 +226,6 @@
       phases: [{ at: 0.5, banner: 'LUA CHEIA', sub: 'O Alfa uiva para a lua: vira fera e esquiva o próximo golpe', apply: { self: [{ id: 'feral', turns: 4 }, { id: 'evade', turns: 1 }] } }],
       look: { sex: 'm', skin: '#c9a27a', hair: '#3a3026', tint: '#2a2018', plume: '#c8b86a', hairStyle: 3, beard: 3, scale: 1.12, eyes: 'wolf' },
       intro: 'Do outro lado do círculo de pedra, um homem enorme fareja o ar. Os olhos dele já são de lobo.', defeat: 'A lua... escolheu você.' });
-    if (id === 'juramentado') return Object.assign(base, { name: 'Irmão Silente', title: 'Aquele que Fez Todos os Votos', creature: null, origin: 'anao', place: 'temple',
-      weapon: `w_hammer_${tier}`, body: `b_heavy_${tier}`, profile: { for: 4, agi: 1, def: 6, pre: 2, int: 1, sor: 1 }, skills: ['j_aegis', 'power_strike'], ai: 'cauteloso',
-      phases: [{ at: 0.5, banner: 'SILÊNCIO', sub: 'O Irmão fecha os olhos e não sente mais dor: Barreira grande', apply: { barrier: 0.25 } }],
-      look: { sex: 'm', skin: '#d9ae88', hair: '#3a2a1a', tint: '#c8902a', plume: '#e0b86a', hairStyle: 0, beard: 6, scale: 0.98 },
-      intro: 'O Irmão Silente se curva, pega o martelo e não diz nada. Ele não vai recuar, não vai beber e quase não vai pensar.', defeat: '...' });
     if (id === 'mascara') return Object.assign(base, { name: 'O Sem-Rosto', title: 'Dono de Todas as Máscaras', creature: null, origin: 'elfo', place: 'road', biome: R.land, sub: 'mascara', linNodes: ['mk_1'],
       weapon: `w_dagger_${tier}`, body: `b_light_${tier}`, profile: { for: 3, agi: 5, def: 2, pre: 4, int: 2, sor: 2 }, skills: ['s_mimic', 's_swap', 'feint', 'power_strike'], ai: 'duelista',
       phases: [{ at: 0.5, banner: 'OUTRO ROSTO', sub: 'O Sem-Rosto troca de máscara: limpa os estados e esquiva', apply: { self: [{ id: 'evade', turns: 2 }], skillCd: 0 } }],
@@ -280,7 +244,7 @@
     const S = D.subs[id], hero = state.hero; if (!S || hero.sub || !S.from.includes(hero.lineage)) return false;
     if (!o.free) for (const m in S.cost) hero.mats[m] = Math.max(0, (hero.mats[m] || 0) - S.cost[m]);
     for (const m in hero.mats) if (!hero.mats[m]) delete hero.mats[m];
-    hero.sub = id; if (!S.points) hero.linPoints = (hero.linPoints || 0) + 2; if (id === 'juramentado' && !hero.vow) hero.vow = 'recuo';
+    hero.sub = id; if (!S.points) hero.linPoints = (hero.linPoints || 0) + 2;
     Game.subLook(hero); return true;
   };
   /** Largar a vertente (renunciar à linhagem leva junto): os pontos dos nós voltam e as técnicas saem da barra. */
@@ -290,7 +254,7 @@
     if (!S.points) for (const id of mine) hero.linPoints += D.linNodes[id].cost;      // os Pontos de Cova não são de linhagem: nada volta
     const gone = new Set(mine.map(id => D.linNodes[id].skill).filter(Boolean));
     hero.loadout = hero.loadout.filter(s => !gone.has(s)); hero.linNodes = hero.linNodes.filter(id => !mine.includes(id));
-    hero.sub = null; delete hero.vow; Game.subLook(hero); void S; return true;
+    hero.sub = null; Game.subLook(hero); void S; return true;
   };
   /** O olhar (e a pele do Morto-Vivo) acompanham a vertente. A pele original fica guardada para voltar. */
   Game.subLook = function (hero) {
@@ -387,13 +351,9 @@
   Game.migrateCova = function (s) { if (s && typeof s === 'object') { Game.refundCova(s.hero); s.v = 4; } return s; };
   if (AoB.Save && AoB.Save.MIGRATIONS) AoB.Save.MIGRATIONS[3] = Game.migrateCova;
 
-  /** Experiência a mais por vitória (o voto do Juramentado paga 20%). */
-  Game.subXpMul = hero => (hero.sub === 'juramentado' && D.vows[hero.vow] ? 1.2 : 1);
-
-  /** Save: vertente, voto. Os nós já passam pela limpeza dos nós de linhagem (src/game/progression.js). */
+  /** Save: vertente. Os nós já passam pela limpeza dos nós de linhagem (src/game/progression.js). */
   Game.sanitizeSub = function (out, h) {
     out.sub = typeof h.sub === 'string' && D.subs[h.sub] && out.lineage && D.subs[h.sub].from.includes(out.lineage) ? h.sub : null;
-    if (out.sub === 'juramentado') out.vow = D.vows[h.vow] ? h.vow : 'recuo';
     out.fx = Array.isArray(h.fx) ? h.fx.filter(x => x && D.fx && D.fx[x.id] && Number.isInteger(x.n) && x.n > 0).map(x => ({ id: x.id, n: clamp(x.n, 1, 5) })).slice(0, 6) : [];
     out.bounty = Number.isInteger(h.bounty) ? clamp(h.bounty, 0, 3) : 0;
     // bônus de Pontos de Cova por feitos (a bênção do Rei: +2). Fica guardado mesmo sem a vertente: é um feito, não um nó

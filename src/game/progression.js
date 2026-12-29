@@ -138,6 +138,7 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
     // deles. Só mexe no herói (a versão fica para as checagens de v1/v2 lá embaixo); pelo Save, a MIGRATIONS[3] já fez e s.v é 4
     if ((+s.v || 1) < 4 && Game.refundCova) Game.refundCova(s.hero);
     if ((+s.v || 1) < 5 && Game.refundVigil) Game.refundVigil(s.hero);       // idem para a árvore nova da Vigília
+    if ((+s.v || 1) < 6 && Game.refundOath) Game.refundOath(s.hero, s.world);      // e para o Juramento, que virou caminho
     const h = s.hero, origin = cleanId(h.origin, valid.origin, 'humano'), O = D.origins[origin];
     const out = { v: AoB.SAVE_VERSION, seed: num(s.seed, 1, 1, 4294967295) | 0 || 1, rngState: num(s.rngState, 1, 1, 4294967295) | 0 || 1, createdAt: num(s.createdAt, Date.now()), savedAt: num(s.savedAt, Date.now()), playSeconds: num(s.playSeconds, 0, 0, 1e9) };
     const attrs = {}; for (const k of D.attrs) attrs[k] = Math.round(num(h.attrs && h.attrs[k], 4, 1, 99));
@@ -494,8 +495,6 @@ function pickW(w, u) { let t = 0; for (const x of w) t += x; let r = clamp(+u ||
       if (B.spared && Game.onSpared) Game.onSpared(state, rewards);      // poupado conta como vitória, e fica na conta (src/game/vigil.js)
       const rw = Game.rewardFor(hero, foeDef, B), rematch = !foeDef.quick && state.ladder.defeated.includes(foeDef.id);
       rewards.xp = Math.round(rw.xp * (rematch ? 0.3 : 1) * crowd); rewards.gold = Math.round(rw.gold * (rematch ? 0.3 : 1) * crowd); hero.gold += rewards.gold; st.goldEarned += rewards.gold;
-      // o voto do Juramentado (src/game/sublineages.js): lutar preso a ele ensina mais (+20% de experiência)
-      if (Game.subXpMul) { const m = Game.subXpMul(hero); if (m !== 1) { const ex = Math.round(rewards.xp * (m - 1)); rewards.xp += ex; rewards.vowXp = ex; } }
       // arena (escada e duelo rápido): até o teto da liga; o que passa fica guardado para a liga seguinte
       // o teto pode ter subido desde a última luta (o herói passou do nível mínimo da liga seguinte fora da arena): a reserva entra antes
       if (Game.isArenaXp && Game.isArenaXp(foeDef) && Game.releaseBank) { const b0 = Game.releaseBank(state); if (b0) rewards.bankOut = b0; }

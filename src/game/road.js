@@ -102,7 +102,9 @@
   Game.roadWalk = function (state, dx, hk) {
     const r = state.world.road; if (!r || !dx) return 0;
     const nx = clamp(r.x + dx, EDGE, Game.roadMax(r)), moved = Math.abs(nx - r.x);
-    r.x = nx; r.walked += moved; r.acc = (r.acc || 0) + moved / LEN * HOURS * (hk > 0 ? hk : 1);
+    r.x = nx; r.walked += moved;
+    const light = !state.hero.riding && Game.jurSpeed ? Game.jurSpeed(state.hero) : 1;      // o Passo Leve do Juramento (só a pé)
+    r.acc = (r.acc || 0) + moved / LEN * HOURS * (hk > 0 ? hk : 1) / light;
     if (Game.mapOnRoad) Game.mapOnRoad(state);   // o mapa do mundo (src/game/worldmap.js): o trecho onde o herói pisa sai das nuvens
     if (r.acc < 0.02) return 0;              // junta ~1 minuto de jogo antes de mexer no relógio (o céu é repintado por hora cheia)
     const h = r.acc; r.acc = 0; return Game.advanceTime(state, h);

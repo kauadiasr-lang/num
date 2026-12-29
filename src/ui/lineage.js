@@ -179,12 +179,6 @@
       box.append(el('div', { class: `item lin-subnode is-${st}` }, el('span', { class: 'item__ico', html: I().svg(n.icon, 22), style: { color: S.color } }),
         el('div', { class: 'grow' }, el('div', { class: 'item__name' }, n.name, ' ', el('span', { class: 'chip chip--sm' }, sk ? 'Técnica' : 'Passiva')), el('div', { class: 'item__meta' }, sk ? sk.desc : n.desc)), act));
     }
-    // o voto do Juramentado: qual ação some das lutas (troca a qualquer hora fora da luta)
-    if (hero.sub === 'juramentado' && D.vows) {
-      const row = el('div', { class: 'row wrap', style: { gap: '.35rem' } }, el('b', null, 'Voto:'));
-      for (const v of Object.values(D.vows)) row.append(UI.btn(v.name, { variant: hero.vow === v.id ? 'primary' : 'ghost', cls: 'btn--sm', icon: v.icon, tip: v.text, onClick: () => { Game.setVow(hero, v.id); AoB.Audio.play('equip', { vol: 0.5 }); Run.save(); redraw(); } }));
-      box.append(row);
-    }
     return box;
   }
   // a árvore própria (Vigília e Morto-Vivo): os pontos dela, o botão de desfazer, a rede 5 × 3 e o cartão do nó.

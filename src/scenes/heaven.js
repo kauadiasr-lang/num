@@ -23,7 +23,7 @@
     const heroEquip = () => R.equipLook(state.hero.equipment, state.hero.enchants, state.hero.runes);
     function makeAngels() {
       angels = []; view.done = [];
-      const mine = Game.graced(state.hero);
+      const mine = Game.welcomed(state.hero);
       for (const a of Game.heavenCast(state)) {
         if (a.done === 'k' && !mine) { view.done.push(a.x); continue; }
         const def = Object.assign(Game.heavenFoe(state, a.i), { charged: true }), pup = new R.Puppet({ look: def.look, origin: def.origin, equip: R.equipLook({ weapon: def.weapon, body: def.body, head: null, offhand: null }), facing: -1, scale: 1 });
@@ -50,7 +50,7 @@
       const pin = (x, tip, icon, cls, go) => { const b = el('button', { type: 'button', class: 'pz-map__pin' + (cls ? ' ' + cls : ''), style: { left: (x / W * 100).toFixed(2) + '%' }, 'aria-label': tip, 'data-tip': tip, onclick: go }); b.innerHTML = AoB.Icons.svg(icon, 16); tr.append(b); };
       pin(EXIT_X, 'Descer para a cidade', 'gate', '', () => walkTo(EXIT_X + 40, 'exit'));
       pin(K.BELL, 'O Sino do Perdão', 'bell', Game.graceOf(state.hero) === 'fault' ? 'is-quest' : '', () => walkTo(K.BELL, 'bell'));
-      const mine = Game.graced(state.hero);
+      const mine = Game.welcomed(state.hero);
       for (const a of Game.heavenCast(state)) { const A = D.angels[a.kind]; if (mine) { pin(a.x, A.name + ' · amigo', A.icon, 'is-done', () => walkTo(a.x - 60)); continue; } pin(a.x, `${A.name}${a.done === 'k' ? ' · morto' : a.done === 's' ? ' · poupado' : ''}`, a.done === 'k' ? 'skull' : a.done === 's' ? 'hand' : A.icon, a.done ? 'is-done' : 'is-foe', () => walkTo(a.x - 60)); }
       pin(K.GATE, mine ? 'A cidade do Céu' : 'O portão da cidade do Céu', 'sun', mine ? 'is-quest' : '', () => walkTo(K.GATE - 60, 'gate'));
       hud.me = el('span', { class: 'pz-map__me', 'aria-hidden': 'true' }); tr.append(hud.me);
@@ -59,7 +59,7 @@
       const hr = state.hero, need = Game.xpToNext(hr.level), left = angels.filter(a => !a.spared).length, m = Game.immoral(hr), sig = [hr.level, hr.xp, hr.gold, Math.round(Game.hpf(hr) * 100), hr.fatigue, left, m.n, m.spared.length].join('|');
       if (!force && sig === shown) return; shown = sig;
       hud.lvl.textContent = 'Nível ' + hr.level; UI.setBar(hud.xp, hr.xp, need, `${hr.xp} / ${need} XP`); hud.vit.refresh(force); hud.gold.innerHTML = ''; hud.gold.append(UI.chip('coin', AoB.fmt(hr.gold), 'chip--gold'));
-      hud.left.innerHTML = ''; const gs = Game.graceOf(hr); hud.left.append(gs === 'in' ? UI.chip('wings', 'Um dos nossos', 'chip--gold', 'Os anjos aceitaram você. O portão do fim da passagem está aberto.') : UI.chip('wings', left ? `${left === 1 ? '1 anjo' : left + ' anjos'} na passagem` : 'Passagem livre', left ? 'chip--danger' : 'chip--gold'), gs === 'in' ? '' : gs === 'fault' ? UI.chip('bell', 'Falta o perdão', 'chip--danger', 'Você matou um anjo. Zere a imoralidade, toque o Sino do Perdão (perto da descida) e poupe os cinco.') : gs === 'trial' ? UI.chip('bell', 'Em prova', 'chip--gold', 'Poupe os cinco e eles aceitam você. Matar um só desfaz o perdão.') : UI.chip('hand', 'Poupar ×2', 'chip--gold', 'No Céu a chance de poupar vale o dobro. Poupe os cinco sem matar nenhum e o portão se abre.'));
+      hud.left.innerHTML = ''; const gs = Game.graceOf(hr); if (gs !== 'in' && Game.jurHeaven(hr)) hud.left.append(UI.chip('gate', 'Pelo Último Passo', 'chip--gold', 'Os anjos recebem quem chegou andando: ninguém na passagem quer lutar com você.')); else hud.left.append(gs === 'in' ? UI.chip('wings', 'Um dos nossos', 'chip--gold', 'Os anjos aceitaram você. O portão do fim da passagem está aberto.') : UI.chip('wings', left ? `${left === 1 ? '1 anjo' : left + ' anjos'} na passagem` : 'Passagem livre', left ? 'chip--danger' : 'chip--gold'), gs === 'in' ? '' : gs === 'fault' ? UI.chip('bell', 'Falta o perdão', 'chip--danger', 'Você matou um anjo. Zere a imoralidade, toque o Sino do Perdão (perto da descida) e poupe os cinco.') : gs === 'trial' ? UI.chip('bell', 'Em prova', 'chip--gold', 'Poupe os cinco e eles aceitam você. Matar um só desfaz o perdão.') : UI.chip('hand', 'Poupar ×2', 'chip--gold', 'No Céu a chance de poupar vale o dobro. Poupe os cinco sem matar nenhum e o portão se abre.'));
       hud.imm.innerHTML = ''; hud.imm.append(AoB.DawnUI.immoralRow(hr));
     }
 
@@ -72,7 +72,7 @@
     const plaza = extra => AoB.Engine.go('plaza', Object.assign({ state, slot: Run.slot, at: plazaAt != null ? plazaAt : undefined }, extra || {}), { cx: 0.5, cy: 0.6 });
     function leave() {
       if (UI.stack.length || AoB.Engine.busy || leaving) return; leaving = true; stop(); Run.save();
-      AoB.Audio.play('wings', { vol: 1, rate: 0.8 }); AoB.Audio.play('whiff', { vol: 0.5, rate: 0.6, delay: 0.25 }); plaza();
+      if (Game.dawned(state.hero)) AoB.Audio.play('wings', { vol: 1, rate: 0.8 }); else AoB.Audio.play('chimes', { vol: 0.6 }); AoB.Audio.play('whiff', { vol: 0.5, rate: 0.6, delay: 0.25 }); plaza();
     }
     /** Um anjo alcançou o herói: a luta é dele, e o primeiro golpe também (a regra de quem vem para cima, em todo o jogo). */
     function caught(a) {
@@ -81,9 +81,9 @@
       g.setTimeout(() => { if (AoB.Engine.sceneId !== 'heaven' || !hero) return; if (UI.stack.length) UI.closeAll(); fight(a.def); }, 380);
     }
     function fight(def) {
-      const at = hero.x, graced0 = Game.graced(state.hero); Run.save();
+      const at = hero.x, graced0 = Game.welcomed(state.hero); Run.save();
       AoB.Engine.go('combat', { state, foe: def, slot: Run.slot, assist: !!AoB.Settings.get('assist'), ret: (what, won) => {
-        if (what === 'rewind' || won) { AoB.Engine.go('heaven', { state, slot: Run.slot, from: 'combat', at, won: won && what !== 'rewind' ? def.heaven.i : null, accepted: won && what !== 'rewind' && !graced0 && Game.graced(state.hero), plazaAt }, { cx: 0.5, cy: 0.6 }); return; }
+        if (what === 'rewind' || won) { AoB.Engine.go('heaven', { state, slot: Run.slot, from: 'combat', at, won: won && what !== 'rewind' ? def.heaven.i : null, accepted: won && what !== 'rewind' && !graced0 && Game.welcomed(state.hero), plazaAt }, { cx: 0.5, cy: 0.6 }); return; }
         plaza({ from: 'combat', fell: true });
       } }, { cx: 0.5, cy: 0.55 });
     }
@@ -115,7 +115,7 @@
     }
     function use(n) {
       if (!n || UI.stack.length || AoB.Engine.busy || leaving) return; if (angels.some(a => a.locked)) { AoB.Audio.play('ui_deny'); return; }
-      if (n.kind === 'exit') leave(); else if (n.kind === 'bell') bell(); else if (n.kind === 'gate') { if (Game.graced(state.hero)) enterCity(); else pray(); }
+      if (n.kind === 'exit') leave(); else if (n.kind === 'bell') bell(); else if (n.kind === 'gate') { if (Game.welcomed(state.hero)) enterCity(); else pray(); }
       else if (n.kind === 'angel') { stop(n.a.pup.x); const L = n.a.friend ? HAIL : THANKS; showSay(n.a.pup, n.a.def.name, L[(n.a.i + state.world.day) % L.length]); AoB.Audio.play('ui_tick', { vol: 0.4 }); }
     }
     function openPause() {
@@ -139,7 +139,7 @@
       AoB.Music.play('hub_sylvaneth'); AoB.Audio.ambience({ amb_wind: 0.16 }); wind = 0;
       cleanups.push(AoB.bus.on('pause-request', () => { if (AoB.Engine.sceneId === 'heaven') openPause(); }), AoB.bus.on('world-changed', () => { if (hud.root) refreshHud(true); }));
       const later = (ms, f) => g.setTimeout(() => { if (AoB.Engine.sceneId === 'heaven' && hero) f(); }, ms);
-      if (params.from !== 'combat') { later(500, () => { UI.banner('O Céu', Game.graced(state.hero) ? 'Você é um dos nossos' : angels.some(a => !a.spared) ? 'Ninguém aqui quer você' : 'A passagem está livre', { kind: 'gold', ms: 2200 }); AoB.Audio.play('chimes', { vol: 0.6 }); }); later(3000, () => { if (!AoB.Tips) return; if (Game.graceOf(state.hero) === 'fault') AoB.Tips.first('sky_fault'); else if (!Game.graced(state.hero)) AoB.Tips.first('sky_first'); });
+      if (params.from !== 'combat') { later(500, () => { UI.banner(params.step ? 'O Último Passo' : 'O Céu', params.step ? 'Sem asas e sem guardião' : Game.welcomed(state.hero) ? 'Você é um dos nossos' : angels.some(a => !a.spared) ? 'Ninguém aqui quer você' : 'A passagem está livre', { kind: 'gold', ms: 2200 }); AoB.Audio.play(params.step ? 'bell_toll' : 'chimes', { vol: 0.6 }); }); later(3000, () => { if (!AoB.Tips) return; if (Game.graceOf(state.hero) === 'fault') AoB.Tips.first('sky_fault'); else if (!Game.welcomed(state.hero)) AoB.Tips.first('sky_first'); });
         if (now === 'in' && was !== 'in') later(2600, welcome); }
       else if (params.won != null) later(700, () => {
         const a = angels.find(x => x.i === params.won); if (a && a.spared) showSay(a.pup, a.def.name, THANKS[(a.i + state.world.day) % THANKS.length]);
@@ -168,18 +168,19 @@
 
     S.update = function (dt) {
       if (!hero) return; time += dt; view.update(dt); const In = AoB.Input, ax = In.axis().x, still = leaving || praying > 0 || drop > 0;
+      const pace = Game.welcomed(state.hero) ? Game.jurSpeed(state.hero) : 1;      // com anjo hostil, ninguém passa correndo
       if (praying > 0 && (praying -= dt) <= 0) hero.setState('idle');
       if (drop > 0) { drop = Math.max(0, drop - dt * 1.1); if (drop === 0) { AoB.Audio.play('step_stone', { vol: 0.6 }); view.t += 0; } }
       let vx = 0;
-      if (!still && Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * (In.down('run') ? RUN_SPD : WALK_SPD); }
+      if (!still && Math.abs(ax) > 0.15 && !UI.stack.length) { target = null; vx = ax * (In.down('run') ? RUN_SPD : WALK_SPD) * pace; }
       else if (!still && target) {
-        const dx = target.x - hero.x, spd = target.run || In.down('run') ? RUN_SPD : WALK_SPD;
+        const dx = target.x - hero.x, spd = (target.run || In.down('run') ? RUN_SPD : WALK_SPD) * pace;
         if (Math.abs(dx) <= spd * dt + 0.5) { hero.x = target.x; const t0 = target; target = null; if (t0.what === 'exit') use({ kind: 'exit' }); else if (t0.what === 'gate') use({ kind: 'gate' }); else if (t0.what === 'bell') use({ kind: 'bell' }); else if (t0.what && t0.what.pup) use({ kind: 'angel', a: t0.what }); } else vx = Math.sign(dx) * spd;
       }
       hero.update(dt);
       if (vx) {
         hero.x = clamp(hero.x + vx * dt, 110, W - 110); hero.tx = hero.x; const f = Math.sign(vx); if (f !== hero.facing) hero.facing = f; if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
-        hero.t += dt * (Math.abs(vx) / WALK_SPD - 1); const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play('step_stone', { vol: Math.abs(vx) > WALK_SPD + 1 ? 0.28 : 0.18, rate: 1.05 + AoB.cosmetic.float(0, 0.12) }); }
+        hero.t += dt * (Math.abs(vx) / WALK_SPD - 1); const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play('step_stone', { vol: Math.abs(vx) > WALK_SPD * pace + 1 ? 0.28 : 0.18, rate: 1.05 + AoB.cosmetic.float(0, 0.12) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
       if (grace > 0) grace -= dt; if ((wind -= dt) <= 0) { wind = 9 + AoB.cosmetic.float(0, 8); AoB.Audio.play('wings', { vol: 0.12, rate: 0.7 + AoB.cosmetic.float(0, 0.3) }); }      // alguém passa voando ao longe
 
@@ -218,7 +219,7 @@
     function placeDom(cx) {
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact'), on = near && !UI.stack.length && !leaving && praying <= 0;
       if (on) {
-        const [lab, name] = near.kind === 'exit' ? ['Descer', 'Voltar à cidade'] : near.kind === 'bell' ? ['Tocar', 'Sino do Perdão'] : near.kind === 'gate' ? (Game.graced(state.hero) ? ['Entrar', 'A cidade do Céu'] : ['Rezar', 'Portão fechado']) : ['Conversar', near.a.def.name], key = lab + name;
+        const [lab, name] = near.kind === 'exit' ? ['Descer', 'Voltar à cidade'] : near.kind === 'bell' ? ['Tocar', 'Sino do Perdão'] : near.kind === 'gate' ? (Game.welcomed(state.hero) ? ['Entrar', 'A cidade do Céu'] : ['Rezar', 'Portão fechado']) : ['Conversar', near.a.def.name], key = lab + name;
         if (key !== lastPrompt) { lastPrompt = key; hud.prompt.innerHTML = ''; hud.prompt.append(UI.keycap('interact'), el('b', null, lab), el('span', null, name)); }
         const [sx, sy0] = toS(near.kind === 'angel' ? near.a.pup.x : near.x, near.kind === 'angel' ? HV.WALK - 168 : near.kind === 'gate' ? 200 : near.kind === 'bell' ? 250 : 236), sy = sy0 - (near.kind === 'angel' && say && say._t > 0 && say._pup === near.a.pup ? (say._h || 0) + 8 : 0);
         hud.prompt.style.transform = `translate(${Math.round(clamp(sx, 90, w - 90))}px, ${Math.round(Math.max(64, sy))}px) translate(-50%, -100%)`;

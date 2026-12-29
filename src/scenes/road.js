@@ -458,7 +458,8 @@
       time += dt;
       const In = AoB.Input, ax = In.axis().x, run = In.down('run'), x0 = hero.x;
       // montado, o passo é o do bicho (trote; Correr galopa); a pé, andar e correr
-      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : r ? RUN_SPD : WALK_SPD);
+      const pace = Game.jurSpeed(state.hero);      // o Passo Leve do Juramento vale só a pé (src/game/juramento.js)
+      const riding = !!(ride && ride.on), spdOf = r => (riding ? ride.speed(r) : (r ? RUN_SPD : WALK_SPD) * pace);
       let vx = 0;
       if (Math.abs(ax) > 0.15) { target = null; vx = ax * spdOf(run); }
       else if (target) {
@@ -476,11 +477,11 @@
         if (hero.state !== 'walk') hero.setState('walk', { dir: 1 });
         hero.t += dt * (Math.abs(vx) / WALK_SPD - 1);
         const z = Game.biomeAt(L, hero.x), snd = z === 'serra' || z === 'ermo' ? 'step_stone' : z === 'bosque' || z === 'campos' ? 'step_grass' : 'step_dirt';
-        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 4 ? 'step_dirt' : snd, { vol: Math.abs(vx) > WALK_SPD ? 0.3 : 0.2, rate: 1 + C().float(-0.08, 0.08) }); }
+        const n = Math.floor(hero.t * 9 / Math.PI); if (n !== stepN) { stepN = n; AoB.Audio.play(n % 4 ? 'step_dirt' : snd, { vol: Math.abs(vx) > WALK_SPD * pace ? 0.3 : 0.2, rate: 1 + C().float(-0.08, 0.08) }); }
       } else if (hero.state === 'walk') hero.setState('idle');
       if (ride) ride.step(dt, vx);
       // ouvidos da estrada: a pé, correr faz barulho; montado, depende do bicho (cavalo sempre, cervo nunca, os outros no galope)
-      const loud = ride ? ride.noisy(vx, Math.abs(vx) > WALK_SPD + 1) : Math.abs(vx) > WALK_SPD + 1;
+      const loud = ride ? ride.noisy(vx, Math.abs(vx) > WALK_SPD + 1) : Math.abs(vx) > WALK_SPD * pace + 1;
       // sem destino, andar contra a placa abre a escolha (uma vez por chegada: afastar-se dela arma de novo)
       if (!trip.to && vx > 0 && hero.x >= maxX() - 1 && !crossAsk && !UI.stack.length) openCross();
       // o relógio anda com os passos (a regra decide quanto); salva a cada ~8 s de caminhada

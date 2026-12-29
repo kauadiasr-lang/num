@@ -148,14 +148,16 @@
         { id: 'chest', x: 2850, kind: 'icechest', art: 'ice_chest', name: 'Baú no Gelo', icon: 'bag', verb: 'Quebrar o gelo' },
         { id: 'b3', x: 3150, kind: 'brazier', art: 'brazier', name: 'Braseiro', icon: 'flame', verb: 'Aquecer' }],
       pop: 4, kit: 'nortista' },
-    mosteiro: { id: 'mosteiro', name: 'Mosteiro do Juramento', land: 'serra', side: 'city', at: REG.CITY[1], icon: 'bell', color: '#e0b86a', lv: 1, W: 3200,
-      rule: { name: 'Voto de calma', icon: 'bell', text: 'Aqui ninguém corre e ninguém luta. Meditar passa 4 horas, tira um cansaço e ensina (uma vez por dia). O sino da aurora abençoa quem o toca entre 5h e 7h.' },
-      sign: 'Escadas de pedra sobem até um mosteiro agarrado ao penhasco. Um sino grande balança no vento.',
-      pal: { skyTop: '#3a5a88', skyMid: '#c0c8d8', skyLow: '#f4e4c0', night: '#0a1020', far: '#8a90a0', mid: '#9a9088', ground: '#b8a890', accent: '#e0b86a' },
+    mosteiro: { id: 'mosteiro', name: 'Mosteiro do Juramento', land: 'serra', side: 'city', at: REG.CITY[1], icon: 'bell', color: '#e0b86a', lv: 1, W: 4100,
+      rule: { name: 'Voto de calma', icon: 'bell', text: 'Aqui ninguém corre e ninguém luta. Meditar passa 4 horas, tira um cansaço e ensina (uma vez por dia). Aqui se faz o Juramento, o caminho de quem anda: a devoção vale o dobro dentro dos muros.' },
+      sign: 'Escadas de pedra sobem acima das nuvens até o mosteiro. Um sino grande balança no vento.',
+      pal: { skyTop: '#3a5a88', skyMid: '#9fc0d8', skyLow: '#f6dcb4', night: '#0a1020', far: '#8c9cb8', mid: '#6e7688', ground: '#bfae94', accent: '#e0b86a' },
       music: 'forest_day', amb: { amb_wind: 0.12 },
-      places: [{ id: 'exit', x: 230, kind: 'exit', art: 'stair_gate' }, { id: 'bell', x: 850, kind: 'bell', art: 'bell_tower', name: 'Sino da Aurora', icon: 'bell', verb: 'Tocar o sino' },
-        { id: 'hall', x: 1600, kind: 'meditate', art: 'hall', name: 'Salão do Silêncio', icon: 'sleep', verb: 'Meditar' },
-        { id: 'rite', x: 2450, kind: 'rite', sub: 'juramentado', art: 'abbot_seat', name: 'Cadeira do Abade', icon: 'book', verb: 'Fazer o juramento' }],
+      places: [{ id: 'exit', x: 230, kind: 'exit', art: 'mo_gate' }, { id: 'bell', x: 900, kind: 'bell', art: 'mo_bell', name: 'Sino da Aurora', icon: 'bell', verb: 'Tocar o sino' },
+        { id: 'hall', x: 1650, kind: 'meditate', art: 'mo_hall', name: 'Salão do Silêncio', icon: 'sleep', verb: 'Meditar' },
+        { id: 'well', x: 2380, kind: 'offering', art: 'mo_well', name: 'Poço das Oferendas', icon: 'drop', verb: 'Oferecer' },
+        { id: 'abbot', x: 3050, kind: 'abbot', art: 'mo_abbot', name: 'Cadeira do Abade', icon: 'book', verb: 'Falar com o abade' },
+        { id: 'door', x: 3780, kind: 'threshold', art: 'mo_door', name: 'Porta sem Chave', icon: 'gate', verb: 'Atravessar' }],
       pop: 4, kit: 'monge', calm: true },
     desterrados: { id: 'desterrados', name: 'Vila dos Desterrados', land: 'ermo', side: 'city', at: REG.CITY[0], icon: 'hand', color: '#c8603a', lv: 9, W: 3400,
       rule: { name: 'Sem lei', icon: 'hand', text: 'Aqui não há guarda: dá para roubar das bancas. Quem é pego apanha (o dono golpeia primeiro) e vira procurado: caçadores de recompensa vão atrás de você nas estradas.' },
@@ -231,8 +233,8 @@
       lines: ['Coma devagar. Uma cor por vez.', 'Ontem o roxo me deu força. Hoje? Quem sabe.', 'A fada gosta de seiva. Muito.', 'Já perdi um dia inteiro aqui. Pareceu uma hora.'] },
     nortista: { origins: ['anao', 'anao', 'humano'], weapons: ['hammer', 'axe', 'spear'], tint: ['#6a5a4a', '#5a4a3a', '#4a5a6a'], title: 'Nortista|Nortista',
       lines: ['Fique perto do fogo. O frio não perdoa.', 'Ouro? Ouro não esquenta ninguém.', 'O baú no gelo? Só quebra quem está quente.', 'Lutar aqui é devagar. O sangue gela.'] },
-    monge: { origins: ['humano', 'anao', 'elfo'], weapons: ['staff', 'fist', 'spear'], tint: ['#c8902a', '#a87a2a', '#b8a070'], title: 'Monge|Monja', bald: true,
-      lines: ['Devagar. Aqui ninguém corre.', 'O sino da aurora acorda a alma.', 'Quem medita, aprende sem lutar.', 'O abade guarda o juramento para quem tem luz.'] },
+    monge: { origins: ['humano', 'anao', 'elfo'], weapons: ['staff', 'fist', 'spear'], tint: ['#c8902a', '#a87a2a', '#b8a070'], title: 'Monge|Monja', bald: true, robes: ['#c8702a', '#a8382a', '#b8862a'],
+      lines: ['Devagar. Aqui ninguém corre.', 'O sino da aurora acorda a alma.', 'Quem medita, aprende sem lutar.', 'O juramento aceita qualquer sangue. Só pede constância.', 'Uns sobem meditando. Outros pagam no poço. A porta é a mesma.'] },
     desterrado: { origins: ['orc', 'humano', 'orc'], weapons: ['dagger', 'axe', 'sword'], tint: ['#4a3a2a', '#3a2a2a', '#5a4a3a'], title: 'Desterrado|Desterrada',
       lines: ['Aqui ninguém pergunta. Ninguém conta.', 'Olho nas bancas. Os donos dormem pouco.', 'O receptador compra qualquer coisa.', 'Seu nome não está no mural. Ainda.'] },
     cultista: { origins: ['humano', 'orc', 'elfo'], weapons: ['staff', 'dagger', 'spear'], tint: ['#8a2a1a', '#a83a2a', '#6a1a10'], title: 'Peregrino do Sol|Peregrina do Sol',
@@ -247,6 +249,7 @@
       const look = { sex, skin: K.skins ? r.pick(K.skins) : r.pick(D.npcSkins[origin]), hair: K.bald ? '#3a2a1a' : r.pick(D.looks.hair), tint: tintOf(r, K.tint), plume: '#3a2a22',
         ...Game.npcHair(r, sex, origin, origin === 'anao'), scale: +r.float(0.96, 1.06).toFixed(3) };
       if (K.eyes) look.eyes = K.eyes; if (K.bald) look.hairStyle = 0; if (K.mask) look.mask = r.pick(['raposa', 'corvo', 'touro', 'lua']);
+      if (K.robes) look.robe = { c: K.robes[i % K.robes.length], m: '#7a241e', g: '#e8c86a' };      // túnica de monge (antes andavam de tanga)
       out.push({ i, origin, sex, cls, look, name: r.pick(N), line: r.pick(K.lines), home: Math.round(560 + span * (i + 0.5) + r.float(-span * 0.25, span * 0.25)), roam: Math.round(span * 0.4) });
     }
     return out;
@@ -398,7 +401,7 @@
   const okId = id => typeof id === 'string' && id.length < 40;
   Game.sanitizeRegions = function (src) {
     if (!src || typeof src !== 'object') return undefined; const out = {};
-    for (const id of D.regionOrder) {
+    for (const id of Object.keys(D.regions)) {      // inclui o Avesso, que não fica em estrada nenhuma (src/game/juramento.js)
       const s = src[id]; if (!s || typeof s !== 'object') continue;
       const num = (v, lo, hi, d = 0) => (typeof v === 'number' && isFinite(v) ? clamp(Math.round(v), lo, hi) : d);
       const o = out[id] = { day: num(s.day, 0, 1e6), gone: Array.isArray(s.gone) ? s.gone.filter((x, i, a) => Number.isInteger(x) && x >= 0 && x < 12 && a.indexOf(x) === i) : [], did: {}, v: {} };

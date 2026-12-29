@@ -267,8 +267,7 @@
         if (rl.wager && rl.wager.stake) tip('coin', `A aposta de ${rl.wager.stake} ficou na mesa dos capitães.`);
         if (rg.stage) tip('mask', `Duelo ${rg.stage} de ${AoB.Game.STAGE.PER_DAY} no palco hoje.`);
         if (rg.bounty != null && rw.region && foe.bounty) tip('scroll', rg.bounty ? `O cartaz perdeu uma estrela: ${'★'.repeat(rg.bounty)} ainda no mural.` : 'Seu nome saiu do mural dos procurados.');
-        if (rl.fine != null) tip('scroll', `O caçador levou você ao mural: multa de ${rl.fine} de ouro, e o nome saiu de lá.`);
-        if (rw.vowXp) tip('book', `O voto rendeu +${rw.vowXp} de experiência.`); }
+        if (rl.fine != null) tip('scroll', `O caçador levou você ao mural: multa de ${rl.fine} de ouro, e o nome saiu de lá.`); }
       // materiais de criatura (Essência Vampírica...): um cartão por material, na cor dele
       for (const m in rw.mats || {}) { const M = D.mats[m]; if (!M || !rw.mats[m]) continue;
         body.append(el('div', { class: 'res__drop rar--rare', style: { '--rc': M.color } }, el('span', { class: 'item__ico', html: AoB.Icons.svg(M.icon, 26), style: { color: M.color } }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${rw.mats[m]} × ${M.name}`), el('div', { class: 'item__meta' }, M.desc)))); }
