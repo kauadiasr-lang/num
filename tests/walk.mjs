@@ -1120,6 +1120,20 @@ const STEPS = [
     });
     if (bad.length) throw new Error('pés fora do chão: ' + bad.join(' · '));
   }],
+  // Baixar a resolução no meio do jogo não pode mostrar um quadro preto: no fim de cada volta do laço a tela tem de estar pintada.
+  ['resolução', async p => {
+    const r = await p.evaluate(() => new Promise(done => {
+      const E = AoB.Engine, own = E._adaptDpr, step = E.sharp.step, w0 = E.canvas.width, c = E.canvas.getContext('2d'); let n = 0, black = 0;
+      const to = Math.max(0.5, E.dpr - 0.25);
+      E._adaptDpr = function (...a) {
+        n++; E.sharp.step = () => (n === 3 ? to : 0); own.apply(this, a);
+        if (!c.getImageData(E.canvas.width >> 1, E.canvas.height >> 1, 1, 1).data[3]) black++;
+        if (n === 8) { E._adaptDpr = own; E.sharp.step = step; const w1 = E.canvas.width; E._dprCap = 9; E.resize(); done({ black, w0, w1 }); }
+      };
+    }));
+    if (r.black) throw new Error(`tela preta em ${r.black} quadro(s) na troca de resolução`);
+    if (r.w1 >= r.w0) throw new Error(`a resolução não baixou (${r.w0} → ${r.w1})`);
+  }],
   ['cidade', async (p, t) => {
     // O que há atrás do portão: o sino, a aceitação, a cidade e seus lugares, a compra, e uma luta do Coliseu até a volta para a rua
     await newRun(p, { level: 40, time: 12, city: 'porto' });
@@ -1155,8 +1169,8 @@ const STEPS = [
     await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
     const q = () => p.evaluate(() => AoB.qaPlaza.ronda());
     const use = async x => { await p.evaluate(x => AoB.qaPlaza.tp(x), x); await p.waitForTimeout(250); await p.keyboard.press('KeyE'); await p.waitForTimeout(350); };
-    let Q = await q(); await use(Q.guard - 46);
-    if (!await p.locator('.order').count()) { await p.waitForTimeout(900); await use(Q.guard - 46); }   // um morador cruzando pode levar o botão por um instante
+    let Q = await q(); t.check('um morador colado no herói', await p.evaluate(x => AoB.qaPlaza.crowd(x), Q.guard - 46));      // ele não pode levar o botão da Guardiã
+    await use(Q.guard - 46);
     t.check('a Guardiã abre o painel da Ordem', await p.locator('.order').count() === 1); await t.layout('ordem/ronda'); await t.shot('ordem');
     await p.locator('.order button:has-text("Começar a ronda")').click(); await p.waitForTimeout(900); await closeTips(p);
     Q = await q(); t.check('começa pela ronda dos lampiões', !!Q.ronda && Q.ronda.type === 'lampioes', Q.ronda);

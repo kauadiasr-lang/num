@@ -378,7 +378,7 @@
       }, params.arrive ? 3200 : 1500);
       // QA (?qa=1): onde estão os vampiros e o herói, e um atalho para andar até um ponto
       if (AoB.qa) AoB.qaPlaza = { zeal: () => zeal && { x: Math.round(zeal.pup.x), on: zeal.on, name: zeal.def.name }, vamps: () => vamps.map(v => ({ id: v.def.id, x: v.pup.x, name: v.def.name })), heroX: () => hero && hero.x, walk: x => { target = { x, place: null, run: true }; },
-        tp: x => { target = null; hero.x = hero.px = hero.tx = x; cam.x = cam.px = clamp(x, w / k / 2, WORLD_W - w / k / 2); }, ronda: () => ronda && ronda.qa(), rondaStart: () => ronda && ronda.start(), cache: () => plaza.cacheInfo(), paintCost: () => plaza.paintCost(), walkers: () => walkers.map(n => Math.round(n.pup.x)), ride: () => ride && { on: ride.on, kind: ride.kind, pose: hero.state } };
+        crowd: x => { const n = walkers[0]; if (n) n.pup.x = n.pup.px = n.pup.tx = x; return !!n; }, tp: x => { target = null; hero.x = hero.px = hero.tx = x; cam.x = cam.px = clamp(x, w / k / 2, WORLD_W - w / k / 2); }, ronda: () => ronda && ronda.qa(), rondaStart: () => ronda && ronda.start(), cache: () => plaza.cacheInfo(), paintCost: () => plaza.paintCost(), walkers: () => walkers.map(n => Math.round(n.pup.x)), ride: () => ride && { on: ride.on, kind: ride.kind, pose: hero.state } };
     };
     S.exit = function () {
       for (const f of cleanups.splice(0)) { try { typeof f === 'function' && f(); } catch (e) { /* já removido */ } }
@@ -481,7 +481,8 @@
       for (const n of npcs) { if (!marks.has(n.pup)) continue; const d = Math.abs(hero.x - n.pup.x); if (d < 46 && d < best) { best = d; near = { kind: 'giver', n }; } }
       for (const v of vamps) { const d = Math.abs(hero.x - v.pup.x); if (d < 80 && d < best * 0.9) { best = d; near = { kind: 'vamp', v }; } }
       // a ronda pesa mais que quem passa: a Guardiã e os lampiões não podem perder o botão para um morador que cruza a frente
-      { const r = ronda && ronda.near(); if (r && r.d * 0.35 < best) { best = r.d * 0.35; near = { kind: 'ronda', r }; } }
+      // a Ordem ganha de quem só conversa: o morador para para falar, e parado ali ele segurava o botão da Guardiã
+      { const r = ronda && ronda.near(); if (r && (r.d * 0.35 < best || near.kind === 'talk')) { best = r.d * 0.35; near = { kind: 'ronda', r }; } }
       if (near && near.kind === 'place' && AoB.Tips && moved && !UI.stack.length) {
         AoB.Tips.first('npc');
         if (near.p.id === 'gate' || near.p.id === 'beco' || near.p.id === 'bank' || near.p.id === 'stable') AoB.Tips.first(near.p.id);

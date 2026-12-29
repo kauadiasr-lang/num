@@ -163,6 +163,8 @@
         Gfx.tick(now);
         AoB.Input.poll();
         if (!this.halted) this._advance(dt);
+        // mudar o tamanho apaga a tela: trocar depois do desenho mostrava um quadro preto a cada queda de resolução, bem no aparelho mais fraco
+        if (this._dprNext) { this._dprCap = this._dprNext; this._dprNext = 0; this.resize(); }
         this._draw();
       } catch (e) { this.fail(e, 'laço'); }
       const work = performance.now() - t0; this._perf(work, dt * 1000);
@@ -240,7 +242,7 @@
     _adaptDpr(gap, work) {
       if (this.busy || this.halted || this._pauseReasons.size || doc.hidden) return;
       const d = this.sharp.step(gap, work, this.dpr); if (!d) return;
-      this._dprCap = d; this.perf.dprDrops++; this.resize(); this.crumb('resolução → ' + d);
+      this._dprNext = d; this.perf.dprDrops++; this.crumb('resolução → ' + d);
     },
     _qaOverlay() { this._qaEl = AoB.el('div', { id: 'qa-overlay' }); doc.body.append(this._qaEl); },
 
