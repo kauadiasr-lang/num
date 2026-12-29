@@ -123,145 +123,198 @@
     },
   };
 
+  /** Emblema do jogo: dois gládios cruzados, escudo e louros (SVG desenhado aqui; nenhuma imagem). */
+  function emblem() {
+    const leaf = (x, y, a) => `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="5.6" ry="2.2" transform="rotate(${a.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`;
+    let leaves = '';
+    for (let i = 0; i < 9; i++) {
+      const deg = 112 + i * 14.5, a = deg * Math.PI / 180;
+      for (const [r, tilt] of [[42.5, 34], [36.5, -34]]) {
+        const x = 50 + Math.cos(a) * r, y = 50 + Math.sin(a) * r;
+        leaves += leaf(x, y, deg + 90 + tilt) + leaf(100 - x, y, -(deg + 90 + tilt));
+      }
+    }
+    const sword = rot => `<g transform="rotate(${rot} 50 50)"><path d="M50 1 L55 12 L54 66 L46 66 L45 12 Z"/><path d="M50 8 L50 62" stroke="#6d4a1e" stroke-width="1.3" fill="none"/><rect x="38" y="66" width="24" height="5.5" rx="2"/><rect x="46.6" y="71.5" width="6.8" height="15"/><circle cx="50" cy="91" r="5.6"/></g>`;
+    return `<svg class="title__emblem" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff3cc"/><stop offset=".5" stop-color="#e3b45d"/><stop offset="1" stop-color="#8d5a1f"/></linearGradient></defs>` +
+      `<g fill="url(#tg)" stroke="#2a1608" stroke-width=".9" stroke-linejoin="round">${leaves}${sword(42)}${sword(-42)}` +
+      `<circle cx="50" cy="50" r="20"/><circle cx="50" cy="50" r="15" fill="#6e1a20"/><path d="M50 39 L53.4 46.6 L61 50 L53.4 53.4 L50 61 L46.6 53.4 L39 50 L46.6 46.6 Z"/></g></svg>`;
+  }
+
   AoB.Scenes.title = function () {
     const S = { id: 'title' };
-    let menu = null, static_ = null, w = 0, h = 0, t = 0, motes = [], embers = [], sway = 0;
+    let menu = null, foot = null, static_ = null, L = null, w = 0, h = 0, t = 0, motes = [], embers = [], heroes = [], heroA = 0, swingT = 3.5, swingI = 0, frame = 0;
     const R = AoB.cosmetic;
+    const calm = () => !!AoB.Settings.get('reduceMotion');
+    const latest = () => { let best = null; for (let i = 1; i <= AoB.Save.SLOTS; i++) { const s = AoB.Save.summary(i); if (!s.loading && !s.empty && (!best || s.savedAt > best.savedAt)) best = s; } return best; };
+    // há algo gravado? (dá para saber antes de as regras do jogo carregarem: o menu não pula quando elas chegam)
+    const maybeSaved = () => { for (let i = 1; i <= AoB.Save.SLOTS; i++) if (AoB.Storage.get(AoB.Save.key(i))) return true; return false; };
+
+    /** O herói salvo mais recente, com o que está vestindo; sem save, dois gladiadores de exemplo frente a frente. */
+    function cast(best) {
+      const Rn = AoB.Render, D = AoB.Data, G = AoB.Game;
+      const puppet = (hr, equip, facing) => new Rn.Puppet({ look: hr.look, origin: hr.origin, style: hr.styleId, equip: Rn.equipLook(equip, hr.enchants, hr.runes), facing });
+      if (best) { const r = AoB.Save.read(best.slot); if (r.state) return [puppet(r.state.hero, r.state.hero.equipment, -1)]; }
+      return [['orc', 'colosso', 'm', 'w_axe_3', 'b_heavy_3', 11, 1], ['humano', 'danca', 'f', 'w_sword_3', 'b_medium_3', 5, -1]].map(([origin, styleId, sex, weapon, body, seed, facing]) => {
+        const hr = G.newHero({ name: 'Arena', origin, styleId, look: { sex }, seed }).hero, eq = Object.assign({}, hr.equipment);
+        if (D.item(weapon)) eq.weapon = weapon; if (D.item(body)) eq.body = body;
+        return puppet(hr, eq, facing);
+      });
+    }
+
+    function place() {
+      if (!L) return;
+      const solo = heroes.length === 1;
+      heroes.forEach((p, i) => { p._layer = null; p.scale = L.heroH / 140 * (solo ? 1 : 0.84); p.x = p.px = p.tx = L.cx + (solo ? 0 : (i ? 1 : -1) * L.heroH * 0.3); p.y = L.floorY; });
+    }
+
+    /** O corpo grande é o que mais custa na tela (no celular, 3 a 4 vezes o resto junto). Por isso ele vai para uma camada
+     *  própria, refeita 15×/s parado e 30×/s no golpe de treino, com os lutadores se revezando; o quadro só carimba a camada. */
+    function figure(c, p, i) {
+      const dpr = AoB.Engine.dpr, bw = L.heroH * 1.9, bh = L.heroH * 1.4, x0 = p.x - bw / 2, y0 = p.y - bh + L.heroH * 0.16;
+      const every = p.state === 'swing' ? 2 : 4;
+      if (!p._layer || frame % every === (i * 2) % every) {
+        const cv = p._layer || (p._layer = AoB.canvas(Math.round(bw * dpr), Math.round(bh * dpr))), q = cv.getContext('2d');
+        q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, cv.width, cv.height); q.setTransform(dpr, 0, 0, dpr, -x0 * dpr, -y0 * dpr);
+        p.draw(q, 1);
+      }
+      c.drawImage(p._layer, x0, y0, bw, bh);
+    }
 
     S.enter = function () {
       AoB.Input.setTouchLayout('none'); AoB.Music.play('title');
-      motes = Array.from({ length: 46 }, () => ({ x: R.float(0, 1), y: R.float(0.1, 0.95), z: R.float(0.3, 1), s: R.float(0.8, 2.4), ph: R.float(0, 6.28) }));
-      embers = Array.from({ length: 26 }, () => ({ x: R.pick([0.47, 0.94]), y: R.float(0.5, 0.9), v: R.float(0.02, 0.07), ph: R.float(0, 6.28) }));
-      menu = el('div', { class: 'title' });
-      const mark = el('div', { class: 'title__mark' }, el('div', { class: 'title__a' }, 'Arena'), el('div', { class: 'title__b' }, 'of Blades'), el('div', { class: 'title__rule' }, el('span'), el('em', null, 'Reborn')));
-      const cont = UI.btn('Continuar', { variant: 'primary', icon: 'sword', cls: 'title__cont', onClick: () => AoB.TitleUI.continueLatest() });
-      const contSub = el('small', { class: 'title__sub' }, 'carregando…'); cont.append(contSub);
-      const nw = UI.btn('Novo jogo', { variant: 'ghost', icon: 'plus', onClick: () => AoB.TitleUI.newGame() });
-      const ld = UI.btn('Carregar', { variant: 'ghost', icon: 'book', onClick: () => AoB.TitleUI.openSlots('load') });
+      motes = Array.from({ length: 40 }, () => ({ x: R.float(0, 1), y: R.float(0.1, 0.95), z: R.float(0.3, 1), s: R.float(0.8, 2.4), ph: R.float(0, 6.28) }));
+      embers = Array.from({ length: 28 }, (_, i) => ({ k: i % 2, v: R.float(0.12, 0.3), ph: R.float(0, 6.28), o: R.float(0, 1) }));
+      const item = (label, desc, o) => { const b = UI.btn(label, o); b.append(el('small', { class: 'title__desc' }, desc)); return b; };
+      const cont = UI.btn('Continuar', { variant: 'primary', icon: 'sword', cls: 'tm tm--hero title__cont', onClick: () => AoB.TitleUI.continueLatest() });
+      const who = el('small', { class: 'title__sub' }, 'carregando…'), where = el('small', { class: 'title__where' }, ' '); cont.append(who, where);
+      const nw = item('Novo jogo', 'Crie um novo gladiador', { variant: 'ghost', icon: 'plus', cls: 'tm', onClick: () => AoB.TitleUI.newGame() });
+      const ld = item('Carregar', 'Heróis salvos e cópias em arquivo', { variant: 'ghost', icon: 'book', cls: 'tm', onClick: () => AoB.TitleUI.openSlots('load') });
+      const tool = (label, icon, tip, onClick) => UI.btn(label, { variant: 'ghost', icon, iconSize: 16, tip, cls: 'title__tool', onClick });
       const tools = el('div', { class: 'title__tools' },
-        UI.iconBtn('gear', 'Configurações', () => AoB.SettingsUI.open(), { sfx: 'click' }),
-        UI.iconBtn('book', 'Guia do jogo', async () => { await AoB.TitleUI.gameReady(); AoB.Guide && AoB.Guide.open(); }),
-        UI.iconBtn('crown', 'Créditos', () => AoB.TitleUI.openCredits()));
+        tool('Opções', 'gear', 'Configurações', () => AoB.SettingsUI.open()),
+        tool('Guia', 'scroll', 'Guia do jogo', async () => { await AoB.TitleUI.gameReady(); AoB.Guide && AoB.Guide.open(); }),
+        tool('Créditos', 'crown', 'Créditos', () => AoB.TitleUI.openCredits()));
       const legacy = AoB.Save.legacyHeroes();
-      if (legacy.length) tools.append(UI.iconBtn('scroll', `Importar herói do jogo antigo (${legacy.length})`, () => AoB.TitleUI.openImport()));
-      const keys = el('div', { class: 'title__keys muted' }, 'Setas ou WASD navegam · Enter confirma · Esc volta');
-      menu.append(mark, el('div', { class: 'title__menu' }, cont, nw, ld, tools), keys);
-      doc.getElementById('hud').append(menu);
+      if (legacy.length) tools.append(tool('Antigo', 'refresh', `Importar herói do jogo antigo (${legacy.length})`, () => AoB.TitleUI.openImport()));
+      const mark = el('header', { class: 'title__mark' });
+      mark.innerHTML = emblem();
+      mark.append(el('h1', { class: 'title__word', 'aria-label': 'Arena of Blades Reborn' }, el('span', { class: 'title__a' }, 'Arena'), el('span', { class: 'title__b' }, 'of Blades'), el('span', { class: 'title__rule' }, el('i'), el('em', null, 'Reborn'), el('i'))));
+      cont.hidden = !maybeSaved();
+      menu = el('div', { class: 'title' }, mark, el('nav', { class: 'title__menu', 'aria-label': 'Menu principal' }, cont, nw, ld, tools));
+      [mark, cont, nw, ld, tools].forEach((n, i) => n.style.setProperty('--d', (i * 0.07).toFixed(2) + 's'));
+      const key = (k, what) => el('span', null, el('kbd', { class: 'keycap' }, k), what);
+      foot = el('div', { class: 'title__foot' }, el('div', { class: 'title__keys' }, key('↑ ↓', 'navegar'), key('Enter', 'escolher'), key('Esc', 'voltar')), el('div', { class: 'title__ver' }, 'Reborn · v' + AoB.VERSION));
+      doc.getElementById('hud').append(menu, foot);
       doc.getElementById('btn-pause').hidden = true;
-      requestAnimationFrame(() => menu.classList.add('is-in'));
-      // preenche o "Continuar" quando as regras terminarem de carregar
+      const first = cont.hidden ? nw : cont;
+      if (AoB.Input.mode !== 'touch') first.focus({ preventScroll: true });
+      heroes = []; heroA = 0;
+      // quando as regras terminam de carregar: preenche o "Continuar" e põe o herói na areia
       AoB.TitleUI.gameReady().then(() => {
         if (!menu || !menu.isConnected) return;
-        let best = null; for (let i = 1; i <= AoB.Save.SLOTS; i++) { const s = AoB.Save.summary(i); if (!s.loading && !s.empty && (!best || s.savedAt > best.savedAt)) best = s; }
-        if (best) contSub.textContent = `${best.name} · nível ${best.level}`;
-        else { cont.setAttribute('aria-disabled', 'true'); cont.dataset.why = 'Ainda não há herói salvo. Comece um novo jogo.'; contSub.textContent = 'nenhum herói'; nw.className = nw.className.replace('btn--ghost', 'btn--primary'); const f = nw; if (AoB.Input.mode !== 'touch') f.focus({ preventScroll: true }); }
-      }).catch(() => { contSub.textContent = 'falha ao carregar'; });
-      if (AoB.Input.mode !== 'touch') cont.focus({ preventScroll: true });
+        const best = latest();
+        if (best) {
+          const city = AoB.Data.cities[best.city];
+          cont.hidden = false; who.textContent = `${best.name} · nível ${best.level}`; where.textContent = `${city ? city.name + ' · ' : ''}dia ${best.day} · ${fmtTime(best.playSeconds)}`;
+        } else {
+          const had = doc.activeElement === cont; cont.hidden = true; nw.classList.remove('btn--ghost'); nw.classList.add('btn--primary', 'tm--hero');
+          if (had && AoB.Input.mode !== 'touch') nw.focus({ preventScroll: true });
+        }
+        heroes = cast(best); place();
+      }).catch(() => { who.textContent = 'falha ao carregar'; });
     };
-    S.exit = function () { if (menu) { menu.remove(); menu = null; } };
+    S.exit = function () { if (menu) { menu.remove(); menu = null; } if (foot) { foot.remove(); foot = null; } heroes = []; };
 
-    // ---------- fundo estático (céu, sol, coliseu, areia) numa tela fora da vista ----------
+    // ---------- fundo (pintado uma vez numa tela fora da vista) ----------
     function buildStatic() {
       const dpr = AoB.Engine.dpr, c = static_ || AoB.canvas(1, 1); static_ = c; c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (AoB.Gfx) AoB.Gfx.probe('título', c, 2, 2);
-      const hz = h * 0.66;
-      let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, '#1d1a38'); gr.addColorStop(0.38, '#5a3a52'); gr.addColorStop(0.7, '#c9703c'); gr.addColorStop(1, '#f2b25a');
-      x.fillStyle = gr; x.fillRect(0, 0, w, hz + 2);
-      // sol baixo
-      const sx = w * 0.7, sy = hz * 0.8, sr = Math.min(w, h) * 0.12;
-      gr = x.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * 5); gr.addColorStop(0, 'rgba(255,236,170,.95)'); gr.addColorStop(0.12, 'rgba(255,196,110,.55)'); gr.addColorStop(1, 'rgba(255,150,70,0)');
-      x.fillStyle = gr; x.fillRect(0, 0, w, hz);
-      x.fillStyle = '#fff1c4'; x.beginPath(); x.arc(sx, sy, sr, 0, 6.283); x.fill();
-      // nuvens finas e suaves
-      for (let i = 0; i < 5; i++) { const cy = hz * (0.16 + i * 0.12), cw = w * (0.35 + (i % 3) * 0.12), cx = ((i * 0.41) % 1) * w; x.save(); x.translate(cx, cy); x.scale(1, 0.05); const cg = x.createRadialGradient(0, 0, 0, 0, 0, cw * 0.5); cg.addColorStop(0, 'rgba(255,170,120,.28)'); cg.addColorStop(1, 'rgba(255,170,120,0)'); x.fillStyle = cg; x.fillRect(-cw, -cw, cw * 2, cw * 2); x.restore(); }
-      // coliseu: três camadas de arcos recortados (evenodd) — o céu aparece por dentro dos arcos
-      const tiers = [{ y: hz - h * 0.42, ht: h * 0.12, n: 18, c0: '#3a2230', c1: '#26151f' }, { y: hz - h * 0.30, ht: h * 0.14, n: 16, c0: '#4b2c35', c1: '#2d1a22' }, { y: hz - h * 0.16, ht: h * 0.16, n: 14, c0: '#5e3a3a', c1: '#33201f' }];
-      for (const T of tiers) {
-        x.fillStyle = '#12090a'; x.fillRect(0, T.y, w, T.ht);                       // interior escuro
-        const aw = w / T.n, p = new Path2D(); p.rect(0, T.y, w, T.ht);
-        for (let i = 0; i < T.n; i++) { const ax = i * aw + aw * 0.16, bw = aw * 0.68, r = bw / 2; p.moveTo(ax, T.y + T.ht); p.lineTo(ax, T.y + T.ht * 0.46); p.arc(ax + r, T.y + T.ht * 0.46, r, Math.PI, 0); p.lineTo(ax + bw, T.y + T.ht); p.closePath(); }
-        const lg = x.createLinearGradient(0, T.y, 0, T.y + T.ht); lg.addColorStop(0, T.c0); lg.addColorStop(1, T.c1); x.fillStyle = lg; x.fill(p, 'evenodd');
-        x.fillStyle = 'rgba(255,190,120,.35)'; x.fillRect(0, T.y, w, 2);                // cornija iluminada
-      }
-      x.fillStyle = '#3b2430'; x.fillRect(0, hz - h * 0.04, w, h * 0.04);             // muro do pódio
-      x.fillStyle = 'rgba(255,190,120,.4)'; x.fillRect(0, hz - h * 0.04, w, 2);
-      // areia
-      gr = x.createLinearGradient(0, hz, 0, h); gr.addColorStop(0, '#b98a52'); gr.addColorStop(0.5, '#8c6438'); gr.addColorStop(1, '#4a3320'); x.fillStyle = gr; x.fillRect(0, hz, w, h - hz);
-      x.strokeStyle = 'rgba(255,225,170,.09)'; x.lineWidth = 1; for (let i = 0; i < 26; i++) { const yy = hz + (h - hz) * Math.pow(i / 26, 1.7); x.beginPath(); x.moveTo(0, yy); x.lineTo(w, yy); x.stroke(); }
-      // reflexo do sol na areia
-      gr = x.createRadialGradient(sx, hz, 0, sx, hz, w * 0.4); gr.addColorStop(0, 'rgba(255,214,140,.45)'); gr.addColorStop(1, 'rgba(255,214,140,0)'); x.save(); x.scale(1, 0.28); x.translate(0, hz / 0.28 - hz); x.fillStyle = gr; x.fillRect(0, hz / 0.28 - hz * 0.0, w, h); x.restore();
-      // vinheta
-      gr = x.createRadialGradient(w * 0.55, h * 0.5, Math.min(w, h) * 0.35, w * 0.55, h * 0.5, Math.max(w, h) * 0.85); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(8,4,3,.72)'); x.fillStyle = gr; x.fillRect(0, 0, w, h);
-      S._hz = hz; S._sun = { x: sx, y: sy, r: sr };
+      L = AoB.TitleArt.paint(x, w, h); place();
     }
     S.resize = function (W, H) { w = W; h = H; buildStatic(); };
-    S.gfxReset = function () { if (static_) { static_ = null; buildStatic(); } };   // tela nova: a antiga pode ter perdido o contexto       // fundo guardado em canvas: repinta se o contexto gráfico cair
+    S.gfxReset = function () { for (const p of heroes) p._layer = null; if (static_) { static_ = null; buildStatic(); } };   // tela nova: a antiga pode ter perdido o contexto
     if (AoB.Gfx) AoB.Gfx.track(S);
 
-    // silhueta de gladiador: peças simples, contra o sol (sombra pura + fio de luz bronze na lâmina)
-    function figure(c, px, py, s, dir, ph) {
-      const br = Math.sin(t * 1.7 + ph) * 0.8 * s;
-      c.save(); c.translate(px, py); c.scale(dir, 1); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#0a0605'; c.fillStyle = '#0a0605';
-      c.lineWidth = 9 * s; c.beginPath(); c.moveTo(-3 * s, -34 * s); c.lineTo(-13 * s, -2 * s); c.moveTo(3 * s, -34 * s); c.lineTo(17 * s, -2 * s); c.stroke();        // pernas
-      c.lineWidth = 15 * s; c.beginPath(); c.moveTo(0, -35 * s); c.lineTo(2 * s, -62 * s + br); c.stroke();                                              // tronco
-      c.fillStyle = '#0a0605'; c.beginPath(); c.arc(3 * s, -73 * s + br, 7.5 * s, 0, 6.283); c.fill();                                                  // cabeça
-      c.lineWidth = 3 * s; c.beginPath(); c.moveTo(-3 * s, -80 * s + br); c.quadraticCurveTo(-9 * s, -92 * s + br, -17 * s, -84 * s + br); c.stroke();      // crista do elmo
-      c.lineWidth = 7 * s; c.beginPath(); c.moveTo(2 * s, -60 * s + br); c.lineTo(22 * s, -56 * s + br); c.lineTo(38 * s, -66 * s + br); c.stroke();          // braço da espada
-      c.lineWidth = 3.2 * s; c.beginPath(); c.moveTo(38 * s, -66 * s + br); c.lineTo(72 * s, -96 * s + br); c.stroke();                                   // lâmina
-      c.strokeStyle = 'rgba(243,213,148,.8)'; c.lineWidth = 1 * s; c.beginPath(); c.moveTo(39 * s, -68 * s + br); c.lineTo(72 * s, -97 * s + br); c.stroke();
-      c.fillStyle = '#0a0605'; c.beginPath(); c.arc(-9 * s, -52 * s + br, 14 * s, 0, 6.283); c.fill();                                                    // escudo
-      c.strokeStyle = 'rgba(224,180,92,.45)'; c.lineWidth = 1.4 * s; c.beginPath(); c.arc(-9 * s, -52 * s + br, 13 * s, -2.4, 0.4); c.stroke();
-      c.restore();
-    }
-    function torch(c, x, y, s) {
-      c.fillStyle = '#120a08'; c.fillRect(x - 7 * s, y - 120 * s, 14 * s, 120 * s); c.fillRect(x - 13 * s, y - 126 * s, 26 * s, 10 * s);
-      const fl = 1 + Math.sin(t * 11 + x) * 0.12 + Math.sin(t * 17 + x * 2) * 0.08;
-      const gl = c.createRadialGradient(x, y - 148 * s, 2, x, y - 148 * s, 90 * s * fl); gl.addColorStop(0, 'rgba(255,200,110,.55)'); gl.addColorStop(1, 'rgba(255,140,50,0)');
-      c.fillStyle = gl; c.fillRect(x - 100 * s, y - 250 * s, 200 * s, 200 * s);
-      for (const [r, col] of [[1, '#e0682a'], [0.72, '#f6a53a'], [0.4, '#fff0b0']]) { c.fillStyle = col; c.beginPath(); c.moveTo(x - 9 * s * r, y - 128 * s); c.quadraticCurveTo(x - 12 * s * r * fl, y - 150 * s, x + Math.sin(t * 9 + x) * 3 * s, y - 176 * s * (0.8 + 0.2 * r) * fl); c.quadraticCurveTo(x + 12 * s * r * fl, y - 150 * s, x + 9 * s * r, y - 128 * s); c.fill(); }
-    }
-
-    S.update = function (dt) { t += dt; sway = Math.sin(t * 0.22) * 6; };
-    S.draw = function (c, alpha, W, H) {
+    S.update = function (dt) {
+      t += dt;
+      // setas/WASD/direcional andam pelos itens (o kit só navega dentro de janelas; no título não há nenhuma)
+      const In = AoB.Input;
+      if (menu && !UI.stack.length) {
+        for (const [a, dx, dy] of [['left', -1, 0], ['right', 1, 0], ['up', 0, -1], ['down', 0, 1]]) if (In.pressedAlways(a)) UI._moveFocus(menu, dx, dy);
+        if (In.mode === 'pad' && In.pressedAlways('confirm') && menu.contains(doc.activeElement)) doc.activeElement.click();
+      }
+      if (!heroes.length) return;
+      heroA = Math.min(1, heroA + dt * 1.8);
+      // de tempos em tempos um golpe de treino, para a figura não ficar parada
+      if ((swingT -= dt) <= 0 && !calm()) { const p = heroes[swingI++ % heroes.length]; p.attack(p.nextSwing(false), { speed: 0.8 }); swingT = 5 + R.float(0, 3); }
+      for (const p of heroes) p.update(dt);
+    };
+    S.draw = function (c, _alpha, W, H) {
       if (!static_) buildStatic();
-      const hz = S._hz, sc = Math.min(W / 960, H / 540) * 1.15;
+      const A = AoB.TitleArt, still = calm(), tm = still ? 0 : t;
       c.drawImage(static_, 0, 0, W, H);
-      // pulso do sol
-      const pu = 0.85 + Math.sin(t * 0.7) * 0.15, sn = S._sun; const gr = c.createRadialGradient(sn.x, sn.y, 0, sn.x, sn.y, sn.r * 4.5); gr.addColorStop(0, `rgba(255,230,160,${0.28 * pu})`); gr.addColorStop(1, 'rgba(255,200,120,0)');
-      c.globalCompositeOperation = 'lighter'; c.fillStyle = gr; c.fillRect(sn.x - sn.r * 5, sn.y - sn.r * 5, sn.r * 10, sn.r * 10); c.globalCompositeOperation = 'source-over';
-      // figuras de frente uma para a outra, com sombra longa pela areia
-      const fy = hz + (H - hz) * 0.5, fx = W * 0.66;
-      c.fillStyle = 'rgba(20,10,6,.35)'; c.beginPath(); c.ellipse(fx - 80 * sc, fy + 3 * sc, 150 * sc, 8 * sc, 0, 0, 6.283); c.fill();
-      figure(c, fx - 85 * sc + sway * 0.4, fy, 1.5 * sc, 1, 0); figure(c, fx + 70 * sc - sway * 0.4, fy + 6 * sc, 1.6 * sc, -1, 2.1);
-      torch(c, W * 0.47, H * 0.9, sc * 1.1); torch(c, W * 0.94, H * 0.96, sc * 1.3);
-      // poeira e brasas
-      c.fillStyle = 'rgba(255,225,170,.5)'; for (const m of motes) { const px = ((m.x + t * 0.006 * m.z + Math.sin(t * 0.4 + m.ph) * 0.01) % 1) * W, py = (m.y + Math.sin(t * 0.3 + m.ph) * 0.015) * H; c.globalAlpha = 0.15 + 0.35 * m.z * (0.6 + 0.4 * Math.sin(t + m.ph)); c.fillRect(px, py, m.s, m.s); }
-      c.globalAlpha = 1; c.globalCompositeOperation = 'lighter';
-      for (const e of embers) { const yy = ((e.y - t * e.v) % 1 + 1) % 1; const px = e.x * W + Math.sin(t * 1.3 + e.ph) * 14 * sc; c.fillStyle = `rgba(255,${150 + (e.ph * 20 | 0)},60,${0.8 * (1 - yy)})`; c.fillRect(px, (0.35 + yy * 0.6) * H, 2, 2); }
-      c.globalCompositeOperation = 'source-over';
+      if (!still) A.birds(c, L, t);
+      L.banners.forEach((b, i) => A.banner(c, b, tm, i * 2.4));
+      L.braziers.forEach((b, i) => A.flame(c, b, t, i * 2.7));
+      if (heroes.length) { frame++; c.globalAlpha = heroA; heroes.forEach((p, i) => figure(c, p, i)); c.globalAlpha = 1; }
+      // poeira no ar e brasas subindo dos braseiros
+      c.fillStyle = '#ffe1aa'; for (const m of motes) { const px = ((m.x + tm * 0.006 * m.z + Math.sin(tm * 0.4 + m.ph) * 0.01) % 1) * W, py = (m.y + Math.sin(tm * 0.3 + m.ph) * 0.015) * H; c.globalAlpha = 0.1 + 0.28 * m.z * (0.6 + 0.4 * Math.sin(tm + m.ph)); c.fillRect(px, py, m.s, m.s); }
+      c.globalCompositeOperation = 'lighter'; c.fillStyle = '#ff9a3c';
+      for (const e of embers) { const b = L.braziers[e.k], p = (t * e.v + e.o) % 1; c.globalAlpha = 0.85 * (1 - p); c.fillRect(b.x + Math.sin(t * 1.3 + e.ph) * 24 * b.s * (0.3 + p), b.y - (135 + p * 210) * b.s, 2.2, 2.2); }
+      c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
     };
     return S;
   };
 
   // estilos próprios do título (kit compartilhado fica em style.css)
   const st = el('style', null, `
-  .title { position: absolute; left: max(var(--gutter), 5vw); top: 50%; transform: translate(-30px, -50%); opacity: 0; width: min(21rem, 46vw); display: flex; flex-direction: column; gap: 1.6rem; pointer-events: none; transition: transform .7s var(--ease-out), opacity .6s; }
-  .title.is-in { transform: translateY(-50%); opacity: 1; } .title > * { pointer-events: auto; }
-  .title__mark { text-align: left; filter: drop-shadow(0 4px 0 rgba(0,0,0,.6)) drop-shadow(0 0 28px rgba(224,180,92,.25)); }
-  .title__a, .title__b { font-family: var(--font-title); font-weight: 700; text-transform: uppercase; line-height: .95; background: linear-gradient(180deg, #fff2c8 8%, #e0b45c 52%, #8c5e22 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .title__a { font-size: clamp(2.6rem, 9vw, 5rem); letter-spacing: .1em; } .title__b { font-size: clamp(1.2rem, 4vw, 2.1rem); letter-spacing: .34em; padding-left: .2em; margin-top: .15rem; }
-  .title__rule { display: flex; align-items: center; gap: .8rem; margin-top: .6rem; } .title__rule span { flex: 1; height: 1px; background: linear-gradient(90deg, var(--bronze-3), transparent); }
-  .title__rule em { font: 600 .8rem var(--font-title); letter-spacing: .5em; text-transform: uppercase; color: var(--marble); font-style: normal; text-shadow: 0 1px 3px #000; }
-  .title__menu { display: flex; flex-direction: column; gap: .7rem; }
-  .title__menu > .btn { justify-content: flex-start; padding-left: 1.1rem; }
-  .title__cont { flex-wrap: wrap; row-gap: 0; } .title__sub { flex-basis: 100%; margin: -.1rem 0 0 calc(18px + .5em); font: 500 .8rem var(--font-body); letter-spacing: .02em; text-transform: none; opacity: .85; }
-  .title__tools { display: flex; gap: .5rem; margin-top: .2rem; } .title__keys { font-size: .8rem; letter-spacing: .04em; }
+  .title { position: absolute; left: max(var(--gutter), 4.5vw); top: 50%; transform: translateY(-50%); width: min(25rem, 44vw); display: flex; flex-direction: column; gap: 1.5rem; pointer-events: none; }
+  .title > * { pointer-events: auto; }
+  .title__mark, .title__menu > * { animation: title-in .55s var(--ease-out) both; animation-delay: var(--d); }
+  @keyframes title-in { from { opacity: 0; translate: -22px 0; } to { opacity: 1; translate: 0 0; } }
+  .title__mark { display: flex; align-items: center; gap: .9rem; margin: 0; }
+  .title__emblem { flex: none; width: min(6.4rem, 8vw, 17vh); height: auto; filter: drop-shadow(0 4px 5px rgba(0,0,0,.65)) drop-shadow(0 0 18px rgba(224,180,92,.22)); }
+  .title__word { margin: 0; display: flex; flex-direction: column; min-width: 0; font: inherit; }
+  .title__a, .title__b { font-family: var(--font-title); font-weight: 700; text-transform: uppercase; white-space: nowrap; background: linear-gradient(180deg, #fff6da 6%, #efca78 48%, #a66c27 74%, #e9bf6a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 3px 0 rgba(0,0,0,.75)); }
+  .title__a { font-size: min(4.3rem, 5.6vw, 12vh); line-height: .98; letter-spacing: .09em; }
+  .title__b { font-size: min(1.85rem, 2.45vw, 5.2vh); line-height: 1.1; letter-spacing: .3em; }
+  .title__rule { display: flex; align-items: center; gap: .7rem; margin-top: .4rem; } .title__rule i { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--bronze-3)); } .title__rule i:last-child { transform: scaleX(-1); }
+  .title__rule em { font: 600 .74rem var(--font-title); letter-spacing: .55em; padding-left: .55em; text-transform: uppercase; color: var(--marble); font-style: normal; text-shadow: 0 1px 3px #000; }
+  .title__menu { display: flex; flex-direction: column; gap: .55rem; }
+  .title .btn.tm { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 1rem; align-items: center; justify-content: stretch; column-gap: .7rem; row-gap: 0; align-content: center; width: 100%; min-height: 3.3rem; padding: .45rem .8rem .45rem .7rem; text-align: left; text-shadow: none; color: var(--marble); border-radius: 4px;
+    background: linear-gradient(90deg, rgba(22,13,14,.9), rgba(22,13,14,.56)); border: 1px solid rgba(224,180,92,.24); border-left: 3px solid rgba(224,180,92,.55); box-shadow: 0 6px 16px rgba(0,0,0,.35); transition: transform .18s var(--ease-out), background-color .18s, border-color .18s, box-shadow .18s, filter .18s; }
+  .title .btn.tm[hidden] { display: none; }
+  .title .btn.tm > .btn__ico { grid-column: 1; grid-row: 1 / span 2; justify-self: center; width: 1.35rem; height: 1.35rem; color: var(--bronze-4); }
+  .title .btn.tm > .btn__label { grid-column: 2; font-size: 1rem; letter-spacing: .1em; line-height: 1.25; }
+  .title .btn.tm > small { grid-column: 2; font: 500 .8rem var(--font-body); letter-spacing: .01em; text-transform: none; line-height: 1.25; color: var(--marble-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title .btn.tm::after { content: '›'; grid-column: 3; grid-row: 1 / span 2; justify-self: end; font: 400 1.6rem var(--font-body); color: var(--bronze-4); opacity: 0; transform: translateX(-8px); transition: opacity .18s, transform .18s var(--ease-out); }
+  .title .btn.tm:hover, .title .btn.tm:focus-visible { transform: translateX(8px); background: linear-gradient(90deg, rgba(116,76,32,.95), rgba(44,26,20,.66)); border-color: rgba(243,213,148,.7); border-left-color: var(--bronze-4); box-shadow: 0 0 24px rgba(224,180,92,.28), 0 8px 18px rgba(0,0,0,.45); outline: none; }
+  .title .btn.tm:hover::after, .title .btn.tm:focus-visible::after { opacity: 1; transform: none; }
+  .title .btn.tm:active { transform: translateX(8px) scale(.985); }
+  .title .btn.tm.tm--hero { min-height: 4.7rem; color: #1d1209; background: linear-gradient(100deg, #f4d590, #d9a452 55%, #a8722f); border-color: #f8e0a8; border-left-color: #fff3d0; }
+  .title .btn.tm.tm--hero > .btn__ico { color: #2d1a0b; width: 1.6rem; height: 1.6rem; grid-row: 1 / span 3; }
+  .title .btn.tm.tm--hero > .btn__label { font-size: 1.18rem; }
+  .title .btn.tm.tm--hero > small { color: #2f1d0d; } .title .btn.tm.tm--hero > .title__where { color: #4a3016; font-size: .76rem; }
+  .title .btn.tm.tm--hero::after { color: #2d1a0b; grid-row: 1 / span 3; opacity: .7; transform: none; }
+  .title .btn.tm.tm--hero:hover, .title .btn.tm.tm--hero:focus-visible { filter: brightness(1.09); background: linear-gradient(100deg, #f4d590, #d9a452 55%, #a8722f); border-color: #fff3d0; box-shadow: 0 0 30px rgba(243,213,148,.5), 0 8px 18px rgba(0,0,0,.45); }
+  .title__tools { display: flex; gap: .45rem; margin-top: .3rem; }
+  .title .btn.title__tool { flex: 1; min-width: 0; min-height: 2.5rem; padding: .3rem .4rem; gap: .4rem; font-size: .72rem; letter-spacing: .08em; border-radius: 4px; color: var(--marble-dim); background: rgba(22,13,14,.74); border: 1px solid rgba(224,180,92,.22); box-shadow: none; }
+  .title .btn.title__tool:hover, .title .btn.title__tool:focus-visible { color: var(--marble); background: rgba(104,68,30,.85); border-color: var(--bronze-4); transform: translateY(-2px); outline: none; }
+  .title__foot { position: absolute; left: max(var(--gutter), 4.5vw); right: var(--gutter); bottom: max(10px, env(safe-area-inset-bottom)); display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-size: .8rem; letter-spacing: .03em; color: var(--marble-dim); text-shadow: 0 1px 3px #000; pointer-events: none; }
+  .title__keys { display: flex; gap: 1.1rem; } .title__keys span { display: inline-flex; align-items: center; gap: .4rem; } .title__ver { margin-left: auto; }
   body[data-input='touch'] .title__keys { display: none; }
   .slot--empty { border-style: dashed; } .slot .btn--icon { min-height: 2.2rem; min-width: 2.2rem; }
-  .btn--primary .title__sub, .btn--primary small { color: inherit; }
-  body.compact .title { gap: .9rem; width: min(19rem, 44vw); } body.compact .title__a { font-size: clamp(2rem, 8vw, 3.2rem); } body.compact .title__menu { gap: .5rem; } body.compact .title__rule { margin-top: .3rem; }
-  body.compact .title__menu .btn { min-height: 2.35rem; } body.compact .title__keys { display: none; }
-  @media (max-width: 640px) { .title { width: 52vw; } }
+  body.compact .title { gap: .6rem; width: min(21rem, 46vw); left: max(var(--gutter), 3vw); }
+  body.compact .title__mark { gap: .6rem; } body.compact .title__rule { margin-top: .1rem; }
+  body.compact .title__menu { gap: .38rem; } body.compact .title__tools { margin-top: .05rem; }
+  body.compact .title .btn.tm { min-height: 2.6rem; padding-top: .2rem; padding-bottom: .2rem; }
+  body.compact .title .btn.tm > .btn__ico { grid-row: 1; } body.compact .title .btn.tm::after { grid-row: 1; }
+  body.compact .title .btn.tm > .title__desc { display: none; }
+  body.compact .title .btn.tm.tm--hero { min-height: 3.7rem; } body.compact .title .btn.tm.tm--hero > .btn__ico, body.compact .title .btn.tm.tm--hero::after { grid-row: 1 / span 3; }
+  body.compact .title .btn.tm > small { font-size: .74rem; }
+  body.compact .title .btn.title__tool { min-height: 2.3rem; }
+  body.compact .title__foot { display: none; }
+  .reduce-motion .title__mark, .reduce-motion .title__menu > * { animation: none; }
   `); doc.head.append(st);
 })(typeof window !== 'undefined' ? window : globalThis);
