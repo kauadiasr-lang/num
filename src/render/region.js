@@ -287,7 +287,11 @@
       let o = this._canvas(1400, BASE + 4); paintFar(o.x, 1400, this.P, this.land, this._rng('far'), this.id); this.far = { cv: o.cv, tw: 1400, top: this._top(o, BASE + 4, 'far') };
       o = this._canvas(1200, BASE + 4); paintMid(o.x, 1200, this.P, this.id, this._rng('mid')); this.mid = { cv: o.cv, tw: 1200, top: this._top(o, BASE + 4, 'mid') };
       o = this._canvas(840, H0 - BASE); o.x.translate(0, -BASE); paintGround(o.x, 840, this.P, this.id, this._rng('ground')); this.ground = { cv: o.cv, tw: 840 };
-      const S = R.RegionScape; this.haze = null; this.front = null;
+      const S = R.RegionScape; this.haze = null; this.front = null; this.vista = this.mid0 = this.cap = null;
+      const V = S && S.VISTA && S.VISTA[this.id], C = S && S.CAP && S.CAP[this.id];       // a vista da chegada e a ponta da esquerda (só quem tem: src/render/mascaras.js)
+      if (V) { o = this._canvas(V.w, V.h); o.x.translate(V.w / 2, V.h); V.paint(o.x, this.P, this._rng('vista')); this.vista = { cv: o.cv, V };
+        o = this._canvas(1200, BASE + 4); V.mid0(o.x, 1200, this.P, this._rng('mid')); this.mid0 = o.cv; }
+      if (C) { o = this._canvas(C.w, C.h); o.x.translate(C.ax, C.h - 18); C.paint(o.x, this.P); this.cap = { cv: o.cv, C }; }
       if (S && S.HAZE[this.id]) { o = this._canvas(1600, BASE + 4); S.HAZE[this.id](o.x, 1600, this.P, this._rng('haze')); this.haze = { cv: o.cv, tw: 1600, top: this._top(o, BASE + 4, 'haze') }; }
       if (S) { o = this._canvas(1400, S.FRONT_H); o.x.translate(0, -(H0 - S.FRONT_H)); S.paintFront(o.x, 1400, this.P, this.id, this._rng('front')); this.front = { cv: o.cv, tw: 1400 }; }
     }
@@ -336,6 +340,15 @@
     /** Sons que a vida do lugar pediu neste quadro: [{ ev, o }] para AoB.Audio.play (a cena toca). */
     sounds() { return this.life && this.life.out.length ? this.life.sounds() : NONE; }
     _stamp(c, key, x, y) { const C = this.caches[key]; if (C) c.drawImage(C.cv, x - C.ax, y - C.ay, C.wu, C.hu); }
+    /** Onde o meio da vista da chegada está na tela, em unidades a partir da beira esquerda. */
+    _vistaX(camX) { const V = this.vista.V; return V.at * this.viewW - (camX - this.viewW / 2) * V.par; }
+    _vista(c, camX, live) {
+      const { cv, V } = this.vista, k = this.k, mid = this._vistaX(camX), x = (mid - V.w / 2) * k;
+      if (x > this.w || x + V.w * k < 0) return;
+      c.drawImage(cv, x, (BASE - V.h) * k, V.w * k, V.h * k);
+      // o que se mexe na vista (cachoeira, lanternas subindo): unidades da vista, (0,0) = meio da base
+      if (live && V.live) { c.save(); c.translate(mid * k, BASE * k); c.scale(k, k); V.live(c, this.t, this.light); c.restore(); }
+    }
 
     drawBack(c, camX) {
       const w = this.w, h = this.h, k = this.k, t = this.t, L = this.light;
@@ -343,13 +356,15 @@
       c.drawImage(this.sky, 0, 0, w, h * BASE / H0 + 2 / (this.dpr || 1));
       if (!this.R.moon) this.wx.drawSky(c, w, h, h * BASE / H0, k);
       // só a parte com tinta de cada camada (T.top: ver _top)
-      const layer = (T, par) => { const top = T.top || 0, hu = BASE + 4 - top; if (hu <= 0) return; const tw = T.tw * k, sy = top / (BASE + 4) * T.cv.height; let x0 = ((-camX * par * k) % tw + tw) % tw - tw;
+      // first: um primeiro ladrilho diferente dos outros (a chegada não tem nada alto na frente da vista)
+      const layer = (T, par, first) => { const top = T.top || 0, hu = BASE + 4 - top; if (hu <= 0) return; const tw = T.tw * k, sy = top / (BASE + 4) * T.cv.height; let x0 = ((-camX * par * k) % tw + tw) % tw - tw;
+        if (first) { const s = -camX * par * k; if (s + tw > 0) AoB.stampRow(c, first, sy, s, s + 1, tw, top * k, hu * k, this.dpr); x0 = s + tw * Math.max(1, Math.floor(-s / tw)); }
         AoB.stampRow(c, T.cv, sy, x0, w, tw, top * k, hu * k, this.dpr); };
       this.camX = camX; this.viewW = w / k;
       const calm = AoB.Settings && AoB.Settings.get('reduceMotion'), life = calm ? null : this.life;
       // a névoa some no céu da noite (pintada com a cor do dia; sem isso viraria uma faixa clara no escuro)
       if (this.haze) { c.globalAlpha = 1 - L.night * 0.55; layer(this.haze, 0.1); c.globalAlpha = 1; }
-      layer(this.far, 0.2); layer(this.mid, 0.5);
+      layer(this.far, 0.2); if (this.vista) this._vista(c, camX, !calm); layer(this.mid, 0.5, this.mid0);
       if (life) life.foam(c, camX, k, w, t);
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k);
       const vl = camX - w / k / 2 - 10, vr = camX + w / k / 2 + 10;
@@ -359,7 +374,8 @@
       // as duas pontas fecham de verdade (mato, rocha ou água — a cor do fundo do meio, escurecida)
       // (um degradê de 120 unidades, não uma faixa chapada: a ponta escurece como mata fechada em vez de parecer tela cortada)
       const endC = sh(this.P.mid, -0.45), ev = rgb(endC), ea = a => `rgba(${ev[0] | 0},${ev[1] | 0},${ev[2] | 0},${a})`;
-      if (vl < 120) { const gr = c.createLinearGradient(0, 0, 120, 0); gr.addColorStop(0, endC); gr.addColorStop(0.35, ea(0.85)); gr.addColorStop(1, ea(0)); c.fillStyle = endC; if (vl < 0) c.fillRect(vl - 10, 0, -vl + 10 + 1 / (k * this.dpr), H0); c.fillStyle = gr; c.fillRect(0, 0, 120, H0); }
+      if (this.cap) { const C = this.cap.C; if (vl < C.w - C.ax) c.drawImage(this.cap.cv, -C.ax, BASE + 18 - C.h, C.w, C.h); }
+      else if (vl < 120) { const gr = c.createLinearGradient(0, 0, 120, 0); gr.addColorStop(0, endC); gr.addColorStop(0.35, ea(0.85)); gr.addColorStop(1, ea(0)); c.fillStyle = endC; if (vl < 0) c.fillRect(vl - 10, 0, -vl + 10 + 1 / (k * this.dpr), H0); c.fillStyle = gr; c.fillRect(0, 0, 120, H0); }
       if (vr > this.W - 120) { const gr = c.createLinearGradient(this.W, 0, this.W - 120, 0); gr.addColorStop(0, endC); gr.addColorStop(0.35, ea(0.85)); gr.addColorStop(1, ea(0)); c.fillStyle = endC; if (vr > this.W) c.fillRect(this.W - 1 / (k * this.dpr), 0, vr - this.W + 10, H0); c.fillStyle = gr; c.fillRect(this.W - 120, 0, 120, H0); }
       // a maré (Recife): água rasa cobrindo o chão; sobe e desce com a hora (a cena conta 0 = baixa, 1 = alta)
       if (this.id === 'recife' && this.tide > 0.02) { c.fillStyle = `rgba(40,110,150,${(0.25 + this.tide * 0.45).toFixed(3)})`; const top = BASE + 90 - this.tide * 70; c.fillRect(vl, top, vr - vl, H0 - top); c.strokeStyle = 'rgba(230,245,255,.5)'; c.lineWidth = 2; c.beginPath(); for (let x = Math.floor(vl / 60) * 60; x < vr; x += 60) { c.moveTo(x, top + Math.sin(t * 1.4 + x * 0.05) * 3); c.lineTo(x + 34, top + Math.sin(t * 1.4 + x * 0.05 + 1) * 3); } c.stroke(); }
@@ -441,6 +457,8 @@
       // brilhos por cima da escuridão
       c.save(); c.translate(w / 2 - camX * k, 0); c.scale(k, k); c.globalCompositeOperation = 'lighter';
       const glow = (img, x, y, r, a) => { if (a <= 0.01 || x + r < vl || x - r > vr) return; c.globalAlpha = Math.min(1, a); c.drawImage(img, x - r, y - r, r * 2, r * 2); };
+      // as janelas da montanha da chegada acendem de noite (andam junto com a vista)
+      if (this.vista && L.night > 0.25) { const mid = camX - w / k / 2 + this._vistaX(camX); for (const [lx, ly] of this.vista.V.lights) glow(this.glow, mid + lx, BASE + ly, 17, L.night * 0.6); }
       for (const p of this.R.places) {
         if (p.x < vl - 200 || p.x > vr + 200) continue;
         if (p.art === 'brazier') glow(this.glow, p.x, BASE - 80, 90 + Math.sin(t * 11 + p.x) * 6, 0.35 + L.night * 0.4);

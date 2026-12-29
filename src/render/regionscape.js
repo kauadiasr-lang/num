@@ -89,21 +89,6 @@
 
   // ---------- meio: arquitetura própria (substitui a fileira genérica) e o que fica antes/depois do fundo de cada lugar ----------
   const MID = {
-    // Vila das Máscaras: casas caiadas de telhado de telha, janelas coloridas, algumas com máscara pintada na fachada; uma cúpula
-    mascaras(c, tw, P, r) {
-      for (let x = 30; x < tw; x += 120 + r() * 70) {
-        const w = 80 + r() * 50, hh = 100 + r() * 70, wall = mixc('#efe4d2', P.mid, 0.28 + r() * 0.14), y = BASE;
-        box(c, x - w / 2, y - hh, w, hh, wall, 2); c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(x + w * 0.1, y - hh, w * 0.4, hh);
-        const kind = r();
-        if (kind < 0.18) { c.beginPath(); c.arc(x, y - hh, w * 0.32, Math.PI, 0); ink(c, mixc('#5a8ab8', P.mid, 0.3), 2); }
-        else if (kind < 0.55) roof(c, x, y - hh, w, 30, mixc('#c0603a', P.mid, 0.3));
-        else { box(c, x - w / 2 - 4, y - hh - 8, w + 8, 8, mixc('#d8c8b0', P.mid, 0.3), 2); }
-        const sc = ['#3a7ab8', '#d0507a', '#4a9a6a', '#e0a83a'][Math.floor(r() * 4)], rows = hh > 140 ? 2 : 1;
-        for (let j = 0; j < rows; j++) for (const s of [-1, 1]) { const wx = x + s * w * 0.24 - 8, wy = y - hh + 22 + j * 50; box(c, wx, wy, 16, 20, '#2a2430', 1.6); c.fillStyle = mixc(sc, P.mid, 0.25); c.fillRect(wx - 6, wy, 5, 20); c.fillRect(wx + 17, wy, 5, 20); }
-        if (r() < 0.3) { const my = y - hh * 0.42; c.beginPath(); c.ellipse(x, my, 13, 12, 0, 0, TAU); ink(c, mixc(['#e07a3a', '#3a3a52', '#b03a2a', '#ece2c8'][Math.floor(r() * 4)], P.mid, 0.2), 1.6); c.fillStyle = '#120c0a'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(x + s * 5, my - 2, 3, 2.4, 0, 0, TAU); c.fill(); } }
-        box(c, x - 9, y - 34, 18, 34, mixc('#5a3a22', P.mid, 0.2), 1.6);
-      }
-    },
     // Feira: casas de enxaimel (vigas cruzadas) e telhado de palha; um moinho e montes de feno entre elas
     feira(c, tw, P, r) {
       for (let x = 40; x < tw; x += 150 + r() * 80) {

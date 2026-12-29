@@ -14,7 +14,7 @@
     'src/ui/panels.js', 'src/ui/rest.js', 'src/ui/stable.js', 'src/ui/side.js', 'src/ui/unlocks.js', 'src/ui/runes.js', 'src/ui/inventory.js', 'src/ui/guide.js', 'src/ui/mind.js', 'src/ui/sheet.js', 'src/ui/lineage.js', 'src/ui/order.js', 'src/scenes/creation.js', 'src/render/plaza.js', 'src/scenes/ronda.js', 'src/scenes/plaza.js', 'src/render/forest.js', 'src/scenes/forest.js', 'src/render/road.js', 'src/render/mount.js', 'src/scenes/ride.js', 'src/render/encprops.js', 'src/scenes/encounters.js', 'src/scenes/prowl.js', 'src/scenes/journey.js', 'src/scenes/unlock.js', 'src/scenes/road.js', 'src/render/cave.js', 'src/render/cavekinds.js', 'src/render/seals.js', 'src/scenes/cave.js', 'src/render/worldmap.js', 'src/ui/worldmap.js',
     // subregiões (src/game/regions.js): o desenho, as janelas de cada lugar e a cena andável
     'src/ui/dawn.js', 'src/ui/skycity.js',
-    'src/render/region.js', 'src/render/regionscape.js', 'src/render/mosteiro.js', 'src/ui/regions.js', 'src/ui/juramento.js', 'src/ui/alchemy.js', 'src/ui/cityquests.js', 'src/scenes/region.js', 'src/scenes/heaven.js', 'src/scenes/skycity.js',
+    'src/render/region.js', 'src/render/regionscape.js', 'src/render/mosteiro.js', 'src/render/mascaras.js', 'src/ui/regions.js', 'src/ui/juramento.js', 'src/ui/alchemy.js', 'src/ui/cityquests.js', 'src/scenes/region.js', 'src/scenes/heaven.js', 'src/scenes/skycity.js',
   ];
 
   /** Atalho de QA (só com ?qa=1): ?qa=1&go=combat&style=predador&level=4&foe=marcus[&time=22&weather=rain&weapon=w_sword_2&ench=fogo&alt=w_xbow_2] abre uma luta direto, sem passar pela criação. */
