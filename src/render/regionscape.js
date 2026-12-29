@@ -315,7 +315,6 @@
     desterrados: { sky: 'urubu', tumble: true, dust: true, smoke: ['fence'] },
     sol: { sky: 'urubu', tumble: true, shimmer: true },
   };
-  const BIRD = { gaivota: '#f2f2ee', pombo: '#8a8a96', corvo: '#1c1a1e', passaro: '#3a3a3a', garca: '#f2f2ee', urubu: '#2a2220' };
   // de onde sai a fumaça: lugar de usar (id) ou enfeite (@tipo); dy: altura da chaminé
   const SMOKE_AT = { elder: [40, -250], shop: [-90, -250], barter: [81, -250], fence: [50, -150], hall: [150, -70] };
 
@@ -430,9 +429,8 @@
           if (cf.sky === 'urubu') { x = b.cx + Math.cos(b.ph) * b.cr; y = b.y + Math.sin(b.ph) * b.cr * 0.3; dir = -Math.sin(b.ph) > 0 ? 1 : -1; }
           else { x = b.x; y = b.y + Math.sin(t * 0.6 + b.ph) * 8; dir = Math.sign(b.v); }
           const px = x + camX * 0.7; if (px < vl - 60 || px > vr + 60) continue;
-          const slow = cf.sky === 'urubu' || cf.sky === 'garca', fl = slow ? Math.sin(t * 2 + b.ph) * 2 : Math.sin(t * 9 + b.ph) * 6, wl = slow ? 16 : 10;
-          c.strokeStyle = INK; c.lineWidth = slow ? 3 : 2.4; c.beginPath(); c.moveTo(px - wl, y - fl); c.quadraticCurveTo(px - wl * 0.4, y - 4, px, y); c.quadraticCurveTo(px + wl * 0.4, y - 4, px + wl, y - fl); c.stroke();
-          if (BIRD[cf.sky] === '#f2f2ee') { c.strokeStyle = BIRD[cf.sky]; c.lineWidth = 1.2; c.stroke(); }
+          const slow = cf.sky === 'urubu' || cf.sky === 'garca';
+          R.Fauna.flier(c, cf.sky, px, y, slow ? 0.9 : 0.72, slow ? Math.sin(t * 2 + b.ph) * 0.45 + 0.15 : Math.sin(t * 9 + b.ph), dir);
         }
         c.restore();
       }
@@ -441,7 +439,7 @@
     back(c, camX, vl, vr, L, t) {
       const cf = this.cfg;
       // pássaros no chão: ciscam; voam quando o herói chega perto e voltam depois que ele vai embora
-      if (!this.sleeping()) for (const p of this.gnd) { if (p.s === 2 || p.x < vl - 30 || p.x > vr + 30) continue; groundBird(c, p, t, BIRD[cf.ground]); }
+      if (!this.sleeping()) for (const p of this.gnd) { if (p.s === 2 || p.x < vl - 30 || p.x > vr + 30) continue; groundBird(c, p, t, cf.ground); }
       // fumaça: bolinhas que sobem, crescem e somem
       if (this.smoke.length) { c.save(); for (const s of this.smoke) { if (s.x < vl - 80 || s.x > vr + 80) continue; for (let i = 0; i < 6; i++) { const ph = (t * (s.thin ? 0.32 : 0.22) + i / 6) % 1, x = s.x + Math.sin(ph * 5 + i) * 8 + ph * 30, y = s.y - ph * (s.thin ? 90 : 140), rad = (s.thin ? 3 : 8) + ph * (s.thin ? 8 : 22); c.globalAlpha = (1 - ph) * (s.thin ? 0.35 : 0.42); c.fillStyle = s.thin ? '#d8d0c8' : '#b8b0a8'; c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill(); } } c.restore(); }
     }
@@ -476,16 +474,12 @@
     for (const f of this.fog) { if (f.x + f.w < vl || f.x - f.w > vr) continue; const a = (0.16 + L.night * 0.1).toFixed(3), gr = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.w);
       gr.addColorStop(0, `rgba(200,214,200,${a})`); gr.addColorStop(1, 'rgba(200,214,200,0)'); c.fillStyle = gr; c.save(); c.translate(f.x, f.y); c.scale(1, 0.12); c.translate(-f.x, -f.y); c.beginPath(); c.arc(f.x, f.y, f.w, 0, TAU); c.fill(); c.restore(); }
   };
-  function groundBird(c, p, t, col) {
-    const fly = p.s === 1, x = p.x, y = p.y + p.off, peck = !fly && Math.sin(p.t * 2.6) > 0.7 ? 4 : 0;
-    c.save(); c.translate(x, y); c.scale(p.face, 1);
-    if (!fly) { c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(0, 2, 9, 2.4, 0, 0, TAU); c.fill(); strokes(c, [-1, 0, -2, -6, 3, 0, 2, -6], 1.4, 0.9); }
-    c.beginPath(); c.ellipse(0, -10, 9, 6, -0.1, 0, TAU); ink(c, col, 1.6);
-    c.beginPath(); c.arc(7, -15 + peck, 4.4, 0, TAU); ink(c, col, 1.6);
-    poly(c, [10.5, -15.5 + peck, 16, -14 + peck, 10.5, -13 + peck]); ink(c, '#e0a83a', 1);
-    c.fillStyle = INK; c.beginPath(); c.arc(8.2, -16 + peck, 1, 0, TAU); c.fill();
-    if (fly) { const fl = Math.sin(t * 22) * 9; strokes(c, [-2, -12, -10, -20 - fl, 2, -12, 6, -22 - fl], 2.6, 1, col === '#1c1a1e' ? '#3a3640' : INK); }
-    else { poly(c, [-8, -11, -15, -9, -8, -7]); ink(c, sh(col, -0.2), 1.2); }
+  function groundBird(c, p, t, kind) {
+    const fly = p.s === 1, x = p.x, y = p.y + p.off;
+    if (fly) { R.Fauna.flier(c, kind, x, y - 10, 1, Math.sin(t * 22 + p.x), p.face); return; }
+    c.save(); c.translate(x, y); c.scale(p.face, 1); c.lineCap = 'round'; c.lineJoin = 'round';
+    c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(0, 2, 10, 2.4, 0, 0, TAU); c.fill();
+    R.Fauna.perch(c, kind, { t, peck: Math.sin(p.t * 2.6) > 0.7 ? 0.7 : 0 });
     c.restore();
   }
 

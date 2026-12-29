@@ -86,14 +86,8 @@
     c.fillStyle = '#5a452f'; c.lineWidth = 2.4;
     c.fillRect(x + 24, y - 28, 28, 28); c.strokeRect(x + 24, y - 28, 28, 28); c.beginPath(); c.moveTo(x + 24, y - 28); c.lineTo(x + 52, y); c.stroke(); c.restore();
   }
-  /** O gato que mora na viela vazia. */
-  function cat(c, x, y, t) {
-    c.save(); c.translate(x, y); c.lineJoin = 'round'; c.lineWidth = 2.2; c.strokeStyle = INK; c.fillStyle = '#2a2630';
-    c.beginPath(); c.ellipse(0, -10, 11, 10, 0, 0, TAU); c.fill(); c.stroke();
-    c.beginPath(); c.moveTo(-9, -24); c.lineTo(-7, -37); c.lineTo(-2, -29); c.lineTo(4, -29); c.lineTo(9, -37); c.lineTo(11, -24); c.quadraticCurveTo(1, -14, -9, -24); c.fill(); c.stroke();
-    c.lineWidth = 3.4; c.beginPath(); c.moveTo(10, -6); c.quadraticCurveTo(24, -8, 21 + Math.sin(t * 3) * 3, -22); c.stroke();
-    c.fillStyle = '#e9d66a'; c.beginPath(); c.arc(-3, -25, 1.7, 0, TAU); c.arc(5, -25, 1.7, 0, TAU); c.fill(); c.restore();
-  }
+  /** O gato que mora na viela vazia (desenhado em fauna.js). */
+  function cat(c, x, y, t) { c.save(); c.translate(x, y); c.lineJoin = 'round'; c.lineCap = 'round'; const F = R.Fauna, ph = F.step(t * 2.2, 16); F.posed(c, 'gato,' + ph.i, F.BOX.gato, cc => F.cat(cc, ph.w / 2.2)); c.restore(); }
   /** O losango dourado (o mesmo dos pedidos) sobre o que pede atenção. ch: '!' ou '?' */
   function mark(c, x, y, ch) {
     c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 21px "Cinzel", Georgia, serif';

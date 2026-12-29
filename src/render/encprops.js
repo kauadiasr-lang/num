@@ -196,13 +196,10 @@
         } else if (i === 1) {   // laço: galho vergado, o arame e o filhote deitado com a pata presa
           c.beginPath(); c.moveTo(-90, 0); c.quadraticCurveTo(-96, -120, -20, -130); c.lineWidth = 8; c.strokeStyle = INK; c.stroke(); c.lineWidth = 5; c.strokeStyle = '#6a4c30'; c.stroke();
           lines(c, [-20, -130, 18, -34], 1.6, 0.9, '#c8ccd2');
-          c.beginPath(); c.ellipse(20, -16, 40, 15, 0, 0, 6.283); ink(c, '#f2eee4', 2.6);
-          for (const x of [-2, 40]) { c.beginPath(); c.ellipse(x, -4, 6, 4, 0, 0, 6.283); ink(c, '#e6e0d2', 1.8); }
-          c.beginPath(); c.ellipse(64, -30, 13, 10, -0.3, 0, 6.283); ink(c, '#f2eee4', 2.4); poly(c, [56, -38, 50, -56, 62, -42]); ink(c, '#f2eee4', 2); poly(c, [66, -40, 70, -58, 74, -40]); ink(c, '#f2eee4', 2);
-          c.beginPath(); c.arc(68, -32, 2.2, 0, 6.283); c.fillStyle = INK; c.fill(); c.beginPath(); c.arc(76, -27, 2, 0, 6.283); c.fill();
-          for (const [x, y] of [[0, -22], [26, -10], [10, -6]]) { c.beginPath(); c.arc(x, y, 3, 0, 6.283); c.fillStyle = 'rgba(200,190,170,.8)'; c.fill(); }
+          leaves(4);
+          c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; R.Fauna.fawn(c); c.restore();
           lines(c, [18, -34, 14, -50, 14, -50, 22, -60], 3, 1, INK); lines(c, [18, -34, 14, -50, 14, -50, 22, -60], 1.6, 1, '#f2eee4');
-          c.beginPath(); c.arc(20, -58, 5, 0, 6.283); c.lineWidth = 1.4; c.strokeStyle = '#c8ccd2'; c.stroke(); leaves(4);
+          c.beginPath(); c.arc(20, -58, 5, 0, 6.283); c.lineWidth = 1.4; c.strokeStyle = '#c8ccd2'; c.stroke();
         } else {                // cova coberta de galhos, as pontas das estacas aparecendo, a linha de disparo rente ao chão
           c.beginPath(); c.ellipse(0, -6, 74, 14, 0, 0, 6.283); ink(c, '#1a120c', 2.6);
           for (let k = 0; k < 6; k++) { const x = -48 + k * 19; poly(c, [x - 4, -4, x + 4, -4, x, -22]); ink(c, '#8a6a44', 1.6); }

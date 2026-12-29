@@ -299,7 +299,7 @@ A pé o herói anda a 210 e corre a 370: a estrada de 60 000 leva ~4 min 46 s an
 galopando. O relógio do mundo anda pela distância vezes o fator do animal. Aluguel por uma viagem: 30 + 4 por nível (volta sozinho na
 chegada ou se o herói voltar para a cidade).
 
-- **Desenho.** Os quatro animais são desenhados por código no traço dos gladiadores (contorno escuro, sombra em faixa), com esqueleto
+- **Desenho.** Os animais são desenhados por código no traço dos gladiadores (ver 1k), com esqueleto
   próprio: quatro pernas em duas juntas com passo de trote e galope que acompanha o chão (a fase anda pela distância, sem patinar),
   balanço e giro do lombo, crina/cauda com atraso, sela e rédeas da cor do povo. Orelhas pontudas no lobo, galhada com folhas no cervo,
   chifre enrolado no carneiro. O cavaleiro é o boneco do herói na pose "ride" (sentado, perna de longe atrás do bicho, perna de perto
@@ -490,6 +490,22 @@ Desenho em código, no traço do jogo (cor chapada, contorno `#1f170f`, luz da e
 Desenho em código, no traço do jogo. Nenhum arquivo de imagem novo. A arena é pintada uma vez, em camadas com parallax; por quadro só há
 os raios de luz girando e as penas. As nuvens são chapadas (duas cores e um brilho), sem desfoque: com a nuvem macia da cidade do Céu o
 fundo levava 570 ms para pintar no celular simulado, e com a chapada leva 110 ms (o Coliseu do Céu leva 160 ms).
+
+## 1k. Bichos orgânicos (`src/render/fauna.js`)
+
+Pedido: "Os animais do jogo estão muito feios e geométricos, todos". Antes cada bicho era uma soma de elipses e linhas retas.
+
+- **Traço.** Cada animal é uma silhueta só: curvas suaves (Catmull-Rom fechada) para tronco, pescoço, cabeça e patas que afinam com
+  joelho e jarrete; o contorno é a união das formas (sem emenda no meio do corpo) e a sombra é uma faixa recortada embaixo.
+- **Quem mudou.** As seis montarias (cavalo, lobo, carneiro, cervo, pégaso, pantera), o boi da carroça, coelho e lebre, lagarto, cervo e
+  cabra da estrada, gato preto, filhote preso no laço, aves pousadas e voando e os morcegos.
+- **Carroça.** O varal corre pelo flanco do boi até uma canga no pescoço (antes terminava no traseiro do bicho).
+- **Poses guardadas.** Pintar um bicho do zero custa cerca de 18 ms no celular simulado. Cada pose é pintada uma vez numa tela à parte e
+  depois só carimbada (`Fauna.posed`): 16 poses por passada, 12 por batida de asa, 24 parado; no máximo uma pose nova a cada 55 ms por
+  bicho; teto de 11 milhões de pixels (≈44 MB), a mais velha sai.
+- **Medido (844×390, DSF 3, CPU 4×, custo de desenhar um bicho, média):** cavalo 4,5–6,5 → 2,2 ms; pégaso voando 8–11 → 2,6 ms;
+  carneiro 4–7 → 1,1 ms; carroça e boi 4–8 → 1,8 ms. No começo de um galope há quadros de 28–55 ms (antes 10–22) por cerca de um
+  segundo, enquanto as poses são pintadas.
 
 ## 2. O que ainda é substituto (código, não arte)
 

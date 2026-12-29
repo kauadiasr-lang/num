@@ -333,215 +333,73 @@
   }
 
   // ---------- bichos e carroça (desenhados vivos) ----------
-  // Os bichos no traço dos gladiadores. Os anteriores (usuário: "feios e fora do estilo") tinham perna de palito, cabeça miúda,
-  // olho de pontinho e riscos finos de pelo: pareciam de outro desenhista. Agora seguem as regras dos bonecos: contorno grosso
-  // (3 un.; a perna leva 3 de cada lado), cabeça grande, olho branco com pupila e pálpebra (o olho dos gladiadores), formas cheias
-  // e redondas, cor chapada com UMA sombra embaixo e nenhuma hachura. Cada bicho tem um detalhe que se reconhece de longe: as
-  // pintas e a galhada do cervo, a pupila deitada e o chifre em anéis da cabra, o rabo de algodão do coelho, a crista de espinhos
-  // do lagarto, a corcova e o chifre para a frente do boi. Parados, ficam parados (pastam, mexem orelha e rabo, respiram); só
-  // correm as pernas quando fogem.
+  // O desenho dos animais é de src/render/fauna.js (o mesmo das montarias): silhueta única em curvas, pernas com junta, sombra que
+  // acompanha o volume. Parados, ficam parados (pastam, mexem orelha e rabo, respiram); só correm as pernas quando fogem.
   // Cores comuns da terra; com rare, a pelagem do bicho raro do encontro (Lebre Dourada, Lagarto Rubro, Cervo Branco, Cabra de Prata).
   const OL = 3;
   const FUR = {
     coelho:  [{ col: '#a88a68', belly: '#f0e4cc', dark: '#6e5640' }, { col: '#e2b23e', belly: '#fff2b8', dark: '#9a6e1a' }],
     lagarto: [{ col: '#7c9446', belly: '#d4cf8e', dark: '#3e4a22' }, { col: '#d0482e', belly: '#f4b070', dark: '#7a2014' }],
-    cervo:   [{ col: '#b0723e', belly: '#f2e0c0', dark: '#5e3a1e' }, { col: '#f2eee4', belly: '#ffffff', dark: '#a8b0c0' }],
-    cabra:   [{ col: '#9a8468', belly: '#d8c8aa', dark: '#4e4234' }, { col: '#c8ccd6', belly: '#f2f4f8', dark: '#707888' }],
-    boi:     [{ col: '#8e6748', belly: '#dcc4a2', dark: '#4a3222' }, { col: '#8e6748', belly: '#dcc4a2', dark: '#4a3222' }],
+    cervo:   [{ col: '#b5733c', shade: '#7f4a26', light: '#d99f62', dark: '#553320', muzzle: '#3c2418', belly: '#f6e4c2', horn: '#dcc494', hoof: '#2a1f18', leaf: '#77bf66' }, null],
+    cabra:   [null, { col: '#cbd0db', shade: '#959bae', light: '#eef1f7', dark: '#686e82', belly: '#f6f8fc', horn: '#8f8c98', hoof: '#2a1f18' }],
   };
-  // perna por juntas de repouso: pts = [x0,y0, x1,y1, ...] (de cima para o casco), da = giro extra de cada gomo (somado em cadeia).
-  // Os comprimentos e ângulos saem do repouso, então parado o casco fica sempre no chão; o andar só gira os gomos.
-  function leg(c, pts, da, w0, w1, col, hoof, ol = OL) {
-    const n = pts.length / 2 - 1, P = [pts[0], pts[1]]; let x = pts[0], y = pts[1], acc = 0;
-    for (let k = 0; k < n; k++) {
-      const dx = pts[k * 2 + 2] - pts[k * 2], dy = pts[k * 2 + 3] - pts[k * 2 + 1], l = Math.hypot(dx, dy), a = Math.atan2(dx, dy) + (acc += da[k] || 0);
-      x += Math.sin(a) * l; y += Math.cos(a) * l; P.push(x, y);
-    }
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    // com casco, o último gomo para antes do fim: a ponta redonda da perna saía por baixo do casco (parecia um casco duplo)
-    const lx = P[n * 2] - P[n * 2 - 2], ly = P[n * 2 + 1] - P[n * 2 - 1], cut = hoof ? Math.min(0.9, 4 / Math.max(0.01, Math.hypot(lx, ly))) : 0;
-    const ex = P[n * 2] - lx * cut, ey = P[n * 2 + 1] - ly * cut;
-    for (const pass of [0, 1]) for (let k = 0; k < n; k++) {
-      const w = w0 + (w1 - w0) * (k / Math.max(1, n - 1)), last = k === n - 1;
-      c.beginPath(); c.moveTo(P[k * 2], P[k * 2 + 1]); c.lineTo(last ? ex : P[k * 2 + 2], last ? ey : P[k * 2 + 3]); c.lineWidth = pass ? w : w + ol * 2; c.strokeStyle = pass ? col : INK; c.stroke();
-    }
-    if (hoof) { const hx = P[n * 2], hy = P[n * 2 + 1], hw = w1 * 0.55 + 1; c.beginPath(); c.moveTo(hx - hw, hy - 5); c.lineTo(hx + hw, hy - 5); c.quadraticCurveTo(hx + hw + 2.4, hy + 0.6, hx + hw + 1.2, hy + 0.6); c.lineTo(hx - hw - 0.8, hy + 0.6); c.closePath(); ink(c, hoof, 2.2); }
-    return P;
-  }
-  // o olho dos gladiadores: branco com contorno, pupila olhando para a frente, brilho e a pálpebra de cima mais grossa.
-  // o.sclera = cor do branco (amarelo na cabra e no lagarto); o.bar = pupila deitada (cabra); o.slit = pupila em fenda (lagarto)
-  function eye(c, x, y, r, o = {}) {
-    c.beginPath(); c.ellipse(x, y, r * 0.88, r, 0, 0, 6.283); c.fillStyle = o.sclera || '#fbf6ec'; c.fill();
-    c.save(); c.clip(); c.fillStyle = INK;
-    if (o.bar) c.fillRect(x - r, y - r * 0.26, r * 2, r * 0.52);
-    else if (o.slit) { c.beginPath(); c.ellipse(x + r * 0.15, y, r * 0.24, r * 0.85, 0, 0, 6.283); c.fill(); }
-    else { c.beginPath(); c.arc(x + r * 0.28, y + r * 0.08, r * 0.6, 0, 6.283); c.fill(); }
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(x + r * 0.08, y - r * 0.3, r * 0.24, 0, 6.283); c.fill(); c.restore();
-    c.beginPath(); c.ellipse(x, y, r * 0.88, r, 0, 0, 6.283); c.lineWidth = 1.5; c.strokeStyle = INK; c.stroke();
-    c.beginPath(); c.ellipse(x, y, r * 0.88, r, 0, 3.55, 5.95); c.lineWidth = 2.3; c.stroke();                // pálpebra
-  }
-  // contorno + sombra: path() desenha o caminho; shade() pinta por dentro (recortado); o traço refaz o caminho no fim (o que se
-  // desenha por dentro do recorte abre caminhos novos — traçar sem refazer pegava o último deles: era um "anel" preto no coelho)
+  // tamanho em relação à montaria (o bicho solto é menor) e meia-largura da sombra
+  const WILD = { cervo: { k: 0.66, sw: 34 }, cabra: { k: 0.66, sw: 30 } };
+  // forma cheia com sombra por dentro e contorno (a sela das montarias usa a mesma)
   function hide(c, path, fill, shade, lw = OL) { path(); c.fillStyle = fill; c.fill(); c.save(); path(); c.clip(); shade(); c.restore(); path(); c.lineWidth = lw; c.strokeStyle = INK; c.stroke(); }
-  function ear(c, x, y, a, rx, ry, col, inner) { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.ellipse(0, -ry, rx, ry, 0, 0, 6.283); ink(c, col, 2.2); if (inner) { c.fillStyle = inner; c.beginPath(); c.ellipse(rx * 0.12, -ry * 0.95, rx * 0.48, ry * 0.66, 0, 0, 6.283); c.fill(); } c.restore(); }
 
   /** Bicho da terra. (x, y) = pé; facing ±1; t = relógio; run = correndo (galope/pulo); rare = o bicho raro do encontro. */
   function drawAnimal(c, kind, x, y, s, facing, t, run, rare) {
-    const F = (FUR[kind] || FUR.coelho)[rare ? 1 : 0];
+    const F = R.Fauna;
     c.save(); c.translate(x, y); c.scale(facing * s, s); c.lineJoin = 'round'; c.lineCap = 'round';
-    const big = kind === 'cervo' || kind === 'cabra';
-    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(0, 1, big ? 32 : kind === 'lagarto' ? 32 : 18, 3.8, 0, 0, 6.283); c.fill();
+    const W = WILD[kind];
+    c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(0, 1, W ? W.sw : kind === 'lagarto' ? 32 : 18, 3.8, 0, 0, 6.283); c.fill();
     // pastar (cabeça baixa) e mexer orelha/rabo saem do relógio: cada bicho tem o seu ritmo (t começa sorteado)
     const graze = run ? 0 : Math.max(0, Math.min(1, (Math.sin(t * 0.55) - 0.1) * 2.2)), flick = Math.max(0, Math.sin(t * 2.3) - 0.9) * 10;
-    if (kind === 'coelho') rabbit(c, F, t, run, graze, flick);
-    else if (kind === 'lagarto') lizard(c, F, t, run, flick);
-    else hoofed(c, F, t, run, graze, flick, kind);
-    c.restore();
-  }
-
-  // cervo, cabra e boi: o mesmo esqueleto de casco fendido com medidas próprias. B = altura da barriga, T = do lombo; fx/hx = pernas
-  // da frente/de trás; r0..ch = anca..peito; lf/lh = grossura das pernas; up = onde a cabeça fica erguida (dn = pastando, rente ao
-  // chão); nw = grossura do pescoço; hs = tamanho da cabeça; walk = só anda (o boi da carroça: passo pesado, sem galope)
-  const HOOF = {
-    cervo: { B: -34, T: -58, fx: 16, hx: -18, r0: -30, ch: 28, lf: [6.5, 4.2], lh: [8.5, 4.2], up: [11, -21], dn: [14, -27], nw: [8.5, 6], hs: 1.25, ph: 11 },
-    cabra: { B: -25, T: -46, fx: 14, hx: -15, r0: -27, ch: 25, lf: [8, 5.2], lh: [10, 5.2], up: [8, -12], dn: [11, -21], nw: [10, 7], hs: 1.2, ph: 12 },
-    boi:   { B: -30, T: -60, fx: 20, hx: -24, r0: -36, ch: 34, lf: [10, 7.5], lh: [12, 7.5], up: [9, -2], dn: [9, -2], nw: [16, 12], hs: 1.3, ph: 5, walk: true },
-  };
-  function hoofed(c, F, t, run, graze, flick, kind) {
-    const K = HOOF[kind] || HOOF.cervo, deer = kind === 'cervo', goat = kind === 'cabra', ox = kind === 'boi';
-    const ph = t * K.ph, g = run ? (K.walk ? 0.4 : 1) : 0, breath = Math.sin(t * 2.1) * 0.5, B = K.B, T = K.T + breath * 0.4;
-    if (ox) graze = 0;
-    c.translate(0, -(run ? Math.abs(Math.sin(ph)) * (K.walk ? 1.2 : 5) : 0));
-    const far = sh(F.col, -0.3), hoof = '#2a1f18';
-    // juntas de repouso (casco em y=0): frente = antebraço, canela, quartela; trás = coxa, jarrete para trás, canela, quartela
-    const fr = x => [x, B + 2, x + 1, B * 0.5, x, -5, x + 1.6, 0];
-    const hd = x => [x, B, x - 5, B * 0.46, x - 3, -5, x - 1.2, 0];
-    // galope (ou passo, no boi): pares diagonais; a perna que vai à frente dobra o joelho (frente) ou o jarrete (trás)
-    const fd = p => { const a = Math.sin(p) * 0.65 * g, up = Math.max(0, Math.cos(p)) * g; return [a, -up * 1.5, up * 0.6]; };
-    const hdd = p => { const a = Math.sin(p) * 0.55 * g, up = Math.max(0, -Math.cos(p)) * g; return [a, up * 1.1, -up * 0.5]; };
-    // as quatro pernas antes do corpo: a barriga cobre o topo delas (por cima, o contorno grosso da perna virava um "U" na barriga)
-    leg(c, fr(K.fx - 5), fd(ph + Math.PI), K.lf[0], K.lf[1], far, hoof); leg(c, hd(K.hx + 5), hdd(ph), K.lh[0], K.lh[1], far, hoof);
-    leg(c, fr(K.fx), fd(ph), K.lf[0], K.lf[1], F.col, hoof); leg(c, hd(K.hx), hdd(ph + Math.PI), K.lh[0], K.lh[1], F.col, hoof);
-    // rabo (atrás do corpo): o do cervo é uma bandeira branca que levanta quando ele foge; o da cabra fica em pé; o do boi pende
-    const r0 = K.r0, ch = K.ch, mid = (r0 + ch) / 2;
-    if (ox) { const sw = Math.sin(t * 1.7) * 3; c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.moveTo(r0 + 2, T + 8); c.quadraticCurveTo(r0 - 6, B, r0 - 3 + sw, B + 14); c.stroke(); c.strokeStyle = F.col; c.lineWidth = 2; c.stroke(); c.beginPath(); c.ellipse(r0 - 3 + sw, B + 17, 2.6, 4.2, 0, 0, 6.283); ink(c, F.dark, 1.8); }
-    else { c.save(); c.translate(r0 + 3, T + 5); c.rotate(deer ? (run ? -1.0 : -0.35 - flick * 0.06) : -0.9 - flick * 0.08); c.beginPath(); if (deer) c.ellipse(-2, -6, 4.2, 7.5, 0.2, 0, 6.283); else c.ellipse(0, -5, 3.2, 6, 0, 0, 6.283); ink(c, deer && run ? '#fff' : goat ? F.dark : F.col, 2.4); c.restore(); }
-    // corpo: anca redonda, lombo (com a corcova no boi), peito cheio, barriga
-    const body = () => { c.beginPath(); c.moveTo(r0 + 8, T + 2);
-      if (ox) { c.bezierCurveTo(mid - 8, T - 2, ch - 22, T + 1, ch - 16, T - 6); c.quadraticCurveTo(ch - 10, T - 10, ch - 6, T + 2); }
-      else c.bezierCurveTo(mid - 6, T - 3, ch - 18, T + 3, ch - 10, T);
-      c.bezierCurveTo(ch + 2, T - 1, ch + 7, B - 6, ch - 4, B + 1);
-      c.bezierCurveTo(ch - 16, B + 6, r0 + 18, B + 6, r0 + 10, B + 1);
-      c.bezierCurveTo(r0 - 4, B - 2, r0 - 6, T + 8, r0 + 8, T + 2); c.closePath(); };
-    hide(c, body, F.col, () => {
-      c.fillStyle = sh(F.col, -0.2); c.beginPath(); c.ellipse(mid, B + 3, (ch - r0) * 0.64, (B - T) * 0.44, 0, 0, 6.283); c.fill();     // a sombra (uma só, embaixo)
-      c.fillStyle = F.belly; c.beginPath(); c.ellipse(mid + 5, B + 2, (ch - r0) * 0.3, 3.8, 0, 0, 6.283); c.fill();
-      if (deer) { c.beginPath(); c.ellipse(r0 + 1, T + 9, 6, 9.5, 0, 0, 6.283); c.fill();                                          // garupa branca
-        for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(r0 + 15 + i * 6.5, T + 5.5 + (i % 2) * 3.2, 1.9, 0, 6.283); c.fill(); } }  // as pintas
-      if (goat) { c.fillStyle = F.dark; c.fillRect(r0 - 6, T - 6, ch - r0 - 4, 7.5); }                                              // listra escura do lombo
-      if (ox) { c.fillStyle = sh(F.col, 0.14); c.beginPath(); c.ellipse(mid - 4, T + 10, 16, 6, -0.1, 0, 6.283); c.fill(); }      // lombo mais claro
-      c.globalAlpha = 0.5; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(K.hx + 3, (B + T) / 2 + 2, (B - T) * 0.4, -1.25, 1.1); c.stroke(); c.globalAlpha = 1;   // a dobra da anca
-    });
-    // pescoço e cabeça; pastando, a cabeça desce até o capim (a ponta do focinho quase no chão)
-    // O pescoço é preenchido e só as duas bordas levam traço: a borda de baixo, traçada inteira, virava uma costura por cima do peito.
-    const nb = { x: ch - 8, y: T + 7 }, up = { x: ch + K.up[0], y: T + K.up[1] }, dn = { x: ch + K.dn[0], y: K.dn[1] };
-    const hp = { x: up.x + (dn.x - up.x) * graze, y: up.y + (dn.y - up.y) * graze }, w0n = K.nw[0], w1n = K.nw[1];
-    const ang = Math.atan2(hp.y - nb.y, hp.x - nb.x), px = -Math.sin(ang), py = Math.cos(ang);
-    const q = [nb.x - px * w0n, nb.y - py * w0n, hp.x - px * w1n, hp.y - py * w1n, hp.x + px * w1n, hp.y + py * w1n, nb.x + px * w0n, nb.y + py * w0n];
-    poly(c, q); c.fillStyle = F.col; c.fill();
-    c.save(); poly(c, q); c.clip(); c.fillStyle = F.belly; c.globalAlpha = 0.8; c.beginPath(); c.moveTo(q[6], q[7]); c.lineTo(q[4], q[5]); c.lineTo(hp.x + px * w1n * 0.2, hp.y + py * w1n * 0.2); c.lineTo(nb.x + px * w0n * 0.3, nb.y + py * w0n * 0.3); c.fill(); c.restore();   // garganta clara
-    c.lineWidth = OL; c.strokeStyle = INK; c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(q[2], q[3]); c.moveTo(q[4], q[5]); c.lineTo(q[6], q[7]); c.stroke();
-    c.save(); c.translate(hp.x, hp.y); c.rotate(graze * 0.95 + (deer ? 0.1 : 0.05)); c.scale(K.hs, K.hs);
-    const L = deer ? 16 : goat ? 14 : 15, lw = OL / K.hs;
-    // atrás da cabeça: o chifre em anéis da cabra (curva grossa para trás) e a orelha de longe
-    if (goat) { c.beginPath(); c.moveTo(1, -6); c.bezierCurveTo(-3, -21, -19, -22, -18, -7); c.lineTo(-13.5, -8); c.bezierCurveTo(-14, -15, -5, -16, -3, -4); c.closePath(); ink(c, sh(F.dark, 0.45), lw);
-      strokes(c, [-2.6, -12, 1.4, -13, -8, -17, -6.5, -13.2, -13.5, -16, -10, -11.5], 1.6, 0.85); }
-    ear(c, -1, -5, deer ? -0.75 : goat ? -1.6 : -1.5, deer ? 3.4 : 2.6, deer ? 7 : 5.6, far, null);
-    // cabeça: crânio redondo e focinho
-    hide(c, () => { c.beginPath(); c.moveTo(-6, -5); c.bezierCurveTo(0, -11, L * 0.6, -8, L * 0.8, -4); c.quadraticCurveTo(L + 2, -1, L + 1, 3); c.quadraticCurveTo(L, 7.5, L - 5, 7.5); c.quadraticCurveTo(2, 8.5, -4, 5.5); c.quadraticCurveTo(-9, 1, -6, -5); c.closePath(); }, F.col, () => {
-      c.fillStyle = sh(F.col, -0.18); c.beginPath(); c.ellipse(4, 9, 14, 5, 0, 0, 6.283); c.fill();
-      c.fillStyle = ox ? '#c99a86' : F.belly; c.beginPath(); c.ellipse(L - 1.5, 3.5, ox ? 6 : 4.5, ox ? 5 : 3.6, 0, 0, 6.283); c.fill();     // focinho claro (rosado no boi)
-    }, lw);
-    c.fillStyle = INK; c.beginPath(); c.ellipse(L - (ox ? 0.6 : 0), 1.2, ox ? 1.4 : 2.4, ox ? 1.8 : 2, 0, 0, 6.283); c.fill();       // nariz (narina no boi)
-    c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.moveTo(L - 1.5, 5.6); c.quadraticCurveTo(L - 4, 6.6, L - 6.5, 5.8); c.stroke();
-    eye(c, 3.6, -1.8, 3, goat ? { sclera: '#e9c25a', bar: true } : {});
-    ear(c, -2, -5.5, (deer ? -0.4 : goat ? -2.0 : -1.75) - flick * 0.1, deer ? 3.8 : 3, deer ? 8 : 6, F.col, deer ? '#e8b8a4' : sh(F.col, 0.3));
-    if (goat) { poly(c, [L - 9, 7, L - 3.5, 7, L - 6, 15.5, L - 8.5, 11]); ink(c, F.dark, lw * 0.75); }                            // barbicha
-    if (deer) {       // galhada cor de osso: haste curva com quatro pontas redondas
-      for (const [w, col] of [[7, INK], [3.2, '#e6d6ae']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(1, -8); c.quadraticCurveTo(-6, -22, -2, -34); c.moveTo(-3.5, -17); c.lineTo(6, -24); c.moveTo(-4, -26); c.lineTo(4, -33); c.moveTo(-2, -33); c.lineTo(-9, -39); c.stroke(); }
-    }
-    if (ox) {         // chifres curtos que viram para a frente e um topete
-      for (const [w, col] of [[6.5, INK], [3, '#e6d6ae']]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(-1, -7); c.quadraticCurveTo(-7, -14, 2, -17); c.stroke(); }
-      poly(c, [-4, -8, 2, -11, 4, -6]); ink(c, F.dark, lw * 0.7);
+    // cada pose é pintada uma vez e carimbada (fauna.posed): o tempo entra quantizado
+    const r = rare ? 1 : 0, gz = Math.round(graze * 4) / 4, fl = Math.round(Math.min(1, flick));
+    if (W) {
+      const pal = FUR[kind][r] || F.PAL[kind], ph = run ? F.step(t * 11, 16) : F.step(t, 24);
+      c.translate(0, -(run ? Math.abs(Math.sin(t * 11)) * 5 : 0)); c.scale(W.k, W.k);
+      F.posed(c, [kind, r, 'solto', run ? 1 : 0, ph.i, gz, fl].join(), F.BOX[kind], cc => F.beast(cc, kind, { t: run ? ph.w / 7 : ph.w, gait: run ? 2 : 0, p: ph.w, low: gz, flick: fl, wild: true, pal }), kind + r + (run ? 1 : 0));
+    } else if (kind === 'lagarto') {
+      const ph = run ? F.step(t * 16, 12) : F.step(t * 3, 16);
+      F.posed(c, [kind, r, run ? 1 : 0, ph.i, fl].join(), F.BOX.lagarto, cc => F.lizard(cc, FUR.lagarto[r], { t: ph.w / (run ? 16 : 3), run, flick: fl }), kind + r + (run ? 1 : 0));
+    } else {
+      const ph = run ? F.step(t * 13, 16) : null, nose = Math.floor(t * 4) % 2;
+      F.posed(c, [kind, r, run ? 1 : 0, run ? ph.i : nose, gz, fl].join(), F.BOX.coelho, cc => F.rabbit(cc, FUR.coelho[r], { t: run ? ph.w / 13 : nose * 0.17, run, graze: gz, flick: fl }), kind + r + (run ? 1 : 0));
     }
     c.restore();
   }
 
-  // coelho: sentado, a pata de trás comprida deitada no chão e a anca redonda por cima; mexe o nariz e uma orelha.
-  // Fugindo: pulos esticados (o corpo alonga, as patas de trás empurram para trás).
-  function rabbit(c, F, t, run, graze, flick) {
-    const ph = t * 13, k = run ? Math.sin(ph) : 0, up = run ? Math.max(0, k) * 15 : 0, st = run ? 0.5 + 0.5 * k : 0;
-    c.translate(0, -up); c.rotate(run ? -k * 0.18 : 0);
-    const foot = (dx, col) => { c.save(); c.translate(-8 + dx - st * 7, -3.2); c.rotate(st * 0.5); c.beginPath(); c.ellipse(0, 0, 10 + st * 2, 3.8, 0, 0, 6.283); ink(c, col, 2.6); c.restore(); };
-    foot(4, sh(F.col, -0.3));
-    // corpo: pera deitada, gordinha (alto atrás, mais baixo no peito)
-    const body = () => { c.beginPath(); c.moveTo(-18, -6); c.bezierCurveTo(-22, -27, -2, -31, 7, -22); c.bezierCurveTo(13, -17, 13, -6, 7, -3); c.bezierCurveTo(-1, 1, -15, 1, -18, -6); c.closePath(); };
-    c.save(); c.scale(1 + st * 0.22, 1 - st * 0.1);
-    hide(c, body, F.col, () => {
-      c.fillStyle = sh(F.col, -0.2); c.beginPath(); c.ellipse(0, -1, 18, 9, 0, 0, 6.283); c.fill();
-      c.fillStyle = F.belly; c.beginPath(); c.ellipse(7, -5, 6, 5, 0, 0, 6.283); c.fill();
-    });
-    c.save(); c.globalAlpha = 0.5; c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.arc(-8, -11, 8.5, -2.0, 0.8); c.stroke(); c.restore();   // a anca
-    c.restore();
-    foot(0, F.col);
-    c.beginPath(); c.arc(-19.5, -13, 5, 0, 6.283); ink(c, '#fbf7f0', 2.4);                        // rabo de algodão
-    leg(c, [6, -9, 6.5, 0], [run ? 0.7 * k : 0.06], 4.2, 3.8, F.col, null, 2.5);                 // pata da frente
-    // cabeça grande (desce um pouco quando come), olho de gladiador, nariz que mexe, orelhas compridas
-    const hy = -23 + graze * 7, hx2 = 9 + graze * 3;
-    c.save(); c.translate(hx2, hy); c.rotate(graze * 0.4);
-    ear(c, -3.5, -4.5, -0.45 - (run ? 0.7 : 0), 3.2, 9.5, sh(F.col, -0.25), null);
-    hide(c, () => { c.beginPath(); c.ellipse(1, 0, 9, 7.8, 0.12, 0, 6.283); }, F.col, () => { c.fillStyle = F.belly; c.beginPath(); c.ellipse(6, 3.5, 4.6, 3.4, 0, 0, 6.283); c.fill(); c.fillStyle = sh(F.col, -0.16); c.beginPath(); c.ellipse(-1, 8, 9, 3.6, 0, 0, 6.283); c.fill(); }, 2.6);
-    eye(c, 3.4, -1.6, 3.2);
-    c.fillStyle = '#d87a86'; c.beginPath(); c.ellipse(9.6, 1 + Math.sin(t * 9) * 0.5, 1.7, 1.4, 0, 0, 6.283); c.fill(); c.lineWidth = 1.2; c.strokeStyle = INK; c.stroke();
-    strokes(c, [8.5, 4.5, 14, 3.6, 8.5, 5.6, 13.6, 6.6], 1, 0.6);                                  // bigodes
-    ear(c, -1.5, -5.5, -0.15 - flick * 0.12 - (run ? 0.8 : 0), 3.6, 10, F.col, '#e8b0a4');
-    c.restore();
+  /** O boi da carroça: o mesmo esqueleto dos bichos, em passo pesado. */
+  /** Como o boi puxa: o varal corre pelo FLANCO até a canga no pescoço (uma haste curta terminava no traseiro do bicho).
+   *  A canga, a correia e a ponta do varal são medidas em unidades do boi (1,02 = 1,5 × 0,68). */
+  function hitch(c) {
+    const wood = '#8a6238', k = 1.02, onOx = (x, y) => [160 + x * k, y * k];
+    const curve = (a, m, b, w, col) => {
+      for (const [lw, cor] of [[w + 3.4, INK], [w, col]]) { c.lineWidth = lw; c.strokeStyle = cor; c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(...m, ...b); c.stroke(); }
+    };
+    curve(onOx(2, -76), onOx(14, -54), onOx(8, -31), 4, '#4a2e1c');                       // correia do lombo, segura o varal
+    curve([66, -44], onOx(-20, -50), onOx(52, -60), 5, wood);                             // varal
+    curve(onOx(39, -94), onOx(66, -72), onOx(48, -41), 5.6, wood);                        // canga em volta do pescoço
+    curve(onOx(32, -95), onOx(41, -99), onOx(50, -91), 7, wood);                          // travessa em cima
+    const [rx, ry] = onOx(52, -60); c.beginPath(); c.arc(rx, ry, 4.4, 0, 6.283); ink(c, '#c9a44a', 2);    // argola
   }
-
-  // lagarto: rente ao chão, quatro patas abertas com o cotovelo para cima e dedos, rabo comprido que afina numa ponta, crista de
-  // espinhos no lombo; parado faz "flexão" com a cabeça e pisca a língua; fugindo, as patas giram e o corpo serpenteia
-  function lizard(c, F, t, run, flick) {
-    const ph = t * 16, wv = run ? Math.sin(ph) * 3 : 0, push = run ? 0 : Math.max(0, Math.sin(t * 3) - 0.6) * 5;
-    const paw = (x, p, col) => { const a = run ? Math.sin(p) * 0.7 : 0, P = leg(c, [x, -5, x + 3, -10, x + 7, 0], [a * 0.6, -a * 0.3], 3.6, 3, col, null, 2.2);
-      strokes(c, [P[4], P[5], P[4] + 3.4, P[5] + 0.4, P[4], P[5], P[4] + 2, P[5] - 2.2, P[4], P[5], P[4] - 2.6, P[5] + 0.2], 1.6, 1, INK); };
-    paw(10, ph, sh(F.col, -0.3)); paw(-9, ph + Math.PI, sh(F.col, -0.3));
-    // crista: espinhos do pescoço até o meio do rabo (a base fica escondida pelo corpo)
-    const SP = [[12, -12.5, 3], [6, -13.2, 3.2], [0, -12.8, 3], [-6, -11.8, 2.8], [-12, -10, 2.5], [-18, -8.2, 2.2], [-24, -6.4, 1.9], [-30, -4.8, 1.6]];
-    for (const [x, y, z] of SP) { poly(c, [x - z, y + 2.5, x - z * 0.2, y - z * 1.5, x + z, y + 2.5]); ink(c, F.dark, 1.8); }
-    // corpo + rabo numa faixa só: costas por cima, barriga por baixo, a ponta do rabo fina
-    const body = () => { c.beginPath(); c.moveTo(20, -10 - push * 0.5); c.bezierCurveTo(10, -14 - push * 0.2, -4, -13, -14, -9 + wv * 0.2); c.bezierCurveTo(-26, -6 - wv * 0.4, -38, -2 + wv, -52, -0.5 + wv * 1.3);
-      c.bezierCurveTo(-38, 1 + wv, -26, 0 - wv * 0.4, -14, -0.4); c.bezierCurveTo(-4, 0.4, 10, -0.6, 20, -3 - push * 0.4); c.closePath(); };
-    hide(c, body, F.col, () => {
-      c.fillStyle = F.belly; c.fillRect(-54, -3.4, 76, 7);
-      c.fillStyle = F.dark; for (let i = 0; i < 5; i++) { const x = 12 - i * 10; poly(c, [x + 3, -16, x - 2, -16, x - 5, -9, x - 2, -6, x + 1, -9]); c.fill(); }   // faixas em ponta de flecha
-    }, 2.6);
-    // cabeça em cunha, olho amarelo de fenda
-    c.save(); c.translate(19, -7 - push);
-    c.beginPath(); c.moveTo(-4, -5); c.quadraticCurveTo(7, -8, 14, -1.5); c.quadraticCurveTo(13, 3.8, 3, 4.2); c.quadraticCurveTo(-4, 4.2, -4, -5); c.closePath(); ink(c, F.col, 2.6);
-    strokes(c, [13, 0.8, 4, 2.2], 1.4, 0.9); c.fillStyle = INK; c.beginPath(); c.arc(11.4, -1.6, 0.8, 0, 6.283); c.fill();
-    eye(c, 4, -1.8, 2.7, { sclera: '#f0d050', slit: true });
-    if (flick > 0) { c.strokeStyle = '#c84a5a'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(14, 0); c.lineTo(17.5, -0.8); c.lineTo(19.5, 1); c.stroke(); }
+  function ox(c, t, moving) {
+    const F = R.Fauna, ph = moving ? F.step(t * 5, 20) : F.step(t, 24), fl = Math.round(Math.min(1, Math.max(0, Math.sin(t * 2.3) - 0.9) * 10));
+    c.save(); c.scale(0.68, 0.68);
+    F.posed(c, ['boi', moving ? 1 : 0, ph.i, fl].join(), F.BOX.boi, cc => F.beast(cc, 'boi', { t: moving ? ph.w / 7 : ph.w, gait: moving ? 1 : 0, p: ph.w, walk: true, flick: fl }), moving ? 'boi1' : 'boi0');
     c.restore();
-    paw(14, ph + Math.PI, F.col); paw(-5, ph, F.col);
   }
 
   /** Carroça de caravana puxada por um boi: (x, y) = chão no meio da carroça; facing = para onde vai; lit = lanterna acesa. */
   function drawCart(c, x, y, t, facing, col, moving, lit) {
     c.save(); c.translate(x, y); c.scale(facing, 1); c.lineJoin = 'round'; c.lineCap = 'round';
     c.fillStyle = 'rgba(0,0,0,.2)'; c.beginPath(); c.ellipse(30, 4, 170, 9, 0, 0, 6.283); c.fill();
-    // boi na frente: o mesmo esqueleto dos bichos, em passo pesado (antes era um oval com pernas de palito)
-    c.save(); c.translate(156, 0); c.scale(1.5, 1.5); hoofed(c, FUR.boi[0], t, moving, 0, 0, 'boi'); c.restore();
-    strokes(c, [70, -50, 104, -58], 5, 1, INK); strokes(c, [70, -50, 104, -58], 2.6, 1, '#6a4c30');            // varal
+    // boi na frente
+    c.save(); c.translate(160, 0); c.scale(1.5, 1.5); ox(c, t, moving); c.restore();
+    hitch(c);
     // carroça: caixa de madeira, lona em arco na cor da caravana
     poly(c, [-90, -34, 72, -34, 72, -78, -90, -78]); ink(c, '#8a6a44', 3); strokes(c, [-90, -56, 72, -56, -40, -78, -40, -34, 20, -78, 20, -34], 2, 0.3);
     c.beginPath(); c.moveTo(-86, -78); c.bezierCurveTo(-86, -150, 68, -150, 68, -78); c.closePath(); ink(c, col, 3);
@@ -554,15 +412,11 @@
     c.restore();
   }
   // um bando de pássaros em V que cruza o céu (gaivota branca, corvo preto, andorinha azul-escura)
-  const BIRD = { gaivota: '#f4f2ea', corvo: '#1c1a1e', andorinha: '#2a3448' };
   function drawFlock(c, f, k) {
-    c.save(); c.lineWidth = 2.2 * k; c.lineCap = 'round';
     for (let i = 0; i < f.n; i++) {
-      const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1, bx = f.x - row * 22 * k * f.dir, by = f.y + row * 12 * k * side * 0.6 + side * row * 4 * k, fl = Math.sin(f.t * 9 + i) * 6 * k, wl = 9 * k;
-      c.strokeStyle = INK; c.beginPath(); c.moveTo(bx - wl, by - fl); c.quadraticCurveTo(bx - wl * 0.4, by - 4 * k, bx, by); c.quadraticCurveTo(bx + wl * 0.4, by - 4 * k, bx + wl, by - fl); c.stroke();
-      if (f.kind === 'gaivota') { c.strokeStyle = BIRD.gaivota; c.lineWidth = 1.2 * k; c.stroke(); c.lineWidth = 2.2 * k; }
+      const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1, bx = f.x - row * 26 * k * f.dir, by = f.y + row * 14 * k * side * 0.6 + side * row * 4 * k;
+      R.Fauna.flier(c, f.kind, bx, by, k * 0.62, Math.sin(f.t * 9 + i), f.dir);
     }
-    c.restore();
   }
 
   // ---------- morcegos (ambientação: céu da noite na estrada e na floresta, teto dos covis) ----------
@@ -584,17 +438,23 @@
       c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(0.4, 3.4); c.quadraticCurveTo(1.6, 8, 0.4, 12.6); c.stroke();      // a dobra da asa por cima do corpo
       poly(c, [-4.6, 4.2, -5.8, 2.6, -4.2, 3.4]); c.fill(); poly(c, [4.6, 4.2, 5.8, 2.6, 4.2, 3.4]); c.fill();     // o polegar com a garra, no "ombro" da asa
       if (o.rim) { c.strokeStyle = o.rim; c.lineWidth = 0.9; c.beginPath(); c.moveTo(-1.8, 3.2); c.quadraticCurveTo(-4.6, 5, -4.2, 10); c.stroke(); }
+      c.fillStyle = '#e8b84a'; c.beginPath(); c.arc(-1.2, 11.8, 0.6, 0, 6.283); c.arc(1.2, 11.8, 0.6, 0, 6.283); c.fill();     // os olhos acordados
       c.restore(); return;
     }
     const f = Math.sin(t * 26 + (o.ph || 0)), tip = -f * 8 - 1, mid = -f * 4;
     c.fillStyle = col;
     for (const sd of [-1, 1]) {
-      c.beginPath(); c.moveTo(0, -2); c.lineTo(sd * 6, mid - 2.5); c.lineTo(sd * 15, tip);
-      c.quadraticCurveTo(sd * 12.5, tip + 3.5, sd * 10.5, mid + 2.6); c.quadraticCurveTo(sd * 8.5, mid + 1, sd * 6.5, mid + 3.6); c.quadraticCurveTo(sd * 4, mid + 1.6, sd * 2, 2.4); c.closePath(); c.fill();
-      if (o.rim) { c.strokeStyle = o.rim; c.lineWidth = 0.7; c.beginPath(); c.moveTo(sd * 1.5, -2); c.lineTo(sd * 6, mid - 2.5); c.lineTo(sd * 15, tip); c.stroke(); }
+      // o braço até o punho, o dedo comprido até a ponta e a membrana em três arcos presos nos outros dedos
+      const wx = sd * 8, wy = mid - 4.5, p1 = [sd * 13, tip + 6.5], p2 = [sd * 8.4, mid + 5.4], p3 = [sd * 4.2, mid * 0.5 + 5];
+      c.beginPath(); c.moveTo(0, -2); c.quadraticCurveTo(sd * 3.5, mid - 2, wx, wy); c.quadraticCurveTo(sd * 13, tip - 3.4, sd * 17.5, tip);
+      c.quadraticCurveTo(sd * 13.6, tip + 2, p1[0], p1[1]); c.quadraticCurveTo(sd * 10.4, mid + 1.4, p2[0], p2[1]); c.quadraticCurveTo(sd * 6.2, mid + 1.6, p3[0], p3[1]); c.quadraticCurveTo(sd * 2.6, mid * 0.3 + 1.6, sd * 1.4, 3.4); c.closePath(); c.fill();
+      c.strokeStyle = o.rim || 'rgba(0,0,0,.5)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(wx, wy); c.lineTo(p1[0], p1[1]); c.moveTo(wx, wy); c.lineTo(p2[0], p2[1]); c.moveTo(wx, wy); c.lineTo(p3[0], p3[1]); c.stroke();
+      if (o.rim) { c.lineWidth = 0.8; c.beginPath(); c.moveTo(0, -2); c.quadraticCurveTo(sd * 3.5, mid - 2, wx, wy); c.quadraticCurveTo(sd * 13, tip - 3.4, sd * 17.5, tip); c.stroke(); }
     }
-    c.beginPath(); c.ellipse(0, 0.6, 2.4, 3.8, 0, 0, 6.283); c.fill();
-    c.beginPath(); c.arc(0, -3.4, 2, 0, 6.283); c.fill(); poly(c, [-1.8, -4.4, -1.4, -7.4, -0.4, -5, 0.4, -5, 1.4, -7.4, 1.8, -4.4]); c.fill();
+    c.beginPath(); c.ellipse(0, 0.8, 2.5, 4, 0, 0, 6.283); c.fill();
+    c.beginPath(); c.arc(0, -3.4, 2.2, 0, 6.283); c.fill();
+    for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 0.4, -5); c.quadraticCurveTo(sd * 1.2, -8, sd * 2.8, -8.6); c.quadraticCurveTo(sd * 2.8, -5.6, sd * 2, -3.6); c.closePath(); c.fill(); }
+    c.fillStyle = '#e8b84a'; c.beginPath(); c.arc(-0.9, -3.6, 0.55, 0, 6.283); c.arc(0.9, -3.6, 0.55, 0, 6.283); c.fill();
     c.restore();
   }
   // Bandos que cruzam o céu à noite (tela, não mundo: ficam no céu como os pássaros). Desenhados DEPOIS da escuridão, como recortes
@@ -921,7 +781,7 @@
   const SHORT = { porto: 'Porto', gorkhal: 'Gorkhal', sylvaneth: 'Sylvaneth', kharzum: 'Kharzum' };
   Road.short = id => SHORT[id] || (D.cities[id] ? D.cities[id].name : id);
   Road.BAND_PX = 8;      // largura de cada faixa das rampas entre terras, em px de tela (ver _layer)
-  // toon: as primitivas do traço dos bichos, para as montarias (src/render/mount.js) saírem do mesmo desenhista
-  Object.assign(Road, { H0, BASE, WALK, NPC_Y, ROAD_T, ROAD_B, CH, PROPS, drawAnimal, drawCart, drawBat, BatSky, toon: { leg, eye, hide, ear, poly, ink, strokes, sh, mixc, INK, OL } });
+  // toon: as primitivas do traço da estrada, para as montarias (src/render/mount.js) saírem do mesmo desenhista
+  Object.assign(Road, { H0, BASE, WALK, NPC_Y, ROAD_T, ROAD_B, CH, PROPS, drawAnimal, drawCart, drawBat, BatSky, toon: { hide, poly, ink, strokes, sh, mixc, INK, OL } });
   R.Road = Road;
 })(typeof window !== 'undefined' ? window : globalThis);
