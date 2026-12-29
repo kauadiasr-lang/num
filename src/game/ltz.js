@@ -191,7 +191,7 @@
   // ---------- quem ele é ----------
   K.LTZ = K.ORDER.length;                                              // o quinto e último: só desce para quem venceu os quatro
   K.CAST.ltz = { name: 'MARLENIOLTZ I', num: 'I', title: 'O líder do Coliseu, o que voltou da morte', origin: 'humano', weapon: null, offhand: null, body: 'light', head: null, ai: 'cauteloso', skills: ['lt_empurra', 'lt_solta'], rule: 'ml_ltz', prize: 'ml_mente',
-    profile: { for: 4, agi: 1, def: 4, pre: 3, int: 0, sor: 1 }, look: { sex: 'm', skin: '#86ad58', hair: '#ffe27a', tint: '#f7efdc', plume: '#f0bd48', beard: 14, hairStyle: 18, snout: true, halo: true, scale: 1.3 },      // sem armadura e sem arma, só a capa: ele não precisa de nenhuma das duas
+    profile: { for: 4, agi: 1, def: 4, pre: 3, int: 0, sor: 1 }, look: { sex: 'm', skin: '#86ad58', hair: '#ffe27a', tint: '#f7efdc', plume: '#f0bd48', beard: 14, hairStyle: 18, snout: true, regal: true, eyes: 'mente', scale: 1.3 },      // sem armadura e sem arma (não precisa de nenhuma): o manto, a gola e o resplendor são de src/render/regal.js
     intro: 'As arquibancadas ficam em silêncio. As armas dos quatro começam a tremer.', line: 'Eu voltei da morte para acabar com os MARLENIOS. Sinto esse sangue em você.', defeat: 'Só podia sobrar um... e não sou eu.' };
   K.FORCE.ltz = L.FORCE;
   // o prêmio: o mesmo poder, na mão de quem venceu

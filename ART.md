@@ -485,6 +485,12 @@ Máscara do Espelho, Espelho Solar e a Ampulheta (pergunta e "a areia volta").
 
 Desenho em código, no traço do jogo (cor chapada, contorno `#1f170f`, luz da esquerda). Cada peça é pintada numa caixa de 100 × 100 e vira PNG (`data:`) na densidade da tela para as janelas; no mundo, a estante da oficina usa o mesmo desenho direto no canvas. 17 frascos (as 14 receitas e as 3 poções de vida) e 14 ingredientes, cada poção com silhueta própria e um emblema no rótulo, para não depender só da cor. A oficina é um carimbo pintado uma vez (`SIZE.still` 430 × 400); o fogo, o vapor, a fumaça, a gota e a luz dos lampiões são desenhados a cada quadro. No celular simulado (CPU 4×, sem placa de vídeo) o quadro perto dela ficou ~5 ms mais caro que o do alambique anterior; não medido em aparelho de verdade.
 
+## 1j. MARLENIOLTZ I: arena, traje e armas (`src/render/ltzarena.js`, `src/render/regal.js`, `src/render/skyarms.js`)
+
+Desenho em código, no traço do jogo. Nenhum arquivo de imagem novo. A arena é pintada uma vez, em camadas com parallax; por quadro só há
+os raios de luz girando e as penas. As nuvens são chapadas (duas cores e um brilho), sem desfoque: com a nuvem macia da cidade do Céu o
+fundo levava 570 ms para pintar no celular simulado, e com a chapada leva 110 ms (o Coliseu do Céu leva 160 ms).
+
 ## 2. O que ainda é substituto (código, não arte)
 
 **O corpo é o desenho do usuário; o resto ainda é desenhado por código no mesmo traço fino, e não é tão bonito quanto o rascunho.**

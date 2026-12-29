@@ -25,18 +25,9 @@
 
   /** Uma arma solta no ar: gira em volta do próprio meio, não do cabo (é o que a faz parecer pendurada em nada). */
   function paint(c, a, x, y, rot, k, flip, draw) {
-    const W = R.Weapons; if (!W || !W.has(a.art, a.t)) return; const bow = a.art === 'bow' || a.art === 'sopro', sp = W.span(a.art, a.t), mid = bow ? 8 : (sp[0] + sp[1]) / 2;
+    const W = R.Weapons; if (!W || !W.has(a.art, a.t)) return; const bow = W.isBow(a.art, a.t), sp = W.span(a.art, a.t), mid = bow ? 8 : (sp[0] + sp[1]) / 2;
     c.save(); c.translate(x, y); c.rotate(rot); c.scale(k, flip ? -k : k); c.translate(-mid, 0); W.draw(c, a.art, a.t, R.altPup(SOLO, a), { wa: bow ? -0.02 : 0, glow: 0, draw: draw || 0 }); c.restore();
   }
-  /** O Escudo do II: madeira verde em gomos, aro cravejado, umbo e o número do dono. Pintado uma vez; r = 40 na pintura. */
-  const shieldArt = (metal, dark) => baked('escudo' + metal, 192, 208, o => {
-    o.scale(2, 2); o.translate(48, 52); const oval = (rx, ry) => { o.beginPath(); o.ellipse(0, 0, rx, ry, 0, 0, 6.283); };
-    oval(39, 46); o.fillStyle = '#14100d'; o.fill(); oval(37, 44); o.fillStyle = metal; o.fill(); o.save(); oval(37, 44); o.clip(); o.fillStyle = dark; o.beginPath(); o.ellipse(-7, -8, 37, 44, 0, 0, 6.283); o.rect(60, -60, -120, 120); o.fill('evenodd'); o.restore();
-    oval(30, 37); o.fillStyle = '#14100d'; o.fill(); o.save(); oval(28.6, 35.6); o.clip(); o.fillStyle = '#1f6a42'; o.fillRect(-40, -50, 80, 100); o.fillStyle = '#2f8f5b'; o.beginPath(); o.ellipse(-5, -6, 28, 35, 0, 0, 6.283); o.fill();
-    o.strokeStyle = 'rgba(16,40,26,.55)'; o.lineWidth = 1.2; o.beginPath(); for (const x of [-18, -6, 6, 18]) { o.moveTo(x, -40); o.lineTo(x, 40); } o.stroke(); o.fillStyle = 'rgba(255,255,255,.14)'; o.beginPath(); o.ellipse(-13, -18, 9, 13, 0.5, 0, 6.283); o.fill(); o.restore();
-    o.fillStyle = '#14100d'; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283, x = Math.cos(a) * 33.6, y = Math.sin(a) * 40.4; o.beginPath(); o.arc(x, y, 2.3, 0, 6.283); o.fill(); } o.fillStyle = '#fff3c8'; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; o.beginPath(); o.arc(Math.cos(a) * 33.6 - 0.5, Math.sin(a) * 40.4 - 0.6, 1.3, 0, 6.283); o.fill(); }
-    o.beginPath(); o.arc(0, 0, 13, 0, 6.283); o.fillStyle = '#14100d'; o.fill(); o.beginPath(); o.arc(0, 0, 11.4, 0, 6.283); o.fillStyle = '#e6b84a'; o.fill(); o.beginPath(); o.arc(-1.4, -1.6, 9.2, 0, 6.283); o.fillStyle = '#ffd97a'; o.fill(); o.fillStyle = '#3a2408'; o.font = '700 13px Cinzel, serif'; o.textAlign = 'center'; o.textBaseline = 'middle'; o.fillText('II', 0, 1);
-  });
   function arrowArt(c, a, sc) {
     const l = 44 * sc; c.save(); c.translate(a.x, a.y); c.rotate(a.r); c.lineCap = 'round'; c.strokeStyle = '#14100d'; c.lineWidth = 5 * sc; c.beginPath(); c.moveTo(-l, 0); c.lineTo(-4 * sc, 0); c.stroke(); c.strokeStyle = '#e9dcb4'; c.lineWidth = 2.4 * sc; c.stroke();
     c.fillStyle = '#eaf2f6'; c.strokeStyle = '#14100d'; c.lineWidth = 1.4 * sc; c.beginPath(); c.moveTo(4 * sc, 0); c.lineTo(-8 * sc, -5 * sc); c.lineTo(-5 * sc, 0); c.lineTo(-8 * sc, 5 * sc); c.closePath(); c.fill(); c.stroke();
@@ -54,7 +45,7 @@
   AoB.LtzFight = function (x) {
     const { P, B, L, pu, fx, arena } = x, G = Game(), Q = G.LTZ, foe = P.foe, e = pu.e, hero = pu.p, first = !SEEN.has(foe.id), T = first ? FIRST : AGAIN, tier = foe.league | 0;
     const W = {}, done = {}, arrows = [], cracks = [], stand = []; let time = 0, turn = 0, round = 1, aims = [], broken = false, dying = null, cry = null, box = null, meter = null, mind = Q.MIND, turnOf = 0, standW = 0, loose = 'sword', over = false, snapped = 0, heldMind = null;
-    Q.ORDER.forEach((id, i) => { const b = D.blades[id]; W[id] = { id, i, b, art: b.cls, t: tier, rgb: R.rgbOf(b.color), state: 'home', x: 0, y: 0, r: -HALF, s: SMALL, d: 0, a: 1, flip: false, act: null, ghosts: [], ph: i * 1.7, cell: null, since: 0 }; });
+    Q.ORDER.forEach((id, i) => { const b = D.blades[id]; W[id] = { id, i, b, art: R.SkyArms ? R.SkyArms.ART[id] : b.cls, t: tier, rgb: R.rgbOf(b.color), state: 'home', x: 0, y: 0, r: -HALF, s: SMALL, d: 0, a: 1, flip: false, act: null, ghosts: [], ph: i * 1.7, cell: null, since: 0 }; });
     const all = Q.ORDER.map(id => W[id]), sh = { on: true, back: 0, a: 1, x: 0, y: 0, r: 0, vx: 0, vy: 0, vr: 0, fly: 0 };
     const at = (id, t, now, fn) => { if (now >= t && !done[id]) { done[id] = 1; fn(); } };
     const spot = i => x.body('p', i);                        // o meio do corpo do herói naquela casa: é nele que a arma cai, não no meio da casa
@@ -72,8 +63,8 @@
         const h0 = pup.anchor('hand', 1); stand.push({ cv, q, ww, hh, tall: pup.height, hx: h0.x, hy: h0.y, hop: 0, face: pup.facing, name: M.name });
       });
     }
-    const railY = () => arena.groundY - x.h() * 0.1;
-    function seatPos(i) { const s = stand[i], y = railY() + s.tall * 0.4; return { x: (R.Arena.DRAPES || [0.17, 0.39, 0.61, 0.83])[i] * x.w() + x.pan() * 0.22, y: y - s.hop * 9 * L.sc * Math.abs(Math.sin(time * 9 + i)) - Math.max(0, Math.sin(time * 1.5 + i * 2)) * 1.4 * L.sc }; }
+    const railY = i => (arena.art ? arena.art.SEATS[i] * x.h() : arena.groundY - x.h() * 0.1);      // o que esconde os pés: a nuvem de cada um no trono, o parapeito fora dele
+    function seatPos(i) { const s = stand[i], y = railY(i) + s.tall * (arena.art ? 0.07 : 0.4); return { x: (R.Arena.DRAPES || [0.17, 0.39, 0.61, 0.83])[i] * x.w() + x.pan() * 0.22, y: y - s.hop * 9 * L.sc * Math.abs(Math.sin(time * 9 + i)) - Math.max(0, Math.sin(time * 1.5 + i * 2)) * 1.4 * L.sc }; }
 
     // ---------- onde cada arma quer estar ----------
     const G0 = { x: 0, y: 0, r: 0, s: 1 };
@@ -109,7 +100,8 @@
       for (const a of aims) { const b = W[a.id].b; box.append(el('div', { class: 'cb-mindrow', style: { '--c': b.color } }, el('i', { html: AoB.Icons.svg(b.icon, 20) }), el('div', { class: 'cb-tell__t' }, el('b', null, `${b.name}: ${b.how.toLowerCase()}`), el('span', null, b.tell)))); }
     }
     function setMind(v, why) {
-      const d = mind - v; mind = v; if (meter) { AoB.UI.setBar(meter.bar, v, Q.MIND, `${Math.round(v)}`); meter.root.setAttribute('aria-label', `Concentração dele: ${Math.round(v)} de ${Q.MIND}`); if (d > 0) { meter.root.classList.remove('is-hit'); void meter.root.offsetWidth; meter.root.classList.add('is-hit'); } }
+      const d = mind - v; mind = v; e.mind01 = v / Q.MIND;      // os raios do resplendor apagam junto (src/render/regal.js)
+      if (meter) { AoB.UI.setBar(meter.bar, v, Q.MIND, `${Math.round(v)}`); meter.root.setAttribute('aria-label', `Concentração dele: ${Math.round(v)} de ${Q.MIND}`); if (d > 0) { meter.root.classList.remove('is-hit'); void meter.root.offsetWidth; meter.root.classList.add('is-hit'); } }
       if (why === 'answer' && v > 0) { const h = x.head('e'); fx.text(h.x, h.y - 12 * L.sc, 'Perdeu o foco', { color: '#ffe9b0', size: 21, life: 1 }); play('mirror_chime', { vol: 0.4, rate: 0.7 }); }
     }
     function say(line, hot) { const root = x.hud(); if (!root) return; if (cry) cry.remove(); cry = el('div', { class: 'cb-cry' + (hot ? ' is-hot' : ''), role: 'status' }, el('b', null, line)); root.append(cry); }
@@ -173,9 +165,9 @@
       all.forEach((w, i) => { if (flying(w)) fly(w, 'down', 0.5 + i * 0.06, { cell: [1, 3, 9, 7][i], fall: true, up: 20, spin: 4, end: () => { play('clash', { vol: 0.4, rate: 0.6 + i * 0.1 }); fx.dust(w.x, L.gy, 6); } }); }); sh.on = false; sh.a = 0;
     }
     function rise() {
-      dying.up = true; e.dead = false; e.mixDur = 0.75; e.setState('cast'); e.spell = { c: '255,120,110' }; kneel(false); if (heldMind !== null) { setMind(heldMind); heldMind = null; }
+      dying.up = true; e.haloHot = true; e.dead = false; e.mixDur = 0.75; e.setState('cast'); e.spell = { c: '255,120,110' }; kneel(false); if (heldMind !== null) { setMind(heldMind); heldMind = null; }
       fx.flash('#ff3a2a', 0.3, 420); fx.glow(e.x, L.gy - 110 * L.sc, { r: 460, life: 1.2, color: '255,90,70' }); fx.ring(e.x, L.gy - 60 * L.sc, { r0: 20, r1: x.w() * 0.6, color: '#ffd76a', life: 0.8, width: 9 }); fx.dust(e.x, L.gy, 22); play('thunder', { vol: 1, rate: 0.8 }); play('growl', { vol: 0.9, rate: 0.6 }); AoB.Engine.shake(0.7); AoB.Engine.punchZoom(1);
-      if (arena.gradeTo) arena.gradeTo(['rgba(132,44,62,.55)', 'rgba(60,10,30,.12)']); AoB.Music.play('boss_heart'); all.forEach(w => { if (w.state === 'down') fly(w, 'float', 0.6, { spin: 7, up: 70 }); else if (w.state === 'home') tear(w, 0.7); }); sh.on = true; sh.a = 0; sh.back = 0;
+      if (arena.moodTo) arena.moodTo(2); /* o eclipse */ AoB.Music.play('boss_heart'); all.forEach(w => { if (w.state === 'down') fly(w, 'float', 0.6, { spin: 7, up: 70 }); else if (w.state === 'home') tear(w, 0.7); }); sh.on = true; sh.a = 0; sh.back = 0;
       AoB.UI.banner('Eu já morri uma vez', 'SÓ PODE HAVER UM', { kind: 'crimson', ms: 1900 }); g.setTimeout(() => { e.mixDur = 0; e.spell = null; if (e.state === 'cast') e.setState('idle'); }, 1100);
     }
     function kneel(on) { broken = on; e.kneeling = on; if (on) e.setState('kneel'); else if (e.state === 'kneel') e.setState('idle'); }
@@ -183,7 +175,7 @@
     const EV = {
       rise() { for (const w of all) if (w.state === 'home' && !w.act) tear(w, 0.6); return true; },
       mind(ev) { if (dying && !dying.up) heldMind = ev.value; else setMind(ev.value, ev.why); return true; },
-      stage() { play('drum_deep', { vol: 1 }); play('thunder', { vol: 0.5, rate: 1.1 }); gesture('invoke', null, 0.9); AoB.Engine.shake(0.4); AoB.UI.banner('Só pode haver um', 'Agora ele aponta duas armas de uma vez', { kind: 'crimson', ms: 1900 }); x.hold(1.1); return true; },
+      stage() { if (arena.moodTo) arena.moodTo(1); play('drum_deep', { vol: 1 }); play('thunder', { vol: 0.5, rate: 1.1 }); gesture('invoke', null, 0.9); AoB.Engine.shake(0.4); AoB.UI.banner('Só pode haver um', 'Agora ele aponta duas armas de uma vez', { kind: 'crimson', ms: 1900 }); x.hold(1.1); return true; },
       aim(ev) {
         aims = ev.list.map(a => ({ id: a.id, cell: a.cell })); for (const a of aims) { const w = W[a.id]; w.state = 'aim'; w.cell = a.cell; w.since = time; w.act = null; w.d = 0; fx.glow(w.x, w.y, { r: 120, life: 0.4, color: w.rgb }); }
         turnOf = turn; gesture('curse', W[aims[0].id], 1.2); tell(); play('telegraph', { vol: 0.9 }); play('creak', { vol: 0.5, rate: 0.7 }); if (AoB.Tips) { AoB.Tips.first('ltz_aim'); if (aims.length > 1) AoB.Tips.first('ltz_pair'); } hero.dread = true; x.hold(ev.first.length ? 0.85 : 0.5); return true;
@@ -194,7 +186,7 @@
         AoB.UI.banner('Ele perdeu o controle', 'Bata agora, ou pise numa arma para devolvê-la ao dono', { kind: 'gold', ms: 2100 }); if (AoB.Tips) AoB.Tips.first('ltz_break'); x.hold(1.15); return true;
       },
       take(ev) {
-        const w = W[ev.id], s = stand[w.i]; play('pickup', { vol: 0.9 }); play('whiff', { vol: 0.6, rate: 0.8 }); play('cheer', { vol: 0.6, delay: 0.5 }); fx.spark(w.x, L.gy - 10, { n: 12, color: w.b.color, dir: -HALF, spread: 1.4, speed: 260 });
+        const w = W[ev.id], s = stand[w.i]; play('pickup', { vol: 0.9 }); play('whiff', { vol: 0.6, rate: 0.8 }); fx.spark(w.x, L.gy - 10, { n: 12, color: w.b.color, dir: -HALF, spread: 1.4, speed: 260 });
         fly(w, 'home', 0.8, { spin: 8, up: 90, end: () => { const p = seatPos(w.i); if (s) { s.hop = 2.4; fx.text(p.x, p.y - s.tall * 1.1, s.name, { color: w.b.color, size: 18, life: 1.5 }); fx.spark(w.x, w.y, { n: 8, color: w.b.color, spread: 6.28, speed: 130 }); } } }); if (AoB.Tips) AoB.Tips.done('ltz_break'); x.hold(0.35); return true;
       },
       lift(ev) { kneel(false); play('whiff', { vol: 0.8, rate: 0.6 }); play('chimes', { vol: 0.4, rate: 0.7 }); gesture('invoke', null, 1.1); for (const q of ev.list) { const w = W[q.id]; if (q.from === 'out') tear(w); else { fx.dust(w.x, L.gy, 5); fly(w, 'float', 0.7, { spin: 4, up: 40 }); } } if (flying(W.espada)) { sh.on = true; sh.a = 0; sh.back = 0; sh.fly = 0; } x.hold(0.75); return true; },
@@ -222,7 +214,7 @@
           at('cry2', T.cry2, t, () => { say(li.slice(1).join('. '), true); play('drum_deep', { vol: 1 }); play('growl', { vol: 0.6, rate: 0.6 }); AoB.Engine.shake(0.45); AoB.Engine.punchZoom(0.6); e.setState('charge'); });
           at('out', T.out, t, () => { hush(); e.setState('idle'); });
         }
-        at('name', T.name, t, () => { hush(); const r = x.hud(); if (r) r.classList.remove('is-cine'); AoB.Audio.ambience({ amb_crowd: 0.5 }); arena.roar(1); AoB.Music.play('boss_heart'); play('title_hit', { vol: 1 }); play('cheer', { vol: 0.7 }); AoB.Engine.shake(0.35); AoB.Engine.punchZoom(0.8); AoB.UI.banner(foe.name, foe.title, { kind: 'crimson', ms: 1500 }); });
+        at('name', T.name, t, () => { hush(); const r = x.hud(); if (r) r.classList.remove('is-cine'); AoB.Audio.ambience({ amb_wind: 0.2 }); AoB.Music.play('boss_heart'); play('title_hit', { vol: 1 }); AoB.Engine.shake(0.35); AoB.Engine.punchZoom(0.8); AoB.UI.banner(foe.name, foe.title, { kind: 'crimson', ms: 1500 }); });
         return true;
       },
       skip() { for (const id of ['shake', 'cry1', 'cry2', 'out']) done[id] = 1; hush(); e.setState('idle'); },
@@ -232,7 +224,7 @@
         if (ev.t === 'blade') return (EV[ev.what] || (() => false))(ev);
         if (ev.t === 'ench' && ev.id === 'martir' && ev.side === 'e' && dying) { if (dying.t < 0) fallDead(); x.hold(2.6); return true; }
         if (ev.t === 'hold' && ev.side === 'e' && broken) { x.hold(0.3); return true; }           // de joelhos ele não "segura": só respira
-        if (ev.t === 'attack' && ev.side === 'e' && ev.skill === 'lt_solta') { const free = all.filter(w => w.state === 'float' && !w.act), w = free[(turn + round) % free.length] || all.find(flying); gesture('magic', w, 1.3); if (w) { loose = w.art; w.state = 'float'; x.hold(lash(w)); } return true; }
+        if (ev.t === 'attack' && ev.side === 'e' && ev.skill === 'lt_solta') { const free = all.filter(w => w.state === 'float' && !w.act), w = free[(turn + round) % free.length] || all.find(flying); gesture('magic', w, 1.3); if (w) { loose = w.b.cls; w.state = 'float'; x.hold(lash(w)); } return true; }
         if (ev.t === 'attack' && ev.side === 'e' && ev.skill === 'lt_empurra') {
           gesture('magic', null, 1.4); const c = x.chest('e'), q = x.chest('p'); play('whiff', { vol: 1, rate: 0.5 }); play('thunder', { vol: 0.4, rate: 1.6 }); AoB.Engine.shake(0.25);
           for (let i = 0; i < 3; i++) fx.ring(lerp(c.x, q.x, 0.25 + i * 0.3), c.y, { r0: (14 + i * 10) * L.sc, r1: (60 + i * 26) * L.sc, color: i % 2 ? '#ffd76a' : '#fff6dc', life: 0.3 + i * 0.07, width: 6 - i }); x.hold(0.22); return true;
@@ -271,8 +263,8 @@
       back() { /* nada por trás da entrada: a cena é a arquibancada, desenhada em mid */ },
       /** Entre a pista e os lutadores: os quatro, as casas marcadas, os fios e tudo o que flutua sem estar apontado. */
       mid(c) {
-        const sc = L.sc, a0 = c.globalAlpha, rail = railY();
-        stand.forEach((s, i) => { const p = seatPos(i), top = p.y - s.hh + 4, vis = clamp((rail - top) / s.hh, 0, 1); c.drawImage(s.cv, 0, 0, s.cv.width, s.cv.height * vis, p.x - s.ww / 2, top, s.ww, s.hh * vis); });
+        const sc = L.sc, a0 = c.globalAlpha;
+        stand.forEach((s, i) => { const p = seatPos(i), top = p.y - s.hh + 4, vis = clamp((railY(i) - top) / s.hh, 0, 1); c.drawImage(s.cv, 0, 0, s.cv.width, s.cv.height * vis, p.x - s.ww / 2, top, s.ww, s.hh * vis); });
         for (const q of cracks) crackArt(c, q); marks(c);
         const from = x.head('e'); from.y += 34 * sc;
         if (!e.dead && !over) for (const w of all) if (flying(w)) thread(c, from, w); else if (snapped > 0 && w.state === 'down') { c.globalAlpha = snapped * 1.6; thread(c, from, w); c.globalAlpha = a0; }
@@ -281,12 +273,12 @@
       /** Na frente dos lutadores: o que aponta, o que ataca, o escudo e as flechas. */
       front(c) {
         for (const w of all) if (w.state === 'aim' || (w.act && w.state !== 'home')) { if (w.state === 'aim' && w.id === 'arco') sight(c, w); one(c, w); }
-        if (sh.a > 0.02) { c.save(); c.globalAlpha = sh.a; c.translate(sh.x, sh.y); c.rotate(sh.r); const k = 0.74 * L.sc, m = R.METAL ? R.METAL[tier] : '#8fbfe0', d = R.METAL_D ? R.METAL_D[tier] : '#5a88a8'; c.drawImage(shieldArt(m, d), -48 * k, -52 * k, 96 * k, 104 * k); c.restore(); }
+        if (sh.a > 0.02) { c.save(); c.globalAlpha = sh.a; c.translate(sh.x, sh.y); c.rotate(sh.r); R.SkyArms.shield(c, 40 * L.sc, 0.94); c.restore(); }
         for (const a of arrows) arrowArt(c, a, L.sc);
       },
       finish(win) {
         over = true; hush(); clearAim(); hero.dread = false; e.kneeling = false; broken = false; sh.on = false;
-        if (win) { if (arena.grade) arena.gradeTo(null); play('reveal_legend', { vol: 0.8, delay: 0.6 }); arena.roar(1); all.forEach((w, i) => { if (w.state !== 'home') g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat' && stand[i]) { fly(w, 'home', 0.9, { spin: 7, up: 80, end: () => { stand[i].hop = 3; } }); } }, 500 + i * 160); }); g.setTimeout(() => { if (x.hud()) AoB.UI.banner(`${foe.name} caiu`, foe.defeat, { kind: 'gold', ms: 2000 }); }, 650); }
+        if (win) { if (arena.moodTo) arena.moodTo(0); play('reveal_legend', { vol: 0.8, delay: 0.6 }); arena.roar(1); all.forEach((w, i) => { if (w.state !== 'home') g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat' && stand[i]) { fly(w, 'home', 0.9, { spin: 7, up: 80, end: () => { stand[i].hop = 3; } }); } }, 500 + i * 160); }); g.setTimeout(() => { if (x.hud()) AoB.UI.banner(`${foe.name} caiu`, foe.defeat, { kind: 'gold', ms: 2000 }); }, 650); }
         else all.forEach((w, i) => { if (w.state !== 'home') { w.act = null; w.state = 'float'; turn += 1; } void i; });
       },
       exit() { if (cry) cry.remove(); cry = null; stand.length = 0; arrows.length = 0; },
@@ -347,7 +339,7 @@
     return {
       cls: it ? it.cls : 'fist',
       ally() {
-        const c = x.chest(side === 'p' ? 'e' : 'p'), p = { x: w.x, y: w.y, r: w.r }, ang = Math.atan2(c.y - p.y, c.x - p.x), bow = a && (a.art === 'bow' || a.art === 'sopro' || a.art === 'xbow'), I = 0.3, h = x.head(side); fx.text(h.x, h.y - 10, 'Mente do Primeiro', { color: '#ffe9b0', size: 18, life: 0.9 });
+        const c = x.chest(side === 'p' ? 'e' : 'p'), p = { x: w.x, y: w.y, r: w.r }, ang = Math.atan2(c.y - p.y, c.x - p.x), bow = a && (R.Weapons.isBow(a.art, a.t) || a.art === 'xbow'), I = 0.3, h = x.head(side); fx.text(h.x, h.y - 10, 'Mente do Primeiro', { color: '#ffe9b0', size: 18, life: 0.9 });
         play(bow ? 'arrow_shot' : 'swing_light', { vol: 0.8, peakAt: bow ? undefined : I - 0.05, delay: bow ? 0.16 : 0 });
         w.act = { t: 0, f: t => { if (bow) { w.r = p.r + near(p.r, ang) * Math.min(1, t * 8); w.d = t < 0.16 ? t / 0.16 : 0; if (t > 0.16 && !w.shot) { w.shot = 1; fx.slash(w.x, w.y, c.x, c.y, { life: 0.18, width: 5, bend: 0, color: '#fff1c0' }); } return; } const k = t < I ? (t / I) ** 1.8 : 1 - soft((t - I) / 0.4); w.x = lerp(p.x, c.x - Math.cos(ang) * 32 * L.sc, k); w.y = lerp(p.y, c.y - Math.sin(ang) * 32 * L.sc, k); w.r = p.r + near(p.r, ang) * Math.min(1, t * 9); }, dur: 0.7 }; w.shot = 0; x.hold(I);
       },

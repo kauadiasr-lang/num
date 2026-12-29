@@ -90,16 +90,17 @@
   const look = (skin, hair, o) => Object.assign({ sex: 'm', skin, hair, tint: '#f1e6d2', plume: '#f0bd48', beard: 0, snout: true, halo: true, scale: 1.06 }, o);
   const C = K.CAST = {
     m2: { name: 'MARLENIO II', num: 'II', title: 'O que já viu tudo', origin: 'humano', weapon: 'sword', offhand: 's', body: 'medium', head: null, ai: 'duelista', skills: ['power_strike', 'bash', 'h_cleave'], rule: 'ml_ii', prize: 'ml_selo',
-      profile: { for: 4, agi: 2, def: 4, pre: 3, int: 0, sor: 1 }, look: look('#93b56a', '#f4d34a', { hairStyle: 5 }), intro: 'Ele assiste você entrar como quem relê um livro.', line: 'Pode começar. Eu já sei como termina.', defeat: 'Esse... eu não tinha visto.' },
+      profile: { for: 4, agi: 2, def: 4, pre: 3, int: 0, sor: 1 }, look: look('#93b56a', '#f4d34a', { hairStyle: 5, arm: { sword: 'mii', shield: true } }), intro: 'Ele assiste você entrar como quem relê um livro.', line: 'Pode começar. Eu já sei como termina.', defeat: 'Esse... eu não tinha visto.' },
     m4: { name: 'MARLENIO IV', num: 'IV', title: 'O que conta até quatro', origin: 'elfo', weapon: 'bow', offhand: null, body: 'light', head: null, ai: 'cacador', skills: ['volley', 'shadow_step', 'ml_quarta'], rule: 'ml_iv', prize: 'ml_luvas',
-      profile: { for: 1, agi: 4, def: 2, pre: 5, int: 0, sor: 2 }, look: look('#a7c98a', '#f8e28a', { hairStyle: 27, scale: 1.04 }), intro: 'Ele tira a primeira flecha sem olhar para o alvo.', line: 'Uma, duas, três. Reze para eu não chegar na quarta.', defeat: 'Você chegou... antes da conta.' },
+      profile: { for: 1, agi: 4, def: 2, pre: 5, int: 0, sor: 2 }, look: look('#a7c98a', '#f8e28a', { hairStyle: 27, scale: 1.04, arm: { bow: 'miv' } }), intro: 'Ele tira a primeira flecha sem olhar para o alvo.', line: 'Uma, duas, três. Reze para eu não chegar na quarta.', defeat: 'Você chegou... antes da conta.' },
     m5: { name: 'MARLENIO V', num: 'V', title: 'O de cinco pedaços', origin: 'orc', weapon: 'hammer', offhand: null, body: 'heavy', head: null, ai: 'bruto', skills: ['power_strike', 'h_crush', 'warcry'], rule: 'ml_v', prize: 'ml_grevas',
-      profile: { for: 5, agi: 1, def: 4, pre: 2, int: 0, sor: 0 }, look: look('#7d9c4a', '#eec33a', { hairStyle: 1, beard: 2, scale: 1.18 }), intro: 'O chão conta os passos dele: um, dois, três, quatro, cinco.', line: 'Já me quebraram quatro vezes. Falta uma.', defeat: 'Cinco. Você contou direito.' },
+      profile: { for: 5, agi: 1, def: 4, pre: 2, int: 0, sor: 0 }, look: look('#7d9c4a', '#eec33a', { hairStyle: 1, beard: 2, scale: 1.18, arm: { hammer: 'mv' } }), intro: 'O chão conta os passos dele: um, dois, três, quatro, cinco.', line: 'Já me quebraram quatro vezes. Falta uma.', defeat: 'Cinco. Você contou direito.' },
     goat: { name: 'GOAT MARLENIO', num: 'G', title: 'O vampiro que o Céu perdoou', origin: 'elfo', weapon: 'axe', offhand: null, body: 'medium', head: null, ai: 'bruto', skills: ['v_bite', 'deep_cut', 'ml_cabeca'], rule: 'ml_goat', prize: 'ml_chifres',
-      profile: { for: 5, agi: 3, def: 3, pre: 3, int: 0, sor: 1 }, look: look('#a3bd8c', '#fff0b0', { hairStyle: 28, beard: 12, scale: 1.14, vamp: true, horns: true, tint: '#7a1a2a' }), phases: [{ at: 0.4, banner: 'SEDE SANTA', sub: 'Ele sente o próprio sangue no chão e para de se segurar', apply: { cleanse: true, self: [{ id: 'fury', turns: 99 }], skillCd: 0 } }],
+      profile: { for: 5, agi: 3, def: 3, pre: 3, int: 0, sor: 1 }, look: look('#a3bd8c', '#fff0b0', { hairStyle: 28, beard: 12, scale: 1.14, vamp: true, horns: true, tint: '#7a1a2a', arm: { axe: 'mgoat' } }), phases: [{ at: 0.4, banner: 'SEDE SANTA', sub: 'Ele sente o próprio sangue no chão e para de se segurar', apply: { cleanse: true, self: [{ id: 'fury', turns: 99 }], skillCd: 0 } }],
       intro: 'Um vampiro de auréola. O sol bate nele e nada acontece.', line: 'Virei o que eu caçava para acabar com eles. Matei todos. Sobrou eu, e o Céu abriu a porta.', defeat: 'Enfim alguém que não preciso beber até o fim.' },
   };
 
+  // look.arm: cada um tem a própria arma desenhada (src/render/skyarms.js); o item e o dano continuam os da liga
   // hero.colis = { n: quantos já caíram (na ordem), news: 1 quando um novo acabou de cair }
   // n vai até 5: os quatro na ordem e, por último, MARLENIOLTZ I
   const won = hero => clamp(((hero && hero.colis && hero.colis.n) | 0), 0, K.ORDER.length + 1), idAt = i => (i === K.ORDER.length ? 'ltz' : K.ORDER[i]);
@@ -113,7 +114,7 @@
     const id = idAt(i), M = C[id], level = state.hero.level, tier = Game.tierOf(level), F = forceAt(id, level), beaten = i < won(state.hero);
     return { id: 'colis_' + id, role: 'colis', colis: { i, id, beaten }, quick: true, champion: true, noPenalty: true, noDrop: true, noMercy: true, name: M.name, title: M.title, level, league: tier, origin: M.origin,
       weapon: M.weapon ? `w_${M.weapon}_${tier}` : null, offhand: M.offhand ? `${M.offhand}_${tier}` : null, body: `b_${M.body}_${tier}`, head: null, alt: null, profile: Object.assign({}, M.profile), ai: M.ai, skills: M.skills.slice(), rules: [M.rule],
-      hpMul: +F[0].toFixed(2), dmgMul: +F[1].toFixed(2), quickGold: beaten ? 0.8 : 3, quickXp: beaten ? 0.6 : 2.5, reward: null, place: 'colis', night: false, region: null, bossDrum: true, phases: (M.phases || []).map(p => Object.assign({}, p)),
+      hpMul: +F[0].toFixed(2), dmgMul: +F[1].toFixed(2), quickGold: beaten ? 0.8 : 3, quickXp: beaten ? 0.6 : 2.5, reward: null, place: id === 'ltz' ? 'trono' : 'colis', night: false, region: null, bossDrum: true, phases: (M.phases || []).map(p => Object.assign({}, p)),
       look: Object.assign({}, M.look), intro: M.intro, line: M.line, defeat: M.defeat };
   };
   /** Entra na arena. A primeira luta com cada um começa inteiro (foi assim que a força foi medida); a revanche, como o herói estiver. */

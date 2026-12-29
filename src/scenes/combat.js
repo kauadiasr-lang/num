@@ -11,7 +11,7 @@
   // #116: a besta solta o virote com o mesmo estalo de corda do arco (mais grave, ver 'attack'); o chicote corta o ar; a tocha pesa e queima
   const SWING_SND = { sword: 'swing_light', dagger: 'swing_light', spear: 'swing_light', staff: 'swing_light', axe: 'swing_heavy', hammer: 'swing_heavy', fist: 'swing_punch', bow: 'arrow_shot', xbow: 'arrow_shot', whip: 'swing_light', torch: 'swing_heavy', throw: 'swing_light' };
   const HIT_SND = { sword: 'hit_blade', dagger: 'hit_blade', spear: 'hit_blade', staff: 'hit_blunt', axe: 'hit_axe', hammer: 'hit_blunt', fist: 'hit_punch', bow: 'hit_arrow', xbow: 'hit_arrow', whip: 'hit_flesh', torch: 'fire_hit', throw: 'fire_hit' };
-  const FLOOR_SND = { crypt: 'step_stone', cave: 'step_stone', temple: 'step_stone', sky: 'step_stone', street: 'step_stone', forest: 'step_grass' };      // o resto é areia ou terra
+  const FLOOR_SND = { crypt: 'step_stone', cave: 'step_stone', temple: 'step_stone', sky: 'step_stone', street: 'step_stone', colis: 'step_stone', trono: 'step_stone', forest: 'step_grass' };      // o resto é areia ou terra
   const SHOOTS = { bow: 1, xbow: 1 };
   const FLASK = { bomb: '#ff9a3a', po_atordoa: '#ffe08a', po_enfraquece: '#8fbf6a', frasco_veneno: '#7ee06a', frasco_solar: '#ffb030', frasco_cova: '#c8c0a0' };   // cor do que cada frasco leva
   const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge',
@@ -86,7 +86,7 @@
       arena = new R.Arena({ theme: league.theme, crowd: wild ? league.crowd : Math.min(1, league.crowd + (Game.renownCrowd ? Game.renownCrowd(state) : 0)), city, seed: AoB.hashStr(P.foe.id || 'duel'), time: wd.time, weather: wd.weather, place: P.foe.place || null, biome: P.foe.biome || null, room: P.foe.cave ? P.foe.cave.room : 0, corrupt: !!P.foe.heart });
       fx = new R.FX();
       // o encantamento brilha na própria arma (o estado se lê no boneco, não num ícone)
-      const mk = (f, side, isHero) => new R.Puppet({ fight: true, lit: { side: arena.lit.side * (side === 'p' ? 1 : -1), rgb: arena.lit.rgb, a: arena.lit.a }, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(lookOf(f, isHero), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
+      const mk = (f, side, isHero) => new R.Puppet({ fight: true, lit: { side: arena.lit.centre ? 1 : arena.lit.side * (side === 'p' ? 1 : -1), rgb: arena.lit.rgb, a: arena.lit.a }, look: isHero ? state.hero.look : P.foe.look, origin: f.origin, style: f.style, equip: Object.assign(lookOf(f, isHero), { ench: f.enchant || null }), facing: side === 'p' ? 1 : -1, champion: !!f.champion });
       pu = { p: mk(hf, 'p', true), e: mk(ff, 'e', false) };
       riteFx = vg ? { wave: vg.wave, of: vg.of, rows: vg.wave - 1, fresh: 1, flame: vg.rite.flame, max: Game.VIGIL.FLAME, hurt: 0, drop: vg.wave === vg.of ? 0 : -1, dawned: false, won: false } : null;
       // quem tem asas (Seraphiel e os anjos do Céu): a descida, o voo e os golpes de luz moram em src/scenes/angelfight.js
@@ -110,6 +110,7 @@
       if (P.foe.place === 'crypt') AoB.Audio.ambience({ amb_fire: 0.2, amb_wind: 0.06 });
       else if (P.foe.place === 'cave') AoB.Audio.ambience(Object.assign({ amb_fire: 0.14, amb_wind: 0.06 }, D.caves[P.foe.biome] && D.caves[P.foe.biome].tone.water ? { amb_sea: 0.12 } : {}));   // as duas tochas, a corrente de ar e (na gruta) o mar lá fora
       else if (wild) AoB.Audio.ambience({ amb_birds: night || wd.weather === 'rain' ? 0 : 0.3, amb_crickets: night && wd.weather !== 'rain' ? 0.3 : 0, amb_wind: wd.weather === 'wind' ? 0.4 : 0.16, amb_rain: wd.weather === 'rain' ? 0.45 : 0 });
+      else if (arena.art) AoB.Audio.ambience({ amb_wind: 0.2 });        // o Trono de MARLENIOLTZ: no alto do Céu não há plateia, só vento
       else if (bossIntro) AoB.Audio.ambience({ amb_crowd: 0.14, amb_wind: 0.12 });
       else AoB.Audio.ambience({ amb_crowd: wd.weather === 'rain' ? 0.32 : 0.5, amb_rain: wd.weather === 'rain' ? 0.45 : 0, amb_wind: wd.weather === 'wind' ? 0.34 : 0, amb_crickets: night && wd.weather !== 'rain' ? 0.16 : 0 });
       distShown = -1; buildHud(); resize(AoB.Engine.w, AoB.Engine.h); cam.x = w / 2; cam.z = 1.1;
@@ -132,7 +133,7 @@
         const lb = el('div', { class: 'cb-letterbox', 'aria-hidden': 'true' }, el('i'), el('i')); doc.getElementById('hud').append(lb); letterbox = lb;
         AoB.Audio.play('drum_deep', { vol: 0.9 }); arena.roar(0.2);
         bossT = g.setTimeout(() => { if (!hud.root) return;
-          AoB.Music.play('boss'); AoB.Audio.play('title_hit', { vol: 1 }); AoB.Audio.play('cheer', { vol: 0.7 }); AoB.Audio.ambience({ amb_crowd: 0.55 }); arena.roar(1); AoB.Engine.shake(0.35); AoB.Engine.punchZoom(0.8);
+          AoB.Music.play('boss'); AoB.Audio.play('title_hit', { vol: 1 }); if (!arena.art) AoB.Audio.play('cheer', { vol: 0.7 }); AoB.Audio.ambience(arena.art ? { amb_wind: 0.2 } : { amb_crowd: 0.55 }); arena.roar(1); AoB.Engine.shake(0.35); AoB.Engine.punchZoom(0.8);
           UI.banner(P.foe.name, `${P.foe.final ? 'A final' : 'Chefe de ' + city.name} · ${P.foe.title || ''}${edgeSub}`, { kind: 'crimson', ms: 2300 }); }, 1300);
       } else if (riteFx && riteFx.drop === 0) {      // o anjo: primeiro o sol, depois ela, e só então o nome
         pu.e.lift = 300 * L.sc; AoB.Audio.play('drum_deep', { vol: 0.8, rate: 0.7 });
@@ -676,7 +677,7 @@
           }
           if (ev.kind === 'pull' || ev.kind === 'push') { mover.moveTo(nx); mover.setState('hurt'); mover.stT = 0; fx.dust(mover.anchor('feet', 1).x, mover.y, 9); AoB.Audio.play('step_dirt', { vol: 0.9, rate: 0.8 }); waitFor = () => Math.abs(mover.x - nx) < 4; break; }
           mover.moveTo(nx); if (ev.kind !== 'dash') mover.setState('walk', { dir: dir || 1 }); mover.stT = 0;
-          if (ev.kind === 'dash') AoB.Audio.play(FLOOR_SND[arena.place] || 'step_dirt', { vol: 0.7, pan: panOf(mover.x) }); else mover._step = -1;      // andando, cada pisada soa sozinha (update)
+          if (ev.kind === 'dash') AoB.Audio.play(FLOOR_SND[P.foe.place || arena.place] || 'step_dirt', { vol: 0.7, pan: panOf(mover.x) }); else mover._step = -1;      // andando, cada pisada soa sozinha (update)
           fx.dust(mover.anchor('feet', 1).x, mover.y, 5);
           waitFor = () => Math.abs(mover.x - nx) < 4; if (ev.kind === 'dash') wait = 0.04; break;
         }
@@ -1098,7 +1099,7 @@
         AoB.Engine.slowmo(0.35, 0.9); AoB.Engine.punchZoom(1); AoB.Engine.shake(0.5); fx.flash('#fff', 0.2, 200);
         // Anel do Imperador: o golpe final brilha dourado (o que a peça promete)
         if (ev.result === 'win' && B.p.d.rules.some(r => r.id === 'imperial')) { const h = headOf(lose); fx.flash('#ffd36a', 0.28, 500); fx.ring(h.x, h.y + 40, { r0: 16, r1: 170, color: '#ffd36a', life: 0.6, width: 6 }); fx.spark(h.x, h.y + 30, { n: 34, color: '#ffe08a', speed: 300, gravity: 240 }); }
-        if (!arena.place) { AoB.Audio.play(ev.result === 'win' ? 'cheer' : 'boo', { vol: 0.9 }); AoB.Audio.play('applause', { vol: 0.5 }); }   // na mata não há plateia
+        if (!arena.place && !arena.art) { AoB.Audio.play(ev.result === 'win' ? 'cheer' : 'boo', { vol: 0.9 }); AoB.Audio.play('applause', { vol: 0.5 }); }   // na mata e no Trono não há plateia
       }
       if (ag) ag.finish(ev.result === 'win');
       S.result = ev.result; wait = 0; waitFor = null; queue.length = 0;
@@ -1146,7 +1147,7 @@
         if (minionPup.fadeT > 0 && (minionPup.fadeT -= dt) <= 0) minionPup = null;
       }
       for (const p of [pu.p, pu.e]) {
-        if (p.state === 'walk') { const n = Math.floor(p.t * 9 / Math.PI); if (n !== p._step) { p._step = n; AoB.Audio.play(FLOOR_SND[arena.place] || 'step_dirt', { vol: 0.55, rate: 1 + (p.height > 190 ? -0.12 : 0), pan: panOf(p.x) }); } }
+        if (p.state === 'walk') { const n = Math.floor(p.t * 9 / Math.PI); if (n !== p._step) { p._step = n; AoB.Audio.play(FLOOR_SND[P.foe.place || arena.place] || 'step_dirt', { vol: 0.55, rate: 1 + (p.height > 190 ? -0.12 : 0), pan: panOf(p.x) }); } }
         // passos levantam pó a cada passada e o empurrão risca a areia; quem cai bate no chão quando o corpo chega nele
         const go = Math.abs(p.x - p.px); if (p.lift) p._stride = 0; else if (go > 0.4 && (p.state === 'walk' || p.state === 'hurt')) { p._stride = (p._stride || 0) + go; if (p._stride > (p.state === 'hurt' ? 16 : 40) * L.sc) { p._stride = 0; fx.dust(p.x - Math.sign(p.x - p.px) * 10 * L.sc, p.y, 2); } }
         if (p.state === 'dead' && !p._thud && p.stT > 0.4 && phase === 'ending') { p._thud = true; fx.dust(p.x - p.facing * 40 * L.sc, p.y, 14); fx.dust(p.x - p.facing * 90 * L.sc, p.y, 10); AoB.Engine.shake(0.3, 0, 0.5, 'heavy'); AoB.Audio.play('hit_blunt', { vol: 0.4, rate: 0.6 }); }
@@ -1274,7 +1275,7 @@
     function lightUp() {
       const Q = fx.lights; Q.begin(); Q.level(arena.place === 'crypt' || arena.place === 'cave' ? 1 : arena.L.night); const lt = arena.lit;
       for (const p of [pu.p, pu.e, minionPup]) {
-        if (!p) continue; if (p.litOf !== lt) { p.litOf = lt; p.lit = { side: lt.side * p.facing, rgb: lt.rgb, a: lt.a }; } const eq = p.equip, E = eq.ench && !p.unarmed && D.enchants[eq.ench];
+        if (!p) continue; if (p.litOf !== lt) { p.litOf = lt; p.lit = { side: lt.centre ? 1 : lt.side * p.facing, rgb: lt.rgb, a: lt.a }; } const eq = p.equip, E = eq.ench && !p.unarmed && D.enchants[eq.ench];
         if (E && E.glow) { const t = p.anchor('tip', 1), h0 = p.anchor('hand', 1); Q.steady((t.x + h0.x) / 2, (t.y + h0.y) / 2, 52 * L.sc, R.rgbOf(E.glow), 0.3); }
         if (p.look.angel && !p.dead) { const h2 = p.anchor('chest', 1), ire = p.angelPhase; Q.steady(h2.x, h2.y, 170 * L.sc, ire === 2 ? '230,120,130' : ire ? '255,150,70' : '255,226,160', 0.5); }      // quem é feito de luz ilumina o lugar
         if (p.spell && p.pose.glow > 0.04) { const h1 = p.anchor('hand', 1); Q.steady(h1.x, h1.y, 78 * L.sc, p.spell.c, 0.5 * Math.min(1, p.pose.glow)); }   // conjurando: as mãos iluminam o lugar

@@ -263,7 +263,7 @@
       this.embT = 0; this.spell = null;   // emb: partículas do encantamento da arma; spell: cor do feitiço sendo proferido
       if (R.Body && R.Body.ready) R.Body.warm(this);                                  // pinta o corpo agora (≈6 ms), não no primeiro quadro da luta
       const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench];   // e a aura da arma encantada, pelo mesmo motivo
-      if (E && R.Weapons && R.Weapons.aura) R.Weapons.aura(this.equip.cls === 'fist' ? 'fist' : this.equip.wArt || this.equip.cls, this.equip.wTier, E.glow, this.equip.bone ? this.equip.ench : null);
+      if (E && R.Weapons && R.Weapons.aura) R.Weapons.aura(this.equip.cls === 'fist' ? 'fist' : R.Weapons.artOf(this), this.equip.wTier, E.glow, this.equip.bone ? this.equip.ench : null);
     }
     setState(s, o = {}) { if (this.dead || this.state === s) return; this.from = Object.assign({}, this.pose); this.state = s; this.stT = 0; this.mix = 0; this.walkDir = o.dir || 1; this.swing = null; }
     /** Ataque com janela de impacto: onHit dispara no quadro em que a arma chega, onDone quando volta à guarda. */
@@ -338,7 +338,7 @@
     armScale() { return this.scale * (this.look.scale || 1) * this.bodyB().h * WS; }
     /** A arma deste boneco solta no mundo, com o cabo em (x, y) e a ponta em `rot` (−π/2 = de pé, ponta para cima). Devolve o comprimento. */
     drawLoose(c, x, y, rot) {
-      const RW = R.Weapons, art = this.equip.wArt || this.equip.cls, wt = this.equip.wTier | 0; if (!RW) return 0;
+      const RW = R.Weapons, wt = this.equip.wTier | 0; if (!RW) return 0; const art = RW.artOf(this);
       if (this.equip.cls === 'fist') {                        // soqueira: não tem cabo; sobe a luva, com os dedos para cima
         const f = this.armScale() * 1.15; c.save(); c.translate(x, y); c.scale(this.facing * f, f); c.rotate(rot); RW.fist(c, wt, { x: 0, y: 0, kx: -1, ky: 0 }, false, null, this.equip.holy, this.equip.bone ? this.equip.ench || 'praga' : null); c.restore(); return 12 * f;
       }
@@ -699,13 +699,11 @@
       if (this.unarmed) { this._auraW = null; this._tipLocal = { x: hx, y: hy }; this._handLocal = { x: hx, y: hy }; return; }   // a arma ainda não chegou à mão (drawLoose)
       // O arco é desenhado com a empunhadura à frente da origem: a origem recua essa distância, para o punho fechar nela. Antes o arco
       // ficava 12 unidades à frente da mão, solto no ar (body.js estica a mão o mesmo tanto, então o arco fica no lugar de sempre).
-      const cls = this.equip.cls, grip = R.Weapons ? R.Weapons.gripX(this.equip.wArt || cls, this.equip.wTier | 0) * WS : 0, handX = hx; hx -= grip;
+      const cls = this.equip.cls, RW = R.Weapons, wt = this.equip.wTier | 0, art = RW && RW.artOf ? RW.artOf(this) : this.equip.wArt || cls, grip = RW ? RW.gripX(art, wt) * WS : 0, handX = hx; hx -= grip;   // art: o desenho na mão
       c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(WS, WS);
       const blade = (len, wid, tipPt) => { c.fillStyle = INK; c.beginPath(); c.moveTo(-3, -wid - 1.4); c.lineTo(len + 2, 0); c.lineTo(-3, wid + 1.4); c.closePath(); c.fill(); const gr = c.createLinearGradient(0, -wid, 0, wid); gr.addColorStop(0, shade(wm, 0.35)); gr.addColorStop(0.5, wm); gr.addColorStop(1, wd); c.fillStyle = gr; c.beginPath(); c.moveTo(0, -wid); c.lineTo(len - (tipPt ? 0 : 3), -wid * (tipPt ? 0.35 : 0.8)); c.lineTo(len + 0.5, 0); c.lineTo(len - (tipPt ? 0 : 3), wid * (tipPt ? 0.35 : 0.8)); c.lineTo(0, wid); c.closePath(); c.fill(); };
       let tipX = 0;
       // as 40 armas desenhadas uma a uma (src/render/weapons.js); o desenho simples abaixo fica de reserva (e para os punhos do boneco por código)
-      const RW = R.Weapons, wt = this.equip.wTier | 0;
-      const art = this.equip.wArt || cls;                 // peça única com desenho próprio (o Arco do Sopro é arco nas regras, não no desenho)
       // a aura sai do desenho da peça: halo atrás, energia em volta pelo contorno (src/render/weapons.js)
       const E = this.equip.ench && AoB.Data.enchants && AoB.Data.enchants[this.equip.ench];
       const A = E && RW && RW.aura ? RW.aura(art, wt, E.glow, this.equip.bone ? this.equip.ench : null) : null;
@@ -882,7 +880,7 @@
    *  chama dá, nas unidades dele: x (o meio das costas), waist e sh (altura da cintura e do ombro de trás) e k (unidade de arma →
    *  unidade de quem chama). */
   R.altPose = (a, x, waist, sh, k, over) => {
-    const sp = R.Weapons.span(a.art, a.t), bow = a.art === 'bow' || a.art === 'sopro', lean = bow ? 0.45 : sp[1] - sp[0] > 75 ? 0.75 : 0.55;   // rad: a ponta pende para trás (a lança, mais deitada: não passa tanto da cabeça)
+    const sp = R.Weapons.span(a.art, a.t), bow = R.Weapons.isBow(a.art, a.t), lean = bow ? 0.45 : sp[1] - sp[0] > 75 ? 0.75 : 0.55;   // rad: a ponta pende para trás (a lança, mais deitada: não passa tanto da cabeça)
     const rot = bow ? -lean : -Math.PI / 2 - lean, len = (sp[1] - sp[0]) * k, low = Math.min(waist, sh - over + len * Math.cos(lean));
     const d = sp[0] * k;      // no arco o eixo é o y (sp[0] é a ponta de CIMA); nas outras é o x (sp[0] é o cabo)
     return bow ? { rot, x: x + d * Math.sin(-rot), y: low + d * Math.cos(rot) } : { rot, x: x - d * Math.cos(rot), y: low - d * Math.sin(rot) };

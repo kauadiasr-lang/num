@@ -29,6 +29,8 @@
     constructor(o) {
       // Coliseu do Céu: é uma arena de verdade (plateia, muro, bandeiras), só que de mármore e com a aurora do Céu atrás. Por isso não é um 'place'
       const colis = o.place === 'colis' && !!R.HeavenArt; if (colis) o = Object.assign({}, o, { place: null, theme: 'marble', time: 10, weather: 'clear', crowd: 1, city: { palette: { accent: '#2f9a5f', night: '#1b2a58' } } });
+      // o Trono do Primeiro (MARLENIOLTZ I): a pintura inteira é de src/render/ltzarena.js (Céu limpo, sem plateia), com três momentos (moodTo)
+      this.art = o.place === 'trono' && R.ThroneArt ? R.ThroneArt : null; this.mood = 0; if (this.art) o = Object.assign({}, o, { place: null, theme: 'marble', time: 10, weather: 'clear', crowd: 1, city: { palette: { accent: '#2f9a5f', night: '#120a2a' } } });
       this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.pal = Object.assign({}, FALLBACK_PAL, this.city.palette || {});
       // fora da arena (Floresta): clareira na mata com o céu da floresta; sem plateia, sem tochas (src/render/forest.js tem a paleta)
       this.place = o.place || null; this.corrupt = !!o.corrupt; if (this.place === 'forest' && R.Forest) this.pal = Object.assign({}, FALLBACK_PAL, R.Forest.PAL);
@@ -50,10 +52,10 @@
       if (AoB.Gfx) AoB.Gfx.track(this);                        // fundo guardado num canvas: repinta se o contexto gráfico cair
     }
     /** Tochas acesas do entardecer até o amanhecer, e sempre com chuva escura ou nas ligas de braseiros à noite. */
-    get torchLit() { if (this.place === 'forest' || this.place === 'road' || this.place === 'temple' || this.place === 'crypt' || this.place === 'cave' || this.place === 'sky') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
+    get torchLit() { if (this.art || this.place === 'forest' || this.place === 'road' || this.place === 'temple' || this.place === 'crypt' || this.place === 'cave' || this.place === 'sky') return 0; const L = this.L; return Math.max(L.dusk, L.night, this.weather === 'rain' ? 0.35 : 0); }
     resize(w, h, dpr) {
       this.w = w; this.h = h; this.dpr = dpr; this.groundY = h * 0.735; const c = this.static_ || AoB.canvas(1, 1); this.static_ = c;
-      this._spare = this.layers.map(l => l.cv); this.layers = []; this.skyH = h * (this.place in SKY_H ? SKY_H[this.place] : this.place ? 1 : 0.375); c.width = Math.round(w * dpr); c.height = Math.ceil(this.skyH * dpr);
+      this._next = null; this._spare = this.layers.map(l => l.cv); this.layers = []; this.skyH = h * (this.art ? this.art.SKY_H : this.place in SKY_H ? SKY_H[this.place] : this.place ? 1 : 0.375); c.width = Math.round(w * dpr); c.height = Math.ceil(this.skyH * dpr);
       const x = c.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); this.rng = AoB.makeRng(this.seed_); this._paint(x, w, h); if (this.grade) this._grade();
       if (AoB.Gfx) AoB.Gfx.probe('arena', c, 2, 2);            // o céu no canto é sempre opaco
     }
@@ -70,10 +72,12 @@
     }
     _planes(c, o, pan) {
       const wood = this.place === 'forest'; c.drawImage(o.sky, pan * (wood ? 0.72 : 0.92), 0, this.w, o.skyH);      // na mata o céu já vem com os morros e os pinheiros: a copa tapa quase tudo e nuvem não se vê
-      if (o.layers.length && !wood && this.place !== 'sky') { c.translate(pan * 0.85, 0); this.wx.drawSky(c, this.w, this.h, this.h * 0.5, this.h / 540); c.translate(-pan * 0.85, 0); }        // as nuvens passam entre o céu e o cenário
+      if (this.art) this.art.back(c, this, o.mood, pan);                                                              // o Trono tem os raios girando atrás do cenário no lugar das nuvens que passam
+      else if (o.layers.length && !wood && this.place !== 'sky') { c.translate(pan * 0.85, 0); this.wx.drawSky(c, this.w, this.h, this.h * 0.5, this.h / 540); c.translate(-pan * 0.85, 0); }        // as nuvens passam entre o céu e o cenário
       for (const l of o.layers) c.drawImage(l.cv, l.x + pan * (1 - l.f), l.y, l.w, l.h);
     }
     _paint(x, w, h) {
+      if (this.art) { const M = this.art.MOODS[this.mood]; for (const f of this.art.STEPS) f(this, x, w, h, M); return; }
       const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.pal, L = this.L, r = this.rng, rain = this.weather === 'rain', cloudy = rain || this.weather === 'cloud';
       if (this.place === 'sky' && R.HeavenArt) { R.HeavenArt.arena(this, x, w, h, gy); return; }      // o Céu é sempre aurora, a qualquer hora (src/render/heaven.js)
       if (T.sky) this._heavens(x, w, h, hz);
@@ -538,6 +542,7 @@
      *  rx, ry: direção DA luz para o contorno do corpo, k: força do contorno, rgb: cor }. Sol ou lua ao ar livre; tochas, postes, velas
      *  e a bacia do templo onde elas mandam. Só conta posições já conhecidas: não cria nada. */
     shadeAt(x, out) {
+      if (this.art) return this.art.shade(this, x, out);
       const w = this.w, L = this.L, S = this.sun, lit = this.torchLit, P = this.place; let sx = 0, sw = 0;
       const lamp = (lx, k, reach) => { const d = x - lx, f = k / (1 + (d / reach) * (d / reach)); sx += clamp(d / (w * 0.12), -1, 1) * f; sw += f; };
       out.ry = -0.45;
@@ -559,12 +564,12 @@
      *  hora muda (amanhecer da Vigília). À noite a cor é a do fogo mais perto do meio; o lado segue a lua, para os dois lutadores
      *  terem a mesma luz. */
     get lit() {
-      const k = this.time + '|' + this.weather; if (this._lit && this._lit.k0 === k) return this._lit;
+      const k = this.time + '|' + this.weather + '|' + this.mood; if (this._lit && this._lit.k0 === k) return this._lit;
       const o = this.shadeAt(this.w ? this.w * 0.5 : 0, {});
-      return (this._lit = { k0: k, side: this.place === 'cave' || this.place === 'crypt' ? -1 : this.sun.f < 0.5 ? -1 : 1, rgb: o.rgb, a: Math.round(Math.min(0.62, o.k * 1.25) * 20) / 20 });
+      return (this._lit = { k0: k, centre: !!this.art, side: this.place === 'cave' || this.place === 'crypt' ? -1 : this.sun.f < 0.5 ? -1 : 1, rgb: o.rgb, a: Math.round(Math.min(0.62, o.k * 1.25) * 20) / 20 });
     }
 
-    update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); if (this._old && (this._old.a -= dt / 2.2) <= 0) this._old = null; }
+    update(dt) { this.t += dt; this.cheer = Math.max(0, this.cheer - dt * 0.6); this.wx.update(dt); if (this._next) this._brew(); if (this._old && (this._old.a -= dt / 2.2) <= 0) this._old = null; }
     /** O Amanhecer da Vigília: o dia nasce no meio da luta. O cenário é repintado na hora da manhã e a noite antiga se apaga por
      *  cima, em pouco mais de dois segundos. Debaixo da terra (cripta, covil) não há céu: fica só o clarão da cena. */
     dawnTo(time = 8) {
@@ -589,6 +594,18 @@
       };
       tint(this.static_); for (const l of this.layers) tint(l.cv); if (this._crowdCv && this.crowdK) tint(this._crowdCv);      // quem se mexe na plateia é carimbado à parte: sem isso ficava claro no meio dos outros
     }
+    /** Outro momento do mesmo lugar (só onde há art). Pintar tudo de uma vez travava o quadro da virada: cada passo é pintado num quadro,
+     *  em telas novas e fora da vista, e só com o último pronto a passagem começa. */
+    moodTo(m) {
+      if (!this.art || !this.static_ || !this.w || (this._next ? this._next.mood : this.mood) === m) return; if (this.mood === m) { this._next = null; return; }
+      const sky = AoB.canvas(this.static_.width, this.static_.height); this._next = { mood: m, i: 0, sky, layers: [], crowd: null, audience: this.audience };
+    }
+    _brew() {
+      const N = this._next, S = this.art.STEPS, keep = { static_: this.static_, layers: this.layers, _crowdCv: this._crowdCv, audience: this.audience, _spare: this._spare };
+      this.static_ = N.sky; this.layers = N.layers; this._crowdCv = N.crowd; this.audience = N.audience; this._spare = null; const x = N.sky.getContext('2d'); x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); S[N.i](this, x, this.w, this.h, this.art.MOODS[N.mood]); N.crowd = this._crowdCv; N.audience = this.audience;
+      if (++N.i < S.length) { Object.assign(this, keep); return; }
+      this._old = { sky: keep.static_, skyH: this.skyH, layers: keep.layers, crowd: keep._crowdCv, L: this.L, mood: this.mood, a: 1 }; this._spare = null; this.mood = N.mood; this._next = null;
+    }
     /** Aplausos: a plateia salta mais por um tempo. */
     roar(k = 1) { this.cheer = Math.min(1.4, this.cheer + k); }
     /** pan: quanto a câmera está fora do centro (px do mundo). Os planos de trás andam menos que ela (paralaxe). */
@@ -596,7 +613,7 @@
       if (!this.static_) return;
       const t = this.t, w = this.w, h = this.h, gy = this.groundY, P = this.pal;
       // céu, depois as nuvens andando, depois os planos do cenário por cima delas, do mais longe ao mais perto
-      const now = this._now || (this._now = {}); now.sky = this.static_; now.skyH = this.skyH; now.layers = this.layers; this._planes(c, now, pan);
+      const now = this._now || (this._now = {}); now.sky = this.static_; now.skyH = this.skyH; now.layers = this.layers; now.mood = this.mood; this._planes(c, now, pan);
       if (this._old) { c.globalAlpha = this._old.a; this._planes(c, this._old, pan); c.globalAlpha = 1; }
       if (this.place === 'crypt') {     // cripta: as velas (reacendendo na abertura) e brasas subindo devagar; sem céu nem clima
         if (this._candles) for (const cd of this._candles) this._candle(c, cd.x, cd.y, this._candleOn(cd.i));
@@ -630,6 +647,7 @@
       // plateia viva: um ou outro se levanta de vez em quando; na hora do aplauso pulam de braços para cima. Vem tudo da mesma folha
       const sx = pan * 0.22, ch = Math.min(1, this.cheer), sp = 5 + ch * 4; c.translate(sx, 0);
       for (const a of this.audience) { const idle = Math.max(0, Math.sin(t * 0.7 + a.ph * 5) - 0.72) * 3, hop = Math.abs(Math.sin(t * sp + a.ph)) * ch; this._stampFan(c, a, Math.min(1.6, 0.12 + idle * 0.8 + hop * 1.5), ch > 0.12 && Math.sin(t * 2.4 + a.ph * 3) < ch * 1.6 - 0.5 || idle > 0.6 ? 1 : 0); }
+      if (this.art) { this.art.live(c, this, pan); c.translate(-sx, 0); return; }
       // bandeiras da cidade: tremulam mais com vento (desenho vivo, não pintado)
       const wv = this.weather === 'wind' ? 2.2 : this.weather === 'rain' ? 0.6 : 1, ac = this.theme.gold ? '#e6b84a' : P.accent, wt = this._wallTop || h * 0.37;
       for (let i = 0; i < 4; i++) {

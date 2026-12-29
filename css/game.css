@@ -3,6 +3,7 @@
 /* ---------- Combate ---------- */
 body[data-scene='combat'] #caption { bottom: auto; top: 9.1rem; }
 body[data-scene='combat'] #caption.is-low { top: calc(18% + 7.6rem); width: max-content; }
+body[data-scene='combat']:has(.cb-cry:not(.is-out)) #caption { top: calc(17vh + 8.6rem); width: max-content; }   /* o chefe está falando: a legenda sai de cima do balão */
 body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { top: 11.4rem; }         /* aviso + contador (rito, prova): a legenda desce */
 .cb { position: absolute; inset: 0; pointer-events: none; }
 .cb-top { position: absolute; top: 10px; left: var(--gutter); right: calc(var(--gutter) + 3.4rem); display: grid; grid-template-columns: minmax(0, 20rem) 1fr minmax(0, 20rem); gap: .8rem; align-items: start; }

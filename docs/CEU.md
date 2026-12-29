@@ -90,6 +90,18 @@ Vitórias dos robôs, com três poções. O hábil responde aos avisos quase sem
 
 É de propósito a distância entre o hábil e o médio: é a luta que mais depende de ler o aviso, e a mais difícil do jogo.
 
+### Como a luta aparece
+
+Regra do desenho, pedida pelo jogador depois da primeira versão: **céu limpo, pouca coisa**. A primeira arena tinha pôr do sol roxo,
+plateia, braseiros e pedras voando; ficou poluída e não parecia o Céu.
+
+- **O Trono do Primeiro** (`src/render/ltzarena.js`): céu azul, mar de nuvens, o Coliseu pálido no horizonte, o trono vazio no meio e um
+  floco de nuvem para cada um dos quatro. Sem plateia: o som é só o vento. A luz muda duas vezes (manhã, ouro da tarde quando ele desce,
+  eclipse quando ele volta da morte); as peças ficam no lugar.
+- **O traje** (`src/render/regal.js`): manto de marfim, gola e braçadeiras de ouro, tabardo verde com o "I" e o resplendor atrás da cabeça,
+  com um raio arrancado. Os raios apagam junto com a Concentração.
+- **As armas** (`src/render/skyarms.js`): cada uma é o retrato do dono, e é a mesma na mão dele, no cartão do Coliseu e flutuando.
+
 ## Marlene Abener
 
 Quatro peças únicas, por ouro e Lágrimas de Vigília (a mesma moeda da Ordem): Sandálias de Nuvem, Anel do Sol Parado, Luvas de Seda e Sininho

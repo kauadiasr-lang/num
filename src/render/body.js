@@ -27,7 +27,7 @@
     f: { bravo: [[9, 16.5], [17, 18]], medo: [[8, 4.5], [15, 5]], dor: [[11, 4.5], [22, 5]], tonto: [[22, 6.5], [29, 7.5]] },
   };
   const FANG_LEN = 10, FANG_W = 3.2;
-  const EYE_COL = { vamp: ['rgba(255,40,60,.30)', '#ff2a3a', '#8a0a18'], leaf: ['rgba(120,255,140,.3)', '#6dff7a', '#1e6a2a'], shade: ['rgba(170,110,255,.32)', '#b77aff', '#4a2a7a'],
+  const EYE_COL = { mente: ['rgba(90,255,180,.13)', '#3dffa8', '#0a6a44'], vamp: ['rgba(255,40,60,.30)', '#ff2a3a', '#8a0a18'], leaf: ['rgba(120,255,140,.3)', '#6dff7a', '#1e6a2a'], shade: ['rgba(170,110,255,.32)', '#b77aff', '#4a2a7a'],
     ghoul: ['rgba(230,210,80,.30)', '#e8d24a', '#6a5a10'], drown: ['rgba(110,230,210,.30)', '#7af0dc', '#1a5a50'],
     // vertentes (src/game/sublineages.js): âmbar de lobo (Fera) e brasa laranja (Brasa); o Morto-Vivo usa o amarelo do carniçal
     wolf: ['rgba(255,190,60,.32)', '#ffb43a', '#7a4a08'], ember: ['rgba(255,110,40,.34)', '#ff6a2a', '#7a1e08'] };       // criaturas da noite (src/game/prowl.js): carniçal, afogado
@@ -259,7 +259,7 @@
   const gk = p => (p ? p.look + p.t : '-');               // luva/calça/bota na chave do atlas: cada combinação é um atlas pintado
   // lit (só na luta): { side: −1|1 no quadro do boneco, rgb, a }: a luz constante do lugar já vem pintada na beirada de cada peça, sem custo por quadro
   Body.atlas = function (sx, skin, cloth, lvl, gear, lit) {
-    const key = sx + skin + cloth + (gear ? gear.kind + gear.tb + gk(gear.hands) + gk(gear.legs) + gk(gear.feet) : '') + (lit ? '|' + lit.side + lit.rgb + lit.a : ''); let e = cache.get(key);
+    const key = sx + skin + cloth + (gear ? gear.kind + gear.tb + gk(gear.hands) + gk(gear.legs) + gk(gear.feet) + (gear.regal ? 'R' : '') : '') + (lit ? '|' + lit.side + lit.rgb + lit.a : ''); let e = cache.get(key);
     if (!e) {
       const S = Body.sets[sx], [w, h] = S.meta.atlas, cv = AoB.canvas(w, h), t = cv.getContext('2d');
       for (const k of [tinted(S, skin, S.skin, w, h), tinted(S, cloth, S.cloth, w, h), gear ? bake(S, sx, gear, cloth) : null]) if (k) { t.drawImage(k, 0, 0); free(k); }
@@ -321,7 +321,7 @@
   /** Pinta o corpo de um lutador antes do primeiro desenho (evita um engasgo no primeiro quadro da cena). */
   Body.warm = function (pup) {
     const lk = pup.look || {}, sx = Body.keyOf(pup);
-    const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, Body.gearOf(eq), pup.lit);
+    const eq = pup.equip || {}; Body.atlas(sx, lk.skin || R.SKIN0[pup.origin] || '#d9a679', lk.tint || '#8a3b2e', 2, Body.gearOf(eq, lk), pup.lit);
     if (pup.lit) for (const s of [-1, 1]) Body.rim(sx, s, tone('255,196,120'));                                      // e o contorno do clarão de um golpe comum, dos dois lados
   };
 
@@ -382,7 +382,7 @@
     const high = dbg ? 0 : clamp(P.up || 0, 0, 1), rB = (r.len.uaB + r.len.laB) * 0.95, rF = (r.len.uaF + r.len.laF) * 0.95;
     if (high > 0) { fh.x = lerp(fh.x, PB.x - rB * 0.24, high); fh.y = lerp(fh.y, PB.y - rB * 0.97, high); }
     // arco: a mão vai até onde a empunhadura está desenhada (gladiator.js recua o arco o mesmo tanto)
-    if (!dbg && eq.cls === 'bow' && R.Weapons) fh.x += R.Weapons.gripX(eq.wArt || eq.cls, eq.wTier | 0) * R.WS / Body.wxOf(pup) * (1 - high);
+    if (!dbg && eq.cls === 'bow' && R.Weapons) fh.x += R.Weapons.gripX(R.Weapons.artOf(pup), eq.wTier | 0) * R.WS / Body.wxOf(pup) * (1 - high);
     const jW = ik2(PB.x, PB.y, fh.x, fh.y, r.len.uaB, r.len.laB, 1);
     // braço de longe: pendurado ao lado do corpo, a menos que segure escudo/arco ou esteja em pose de ação
     // (na luta, quem luta de punhos mantém os dois erguidos na guarda; fora dela o braço fica solto)
@@ -803,13 +803,13 @@
   }
   /** Pinta a camada de roupa de todo o atlas (uma vez por visual de herói): cada peça recebe só o que cabe nela, multiplicado pelo sombreado da pele e recortado pela silhueta. */
   /** O que é assado no atlas: armadura (tipo e nível) e as peças de luva, calça e bota. */
-  Body.gearOf = eq => ({ kind: eq.body || 'light', tb: clamp(eq.bodyTier | 0, 0, 4), hands: eq.hands || null, legs: eq.legs || null, feet: eq.feet || null });
+  Body.gearOf = (eq, look) => ({ kind: eq.body || 'light', tb: clamp(eq.bodyTier | 0, 0, 4), hands: eq.hands || null, legs: eq.legs || null, feet: eq.feet || null, regal: !!(look && look.regal) });
   function bake(S, sx, gear, tint) {
     const [w, h] = S.meta.atlas, mk = () => AoB.canvas(w, h), { kind, tb } = gear;
     const L = mk(), q = L.getContext('2d'), g = { J: S.meta.joints, sx, kind, tb, mt: METAL[tb], mtd: METAL_D[tb], tint, hands: gear.hands, legs: gear.legs, feet: gear.feet };
     for (const name in S.meta.parts) {
-      const fn = GEAR[name]; if (!fn) continue; const p = S.meta.parts[name];
-      q.save(); q.beginPath(); q.rect(p.x, p.y, p.w, p.h); q.clip(); q.translate(p.x - p.ox, p.y - p.oy); q.lineJoin = 'round'; fn(q, g); q.restore();
+      const fn = GEAR[name], top = gear.regal && R.Regal && R.Regal.GEAR[name]; if (!fn && !top) continue; const p = S.meta.parts[name];   // top: as peças de ouro do chefe, por cima
+      q.save(); q.beginPath(); q.rect(p.x, p.y, p.w, p.h); q.clip(); q.translate(p.x - p.ox, p.y - p.oy); q.lineJoin = 'round'; if (fn) fn(q, g); if (top) top(q, g); q.restore();
     }
     const A = mk(); A.getContext('2d').drawImage(L, 0, 0);                  // onde há roupa (multiply pintaria o sombreado também onde não há)
     const sil = mk(), sq = sil.getContext('2d'); sq.drawImage(S.skin, 0, 0); sq.drawImage(S.cloth, 0, 0);
@@ -863,7 +863,7 @@
       const skin = lk.skin || R.SKIN0[o] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c';
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
-      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq), this.lit), rig = Body.solve(this, P, sx), T = rig.T, wx = Body.wxOf(this);
+      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq, this.look), this.lit), rig = Body.solve(this, P, sx), T = rig.T, wx = Body.wxOf(this);
       const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body, atlas, lvl, dev };
       // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
       // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
@@ -871,9 +871,12 @@
       // _only/_skip: montado, a perna de longe sai antes do corpo do bicho e o resto depois (src/render/mount.js, puppetPart)
       const only = this._only, skip = this._skip, rim = this.rim && this.rim.a > 0.04 ? this.rim : null;   // rim: a luta diz de onde vem a luz
       const EL = { F: elbowGeo(ctx, 'F'), B: elbowGeo(ctx, 'B') };
+      const regal = this.look.regal && R.Regal;           // MARLENIOLTZ: o manto vai atrás de tudo, até das pernas (src/render/regal.js)
+      if (regal && !only) regal.cape(this, c, ctx);
       for (const n of ORDER) {
         if ((only && !only.includes(n)) || (skip && skip.includes(n))) continue;
         if (n === 'armF_up') this._backArt(c, ctx);
+        if (n === 'torso' && regal) regal.halo(this, c, ctx);
         if (n === 'torso' && this._hairBack) this._hairBack(c, ctx);
         if (n === 'armB_lo') {                                   // a arma passa POR BAIXO da mão que a segura (o punho cobre o cabo)
           const h = rig.hand; c.save(); c.scale(1 / wx, 1);
@@ -1093,7 +1096,7 @@
       const eq = this.equip, lk = this.look, sx = Body.keyOf(this), S = Body.sets[sx], pv = S.meta.joints[PIV.head], hp = S.meta.parts.head, sk = SKULL[sx];
       const skin = lk.skin || R.SKIN0[this.origin] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c', tb = clamp(eq.bodyTier, 0, 4);
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;
-      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq), this.lit), T = { head: { x: (pv[0] - hp.ox - sk[0]) * U, y: (pv[1] - hp.oy - sk[1]) * U, a: 0 } };
+      const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq, this.look), this.lit), T = { head: { x: (pv[0] - hp.ox - sk[0]) * U, y: (pv[1] - hp.oy - sk[1]) * U, a: 0 } };
       const ctx = { skin, hair, tint, plume, mt: METAL[tb], mtd: METAL_D[tb], tb, sx, fe: sx === 'f', S, J: S.meta.joints, T, org: this.origin, kind: eq.body, atlas, lvl, dev };
       this._boneCrownArt(c, ctx, 'back'); part(c, S, atlas, lvl, T, 'head'); this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, { lean: 0 });
       return true;
@@ -1256,6 +1259,7 @@
       const { S, T, J, tint, kind } = ctx, sB = J.shB, sF = J.shF, nk = J.neck, pv = J.pelvis, hB = J.hipB, hF = J.hipF;
       frame(c, S, T, 'torso', () => {
         if (this.look.robe) { this._robeArt(c, ctx); return; }          // morador do Céu: túnica no lugar da tanga e do cinto
+        if (this.look.regal && R.Regal) { R.Regal.torso(this, c, ctx); return; }      // o traje de MARLENIOLTZ no lugar da tanga
         if (kind !== 'heavy') this._panelArt(c, ctx);
         if (kind === 'heavy') {                                  // saiote de pano na cor do herói: uma forma só, barra reta e duas dobras
           const y0 = pv[1] - 12, len = 64, sw = Math.sin(this.t * 3 + this.x * 0.03) * 3 - this.pose.lean * 30, xa = hB[0] - 16, xb = hF[0] + 16;
@@ -1341,7 +1345,7 @@
         if (this.equip.thr) this._thrArt(c, J);
         if (this.equip.alt) this._altArt(c, J);
         if (this.style === 'danca') { const pts = [[nk[0] - 6, nk[1] + 12], [nk[0] - 34, nk[1] + 28 + sw], [nk[0] - 58, nk[1] + 52 - sw * 0.6], [nk[0] - 76, nk[1] + 84 + sw * 1.4]]; for (const [lw, col] of [[34, INK], [24, '#7fc6ff']]) for (let i = 0; i < 3; i++) { c.strokeStyle = col; c.lineWidth = lw * (1 - i * 0.22); c.lineCap = 'round'; c.beginPath(); c.moveTo(pts[i][0], pts[i][1]); c.lineTo(pts[i + 1][0], pts[i + 1][1]); c.stroke(); } }
-        if (this.champion) { const n = [nk[0] - 18, nk[1] + 14]; fs(c, smooth([[n[0], n[1]], [n[0] - 40 - sw, n[1] + 70], [n[0] - 36 - sw, n[1] + 190], [n[0] + 10, n[1] + 176], [n[0] + 12, n[1] + 70]]), this.look.cape || '#8a1f28', 4); }
+        if (this.champion && !this.look.regal) { const n = [nk[0] - 18, nk[1] + 14]; fs(c, smooth([[n[0], n[1]], [n[0] - 40 - sw, n[1] + 70], [n[0] - 36 - sw, n[1] + 190], [n[0] + 10, n[1] + 176], [n[0] + 12, n[1] + 70]]), this.look.cape || '#8a1f28', 4); }
       });
     },
 
@@ -1416,6 +1420,7 @@
     _shieldArt(c, x, y, ctx, P) {
       const r = 19, tier = this.equip.shieldTier || 0, m = METAL[clamp(tier, 0, 4)], d = METAL_D[clamp(tier, 0, 4)], tint = ctx.tint;
       c.save(); c.translate(x + P.shield * 4, y - P.shield * 3); c.lineWidth = 1.1; c.lineJoin = 'round';
+      if (this.look.arm && this.look.arm.shield && R.SkyArms) { R.SkyArms.shield(c, r * 1.12, 0.64); c.restore(); return; }
       const e = (rx, ry) => { const p = new Path2D(); p.ellipse(0, 0, rx, ry, 0, 0, 6.283); return p; };
       // traço do rascunho: contorno preto, face chapada na cor do herói com UMA sombra em crescente (luz do alto e da frente), aro e umbo de metal
       const face = e(r * 0.62, r);
@@ -1443,4 +1448,6 @@
     if (pup.origin === 'anao') return true; if (b < 3) return b === 2;      // o cavanhaque (1) não tem costeleta: quem fecha a têmpora é o cabelo
     const B = Body.BEARD[b]; return !!(B && B.cheek);
   };
+  // as ferramentas de desenho que o traje de MARLENIOLTZ reusa (src/render/regal.js)
+  R.BodyKit = { frame, fs, cel, poly, mix, shade, seg, cut, plateSeg, WAIST, INK };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2070,7 +2070,7 @@ section('armas desenhadas', () => {
   ok('espadas crescem com o nível (gládio de treino o menor)', [0, 1, 2, 3].every(t => tips['w_sword_' + t] <= tips['w_sword_' + (t + 1)]));
   // ligações no desenho do lutador: o desenho novo é o usado, e as armas de punho aparecem nas DUAS mãos
   const src = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), glad = src('src/render/gladiator.js'), body = src('src/render/body.js'), boot = src('src/boot.js'), ico = src('src/core/icons.js');
-  ok('_weapon desenha pelo arquivo novo (pelo desenho da peça, que pode não ser o da classe)', /RW && RW\.has\(art, wt\)\) tipX = RW\.draw\(c, art/.test(glad) && /const art = this\.equip\.wArt \|\| cls/.test(glad));
+  ok('_weapon desenha pelo arquivo novo (pelo desenho da peça, que pode não ser o da classe)', /RW && RW\.has\(art, wt\)\) tipX = RW\.draw\(c, art/.test(glad) && /art = RW && RW\.artOf \? RW\.artOf\(this\)/.test(glad) && /\(a && a\[e\.cls\]\) \|\| e\.wArt \|\| e\.cls/.test(src('src/render/weapons.js')));
   ok('equipLook leva o id da arma (sem arma: mão nua, sem peça de punho)', /wId: w \? w\.id : null/.test(glad) && /eq\.cls === 'fist' && eq\.wId/.test(body));
   ok('peças de punho nos dois antebraços', /n === 'armB_lo' \|\| n === 'armF_lo'/.test(body) && /rig\.hand : rig\.bhand/.test(body));
   const pos = f => boot.indexOf(`'src/render/${f}.js'`), chain = ['hair', 'weapons', 'lights', 'fx', 'arena'].map(pos);
@@ -3016,7 +3016,7 @@ section('Arma de osso do Rei: a cópia, a queda e o Encantamento Fixo', () => {
       && !/RW\.draw\(c, a\.art, a\.t, null, null\)/.test(gl + bd));
     // pedido do jogador: o cabo do arco nas costas saía entre as pernas. A conta (R.altPose) roda aqui com as pontas de cada arma
     const src = /R\.altPose = (\(a, x, waist, sh, k, over\) => \{[\s\S]*?\n  \});/.exec(gl), SP = { bow: [-30, 30], spear: [-30, 60], sword: [-13, 36], axe: [-13, 34], dagger: [-12, 22], xbow: [-15, 20] };
-    const pose = src && new Function('R', 'return ' + src[1])({ Weapons: { span: art => SP[art] } });
+    const pose = src && new Function('R', 'return ' + src[1])({ Weapons: { span: art => SP[art], isBow: art => art === 'bow' } });
     ok('Costas: nenhuma secundária desce abaixo da cintura, e todas aparecem acima do ombro', !!pose && Object.keys(SP).every(art => {
       const waist = -70, sh = -110, k = 1.28, q = pose({ art, t: 2 }, 0, waist, sh, k, 8), sp = SP[art], bow = art === 'bow';
       const ys = sp.map(v => q.y + v * k * (bow ? Math.cos(q.rot) : Math.sin(q.rot)));         // no arco o eixo é o y; nas outras, o x
@@ -3632,7 +3632,7 @@ section('Áudio: a batida soa junto com a imagem (docs/GRAFICOS.md)', () => {
   const sc = src('src/scenes/combat.js'), hs = sc.slice(sc.indexOf('function hitSound('), sc.indexOf('\n    }\n', sc.indexOf('function hitSound(')));
   ok('todo som de acerto é alinhado', (hs.match(/A\.play\(/g) || []).length === (hs.match(/hit: true/g) || []).length && (hs.match(/A\.play\(/g) || []).length === 5, hs.match(/A\.play\(/g));
   ok('o lado do som usa a largura da cena (w), não um campo que não existe', /const panOf = x => clamp\(\(x - w \/ 2\) \/ \(w \/ 2\)/.test(sc) && /let P, B, hero, foe, pu, arena, fx, w = 960/.test(sc));
-  const mf = {}; new Function('window', src('src/data/audio-manifest.js'))(mf); const fl = sc.match(/const FLOOR_SND = \{([^}]*)\}/)[1].match(/step_\w+/g); ok('o som do passo de cada chão existe', fl.length === 6 && fl.every(x => mf.AoB.AudioManifest[x]), fl);
+  const mf = {}; new Function('window', src('src/data/audio-manifest.js'))(mf); const fl = sc.match(/const FLOOR_SND = \{([^}]*)\}/)[1].match(/step_\w+/g); ok('o som do passo de cada chão existe', fl.length === 8 && fl.every(x => mf.AoB.AudioManifest[x]), fl);
 });
 
 section('Gráficos: resolução conforme os quadros reais (docs/GRAFICOS.md)', () => {

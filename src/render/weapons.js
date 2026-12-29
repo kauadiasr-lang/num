@@ -407,6 +407,7 @@
 
   // ===== arcos (ficam em pé: a mão segura no meio; a corda puxa com k.draw) =====
   // shape(t), t de -1 (ponta de cima) a 1 (ponta de baixo): x do arco; w(t): meia-espessura do braço.
+  const kitW = {};                                       // as mesmas ferramentas, para quem registra arma de fora deste arquivo (src/render/skyarms.js)
   const BOWS = {
     bow_0: { h: 27, col: WOOD, x: t => 2 + 6.6 * (1 - t * t), w: t => 2.3 - 1.1 * Math.abs(t), tipCol: WOOD_D, grip: LEATH, arrow: BRZ, fl: '#d8c9a2' },
     bow_1: { h: 27, col: '#7a4a28', x: t => { const r = Math.max(0, (Math.abs(t) - 0.7) / 0.3); return 2 + 7 * (1 - t * t) + 3.6 * r * r; }, w: t => 2.4 - 1.2 * Math.abs(t), tipCol: '#2a1e18', grip: WRAP, arrow: IRN, fl: RED },
@@ -429,9 +430,10 @@
       });
       const tx = B.x(1), sx = tx - pull;
       // corda (atrás do braço) e flecha
-      c.lineCap = 'round'; c.strokeStyle = B.sun ? '#fff6d8' : B.wind ? '#bdf4ff' : '#efe6cf'; c.lineWidth = 0.8; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke();
-      if (B.sun) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = 'rgba(255,230,160,.35)'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke(); c.restore(); }
-      cel(c, g.out, B.col, { sh: g.sh, shk: -0.26 });
+      c.lineCap = 'round'; c.strokeStyle = B.str || (B.sun ? '#fff6d8' : B.wind ? '#bdf4ff' : '#efe6cf'); c.lineWidth = 0.8; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke();
+      if (B.sun || B.strGlow) { c.save(); c.globalCompositeOperation = 'lighter'; c.strokeStyle = B.strGlow || 'rgba(255,230,160,.35)'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(tx, -h); c.lineTo(sx, 0); c.lineTo(tx, h); c.stroke(); c.restore(); }
+      if (B.under) B.under(c, t => [B.x(t) - bend * (1 - t * t), t * h], kitW);          // penas atrás do braço (Arco do IV)
+      cel(c, g.out, B.col, { sh: g.sh, shk: -0.26 }); if (B.over) B.over(c, t => [B.x(t) - bend * (1 - t * t), t * h], kitW);
       if (B.wind) { c.strokeStyle = '#7fb8c8'; c.lineWidth = 0.6; c.beginPath(); for (const t of [-0.62, -0.3, 0.3, 0.62]) { const x = B.x(t) - bend * (1 - t * t), y = t * h; c.moveTo(x - 1.2, y - 1.6); c.quadraticCurveTo(x + 1.6, y, x - 1.2, y + 1.6); } c.stroke(); }
       if (B.bands) { c.strokeStyle = shade(B.col, -0.5); c.lineWidth = 0.7; c.beginPath(); for (const t of [-0.75, -0.5, -0.25, 0.25, 0.5, 0.75]) { const x = B.x(t) - bend * (1 - t * t), y = t * h, w = B.w(t); c.moveTo(x - w, y); c.lineTo(x + w, y); } c.stroke(); }
       // pontas
@@ -960,7 +962,7 @@
   /** URL de imagem da arma do item (id = 'w_sword_2'...) para um <img> de px CSS (a imagem tem px × a densidade da tela). */
   function iconURL(id, px) {
     let m = /^w_([a-z]+)_(\d)$/.exec(id || ''), bone = null;
-    let holy = false, dawn = false;
+    let holy = false, dawn = false; if (!m && /^sky:/.test(id || '')) m = [id, id.slice(4), '4'];      // as armas dos Marlenios (src/render/skyarms.js)
     if (!m) { const it = AoB.Data && AoB.Data.item && AoB.Data.item(id); if (it && it.slot === 'weapon' && (it.unique || it.bone || it.gift)) m = [id, it.art || it.cls, String(it.tier | 0)];   // peças únicas (#116)
       holy = !!(it && it.gift); dawn = !!(it && it.gift && it.bone);
       if (it && it.bone) bone = (AoB.Run && AoB.Run.state && AoB.Run.state.hero.enchants && AoB.Run.state.hero.enchants[id]) || 'praga'; }   // cópia de osso do Rei: o ícone em osso
@@ -979,7 +981,7 @@
       let paint;
       if (cls === 'fist') paint = () => { c.scale(11, 11); c.rotate(-0.55); c.translate(-1, 0);      // um punho fechado de pele, com a peça por cima
         cel(c, rr(-12, -3.8, 9, 7.6, 2), '#8a6448', { sh: rect(-13, 0.8, 10, 4) }); cel(c, rr(-5, -5, 9.6, 10, 3.6), '#a77d5c', { sh: rect(-6, 1.4, 12, 5) }); if (dawn) { dawnArt(c, 'fist', null, t, bone, BB.fist, a => FISTS[t](a, x => x)); return; } FISTS[t](c, x => x); if (bone) boneTone(c, bone); else if (holy) holyTone(c); };
-      else if (cls === 'bow' || cls === 'sopro') paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); art(); };     // sem flecha: o arco enche a diagonal e se lê melhor
+      else if (d.bow) paint = () => { c.scale(6.4, 6.4); c.rotate(Math.PI / 4 - 0.02); art(); };     // sem flecha: o arco enche a diagonal e se lê melhor
       else { const x0 = ICON_TIP[cls] ? d.tip - ICON_TIP[cls] : (ICON_FROM[cls] || 0), len = d.tip - x0 + 4;
         paint = clip => { c.rotate(-Math.PI / 4); c.scale(380 / len, 380 / len); c.translate(-(x0 + d.tip) / 2, 0); if (clip) { c.beginPath(); c.rect(x0, -40, 200, 80); c.clip(); } art(); }; }
       // 1ª passada (só a janela) mede o quadro; 2ª pinta a arma inteira, e o cabo que passar da janela sai pela quina
@@ -988,7 +990,7 @@
       const data = c.getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = -1, y1 = -1;
       for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) if (data[(y * S + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       if (x1 < 0) return null;
-      if (cls !== 'fist' && cls !== 'bow' && cls !== 'sopro') pass(false);
+      if (cls !== 'fist' && !d.bow) pass(false);
       const side = Math.max(x1 - x0, y1 - y0) / 0.9, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
       const dpr = Math.min(3, Math.max(2, g.devicePixelRatio || 1)), N = Math.round(px * dpr), out = document.createElement('canvas'); out.width = out.height = N;
       const o = out.getContext('2d'); o.imageSmoothingQuality = 'high';
@@ -1000,7 +1002,14 @@
 
   /** As duas pontas da peça, no eixo dela: [cabo, ponta] (no arco, as duas pontas do braço). Para pendurar nas costas. */
   function span(cls, tier) { const d = W[`${cls}_${tier | 0}`], b = BB[cls]; return !d ? null : d.bow ? [-30, 30] : [b ? b[0] : -14, d.tip]; }
+  Object.assign(kitW, { shade, INK, TAU, LW, GLD, poly, circ, ell, rr, rect, Q, bevel, blade, leaf, straight, pc, cel, pole, grip, band, gem, glow, fuller, lam });
+  /** Registra uma arma com nome próprio (não é tipo de item: é o desenho que look.arm pede). box = [x0, y0, x1, y1], x1 a contar da ponta (menos no arco). */
+  function add(name, def, box, from) { for (let t = 0; t < 5; t++) W[`${name}_${t}`] = def; BB[name] = box; if (from !== undefined) { AURA_FROM[name] = from; ICON_FROM[name] = from - 6; } }
+  const addBow = (name, B, box) => { BOWS[name] = B; add(name, bowDraw(name), box || BB.bow); };     // box: quando há enfeite além da madeira
+  const isBow = (cls, tier) => { const d = W[`${cls}_${tier | 0}`]; return !!(d && d.bow); };
+  /** O desenho que este boneco usa na mão: look.arm troca o de um tipo ({ sword: 'mii' }) sem mexer no item nem nas regras. */
+  const artOf = pup => { const e = pup.equip, a = pup.look && pup.look.arm; return (a && a[e.cls]) || e.wArt || e.cls; };
   /** Arco: a quantos passos à frente da origem fica a empunhadura (nas unidades da arma). Quem desenha recua isso para o punho cair nela. */
   const gripX = (cls, tier) => { const d = W[`${cls}_${Math.max(0, Math.min(4, tier | 0))}`]; return (d && d.grip) || 0; };
-  R.Weapons = { has, draw, fist, span, gripX, iconURL, aura, auraBack, auraFront, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
+  R.Weapons = { add, addBow, isBow, artOf, kit: kitW, has, draw, fist, span, gripX, iconURL, aura, auraBack, auraFront, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
 })(typeof window !== 'undefined' ? window : globalThis);
