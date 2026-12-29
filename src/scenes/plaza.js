@@ -38,7 +38,8 @@
 
   AoB.Scenes.plaza = function () {
     const S = { id: 'plaza' }, R = AoB.Render, D = AoB.Data, Game = AoB.Game, UI = AoB.UI, Run = AoB.Run, P = AoB.Panels;
-    const PL = R.Plaza.PLACES, WORLD_W = R.Plaza.WORLD_W;
+    let PL = R.Plaza.PLACES;      // os lugares desta cidade (ver S.enter: o Portão do Cais é só de Porto)
+    const WORLD_W = R.Plaza.WORLD_W;
     let state, city, plaza, hero, npcs = [], walkers = [], vamps = [], all = [];
     let w = 960, h = 540, k = 1, cam = { x: 0, px: 0 }, target = null, near = null, lastNear = null, stepN = 0, moved = false, time = 0, nightMusic = null;
     let hud = {}, cleanups = [], say = null, ride = null, stock = null, ronda = null, pinSig = ''; const dl = [];
@@ -223,11 +224,27 @@
       };
     }
     const OPEN = { gate: () => P.gate(), tavern: () => P.tavern(), smith: () => P.shop('smith'), armorer: () => P.shop('armorer'), arena: () => P.arena(), arcane: () => P.shop('arcane'), school: () => P.school(), board: () => P.board(), bank: () => P.bank(), beco: () => P.street(), stable: () => P.stable() };
+    /** Portão do Cais (só em Porto): a estrada do lado oposto leva ao Recife. A maré manda como na estrada: com a alta, o barqueiro
+     *  cobra a travessia. Entrando sem viagem por trás, a saída da região volta para cá (Dar o Passo: v.passo). */
+    async function goRecife() {
+      if (UI.stack.length || AoB.Engine.busy) return;
+      const fare = Game.boatFare(state);
+      if (fare) {
+        const td = Game.tide(state);
+        const ok = await UI.confirm({ title: 'Maré alta', icon: 'wave', yes: `Pagar ${fare}`, no: 'Esperar', text: `O caminho de pedra está debaixo d'água. O barqueiro leva você por ${fare} de ouro, ou espere a maré baixar (${td.tomorrow ? 'amanhã, ' : ''}às ${td.next}h).` });
+        if (!ok) return;
+        if (state.hero.gold < fare) { AoB.Audio.play('ui_deny'); return; }
+        state.hero.gold -= fare; AoB.Audio.play('coin', { vol: 0.5 });
+      }
+      Game.regionState(state, 'recife').v.passo = 1;
+      AoB.Engine.go('region', { state, slot: Run.slot, id: 'recife' }, { cx: 0.5, cy: 0.6 });
+    }
     function openPlace(p) {
       if (UI.stack.length || AoB.Engine.busy) return;
       target = null; hero.setState('idle'); hero.facing = p.x >= hero.x ? 1 : -1; Run.plazaX = hero.x;     // o rito (Mercado Arcano) volta para cá
       AoB.Audio.play(p.id === 'board' || p.id === 'beco' ? 'shuffle' : 'door_open', { vol: 0.5, rate: 1 + AoB.cosmetic.float(-0.05, 0.05) });
       if (AoB.Tips) AoB.Tips.done('npc');
+      if (p.id === 'cais') { goRecife(); return; }
       afterPanel(OPEN[p.id](), p);
     }
     // fama (src/game/renown.js): a primeira conversa com cada passante, a partir de Conhecido, é de reconhecimento — pelo seu nome
@@ -325,6 +342,7 @@
     S.enter = function (params) {
       state = params.state; Run.set(state, params.slot || Run.slot || 1); Run.backupNudge();
       city = D.cities[state.world.city] || D.cities[D.cityOrder[0]];
+      PL = R.Plaza.PLACES.filter(p => !p.city || p.city === city.id);
       plaza = new R.Plaza({ city, time: state.world.time, weather: state.world.weather });
       hero = new R.Puppet({ look: state.hero.look, origin: state.hero.origin, style: state.hero.styleId, equip: heroEquip(), facing: 1 });
       hero.driven = true; hero.y = R.Plaza.WALK;

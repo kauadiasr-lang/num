@@ -567,7 +567,7 @@
       const toS = (wx, wy) => [(wx - cx) * k + w / 2, wy * k], ib = doc.getElementById('tb-interact');
       if (near && !UI.stack.length && !pick) {
         let lab, name;
-        if (near.kind === 'exit') { lab = 'Sair'; name = 'Voltar à estrada'; }
+        if (near.kind === 'exit') { lab = 'Sair'; name = state.world.road ? 'Voltar à estrada' : 'Voltar à cidade'; }
         else if (near.kind === 'folk') { lab = 'Conversar'; name = near.f.res.name; }
         else if (near.kind === 'keeper') { lab = mark === '?' ? 'Entregar' : mark ? 'Pedido' : 'Conversar'; name = keeper.K.name; }
         else { const p = near.p; lab = p.verb || 'Usar'; name = p.kind === 'stall' ? (Game.feiraStalls(state)[p.slot] || {}).name || 'Banca' : p.name; if (p.kind === 'stall') lab = 'Pechinchar'; }

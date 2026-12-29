@@ -33,11 +33,13 @@
     { id: 'beco', role: null, x: 8300, w: 220, h: 200, name: 'Beco', icon: 'sleep', verb: 'Dormir na rua' },
     // o estábulo fica logo depois do Portão (quem chega de viagem deixa o animal ali), no lugar da primeira casa; acrescentado no
     // fim da lista pela mesma razão do banco, mas na rua ele é o segundo prédio (a ordem da lista não é a da rua)
+    // o portão do lado oposto da cidade, no lugar da última casa da rua: só em Porto (city); leva à estrada do cais e ao Recife dos Piratas
+    { id: 'cais', role: 'gate', x: 8560, w: 240, h: 350, name: 'Portão do Cais', icon: 'gate', verb: 'Pegar a estrada do cais', city: 'porto' },
     { id: 'stable', role: null, x: 700, w: 230, h: 280, name: 'Estábulo', icon: 'paw', verb: 'Ver os animais' },
   ];
   const WORLD_W = 9000;
   // postes nos vãos sem placa pendurada (placa e poste no mesmo vão se atropelavam); dois ladeiam a fonte da praça central
-  const LAMPS = [490, 1003, 1563, 2522, 3095, 3305, 4180, 4675, 5910, 6330, 6890, 7235, 8680];
+  const LAMPS = [490, 1003, 1563, 2522, 3095, 3305, 4180, 4675, 5910, 6330, 6890, 7235, 8700];
   const HEART_LAMPS = [[-70, -136], [-30, -126], [40, -122], [76, -140]];      // lanternas da árvore-mãe (elfo)
 
   // ---------- cor ----------
@@ -338,8 +340,7 @@
     { x: 6010, w: 170, h: 240, f: 2, d: 1, e: 'bt' },
     { x: 6450, w: 180, h: 255, f: 2, d: 0, e: 'bs' }, { x: 6635, w: 170, h: 290, f: 3, d: -1, e: 'c' }, { x: 6800, w: 140, h: 215, f: 2, d: 1, e: 'a' },
     { x: 7350, w: 170, h: 215, f: 2, d: -1, e: 'c' }, { x: 7570, w: 240, h: 205, kind: 'armazem' }, { x: 7735, w: 80, kind: 'arco' }, { x: 7860, w: 150, h: 230, f: 2, d: 1, e: 'b' },
-    { x: 8115, w: 110, h: 165, f: 1, d: 0, e: '' }, { x: 8560, w: 180, h: 240, f: 2, d: 0, e: 'bcs' },
-    { x: 8870, w: 240, kind: 'muralha' },
+    { x: 8115, w: 110, h: 165, f: 1, d: 0, e: '' }, { x: 8870, w: 240, kind: 'muralha' },
   ];
   HOUSES.forEach((o, i) => { o.s = (AoB.hashStr('casa' + i) >>> 0) % 997; });
   // Mobília da rua, na frente das fachadas (sobre a calçada): o coração da cidade na praça central, bancas, poço, árvores, carroça...
@@ -490,6 +491,7 @@
     banner(c, W - 60, -300, 40, 110, pal.accent);
     for (const x of [-W + 50, -W + 130]) box(c, x - 5, -250, 10, 34, DARK, 2.2);
   }
+  PAINT.cais = PAINT.gate;      // o portão do cais é um portão de verdade, só que pintado também em Porto
   const HOUSE_PAINT = { casa: house, arco: passage, armazem: warehouse, muralha: cityWall };
 
   // ---------- mobília da rua (origem no pé, sobre a calçada) ----------
@@ -843,7 +845,7 @@
   // top: quanto a peça sobe acima do pé (telhado, chaminé, bandeira); by: onde fica o pé (fachadas em BASE, mobília na calçada).
   const ITEMS = [];
   for (const o of HOUSES) { const k = o.kind || 'casa', top = k === 'muralha' ? 450 : k === 'arco' ? 300 : o.h + 130; ITEMS.push({ key: 'h' + o.x, x: o.x, wu: o.w + PAD * 2, top, by: BASE, seed: o.s, paint: (c, S, wl) => HOUSE_PAINT[k](c, S, o, wl) }); }
-  for (const p of PLACES) ITEMS.push({ key: p.id, x: p.x, wu: p.w + PAD * 2, top: p.h + 90, by: BASE, seed: AoB.hashStr(p.id), place: true, paint: (c, S, wl) => PAINT[p.id](c, S, p, wl) });
+  for (const p of PLACES) ITEMS.push({ key: p.id, x: p.x, wu: p.w + PAD * 2, top: p.h + 90, by: BASE, seed: AoB.hashStr(p.id), place: true, city: p.city, paint: (c, S, wl) => PAINT[p.id](c, S, p, wl) });
   for (const d of DECOR) { const bx = DECOR_BOX[d.kind]; ITEMS.push({ key: 'd' + d.x, x: d.x, wu: bx[0] + 40, top: bx[1] + 20, by: BASE + 12, seed: AoB.hashStr(d.kind + d.x), paint: (c, S) => DECOR_PAINT[d.kind](c, S) }); }
   for (const it of ITEMS) { it.x0 = it.x - it.wu / 2; it.x1 = it.x + it.wu / 2; }
   const HEART_X = DECOR.find(d => d.kind === 'coracao').x;
@@ -893,6 +895,7 @@
     _stream(vl, vr) {
       let budget = 1, changed = false;
       for (const it of ITEMS) {
+        if (it.city && it.city !== this.city.id) continue;      // peça de uma só cidade (o Portão do Cais é de Porto)
         const C = this.caches[it.key];
         if (C) { if (it.x1 < vl - FAR || it.x0 > vr + FAR) { C.cv.width = C.cv.height = 0; delete this.caches[it.key]; changed = true; } continue; }
         const vis = it.x1 >= vl && it.x0 <= vr;

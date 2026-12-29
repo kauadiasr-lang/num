@@ -2,7 +2,7 @@
  * Pedido do jogador: "Adicione mais 10 subregiões e mais 5 sublinhagens no jogo [...] cada uma com sua particularidade, como
  * cidade dos zumbis onde você só pode comprar itens próprios da cidade se for um zumbi [...] e se você não for todos da cidade
  * te atacam".
- * Onde ficam: duas em cada terra de cidade (a 10.200 e a 20.400 passos do portão, nos dois sentidos, longe das paradas das
+ * Onde ficam: duas em cada terra de cidade (o Recife é a exceção: fica atrás do Portão do Cais, na própria Porto) (a 10.200 e a 20.400 passos do portão, nos dois sentidos, longe das paradas das
  * jornadas, do covil e das missões de desbloqueio) e duas na Terra do Meio (a Feira antes da placa, a Necrópole depois dela).
  * Entra-se por uma trilha que sai da estrada; lá dentro é uma cena andável como a floresta e os covis.
  * O que cada uma tem de próprio (as regras moram aqui e em src/game/regionverbs.js; o que se vê e se usa, em src/scenes/region.js):
@@ -82,7 +82,7 @@
         { id: 'oracle', x: 2000, kind: 'oracle', art: 'tent_oracle', name: 'Tenda do Adivinho', icon: 'eye', verb: 'Ouvir' },
         { id: 'stage', x: 2800, kind: 'stage', art: 'stage', name: 'Palco dos Mascarados', icon: 'mask', verb: 'Subir ao palco' }],
       pop: 6, kit: 'mascarado' },
-    recife: { id: 'recife', name: 'Recife dos Piratas', land: 'costa', side: 'city', at: REG.CITY[1], icon: 'wave', color: '#3a8aa8', lv: 12, W: 3400,
+    recife: { id: 'recife', name: 'Recife dos Piratas', land: 'costa', side: 'plaza', at: REG.CITY[1], icon: 'wave', color: '#3a8aa8', lv: 12, W: 3400,
       rule: { name: 'A maré manda', icon: 'wave', text: 'O caminho de pedra só aparece na maré baixa. Com a maré alta, sair custa o barqueiro. Os capitães apostam em duelos.' },
       sign: 'Um caminho de pedras some no mar. Lá na ponta, mastros e uma bandeira preta.',
       pal: { skyTop: '#1e5a8a', skyMid: '#8ac0d0', skyLow: '#f0e0b0', night: '#06121e', far: '#3a6a88', mid: '#4a5a5a', ground: '#d8c08a', accent: '#3a8aa8' },
@@ -101,7 +101,7 @@
         { id: 's2', x: 2000, kind: 'stall', slot: 2, art: 'stall' }, { id: 's3', x: 2600, kind: 'stall', slot: 3, art: 'stall' },
         { id: 'cambio', x: 3200, kind: 'shop', shop: 'cambio', art: 'tent_exchange', name: 'Banca do Cambista', icon: 'coin', verb: 'Trocar' }],
       pop: 6, kit: 'feirante' },
-    necropole: { id: 'necropole', name: 'Necrópole de Vel-Mor', land: 'campos', side: 'mid', at: REG.NECRO, icon: 'skull', color: '#8fae7a', lv: 18, W: 3600,
+    necropole: { id: 'necropole', name: 'Necrópole de Vel-Mor', land: 'campos', side: 'mid', at: REG.NECRO, route: 'kharzum', icon: 'skull', color: '#8fae7a', lv: 18, W: 3600,
       rule: { name: 'Só os mortos', icon: 'skull', text: 'Quem respira não é bem-vindo: todo morador acordado parte para cima (e golpeia primeiro). De dia, três dormem nas covas; de noite, todos andam. O mercado só vende a mortos.' },
       sign: 'Um portão de ferro torto entre ciprestes secos. Na grade, alguém pendurou um aviso: "Vivos, voltem."',
       pal: { skyTop: '#2a3a3a', skyMid: '#7a8a7a', skyLow: '#c8c0a0', night: '#05080a', far: '#3a4a44', mid: '#4a5048', ground: '#6a6a58', accent: '#8fae7a' },
@@ -190,9 +190,10 @@
     const LEN = Game.ROAD.LEN, a = D.cityBiome[from], b = to ? D.cityBiome[to] : null, out = [];
     for (const id of D.regionOrder) {
       const R = D.regions[id];
+      if (R.side === 'plaza') continue;      // o Recife fica no Portão do Cais de Porto (src/scenes/plaza.js), fora da estrada
       if (R.side === 'city') { if (R.land === a) out.push({ id, x: R.at }); if (b && R.land === b && b !== a) out.push({ id, x: LEN - R.at }); }
       else if (id === 'feira') out.push({ id, x: R.at });
-      else if (to) out.push({ id, x: R.at });          // a Necrópole fica depois da placa: só quem escolheu um destino passa por ela
+      else if (to && (!R.route || R.route === from || R.route === to)) out.push({ id, x: R.at });   // a Necrópole fica depois da placa, só na estrada da sua rota: as outras cidades não passam por ela
     }
     return out.sort((p, q) => p.x - q.x);
   };

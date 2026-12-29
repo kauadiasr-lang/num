@@ -2127,11 +2127,12 @@ section('cidade grande', () => {
   ok(`rua com ${P.WORLD_W} (antes 4140): mais que o dobro`, P.WORLD_W >= 8280);
   // a ordem das lojas é a primeira caminhada do jogo (e PLACES[2], [4] e [5] são lidos pela posição)
   // o estábulo (montaria) entrou no fim da lista, mas na rua é o segundo prédio, logo depois do Portão
-  const shops = PL.filter(p => p.id !== 'stable'), stb = PL.find(p => p.id === 'stable');
+  const shops = PL.filter(p => p.id !== 'stable' && !p.city), stb = PL.find(p => p.id === 'stable');
   ok('lojas na mesma ordem e posição crescente', shops.map(p => p.id).join() === 'gate,tavern,smith,armorer,arena,arcane,school,board,bank,beco' && shops.every((p, i) => !i || p.x > shops[i - 1].x));
   ok('estábulo no fim da lista, entre o Portão e a Taverna na rua', PL[PL.length - 1] === stb && stb.x > PL[0].x && stb.x < PL[1].x);
   const casas = H.filter(h => !h.kind || h.kind === 'casa').length;
-  ok(`casas de morador na rua (${casas})`, casas >= 16);
+  // 15 (antes 16): a última casa da rua deu lugar ao Portão do Cais de Porto, no único espaço livre do fim da rua
+  ok(`casas de morador na rua (${casas})`, casas >= 15);
   ok('passagens em arco para ruas laterais', H.filter(h => h.kind === 'arco').length >= 3);
   ok('a rua acaba numa muralha (e a câmera para nela)', H.some(h => h.kind === 'muralha' && h.x + h.w / 2 >= P.WORLD_W - 40));
   // fachadas não se atropelam: só a parede de um arco encosta na casa do lado (até 12 de sobra)
@@ -2271,7 +2272,8 @@ section('subregiões e vertentes', () => {
   const trips = []; for (const a of Object.keys(D.cityBiome)) { trips.push([a, null]); for (const b of Object.keys(D.cityBiome)) if (b !== a) trips.push([a, b]); }
   const badTrip = trips.find(([a, b]) => { const sp = G.regionSpots(a, b); return sp.some((s, i) => s.x < 2000 || s.x > R.LEN - 2000 || Math.abs(s.x - R.CROSS) < R.CROSS_R + 400 || (i && s.x - sp[i - 1].x < 3000)); });
   ok(`viagens (${trips.length}): subregiões longe dos portões, da placa do meio e umas das outras`, !badTrip, badTrip && badTrip.join('→'));
-  ok('a Feira fica em toda viagem; a Necrópole só depois de escolher destino', trips.every(([a, b]) => G.regionSpots(a, b).some(s => s.id === 'feira') && G.regionSpots(a, b).some(s => s.id === 'necropole') === !!b));
+  // a Feira fica antes da placa, em toda viagem; a Necrópole só depois da placa, e só na estrada de Kharzum (route)
+  ok('a Feira fica em toda viagem; a Necrópole só depois de escolher destino e só na estrada de Kharzum', trips.every(([a, b]) => G.regionSpots(a, b).some(s => s.id === 'feira') && G.regionSpots(a, b).some(s => s.id === 'necropole') === (!!b && (a === 'kharzum' || b === 'kharzum'))));
   const mk = (lin, lv = 20) => { const st = G.newHero({ name: 'T', origin: 'humano', styleId: 'danca' }); st.world.city = 'porto'; st.hero.level = lv; st.hero.gold = 9000; st.world.time = 22; st.world.day = 4; st.hero.lineage = lin || null; return st; };
   // a Necrópole (o pedido do usuário): vivo, todos atacam e o mercado não vende; Morto-Vivo, ninguém ataca e o mercado abre
   let st = mk('sangue'); const cast = G.regionCast(st, 'necropole');
