@@ -139,7 +139,8 @@
       // dicas de primeira vez (uma de cada, só quando o jogador pode agir)
       cleanups.push(AoB.bus.on('settings', () => { if (hud.bar) refreshBar(); }));
     };
-    S.exit = function () { g.clearTimeout(bossT); if (ag) ag.exit(); ag = null; if (letterbox) { letterbox.remove(); letterbox = null; } for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
+    S.exit = function () { g.clearTimeout(bossT); if (AoB.Tips) AoB.Tips.hide(true);      // a dica da luta sai com a luta (ficava por cima da cena seguinte)
+       if (ag) ag.exit(); ag = null; if (letterbox) { letterbox.remove(); letterbox = null; } for (const f of cleanups.splice(0)) f(); if (hud.root) hud.root.remove(); hud = {}; AoB.Audio.ambience({}); AoB.Audio.silenceAmbience(); const t = doc.getElementById('btn-pause'); void t; };
 
     function setTrialPill(round) { if (!hud.trial) return; hud.trial.innerHTML = AoB.Icons.svg('flag', 14); hud.trial.append(el('span', null, Game.trialShort(P.foe.trialRule, round).join(' · '))); }
     function snapshot(f) { return { hp: f.hp, hpMax: f.d.hpMax, mp: f.mp, mpMax: f.d.mpMax, res: f.res, resMax: (f.style && D.styles[f.style] && D.styles[f.style].res.max) || 0, flame: f.flame || 0, flameMax: f.flameMax || 0, status: {}, charging: null }; }
@@ -919,6 +920,9 @@
       // Espelho Solar: um clarão branco-dourado na tela e o rival cobre os olhos
       if (ev.id === 'espelho_solar') { const c0 = chestOf(ev.side), t0 = headOf(ev.dst); fx.flash('#fff6d0', 0.35, 260); fx.glow(c0.x, c0.y, { r: 140, life: 0.5, color: '255,236,170' });
         fx.slash(c0.x, c0.y - 20, t0.x, t0.y, { color: '#fff3c4', life: 0.3 }); AoB.Audio.play('mirror_chime', { vol: 0.7, rate: 1.35 }); puppetOf(ev.dst).setState('hurt'); wait = Math.max(wait, 0.5); return; }
+      // MARLENIO V: um dos cinco pedaços da vida quebra. Lascas de ouro, a pedra e o tambor, mais grave a cada pedaço
+      if (ev.id === 'pedaco') { const c0 = chestOf(ev.side); fx.ring(c0.x, c0.y, { r1: 130, color: '#ffd76a', life: 0.45, width: 6 }); fx.spark(c0.x, c0.y, { n: 26, color: '#ffe09a', spread: 6.28, speed: 330, gravity: 620 }); fx.dust(c0.x, c0.y + 60, 12, 'rgba(230,214,190,.6)');
+        AoB.Audio.play('rubble', { vol: 0.6, rate: 1.25 }); AoB.Audio.play('drum_deep', { vol: 0.8, rate: 0.7 + ev.left * 0.1 }); arena.roar(0.7); puppetOf(ev.side).setState('hurt'); wait = Math.max(wait, 0.55); return; }
       if (LIN_FX[ev.id]) { LIN_FX[ev.id](ev); return; }
       // Chicote (#116): a arma do rival voa da mão; ele luta de punhos até gastar uma vez para pegar do chão
       if (ev.id === 'desarme') { const pt = puppetOf(ev.foe), c0 = chestOf(ev.foe), h0 = headOf(ev.foe), w = D.item(ev.weapon);

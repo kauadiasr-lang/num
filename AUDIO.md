@@ -300,6 +300,13 @@ Eventos que usam sons já registrados acima, com outro tom/volume, porque o som 
 | Beber o Cálice de Seraphiel | `potion` + `reveal_legend` + `wings` (0.75) | a bebida, a luz e as asas que abrem |
 | Anjo grita e mergulha, no Céu (`src/scenes/heaven.js`) | `telegraph` + `wings` | o mesmo aviso de quem ataca correndo, mais as asas |
 | Oração no portão do Céu | `chimes` + `heal` | sininhos e a vida que volta |
+| Sino do Perdão (`src/scenes/heaven.js`) | `bell_toll` + `wings` | é um sino de bronze, e outros cinco descem na hora |
+| O portão se abre e a chegada na cidade | `door_open` + `chimes` | folhas pesadas de madeira e ouro, e os sininhos da rua |
+| Rua da cidade do Céu (`src/scenes/skycity.js`) | `amb_birds` + `amb_wind` + `amb_sea` baixinhos; `chimes` ou `wings` a cada 14–26 s; `step_stone` | pássaros, altura e a água do canal; passos em mármore |
+| Entrar numa luta do Coliseu | `drum_deep` + `cheer` | o tambor de chefe e a arquibancada cheia |
+| MARLENIO V perde um pedaço da vida (`src/scenes/combat.js`) | `rubble` (1.25) + `drum_deep` (1.2 → 0.8) | pedra que quebra, mais grave a cada pedaço |
+| Os quatro vencidos: o líder se levanta | `rubble` (0.6) + `bell_toll` (0.7) | algo pesado sai do lugar, lá no alto |
+| Descer voando do mirante | `wings` (0.8) + `whiff` (0.6) | asas grandes e o ar que passa |
 | Devoto furioso na praça | `gasp`, depois `telegraph` (0.9) | alguém se espanta antes do grito |
 | Semente Voraz brota | `trap_trigger` (1.25) + `heal` (0.8) | estalo de madeira + vida voltando |
 | Coração da Floresta (raízes) | `trap_trigger` (0.8) | raiz saindo do chão |

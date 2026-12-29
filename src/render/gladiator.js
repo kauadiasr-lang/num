@@ -886,7 +886,7 @@
   R.equipLook = function (equip, enchants, runes) {
     const D = AoB.Data, it = id => (id ? D.item(id) : null), w = it(equip.weapon), b = it(equip.body), h = it(equip.head), o = it(equip.offhand);
     const pc = id => { const x = it(id); return x ? { look: x.art || x.look || 'leather', t: x.tier | 0 } : null; }, th = it(equip.ranged), a = it(equip.alt);
-    return { cls: w ? w.cls : 'fist', wArt: w ? w.art || w.cls : 'fist', wTier: w ? w.tier : 0, wId: w ? w.id : null, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h ? h.tier : -1, shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
+    return { cls: w ? w.cls : 'fist', wArt: w ? w.art || w.cls : 'fist', wTier: w ? w.tier : 0, wId: w ? w.id : null, body: b ? b.kind : 'light', bodyTier: b ? b.tier : 0, head: h && !h.horns ? h.tier : -1, horns: !!(h && h.horns), shield: !!(o && o.kind === 'shield'), shieldTier: o ? o.tier : 0,
       hands: pc(equip.hands), legs: pc(equip.legs), feet: pc(equip.feet), thr: th ? th.kind : null, thrTier: th ? th.tier : 0,     // peças dos espaços novos: aparecem no corpo
       ench: (enchants && equip.weapon && enchants[equip.weapon]) || null, runes: runeLook(equip, runes),
       // secundária (#116): pendurada nas costas, o rival vê o que vem. bone/ench: a arma de osso do Rei continua de osso nas costas

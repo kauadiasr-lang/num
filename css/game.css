@@ -967,3 +967,13 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 @keyframes dawn-fall { from { opacity: 0; transform: scaleY(0.35); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .dawn-fall { animation-name: dawn-fall-fade; } }
 @keyframes dawn-fall-fade { from { opacity: 0; } to { opacity: 0.8; } }
+
+/* a cidade do Céu (src/ui/skycity.js): o Coliseu em cartões com o busto de cada um, a loja e o mirante */
+.sky-list { gap: .55rem; }
+.sky-foe { display: flex; align-items: center; gap: .8rem; padding: .5rem .8rem .5rem .5rem; } .sky-foe .item__meta { white-space: normal; }
+.sky-foe.is-next { border-color: #ffd98a; box-shadow: 0 0 0 1px rgba(255,217,138,.5), 0 0 22px rgba(255,200,110,.18); } .sky-foe.is-locked { opacity: .72; }
+.sky-bust { flex: none; width: 5.4rem; height: 5.4rem; border-radius: 50%; background: radial-gradient(circle at 50% 36%, #fff3cf, #f0c27a 46%, #6f97da 100%); border: 2px solid #e8b54a; }
+.sky-foe.is-locked .sky-bust { background: radial-gradient(circle at 50% 36%, #5b72b0, #2b3a6e 70%); border-color: rgba(255,217,138,.35); }
+.sky-foe__rule b { color: #ffd98a; } .sky-foe__prize { color: #ffe9b8; } .sky-foe__prize span { vertical-align: -.15em; }
+.sky-foe--lead { border-style: dashed; } .sky-foe--lead .lin-ico { width: 5.4rem; text-align: center; color: #ffd98a; flex: none; }
+@media (max-width: 640px), (max-height: 460px) { .sky-bust, .sky-foe--lead .lin-ico { width: 3.6rem; height: 3.6rem; } .sky-foe { gap: .55rem; padding: .35rem .5rem .35rem .35rem; } .sky-foe .item__meta, .sky-list .order-item .item__meta { font-size: .8rem; line-height: 1.25; } }

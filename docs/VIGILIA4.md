@@ -13,7 +13,7 @@ em `src/render/angelart.js`, `angels.js`, `heaven.js`, `vigil.js` (asas) e `weap
    Quem perde chama de novo na Ficha, aba Linhagem. A vida volta cheia e perder não custa ouro.
 4. Vencer dá o **Cálice de Seraphiel**: Chama até 8 (era 5) e um par de asas, uma de osso e uma de luz. Quem não tem linhagem é jurado à
    Vigília ao beber; quem tem outra precisa renunciar antes.
-5. As asas abrem um cartão no Portão: **o Céu**.
+5. As asas abrem um cartão no Portão: **o Céu**. O que há atrás do portão da passagem está em `docs/CEU.md`.
 
 ## Seraphiel
 

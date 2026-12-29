@@ -165,11 +165,23 @@
     return Body.sets[pup.origin] ? pup.origin : 'm';
   };
   Body.wxOf = pup => { const S = Body.sets[Body.keyOf(pup)]; return S && S.meta.race ? 1 : WX[pup.origin] || 1; };
-  /** Esqueleto de repouso em unidades de mundo (pés em y=0, pelve em x=0) e comprimentos/ângulos dos ossos. */
+  // O PÉ (usuário: "tão bugados, não pisam no chão"). No desenho o pé é um pedaço só com a canela e a sola desce de 10° a 13° até os dedos;
+  // como a peça gira com a perna, só a ponta dos dedos chegava ao chão, com o calcanhar no ar, e a sola parava ~3 un. acima da sombra.
+  // Agora a peça é cortada no tornozelo (cut = linha do corte e px = a borda de trás dele, em px da célula: girando por ali o calcanhar nunca abre fresta) e o pé gira sozinho: parado, a sola fica
+  // deitada; andando, o calcanhar sobe atrás e a ponta sobe na frente. slope = inclinação da sola no desenho (graus); low = da linha do corte
+  // até a sola já deitada; ball = do corte até a planta. Medidos no desenho de cada corpo.
+  const FOOT = {
+    m: { cut: 118, px: 26, slope: 10, low: 54.9, ball: 62 }, f: { cut: 106, px: 24, slope: 10.6, low: 50.2, ball: 60 }, anao: { cut: 90, px: 23, slope: 11, low: 36.3, ball: 50 },
+    elfo: { cut: 138, px: 27, slope: 11.9, low: 65.5, ball: 72 }, orc: { cut: 150, px: 26, slope: 13.4, low: 67.5, ball: 78 },
+  };
+  const SOLE = 2.2, FLAT = 3 * Math.PI / 180, isLo = n => n === 'legF_lo' || n === 'legB_lo';      // altura da sola (o meio da sombra) e o resto de inclinação que o desenho em 3/4 pede
+  /** Esqueleto de repouso em unidades de mundo (sola em y = SOLE, pelve em x=0) e comprimentos/ângulos dos ossos. */
   function prep(sx) {
     const twin = twinLegs(Body.sets[sx]);
     const S = Body.sets[sx], J = S.meta.joints, x0 = J.pelvis[0], H = S.meta.h, r = {};
-    for (const n in J) r[n] = { x: (J[n][0] - x0) * U, y: (J[n][1] - H) * U };
+    const ft = twin && FOOT[sx], lo = S.meta.parts.legF_lo; S.foot = ft ? { cut: ft.cut, px: ft.px, a: FLAT - ft.slope * Math.PI / 180, ball: ft.ball * U } : null;
+    const down = ft ? SOLE - (lo.oy + ft.cut + ft.low - H) * U : 0;                              // o corpo inteiro desce até a sola encostar
+    for (const n in J) r[n] = { x: (J[n][0] - x0) * U, y: (J[n][1] - H) * U + down };
     const L = (a, b) => Math.hypot(r[b].x - r[a].x, r[b].y - r[a].y), A = (a, b) => Math.atan2(r[b].y - r[a].y, r[b].x - r[a].x);
     r.len = { uaF: L('shF', 'elF'), laF: L('elF', 'haF'), uaB: L('shB', 'elB'), laB: L('elB', 'haB'), ulF: L('hipF', 'knF'), llF: L('knF', 'anF'), ulB: L('hipB', 'knB'), llB: L('knB', 'anB') };
     r.ang = { uaF: A('shF', 'elF'), laF: A('elF', 'haF'), uaB: A('shB', 'elB'), laB: A('elB', 'haB'), ulF: A('hipF', 'knF'), llF: A('knF', 'anF'), ulB: A('hipB', 'knB'), llB: A('knB', 'anB') };
@@ -298,9 +310,9 @@
   /** Carimba a luz de contorno numa peça. L = { dx, dy (de onde a luz vem, no quadro do boneco), a, rgb }. */
   function rimPart(c, S, sx, T, name, L) {
     const t = T[name], lx = (L.dx * Math.cos(t.a) + L.dy * Math.sin(t.a)) * Math.sign(t.sx || 1), a = L.a * Math.min(1, Math.abs(lx) * 1.15); if (a < 0.04) return;
-    const cv = Body.rim(sx, lx > 0 ? 1 : -1, tone(L.rgb)), p = S.meta.parts[name], pv = S.meta.joints[PIV[name]], a0 = c.globalAlpha, op = c.globalCompositeOperation;
+    const cv = Body.rim(sx, lx > 0 ? 1 : -1, tone(L.rgb)), a0 = c.globalAlpha, op = c.globalCompositeOperation;
     c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U * (t.sx || 1), U * (t.sy || 1)); c.globalAlpha = a0 * a; c.globalCompositeOperation = 'screen';
-    c.drawImage(cv, p.x / 2, p.y / 2, p.w / 2, p.h / 2, p.ox - pv[0], p.oy - pv[1], p.w, p.h); c.restore(); c.globalAlpha = a0; c.globalCompositeOperation = op;
+    cell(c, S, cv, 0.5, t, name); c.restore(); c.globalAlpha = a0; c.globalCompositeOperation = op;
   }
 
   /** Pinta o corpo de um lutador antes do primeiro desenho (evita um engasgo no primeiro quadro da cena). */
@@ -328,8 +340,11 @@
     // essa conta DUAS vezes (ver abaixo): assim o joelho da guarda dobra igual a antes, e agora o tronco desce junto com ele.
     let drop = dbg ? 0 : Math.max(0, P.crouch - 1.0) * 1.1;
     const bob = dbg ? 0 : clamp(P.crouch, 0, 1.2) * 0.5 - 0.3;
-    const st = dbg ? 0 : P.stance - 15, sp = dbg ? 0 : Math.sin(P.phase), cp = dbg ? 1 : Math.cos(P.phase), mv = !dbg && P.stride > 0 ? 1 : 0, sd = dbg ? 0 : P.stride * PS;
+    const st = dbg ? 0 : P.stance - 15, sp = dbg ? 0 : Math.sin(P.phase), cp = dbg ? 1 : Math.cos(P.phase), mv = !dbg && P.stride > 0 && P.phase ? 1 : 0, sd = dbg ? 0 : P.stride * PS;
     const ankF = { x: r.anF.x + st * 0.8 + sp * sd, y: r.anF.y - Math.max(0, cp) * 5 * mv }, ankB = { x: r.anB.x - st * 0.8 - sp * sd, y: r.anB.y - Math.max(0, -cp) * 5 * mv };
+    // passada: atrás o calcanhar descola e o pé empurra com a ponta; na frente ele chega com o calcanhar. O tornozelo sobe o que o giro pede.
+    const roll = s => !mv || !S.foot ? 0 : (s < 0 ? -0.42 * s * s * s : -0.2 * s * s * s) * Math.min(1, P.stride / 13), up = a => S.foot ? (a > 0 ? S.foot.ball : 5) * Math.sin(Math.abs(a)) : 0, roF = roll(sp), roB = roll(-sp);
+    ankF.y -= up(roF); ankB.y -= up(roB);
     const eF = r.eff.F, eB = r.eff.B, reachF = eF[0] + eF[1], reachB = eB[0] + eB[1];
     // Respirar: o tronco estica um pouco a partir da pelve (ombros e cabeça sobem juntos) e o peito alarga. Passar o peso de um pé ao outro:
     // a pelve anda de lado com os pés plantados (a IK das pernas acompanha). Os dois são pequenos de propósito — lidos de relance, não como mola.
@@ -374,16 +389,25 @@
     set('armF_up', SF.x, SF.y, ang(SF.x, SF.y, jO.kx, jO.ky) - r.ang.uaF); set('armF_lo', jO.kx, jO.ky, ang(jO.kx, jO.ky, jO.x, jO.y) - r.ang.laF);
     set('legF_up', hipF.x, hipF.y, ang(hipF.x, hipF.y, lF.kx, lF.ky) - r.ang.ulF); set('legF_lo', lF.kx, lF.ky, ang(lF.kx, lF.ky, lF.x, lF.y) - r.ang.llF);
     set('legB_up', hipB.x, hipB.y, ang(hipB.x, hipB.y, lB.kx, lB.ky) - r.ang.ulB); set('legB_lo', lB.kx, lB.ky, ang(lB.kx, lB.ky, lB.x, lB.y) - r.ang.llB);
+    if (S.foot) for (const [n, ro] of [['legF_lo', roF], ['legB_lo', roB]]) {                      // o pé: preso à canela na linha do corte, com giro próprio
+      const t = T[n], p = S.meta.parts[n], pv = S.meta.joints[PIV[n]], dx = (p.ox + S.foot.px - pv[0]) * U, dy = (p.oy + S.foot.cut - pv[1]) * U, cs = Math.cos(t.a), sn = Math.sin(t.a), f = t.ft || (t.ft = {});
+      f.x = t.x + dx * cs - dy * sn; f.y = t.y + dx * sn + dy * cs; f.a = dbg ? t.a : S.foot.a + ro;
+    }
     rig.hand = jW; rig.bhand = jO; rig.legF = lF; rig.legB = lB; rig.lean = lean; rig.drop = drop; rig.sh = SB; rig.shB = SF; rig.neck = NK;
     return rig;
   };
 
   /** Desenha uma peça do atlas na posição/giro calculados. */
   function part(c, S, atlas, lvl, T, name) {
-    const p = S.meta.parts[name], t = T[name], pv = S.meta.joints[PIV[name]], f = 1 / (1 << lvl);
-    c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U * (t.sx || 1), U * (t.sy || 1));
-    c.drawImage(atlas, p.x * f, p.y * f, p.w * f, p.h * f, p.ox - pv[0], p.oy - pv[1], p.w, p.h);
-    c.restore();
+    const t = T[name]; c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.scale(U * (t.sx || 1), U * (t.sy || 1)); cell(c, S, atlas, 1 / (1 << lvl), t, name); c.restore();
+  }
+  /** Carimba a célula da peça (já no quadro dela). A canela sai em dois pedaços: o pé, com o giro dele, e a canela por cima da emenda. */
+  function cell(c, S, img, f, t, name) {
+    const p = S.meta.parts[name], pv = S.meta.joints[PIV[name]], x = p.ox - pv[0], y = p.oy - pv[1];
+    if (!S.foot || !t.ft || !isLo(name)) { c.drawImage(img, p.x * f, p.y * f, p.w * f, p.h * f, x, y, p.w, p.h); return; }
+    const F = S.foot, d = t.ft.a - t.a, o = d > 0 ? 12 : 1, k = F.cut - o;                        // com a ponta para baixo a frente do corte abre: o pé entra 12 px por baixo da canela. Com a ponta para cima ele já entra sozinho, e a sobra espetaria atrás do calcanhar
+    c.save(); c.translate(x + F.px, y + F.cut); c.rotate(d); c.drawImage(img, p.x * f, (p.y + k) * f, p.w * f, (p.h - k) * f, -F.px, -o, p.w, p.h - k); c.restore();
+    c.drawImage(img, p.x * f, p.y * f, p.w * f, F.cut * f, x, y, p.w, F.cut);
   }
   /** Abre um quadro em px da figura que gira junto com a peça: o equipamento desenhado ali acompanha o membro. */
   function frame(c, S, T, name, fn) {
@@ -644,6 +668,17 @@
     return L;
   }
 
+  /** Chifres de bode (look.horns: o GOAT MARLENIO; equip.horns: o prêmio dele na cabeça do herói). No quadro do crânio: o de longe vai atrás
+   *  da cabeça e o de perto por cima do cabelo. Grossos na raiz, dobram para trás e para baixo, com anéis. */
+  function drawGoatHorns(c, layer) {
+    const back = layer === 'back', ox = back ? 26 : -2, oy = back ? -40 : -34, k = back ? 0.92 : 1; c.save(); c.translate(ox, oy); c.scale(k, k); c.lineJoin = 'round';
+    const p = new Path2D('M-15,2 C-20,-38 -46,-66 -84,-60 C-116,-54 -126,-18 -108,8 C-104,14 -98,12 -99,5 C-106,-16 -96,-34 -78,-34 C-56,-34 -36,-16 14,-8 C20,-6 10,8 -15,2 Z');
+    c.fillStyle = back ? '#8d6b45' : '#c79a62'; c.fill(p); c.save(); c.clip(p); c.fillStyle = back ? 'rgba(50,28,20,.35)' : 'rgba(96,58,34,.42)'; c.fill(new Path2D('M-30,10 C-40,-22 -62,-40 -84,-38 C-104,-34 -108,-10 -98,14 L-130,14 L-130,-20 C-104,-54 -70,-50 -30,10 Z'));
+    c.strokeStyle = 'rgba(60,34,20,.6)'; c.lineWidth = 3; for (const [x0, y0, x1, y1] of [[-20, -30, 4, -12], [-32, -46, -14, -22], [-48, -57, -34, -28], [-66, -62, -56, -34], [-86, -62, -78, -34], [-106, -52, -92, -28], [-120, -32, -100, -16], [-122, -10, -102, -4]]) { c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + 5, (y0 + y1) / 2 - 3, x1, y1); c.stroke(); }
+    if (!back) { c.strokeStyle = 'rgba(255,236,196,.75)'; c.lineWidth = 4; c.beginPath(); c.moveTo(-24, -34); c.quadraticCurveTo(-46, -60, -82, -55); c.stroke(); } c.restore();
+    c.lineWidth = 4.2; c.strokeStyle = INK; c.stroke(p); c.restore();
+  }
+  R.drawGoatHorns = drawGoatHorns;
   const NECK_CUT = [0, -0.8, 5];                           // centro e meia largura do corte do pescoço, a partir da junta (unidades do boneco)
   R.drawBoneCrown = drawBoneCrown;
   /** Coroa de ossos do Rei da Cova (look.crown === 'osso'), no quadro do crânio, como no esboço aprovado: aro escuro com dois filetes
@@ -698,7 +733,7 @@
           c.save(); c.translate(T.head.x, T.head.y); c.rotate(T.head.a || 0); c.beginPath(); c.ellipse(NECK_CUT[0], NECK_CUT[1], NECK_CUT[2], 1.8, 0, 0, 6.283); c.fillStyle = shade(skin, -0.38); c.fill(); c.strokeStyle = INK; c.lineWidth = 1.3; c.stroke();
           c.beginPath(); c.ellipse(NECK_CUT[0], NECK_CUT[1], 2, 1.1, 0, 0, 6.283); c.fillStyle = '#e6dcc2'; c.fill(); c.lineWidth = 0.7; c.stroke(); c.restore(); continue;
         }
-        if (n === 'head') this._boneCrownArt(c, ctx, 'back');  // os dedos de trás ficam atrás da cabeça e da crista
+        if (n === 'head') { this._boneCrownArt(c, ctx, 'back'); this._hornArt(c, ctx, 'back'); }  // os dedos de trás ficam atrás da cabeça e da crista
         part(c, S, atlas, lvl, T, n); if (rim && n !== 'head') rimPart(c, S, sx, T, n, rim);
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
         if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons && !this.unarmed) {
@@ -861,7 +896,7 @@
       if (beard) this._faceArt(c, ctx, 'fronts');
       // o cabelo fica por baixo da coroa de ossos (o Rei tem a crista loira e a coroa vai por cima dela, não no lugar)
       this._headFrame(c, ctx, () => { if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw); });
-      this._boneCrownArt(c, ctx, 'front');
+      this._boneCrownArt(c, ctx, 'front'); this._hornArt(c, ctx, 'front');
     },
     /** A cabeça solta ("Perdeu a Cabeça"): a mesma cabeça do corpo, com rosto, barba, cabelo e coroa, com o centro do crânio na origem
      *  (gira em torno dele ao rolar). Devolve false sem a arte carregada: aí quem desenha é a reserva do gladiator.js. */
@@ -875,6 +910,7 @@
       this._boneCrownArt(c, ctx, 'back'); part(c, S, atlas, lvl, T, 'head'); this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, { lean: 0 });
       return true;
     },
+    _hornArt(c, ctx, layer) { if (this.look.horns || this.equip.horns) this._headFrame(c, ctx, () => drawGoatHorns(c, layer)); },
     _boneCrownArt(c, ctx, layer) { if (this.look.crown && !this.crownOff && this.equip.head < 0) this._headFrame(c, ctx, () => drawBoneCrown(c, layer)); },
     _hairBack(c, ctx) {                                         // cabelo comprido e rabo de cavalo: caem por trás do tronco, desenhados antes dele
       let hs = this.look.hairStyle | 0;
@@ -1044,6 +1080,7 @@
     _torsoGear(c, ctx) {
       const { S, T, J, tint, kind } = ctx, sB = J.shB, sF = J.shF, nk = J.neck, pv = J.pelvis, hB = J.hipB, hF = J.hipF;
       frame(c, S, T, 'torso', () => {
+        if (this.look.robe) { this._robeArt(c, ctx); return; }          // morador do Céu: túnica no lugar da tanga e do cinto
         if (kind !== 'heavy') this._panelArt(c, ctx);
         if (kind === 'heavy') {                                  // saiote de pano na cor do herói: uma forma só, barra reta e duas dobras
           const y0 = pv[1] - 12, len = 64, sw = Math.sin(this.t * 3 + this.x * 0.03) * 3 - this.pose.lean * 30, xa = hB[0] - 16, xb = hF[0] + 16;
@@ -1063,6 +1100,28 @@
         this._beltArt(c, ctx);
         if (this.champion) { c.strokeStyle = '#e6bf5a'; c.lineWidth = 4; c.beginPath(); c.moveTo(sB[0] + 6, sB[1] + 10); c.quadraticCurveTo(nk[0], nk[1] + 4, sF[0] - 6, sF[1] + 6); c.stroke(); }
       });
+    },
+    /** Túnica comprida com manto (look.robe = { c: pano, m: manto, g: barra }): a roupa de quem mora na cidade do Céu. Vai dos ombros ao tornozelo e
+     *  acompanha as juntas do corpo, então serve em toda origem; andando, a barra abre com o passo. Os braços passam por fora dela. */
+    _robeArt(c, ctx) {
+      const { J } = ctx, R0 = this.look.robe, sB = J.shB, sF = J.shF, nk = J.neck, hB = J.hipB, hF = J.hipF, sw = Math.sin(this.t * 1.6 + this.x * 0.03) * 3 - this.pose.lean * 30;
+      // a barra vai de um pé ao outro, e o joelho dobrado empurra o pano: a perna nunca sai de dentro. (O quadro daqui é o do tronco, que inclina
+      // com o passo; por isso as juntas das pernas são trazidas para ele antes de medir.)
+      const { legF: lF, legB: lB } = ctx.rig, tt = ctx.T.torso, cs = Math.cos(tt.a), sn = Math.sin(tt.a), loc = (x, y) => [((x - tt.x) * cs + (y - tt.y) * sn) / U + J.pelvis[0], ((y - tt.y) * cs - (x - tt.x) * sn) / U + J.pelvis[1]];
+      const f1 = loc(lF.x, lF.y), f2 = loc(lB.x, lB.y), k1 = loc(lF.kx, lF.ky), k2 = loc(lB.kx, lB.ky), L0 = f1[0] < f2[0] ? f1 : f2, L1 = L0 === f1 ? f2 : f1, wy = hB[1] - 34, hl = L0[1] - 22, hr = L1[1] - 22, hem = (hl + hr) / 2;
+      const xl = Math.min(k1[0], k2[0], L0[0]) - 24 + Math.min(0, sw), xr = Math.max(k1[0] + 6, k2[0] + 6, L1[0]) + 30 + Math.max(0, sw), wl = hB[0] - 28, wr = hF[0] + 24, mid = (xl + xr) / 2, gold = R0.g || '#e0ad3f', hy = f => hl + (hr - hl) * f, kx = Math.max(k1[0], k2[0]) + 34;
+      const p = new Path2D(); p.moveTo(nk[0] - 26, nk[1] + 4); p.quadraticCurveTo(sB[0] + 8, sB[1] - 26, sB[0] - 8, sB[1] + 2); p.quadraticCurveTo(sB[0] + 6, sB[1] + 50, wl, wy); p.bezierCurveTo(wl - 14, wy + 80, xl + 10, hl - 110, xl, hl);
+      for (let i = 0; i < 4; i++) { const a = xl + (xr - xl) * i / 4, b = xl + (xr - xl) * (i + 1) / 4; p.quadraticCurveTo((a + b) / 2, hy((i + 0.5) / 4) + 15, b, hy((i + 1) / 4) + (i === 3 ? 0 : 2)); }
+      p.bezierCurveTo(Math.max(xr - 8, kx), hr - 110, Math.max(wr + 18, kx - 10), wy + 80, wr, wy); p.quadraticCurveTo(sF[0] + 2, sF[1] + 44, sF[0] + 6, sF[1] - 4); p.quadraticCurveTo(sF[0] - 6, sF[1] - 30, nk[0] + 26, nk[1] + 4); p.quadraticCurveTo(nk[0] + 6, nk[1] + 40, nk[0] - 26, nk[1] + 4); p.closePath();
+      const folds = [0.24, 0.46, 0.7, 0.88].map(f => [[wl + (wr - wl) * f, wy + 20], [mix([wl, 0], [wr, 0], f)[0] * 0.5 + (xl + (xr - xl) * f) * 0.5, (wy + hem) / 2], [xl + (xr - xl) * f + sw * 0.4, hem - 16]]);
+      cel(c, p, R0.c, { shadow: behind([[wl + (wr - wl) * 0.3, nk[1] - 10], [wl + (wr - wl) * 0.24, wy], [xl + (xr - xl) * 0.26, (wy + hem) / 2], [xl + (xr - xl) * 0.2, hem + 30]]), lines: folds, lw: 2.8 });
+      c.save(); c.clip(p); c.strokeStyle = gold; c.lineWidth = 13; c.beginPath(); c.moveTo(xl - 10, hl - 12); c.quadraticCurveTo(mid, hem - 2, xr + 10, hr - 12); c.stroke();
+      c.lineWidth = 9; c.beginPath(); c.moveTo(nk[0] - 28, nk[1] + 4); c.quadraticCurveTo(nk[0] + 6, nk[1] + 42, nk[0] + 28, nk[1] + 4); c.stroke();
+      // manto: do ombro de longe até o quadril de perto, com a ponta caindo na frente
+      const q = new Path2D(); q.moveTo(sF[0] + 10, sF[1] - 26); q.bezierCurveTo(sF[0] - 6, sF[1] + 50, wl + 60, wy - 14, wl - 10, wy + 18); q.lineTo(wl - 16, wy + 66); q.bezierCurveTo(wl + 50, wy + 58, wr - 30, wy + 30, wr + 6, wy + 14); q.lineTo(wr + 14 + sw, hem - 96); q.lineTo(wr - 22 + sw, hem - 78); q.lineTo(wr - 30, wy + 34); q.bezierCurveTo(wr - 10, wy - 30, sF[0] + 10, sF[1] + 40, sF[0] + 20, sF[1] - 6); q.closePath();
+      cel(c, q, R0.m, { shadow: behind([[wl + 30, wy - 60], [wl + 34, wy + 20], [wl + 20, wy + 90]]), lines: [[[sF[0] - 4, sF[1] + 6], [wr - 46, wy - 22], [wl + 14, wy + 34]], [[wr - 12, wy + 40], [wr - 8 + sw * 0.5, (wy + hem) / 2 - 20], [wr - 6 + sw, hem - 92]]], lw: 2.6 });
+      c.strokeStyle = INK; c.lineWidth = LWP * 0.8; c.stroke(q); c.restore(); c.strokeStyle = INK; c.lineWidth = LWP; c.stroke(p);
+      const b = new Path2D(); b.arc(sF[0] - 2, sF[1] + 2, 11, 0, 6.283); c.fillStyle = gold; c.fill(b); c.lineWidth = 3.6; c.stroke(b);      // broche
     },
     // Aba da tanga (subligaculum) na cor do herói: cobre o "V" da sunga cavada do rascunho, que lia como roupa de banho (e deixava o homem
     // com cara de mulher). Desenhada depois do tronco, então tapa o traço da sunga; balança um pouco com o passo e a inclinação.

@@ -13,6 +13,7 @@
     dusk:  { sand: ['#c9a574', '#9d7c52'], wall: ['#8a6a56', '#4e3a32'] },
     torch: { sand: ['#c29a66', '#8f6e44'], wall: ['#6e524a', '#3a2a26'], braziers: true },
     moon:  { sand: ['#b7ae92', '#857e66'], wall: ['#5c6274', '#30364a'], braziers: true },
+    marble: { sand: ['#fff0d2', '#e8c9a6'], wall: ['#fbeee6', '#c0abca'], gold: true, sky: true },      // o Coliseu do Céu (place 'colis')
     gold:  { sand: ['#d9b46a', '#a8843e'], wall: ['#8a6a3a', '#4a3418'], braziers: true, gold: true },
   };
   const FALLBACK_PAL = { skyTop: '#27406b', skyMid: '#6d8fbf', skyLow: '#f4c58a', accent: '#d6483f', night: '#0f1a33', wall2: '#9c8662' };
@@ -26,6 +27,8 @@
 
   class Arena {
     constructor(o) {
+      // Coliseu do Céu: é uma arena de verdade (plateia, muro, bandeiras), só que de mármore e com a aurora do Céu atrás. Por isso não é um 'place'
+      const colis = o.place === 'colis' && !!R.HeavenArt; if (colis) o = Object.assign({}, o, { place: null, theme: 'marble', time: 10, weather: 'clear', crowd: 1, city: { palette: { accent: '#2f9a5f', night: '#1b2a58' } } });
       this.theme = THEMES[o.theme] || THEMES.sand; this.city = o.city || { palette: {} }; this.pal = Object.assign({}, FALLBACK_PAL, this.city.palette || {});
       // fora da arena (Floresta): clareira na mata com o céu da floresta; sem plateia, sem tochas (src/render/forest.js tem a paleta)
       this.place = o.place || null; this.corrupt = !!o.corrupt; if (this.place === 'forest' && R.Forest) this.pal = Object.assign({}, FALLBACK_PAL, R.Forest.PAL);
@@ -73,14 +76,15 @@
     _paint(x, w, h) {
       const T = this.theme, hz = h * 0.5, gy = this.groundY, P = this.pal, L = this.L, r = this.rng, rain = this.weather === 'rain', cloudy = rain || this.weather === 'cloud';
       if (this.place === 'sky' && R.HeavenArt) { R.HeavenArt.arena(this, x, w, h, gy); return; }      // o Céu é sempre aurora, a qualquer hora (src/render/heaven.js)
+      if (T.sky) this._heavens(x, w, h, hz);
       // céu da hora
       const sc = R.Sky.colors(P, this.time, this.weather);
-      let gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, sc[0]); gr.addColorStop(0.6, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, Math.max(hz + 4, this.skyH));
+      let gr = null; if (!T.sky) { gr = x.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, sc[0]); gr.addColorStop(0.6, sc[1]); gr.addColorStop(1, sc[2]); x.fillStyle = gr; x.fillRect(0, 0, w, Math.max(hz + 4, this.skyH)); }
       if (L.night > 0.45 && !cloudy) for (let i = 0; i < 110; i++) { x.fillStyle = `rgba(255,255,240,${((0.25 + r.next() * 0.65) * L.night).toFixed(3)})`; const s = r.next() < 0.1 ? 2.2 : 1.3; x.fillRect(r.next() * w, r.next() * hz * 0.72, s, s); }
       // sol ou lua andando pelo céu pela hora; nuvens fechadas escondem o sol, mas a lua ainda vaza
       const { day: isDay, f } = this.sun;
       const bx = w * (0.12 + f * 0.76), by = hz * (0.78 - Math.sin(f * Math.PI) * 0.6), br = h * 0.045;
-      if (!cloudy || !isDay) {
+      if ((!cloudy || !isDay) && !T.sky) {
         const halo = x.createRadialGradient(bx, by, br * 0.6, bx, by, br * (isDay ? 6 : 4.5));
         halo.addColorStop(0, isDay ? (L.dusk > 0.3 ? 'rgba(255,190,120,.6)' : 'rgba(255,244,200,.55)') : 'rgba(215,228,255,.32)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
         x.fillStyle = halo; x.fillRect(bx - br * 7, by - br * 7, br * 14, br * 14);
@@ -93,9 +97,9 @@
       if (this.place === 'cave' && R.CaveArt) { this._cave(x, w, h, gy, r); return; }
       if (this.place === 'temple') { this._temple(x, w, h, hz, gy, sc, r, rain); return; }
       if (this.place === 'road') { this._roadside(x, w, h, hz, gy, sc, r, rain); return; }
-      if (T.gold && !cloudy) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
+      if (T.gold && !cloudy && !T.sky) { const sg = x.createLinearGradient(0, hz * 0.55, 0, hz); sg.addColorStop(0, 'rgba(255,214,120,0)'); sg.addColorStop(1, 'rgba(255,200,110,.35)'); x.fillStyle = sg; x.fillRect(0, hz * 0.55, w, hz * 0.45); }
       // horizonte da cidade atrás das arquibancadas (silhueta de um tom só, mais azulada quanto mais longe)
-      this._skyline(this._layer(h * 0.13, hz - h * 0.1, 0.3), w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
+      if (!T.sky) this._skyline(this._layer(h * 0.13, hz - h * 0.1, 0.3), w, h, hz, R.Sky.mix(P.wall2 || '#8a7a60', sc[1], 0.55 + L.night * 0.2));
       const wallTop = this._wallTop = hz - h * 0.13, wt = gy - h * 0.1; this._stands(w, h, wallTop, wt, sc, r, rain, cloudy);
       // muro da arena e areia
       x = this._layer(wt - h * 0.036, h, 1); this._wall(x, w, h, wt, gy, sc, r);
@@ -187,10 +191,22 @@
       const bw = h * 0.105, n = Math.ceil(w / bw) + 1;
       for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const bx = (i - (k ? 0.5 : 0)) * bw, by = wt + H * (0.2 + k * 0.4); if (r.next() < 0.4) { x.fillStyle = `rgba(${r.next() < 0.5 ? '0,0,0' : '255,235,200'},.06)`; x.fillRect(bx, by, bw, H * 0.4); } x.fillStyle = 'rgba(0,0,0,.2)'; x.fillRect(bx, by, h * 0.003, H * 0.4); }
       x.fillStyle = 'rgba(0,0,0,.16)'; x.fillRect(0, wt + H * 0.6, w, h * 0.003); x.fillStyle = mix(T.wall[0], '#fff0d0', 0.22); x.fillRect(0, wt, w, H * 0.14); x.fillStyle = 'rgba(0,0,0,.3)'; x.fillRect(0, wt + H * 0.14, w, H * 0.07);
-      const ac = mix(this.theme.gold ? '#c9992e' : this.pal.accent, T.wall[1], 0.22), dw = h * 0.045, dh = H * 0.66;
+      const ac = T.sky ? '#2c8a5c' : mix(this.theme.gold ? '#c9992e' : this.pal.accent, T.wall[1], 0.22), dw = h * 0.045, dh = H * 0.66;
       for (const f of DRAPES) { const cx = f * w, y0 = wt + H * 0.05; x.fillStyle = 'rgba(0,0,0,.24)'; x.fillRect(cx - dw + h * 0.006, y0 + h * 0.006, dw * 2, dh * 0.86); x.fillStyle = ac; x.beginPath(); x.moveTo(cx - dw, y0); x.lineTo(cx + dw, y0); x.lineTo(cx + dw, y0 + dh * 0.78); x.lineTo(cx, y0 + dh); x.lineTo(cx - dw, y0 + dh * 0.78); x.closePath(); x.fill();
-        x.fillStyle = 'rgba(0,0,0,.14)'; for (const q of [-0.62, 0.1, 0.66]) x.fillRect(cx + dw * q, y0, dw * 0.2, dh * 0.8); x.strokeStyle = 'rgba(240,206,128,.75)'; x.lineWidth = h * 0.004; x.beginPath(); x.moveTo(cx - dw, y0 + dh * 0.68); x.lineTo(cx, y0 + dh * 0.9); x.lineTo(cx + dw, y0 + dh * 0.68); x.stroke(); x.beginPath(); x.arc(cx, y0 + dh * 0.36, dw * 0.3, 0, 6.283); x.stroke(); }
+        x.fillStyle = 'rgba(0,0,0,.14)'; for (const q of [-0.62, 0.1, 0.66]) x.fillRect(cx + dw * q, y0, dw * 0.2, dh * 0.8); x.strokeStyle = 'rgba(240,206,128,.75)'; x.lineWidth = h * 0.004; x.beginPath(); x.moveTo(cx - dw, y0 + dh * 0.68); x.lineTo(cx, y0 + dh * 0.9); x.lineTo(cx + dw, y0 + dh * 0.68); x.stroke(); x.beginPath();
+        if (T.sky) { x.fillStyle = '#ffe09a'; x.font = `700 ${Math.round(dh * 0.46)}px Cinzel, serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(['II', 'IV', 'V', 'G'][DRAPES.indexOf(f)], cx, y0 + dh * 0.38); continue; }      // o número de cada um dos quatro
+        x.arc(cx, y0 + dh * 0.36, dw * 0.3, 0, 6.283); x.stroke(); }
       if (this.torchLit > 0.22) { x.save(); x.beginPath(); x.rect(0, wt, w, H); x.clip(); for (const tx of TORCH_X) this._firePool(x, tx * w, gy - h * 0.14, h * 0.2, this.torchLit); x.restore(); }
+    }
+    /** O fundo do Coliseu do Céu: a aurora e as nuvens da passagem, e o palácio da cidade por cima da arquibancada. */
+    _heavens(x, w, h, hz) {
+      const s = h / 540, HA = R.HeavenArt, SA = R.SkyCityArt; x.save(); x.scale(s, s);
+      // manhã clara, como na rua lá fora: o céu da passagem começa no azul de estrelas, que atrás da arena parecia noite
+      const g = x.createLinearGradient(0, 0, 0, 250); g.addColorStop(0, '#5f97e6'); g.addColorStop(0.42, '#a9c6f5'); g.addColorStop(0.7, '#f3cfe2'); g.addColorStop(1, '#ffe6c4'); x.fillStyle = g; x.fillRect(0, 0, w / s, 640);
+      const W = w / s; for (const [cx, cy, cw, ch, sd] of [[0.1, 120, 260, 70, 3], [0.33, 74, 190, 44, 8], [0.7, 96, 230, 54, 5], [0.93, 134, 270, 76, 12]]) HA.cloud(x, cx * W, cy, cw, ch, '#fffaf2', '#e7d3ea', { seed: sd });
+      x.restore();
+      if (!SA) return; const ps = h / 540 * 0.62, x0 = Math.max(0, w / 2 - 660 * ps), x1 = Math.min(w, w / 2 + 660 * ps), y = this._layer(0, hz - h * 0.09, 0.25, x0, x1);
+      y.save(); y.translate(w / 2, hz - h * 0.1); y.scale(ps, ps); SA.palace(y); y.restore();
     }
     /** Silhueta distante por cidade: templos (mármore), paliçada e fumaça (rocha), copas (madeira), montanhas (pedra). */
     _skyline(x, w, h, hz, col) {

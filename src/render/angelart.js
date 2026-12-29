@@ -109,6 +109,13 @@
     fs2(c, P('M0,-112 L6,-106 L0,-99 L-6,-106 Z'), GOLD, 1.4);
   }
   function feet(c) { for (const [x, y] of [[-9, 0], [9, 4]]) fs2(c, P(`M${x - 5},${y - 14} C${x - 6},${y - 4} ${x - 4},${y + 6} ${x},${y + 9} C${x + 5},${y + 4} ${x + 6},${y - 4} ${x + 5},${y - 14} Z`), SKIN, 1.6); }
+  /** De pé: os dois pés pisam deitados, virados para onde ele olha (a esquerda), o de trás um pouco mais alto. (Os de cima pendem: só no ar.) */
+  function stand(c) {
+    for (const [x, y] of [[12, 1], [-7, 5]]) {
+      fs2(c, P(`M${x - 5},${y - 16} L${x + 5},${y - 16} C${x + 5},${y - 9} ${x + 8},${y - 5} ${x + 7},${y - 1} Q${x + 6},${y + 1} ${x + 2},${y + 1} L${x - 15},${y + 1} C${x - 20},${y + 1} ${x - 20},${y - 4} ${x - 15},${y - 5} C${x - 9},${y - 7} ${x - 5},${y - 10} ${x - 5},${y - 16} Z`), SKIN, 1.6);
+      c.lineWidth = 0.9; c.strokeStyle = INK; c.stroke(P(`M${x - 15.5},${y - 1.6} l0.4,2.2 M${x - 12},${y - 2} l0.4,2.6`)); c.lineWidth = 2.6; c.strokeStyle = GOLD; c.stroke(P(`M${x - 6},${y - 9} L${x + 1},${y + 0.4} M${x - 5},${y - 12} L${x + 6},${y - 10}`));      // dedos e tiras da sandália
+    }
+  }
   const collar = c => { fs2(c, P('M-17,-150 Q0,-128 17,-150 Q10,-140 0,-139 Q-10,-140 -17,-150 Z'), GOLD, 1.5); fs2(c, P('M0,-139 L4,-133 L0,-127 L-4,-133 Z'), '#7ad0f0', 1.2); };
   function spear(c, x0, y0, x1, y1) {
     const a = Math.atan2(y1 - y0, x1 - x0); c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.lineWidth = 7; c.strokeStyle = INK; c.stroke(); c.lineWidth = 4; c.strokeStyle = '#b9853c'; c.stroke(); c.lineWidth = 1.2; c.strokeStyle = '#ffe0a0'; c.stroke();
@@ -162,5 +169,5 @@
     c.restore();
   }
 
-  R.AngelArt = { P, fs2, clipped, lin, rad, light, feather, WP, wing, boneWing, pair, halo, hair, head, sleeve, hand, robe, feet, collar, spear, sword, armor, pauldron, hood, helm, kneel, ROBE, RSH, GOLD, GSH, SKIN };
+  R.AngelArt = { P, fs2, clipped, lin, rad, light, feather, WP, wing, boneWing, pair, halo, hair, head, sleeve, hand, robe, feet, stand, collar, spear, sword, armor, pauldron, hood, helm, kneel, ROBE, RSH, GOLD, GSH, SKIN };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1103,6 +1103,51 @@ const STEPS = [
     await t.scene('combat', 14000); await p.waitForTimeout(900); t.check('o devoto alcança o herói na praça e a luta é obrigatória', await p.evaluate(() => !!(window.__aob.combat && window.__aob.combat.B.foeDef.immoral)));
     await p.evaluate(() => { const st = window.__st, G = AoB.Game; G.immoralDone(st); }); await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(700); t.check('um por dia', await p.evaluate(() => !AoB.qaPlaza.zeal()));
   }],
+  // Os pés pisam (usuário: "tão bugados, não pisam no chão"). Mede o desenho pronto, sem a sombra: a linha mais baixa pintada tem de cair dentro
+  // da sombra (centro em y=1, meia altura 6,8) em todo corpo, parado e em cada instante da passada. Antes do conserto ela parava entre -0,75 e 0,25.
+  ['pés no chão', async p => {
+    const bad = await p.evaluate(() => {
+      const R = AoB.Render, out = [], Z = 4, W = 160, TOP = -12, H = 24, cv = AoB.canvas(W * Z, H * Z), c = cv.getContext('2d', { willReadFrequently: true });
+      const measure = q => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(Z, 0, 0, Z, W / 2 * Z, -TOP * Z); q.x = q.px = 0; q.y = 0; q.draw(c, 1);
+        const d = c.getImageData(0, 0, cv.width, cv.height).data; let low = -1; const n = y => { let k = 0; for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 128) k++; return k; };
+        for (let y = cv.height - 1; y >= 0 && low < 0; y--) if (n(y) > 3) low = y; return low < 0 ? -99 : low / Z + TOP; };
+      for (const [o, sex] of [['humano', 'm'], ['humano', 'f'], ['anao', 'm'], ['elfo', 'm'], ['orc', 'm']]) for (const st of ['idle', 'walk']) {
+        const q = new R.Puppet({ look: { sex, skin: '#c98d62', hair: '#2b1d12' }, origin: o, equip: { cls: 'none', wTier: 1, body: 'light', bodyTier: 1 }, facing: 1, scale: 1 }); q.driven = true; q._shadow = () => {}; q.setState(st);
+        const lows = []; for (let i = 0; i < 100; i++) { q.update(1 / 60); if (i >= 30 && i % 4 === 0) lows.push(measure(q)); }
+        const lo = Math.min(...lows), hi = Math.max(...lows); if (lo < (st === 'idle' ? 1 : -1.5) || hi > 5) out.push(`${o} ${sex} ${st}: sola de ${lo} a ${hi}`);
+      }
+      return out;
+    });
+    if (bad.length) throw new Error('pés fora do chão: ' + bad.join(' · '));
+  }],
+  ['cidade', async (p, t) => {
+    // O que há atrás do portão: o sino, a aceitação, a cidade e seus lugares, a compra, e uma luta do Coliseu até a volta para a rua
+    await newRun(p, { level: 40, time: 12, city: 'porto' });
+    await p.evaluate(() => { const st = window.__st, h = st.hero; h.lineage = 'luz'; h.dawned = 1; h.look.wings = 'cova_aurora'; h.equipment.weapon = 'ca_w_sword_4'; h.gold = 20000; h.mats.lagrima = 30; h.grace = { s: 'fault', who: [] }; });
+    const enter = (id, o = {}) => p.evaluate(([id, o]) => AoB.Engine.go(id, Object.assign({ state: window.__st, slot: 1 }, o), { instant: true }), [id, o]);
+    await enter('heaven', { arrive: true }); await t.scene('heaven', 8000); await p.waitForTimeout(1200); await closeTips(p); await p.evaluate(() => AoB.qaHeaven.tp(640)); await p.waitForTimeout(500);
+    const old = await p.evaluate(() => AoB.Game.graceCast(window.__st).map(x => x.n)); await p.evaluate(() => AoB.qaHeaven.use()); await p.waitForTimeout(2600);
+    t.check('o sino chama outros cinco para o teste', await p.evaluate(old => window.__st.hero.grace.s === 'trial' && AoB.Game.graceCast(window.__st).every(x => !old.includes(x.n)) && AoB.qaHeaven.angels().length === 5, old)); await t.shot('cidade_sino'); await t.layout('céu/sino');
+    // poupou os cinco: a volta da última luta abre o portão, e os anjos não atacam mais
+    await p.evaluate(() => { const st = window.__st, G = AoB.Game, who = G.graceCast(st); st.world.heaven.res = { 0: 's', 1: 's', 2: 's', 3: 's', 4: 's' }; G.graceFight(st, true, who); });
+    await enter('heaven', { from: 'combat', at: 4900, won: 4, accepted: true }); await t.scene('heaven', 8000); await p.waitForTimeout(2600); await closeTips(p); await p.evaluate(() => AoB.qaHeaven.tp(5150)); await p.waitForTimeout(600); await t.shot('cidade_portao');
+    await p.evaluate(() => AoB.qaHeaven.use()); t.check('o portão leva para a cidade', await t.scene('skycity', 9000).then(() => true, () => false)); await p.waitForTimeout(3000); await closeTips(p); await t.layout('cidade/portão'); await t.shot('cidade_rua');
+    t.check('Marlene, os cinco que aceitaram e moradores na rua', await p.evaluate(() => { const f = AoB.qaSky.folk(); return f.some(x => x.name === 'Marlene Abener') && f.filter(x => x.kind === 'angel').length === 5 && f.filter(x => x.kind === 'citizen').length >= 4; }));
+    const at = async (x, id) => { await p.evaluate(x => { AoB.UI.closeAll(); AoB.qaSky.tp(x); }, x); await p.waitForTimeout(350); if (id) { await p.evaluate(id => AoB.qaSky.go(id), id); await p.waitForTimeout(700); } };
+    await p.evaluate(() => { window.__st.hero.hpf = 0.4; delete window.__st.world.heaven.pray; }); await at(860, 'fountain'); await p.waitForTimeout(900); t.check('a fonte cura', await p.evaluate(() => window.__st.hero.hpf === 1 && window.__st.world.heaven.pray === 1)); await p.waitForTimeout(1500);
+    await at(1480, 'shop'); await t.layout('cidade/Marlene'); await t.shot('cidade_marlene'); await p.evaluate(() => document.querySelector('.panel .btn--primary').click()); await p.waitForTimeout(500);
+    t.check('comprou da Marlene', await p.evaluate(() => window.__st.hero.bag.includes('ml_sandalias') && window.__st.hero.gold === 14800)); await at(2090, 'house'); await t.shot('cidade_casa');
+    await at(4060, 'view'); await t.layout('cidade/mirante'); await at(2960, 'colis'); await t.layout('cidade/Coliseu'); await t.shot('cidade_coliseu');
+    t.check('quatro lutadores e o líder, nesta ordem', await p.evaluate(() => [...document.querySelectorAll('.sky-foe .item__name')].map(x => x.textContent).join() === 'MARLENIO II,MARLENIO IV,MARLENIO V,GOAT MARLENIO,MARLENIOLTZ I'));
+    await p.evaluate(() => document.querySelector('.sky-foe.is-next .btn').click()); await t.scene('combat', 14000); await p.waitForFunction(() => window.__aob.combat && window.__aob.combat.phase === 'input', null, { timeout: 25000 }).catch(() => {}); await closeTips(p); await t.layout('cidade/luta'); await t.shot('cidade_luta');
+    await p.evaluate(() => { const B = window.__aob.combat.B; B.p.hp = B.p.d.hpMax; B.e.hp = 1; B.e.guard = 0; B.p.pos = 4; B.e.pos = 5; for (const k of Object.keys(B.e.status)) delete B.e.status[k]; window.__iv = setInterval(() => { const c = window.__aob.combat; if (!c || !c.B || c.B.over) return clearInterval(window.__iv); if (c.phase === 'input') { c.B.e.hp = 1; c.B.p.hp = c.B.p.d.hpMax; c.B.e.guard = 0; c.B.p.pos = 4; c.B.e.pos = 5; c.act({ type: 'strike' }); } }, 350); });
+    await p.waitForSelector('.res .btn--primary, .panel .btn--primary', { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(2600); await t.layout('cidade/resultado'); await t.shot('cidade_resultado');
+    t.check('venceu MARLENIO II: o prêmio está na bolsa', await p.evaluate(() => window.__st.hero.bag.includes('ml_selo') && AoB.Game.colisWon(window.__st.hero) === 1));
+    for (let i = 0; i < 5 && await p.evaluate(() => AoB.Engine.sceneId === 'combat'); i++) { await p.evaluate(() => { const b = [...document.querySelectorAll('button')].filter(x => /Continuar|Voltar/.test(x.textContent) && x.offsetParent).pop(); b && b.click(); }); await p.waitForTimeout(1500); }
+    await t.scene('skycity', 9000); await p.waitForTimeout(1500); t.check('de volta à rua, com o vencido passeando nela', await p.evaluate(() => AoB.qaSky.folk().some(f => f.name === 'MARLENIO II'))); await t.shot('cidade_volta');
+    // descer voando em outra cidade
+    await at(4060, 'view'); await p.evaluate(() => [...document.querySelectorAll('.sky-list .btn--primary')].pop().click()); await t.scene('plaza', 12000); t.check('desceu voando em outra cidade', await p.evaluate(() => window.__st.world.city !== 'porto'));
+  }],
   ['ronda', async (p, t) => {
     // a Ordem da Vigília (src/scenes/ronda.js): a Guardiã de noite, a ronda dos lampiões até o pagamento, a loja e o clarão
     await newRun(p, { level: 24, time: 22, prof: { for: 4, agi: 3, int: 1, def: 4, pre: 3, sor: 1 } });

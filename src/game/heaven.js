@@ -26,13 +26,18 @@
   sk('an_line', { name: 'Linha de Luz', icon: 'spear', heavy: true, cd: 3, range: [1, 3], mult: 1.6, tell: 'A ponta da lança acende: LINHA DE LUZ!', desc: 'Estocada avisada, até 3 casas.' });
   sk('an_judge', { name: 'Fio da Aurora', icon: 'sword', heavy: true, cd: 3, range: [1, 2], mult: 1.75, status: [{ id: 'burn', ch: 60, turns: 2, power: 0.025 }], tell: 'A espada sobe e o fio dela pega FOGO!', desc: 'Golpe avisado que pode queimar.' });
 
-  // o joelho: vale para os três. Uma vez por luta, e quem está atordoado ou no ar cai ajoelhado também
-  const kneel = c => {
-    const f = c.f, B = c.B; if (B.over || f.flags.knelt || f.hp <= 0 || f.hp / f.d.hpMax > K.KNEEL) return;
-    f.flags.knelt = true; f.charging = null; if (f.status.voo) B.removeStatus(f, 'voo');
+  // o joelho: vale para os três. Uma vez por luta, e quem está atordoado ou no ar cai ajoelhado também. O golpe que mataria de uma
+  // vez (medido: um em cada três heróis de nível alto matava sem querer) deixa o anjo de joelhos com 1 de vida, e as feridas que ainda
+  // pingam fecham: matar um anjo é sempre uma escolha, nunca um acidente. Pela mesma
+  // razão, só o golpe dado na vez do herói mata: a resposta da guarda, um espinho ou uma ferida que pinga param em 1 de vida.
+  const drip = Object.keys(D.statuses).filter(id => D.statuses[id].dot || ['bleed', 'burn', 'poison'].includes(id));
+  const down = (B, f) => {
+    f.flags.knelt = true; f.flags.kneltRound = B.round; f.charging = null; if (f.status.voo) B.removeStatus(f, 'voo'); for (const id of drip) if (f.status[id]) B.removeStatus(f, id);
     B.addStatus(f, 'rendido', K.KNEEL_TURNS + 1, { src: f }); B.emit({ t: 'kneel', side: f.side });
   };
-  RULES.anjo_joelho = { name: 'Medo de cair', desc: () => `Com um quarto da vida, ajoelha e pede piedade por ${K.KNEEL_TURNS} turnos sem lutar. Se ninguém responder, levanta e luta até o fim.`, onTurn: kneel };
+  RULES.anjo_joelho = { name: 'Medo de cair', desc: () => `Com um quarto da vida, ou no golpe que o mataria, ajoelha e pede piedade por ${K.KNEEL_TURNS} turnos sem lutar. Se ninguém responder, levanta e luta até o fim.`,
+    onTurn(c) { const f = c.f; if (!c.B.over && !f.flags.knelt && f.hp > 0 && f.hp / f.d.hpMax <= K.KNEEL) down(c.B, f); },
+    onLethal(c) { const f = c.f; if (f.flags.knelt) return c.B.turnOf !== 'p' || f.flags.kneltRound === c.B.round ? 1 : 0; down(c.B, f); return 1; } };
   // Sentinela: a passagem é dela. Uma vez por rodada, quem ENTRA no alcance da lança leva um golpe de graça
   RULES.anjo_sentinela = { name: 'Passagem Guardada', desc: () => 'Quem avança para dentro do alcance da lança leva um golpe de graça (uma vez por rodada). Espere ela vir, ou entre no turno depois.',
     onFoeAdvance(c) {
@@ -60,17 +65,17 @@
 
   D.angels = {
     lanca: { name: 'Sentinela', title: 'Guarda da Passagem', icon: 'spear', cls: 'spear', ai: 'cauteloso', rule: 'anjo_sentinela', skills: ['an_line', 'l_smite'], profile: { for: 3, agi: 2, def: 3, pre: 3, int: 1, sor: 0 }, body: 'light', hp: 1.25, dm: 1.15,
-      names: ['Azel', 'Neriah', 'Tamiel', 'Orifa', 'Sariah'], lines: ['Ninguém passa com cheiro de cova.', 'Volte por onde subiu.', 'A passagem tem dono.'] },
+      names: ['Azel', 'Neriah', 'Tamiel', 'Orifa', 'Sariah', 'Baraquel', 'Remiel', 'Zadira'], lines: ['Ninguém passa com cheiro de cova.', 'Volte por onde subiu.', 'A passagem tem dono.'] },
     espada: { name: 'Espada da Aurora', title: 'Lâmina do Portão', icon: 'sword', cls: 'sword', ai: 'duelista', rule: 'anjo_espada', skills: ['an_judge', 'l_smite'], profile: { for: 4, agi: 2, def: 4, pre: 2, int: 1, sor: 0 }, body: 'heavy', hp: 1.35, dm: 1.2,
-      names: ['Zuriel', 'Haniah', 'Cassiel', 'Ravael', 'Doria'], lines: ['Suas asas têm osso. As minhas têm lei.', 'Seraphiel caiu. Eu não caio.', 'Erga a guarda. Vai precisar.'] },
+      names: ['Zuriel', 'Haniah', 'Cassiel', 'Ravael', 'Doria', 'Iofiel', 'Sofira', 'Nathanel'], lines: ['Suas asas têm osso. As minhas têm lei.', 'Seraphiel caiu. Eu não caio.', 'Erga a guarda. Vai precisar.'] },
     arco: { name: 'Arqueiro', title: 'Olho das Nuvens', icon: 'bow', cls: 'bow', ai: 'cacador', rule: 'anjo_arqueiro', skills: ['volley', 'an_dive'], profile: { for: 2, agi: 4, def: 2, pre: 4, int: 0, sor: 1 }, body: 'light', hp: 1.05, dm: 1.0,
-      names: ['Ithiel', 'Peniel', 'Samara', 'Adriel', 'Yofiah'], lines: ['Daqui de cima você é pequeno.', 'Corra. Eu gosto quando correm.', 'Uma flecha por passo.'] },
+      names: ['Ithiel', 'Peniel', 'Samara', 'Adriel', 'Yofiah', 'Uziel', 'Liora', 'Hadriel'], lines: ['Daqui de cima você é pequeno.', 'Corra. Eu gosto quando correm.', 'Uma flecha por passo.'] },
   };
   // quem fica onde: a primeira é sempre a Sentinela (a regra mais fácil de ler), a última guarda o portão com a espada
   const POSTS = [{ x: 1150, k: 'lanca' }, { x: 2000, k: 'arco' }, { x: 2850, k: 'espada' }, { x: 3700, k: 'arco' }, { x: 4500, k: 'espada' }], ALT = { 2: 'lanca', 3: 'lanca' };
 
   // ---------- o dia no Céu ----------
-  // world.heaven = { day, res: { [posto]: 'k' (morto) | 's' (poupado) }, pray }
+  // world.heaven = { day, res: { [posto]: 'k' (morto) | 's' (poupado) }, pray, t }. t: voltas do dia (o Sino do Perdão traz outros cinco)
   Game.heavenWhy = function (state) {
     if (!Game.dawned || !Game.dawned(state.hero)) return { ok: false, why: 'Só quem bebeu o Cálice de Seraphiel tem asas que chegam lá.' };
     return { ok: true };
@@ -78,15 +83,16 @@
   const today = state => { const w = state.world, d = w.day; if (!w.heaven || w.heaven.day !== d) w.heaven = { day: d, res: {} }; return w.heaven; };
   Game.heavenDay = today;
   /** Os anjos de hoje: [{ i, x, kind, done }]. O dia do mundo decide quem está em cada posto. */
+  const tag = (state, s) => { const t = today(state).t; return t ? s + '_v' + t : s; };
   Game.heavenCast = function (state) {
-    const r = AoB.dailyRng(state.seed, state.world.day, 'ceu'), res = today(state).res;
+    const r = AoB.dailyRng(state.seed, state.world.day, tag(state, 'ceu')), res = today(state).res;
     return POSTS.map((p, i) => { const swap = ALT[i] && r.chance(0.5); return { i, x: p.x, kind: swap ? ALT[i] : p.k, done: res[i] || null }; });
   };
   Game.heavenFoe = function (state, i) {
     const hero = state.hero, a = Game.heavenCast(state)[i]; if (!a) return null;
-    const A = D.angels[a.kind], r = AoB.dailyRng(state.seed, state.world.day * 10 + i, 'anjo'), level = clamp(hero.level + (i >= 3 ? 1 : 0), 1, Game.MAX_LEVEL), tier = Game.tierOf(hero.level), ramp = Math.min(1, level * 0.14);
+    const A = D.angels[a.kind], r = AoB.dailyRng(state.seed, state.world.day * 10 + i, tag(state, 'anjo')), level = clamp(hero.level + (i >= 3 ? 1 : 0), 1, Game.MAX_LEVEL), tier = Game.tierOf(hero.level), ramp = Math.min(1, level * 0.14);
     // cada anjo do dia tem um nome só dele: poupar os cinco precisa contar como 5 seres diferentes (a conta é por nome, em immoralSpare)
-    const twin = Game.heavenCast(state).slice(0, i).filter(b => b.kind === a.kind).length, first = AoB.dailyRng(state.seed, state.world.day, 'nome_' + a.kind).int(0, A.names.length - 1);
+    const twin = Game.heavenCast(state).slice(0, i).filter(b => b.kind === a.kind).length, first = AoB.dailyRng(state.seed, state.world.day, 'nome_' + a.kind).int(0, A.names.length - 1) + 3 * (today(state).t || 0);      // +3 por volta: quem voltou para testar nunca é quem caiu hoje
     const name = A.names[(first + twin) % A.names.length], sex = r.chance(0.5) ? 'f' : 'm';
     return { id: `anjo_${a.kind}`, heaven: { i, day: state.world.day }, mercy: K.MERCY, quick: true, noDrop: true, name, title: A.name, level, league: Math.min(4, tier), creature: 'luz', origin: 'elfo',
       weapon: `w_${A.cls}_${tier}`, body: `b_${A.body}_${tier}`, head: null, offhand: null, alt: null, enchant: null, profile: A.profile, skills: A.skills.slice(), ai: A.ai, rules: ['anjo_joelho', A.rule],
@@ -98,8 +104,8 @@
   Game.heavenClear = state => Game.heavenCast(state).every(a => a.done);
   Game.prayWhy = function (state) {
     const d = today(state), left = Game.heavenCast(state).filter(a => !a.done).length;
-    if (left) return { ok: false, left, why: `O portão só abre sem ninguém na passagem: ${left === 1 ? 'falta 1 anjo' : `faltam ${left} anjos`}.` };
-    if (d.pray) return { ok: false, left: 0, why: 'Você já rezou hoje. Amanhã há outros na passagem.' };
+    if (left && !(Game.graced && Game.graced(state.hero))) return { ok: false, left, why: `O portão só abre sem ninguém na passagem: ${left === 1 ? 'falta 1 anjo' : `faltam ${left} anjos`}.` };
+    if (d.pray) return { ok: false, left: 0, why: Game.graced && Game.graced(state.hero) ? 'Você já bebeu hoje. A fonte guarda o próximo gole para amanhã.' : 'Você já rezou hoje. Amanhã há outros na passagem.' };
     return { ok: true, left: 0 };
   };
   /** A oração do portão: fecha as feridas e paga em Lágrimas (a moeda da Ordem; nada de moeda nova). */
@@ -147,12 +153,13 @@
   // ---------- a luta entra no save ----------
   const afr = Game.applyFightResult;
   Game.applyFightResult = function (state, B, foeDef, result, assist) {
-    const day = state.world.day, rw = afr(state, B, foeDef, result, assist);        // a luta anda o relógio: o dia que vale é o de antes
+    const day = state.world.day, who = foeDef && foeDef.heaven && Game.graceCast ? Game.graceCast(state) : null, rw = afr(state, B, foeDef, result, assist);        // a luta anda o relógio: o dia que vale é o de antes
     if (!foeDef) return rw;
     if (result === 'win') {
       if (foeDef.heaven) {
         if (state.world.heaven && state.world.heaven.day === foeDef.heaven.day) state.world.heaven.res[foeDef.heaven.i] = B && B.spared ? 's' : 'k';
         if (!(B && B.spared)) rw.immoral = Object.assign({ kill: true }, Game.immoralAdd(state.hero));
+        if (state.world.heaven && state.world.heaven.day === foeDef.heaven.day && Game.graceFight) rw.grace = Game.graceFight(state, !!(B && B.spared), who);
       }
       if (B && B.spared) { const s = Game.immoralSpare(state.hero, foeDef); if (s) rw.immoral = s; }
     }
@@ -167,7 +174,7 @@
     }
     if (v && typeof v === 'object' && Number.isInteger(v.day) && v.day >= 0) {
       const res = {}; if (v.res && typeof v.res === 'object') for (let i = 0; i < K.ANGELS; i++) if (v.res[i] === 'k' || v.res[i] === 's') res[i] = v.res[i];
-      out.world.heaven = { day: v.day, res }; if (v.pray) out.world.heaven.pray = 1;
+      out.world.heaven = { day: v.day, res }; if (v.pray) out.world.heaven.pray = 1; const t = clamp(Math.round(Number(v.t) || 0), 0, 9); if (t) out.world.heaven.t = t;
     }
     return out;
   };

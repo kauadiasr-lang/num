@@ -86,6 +86,8 @@
     dawn_awake: { icon: 'wings', text: 'As asas sobem ao Céu: no Portão da cidade há um cartão novo. A sua Chama agora guarda até 8.', page: 'ceu' },
     sky_first: { icon: 'wings', text: 'Todo anjo na passagem vem para cima, e voa mais rápido do que você corre. Com pouca vida ele ajoelha: poupar vale o dobro aqui, matar marca você.', page: 'ceu' },
     sky_kneel: { now: 1, icon: 'hand', text: 'De joelhos, ele não luta por dois turnos. Poupe (a chance está no botão) ou termine: cada anjo morto é um nível de imoralidade.', page: 'ceu' },
+    sky_fault: { icon: 'bell', text: 'O portão do Céu só abre para quem poupa. Você matou um anjo: tire todas as marcas de imoralidade, toque o Sino do Perdão (perto da descida) e poupe os cinco que vierem testar você.', page: 'ceu' },
+    sky_city: { icon: 'trophy', text: 'O Coliseu fica no meio da rua: MARLENIO II, IV, V e o GOAT, um de cada vez, e o prêmio é o truque do vencido. Marlene Abener troca ouro e Lágrimas por peças que só existem aqui. Do mirante, no fim, você desce em qualquer cidade.', page: 'ceu' },
     sky_immoral: { icon: 'wings', text: 'Imoralidade celestial: cada nível dá 20% de chance por dia de alguém atacar você na praça ou de um mercador não vender. Poupar 5 seres diferentes tira um nível.', page: 'ceu' },
 
     // ---------- luta ----------

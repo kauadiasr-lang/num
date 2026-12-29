@@ -87,6 +87,8 @@
       body.append(drop('rar--legend res__lin', I().item(it, 30), it.name, ['O osso do Rei subiu pela sua arma consagrada e a luz não saiu dela. É a mesma arma: continua poupando e, agora, marca.', fx ? `Encantamento Fixo (${fx.name}): ${fx.text}` : null], '#f2c94c')); }
     if (rw.wrath && rw.wrath.chalice) body.append(drop('rar--legend res__lin', I().svg('chalice', 30), 'Cálice de Seraphiel', [D.tools.calice.desc, 'Está no Inventário e na Ficha, aba Linhagem. Beba quando quiser.'], '#ffd76a'));
     if (rw.wrath && !rw.wrath.won) body.append(tip('wings', 'Ela não vai embora. Quando quiser tentar de novo, chame Seraphiel na Ficha, aba Linhagem. A vida volta cheia e perder não custa ouro.'));
+    if (rw.grace === 'in') body.append(drop('rar--legend res__lin', I().svg('wings', 30), 'Um dos nossos', ['Você poupou os cinco. Os anjos param de atacar você para sempre, e o portão no fim da passagem está aberto: atrás dele há uma cidade.'], '#ffd76a'));
+    if (rw.grace === 'fault') body.append(tip('bell', 'O portão do Céu não abre para quem mata um anjo. Tire todas as marcas de imoralidade, toque o Sino do Perdão e poupe os cinco que vierem testar você.'));
     if (rw.immoral) { const m = rw.immoral, K = Game.HEAVEN;
       if (m.kill) body.append(drop('rar--epic', I().svg('wings', 26), m.up ? `Imoralidade celestial: ${m.now} de ${K.MAX}` : `Imoralidade celestial no máximo (${K.MAX})`, [`Sangue dourado não sai fácil. Cada dia: ${Math.round(m.now * K.STEP * 100)}% de chance de alguém atacar você na rua, ou de um mercador não vender. Poupe ${K.CLEAN} seres diferentes para tirar um nível.`], '#c9527a'));
       else if (m.down) body.append(drop('rar--rare', I().svg('hand', 26), 'Um nível de imoralidade se foi', [`${K.CLEAN} seres diferentes vivem porque você deixou. Agora: ${m.now} de ${K.MAX}.`], '#e8c35a'));
@@ -108,8 +110,9 @@
         { icon: 'javelin', name: '1 · O julgamento', text: D.skills.sr_sentence.desc + ' O aviso vem um turno antes: recue ou Guarde.' },
         { icon: 'wings', name: '2 · Seis asas em brasa', text: 'No ar, só alcança quem atira, arremessa, usa lança ou feitiço. ' + D.skills.sr_dive.desc + ' Atordoar no ar também a derruba.' },
         { icon: 'sun', name: '3 · Aurora partida', text: 'Não voa mais. ' + D.skills.sr_burst.desc }] },
-      { title: 'Os anjos', intro: `${H.ANGELS} por dia, em postos ao longo da passagem. Todos vêm para cima e dão o primeiro golpe. Perder derruba você de volta na praça. Sem ninguém na passagem, o portão do fim abre: rezar enche a vida, tira o cansaço e dá ${H.TEARS} Lágrimas de Vigília, uma vez por dia.`,
+      { title: 'Os anjos', intro: `${H.ANGELS} por dia, em postos ao longo da passagem. Todos vêm para cima e dão o primeiro golpe. Perder derruba você de volta na praça. Sem ninguém na passagem, o portão do fim ouve: rezar enche a vida, tira o cansaço e dá ${H.TEARS} Lágrimas de Vigília, uma vez por dia. Ele só se abre para quem foi aceito.`,
         entries: ['lanca', 'espada', 'arco'].map(k => ({ icon: D.angels[k].icon, name: D.angels[k].name, tags: [['sparkle', R[D.angels[k].rule].name]], text: rule(D.angels[k].rule) })).concat([{ icon: 'hand', name: 'De joelhos', text: rule('anjo_joelho') + ` No Céu, a chance de poupar vale ${H.MERCY === 2 ? 'o dobro' : H.MERCY + '×'}.` }]) },
+      ...(AoB.SkyUI ? AoB.SkyUI.guide() : []),
       { title: 'Imoralidade celestial', intro: `Cada anjo morto é um nível, até ${H.MAX}.`, entries: [
         { icon: 'skull', name: 'O preço', text: `Por dia, ${pct(H.STEP)} de chance por nível (no máximo ${pct(H.MAX * H.STEP)}) de uma de duas coisas: alguém da cidade parte para cima de você na praça, ou um mercador (Ferraria, Armaria, Mercado Arcano ou Taverna) não vende nada naquele dia. Descansar e vender continuam valendo.` },
         { icon: 'hand', name: 'Como tirar', text: `Poupe ${H.CLEAN} seres diferentes, no Céu ou fora dele: um nível se vai e a conta recomeça. O mesmo rival poupado duas vezes conta uma.` }] },
@@ -127,9 +130,9 @@
   /** O cartão no Portão (src/ui/panels.js). null para quem não tem as asas. */
   U.gateCard = function (close) {
     const state = Run.state, hero = state.hero; if (!Game.heavenWhy(state).ok) return null;
-    const left = Game.heavenCast(state).filter(a => !a.done).length;
+    const left = Game.heavenCast(state).filter(a => !a.done).length, gs = Game.graceCheck(state);
     return el('div', { class: 'card stack gate-sky' }, el('div', { class: 'row' }, el('span', { class: 'lin-ico', html: I().svg('wings', 26) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, 'Abrir as asas'),
-      el('div', { class: 'item__meta' }, left ? `O Céu tem ${left === 1 ? '1 anjo' : left + ' anjos'} na passagem hoje, e todos atacam. Lá a chance de poupar vale o dobro.` : 'A passagem de hoje está livre. Amanhã há outros anjos.')),
+      el('div', { class: 'item__meta' }, gs === 'in' ? 'Os anjos são seus amigos, e o portão da cidade do Céu está aberto.' : gs === 'fault' ? 'Falta o perdão: imoralidade em zero, o sino e os cinco poupados.' : left ? `O Céu tem ${left === 1 ? '1 anjo' : left + ' anjos'} na passagem hoje, e todos atacam. Lá a chance de poupar vale o dobro.` : 'A passagem de hoje está livre. Amanhã há outros anjos.')),
       UI.btn('Subir ao Céu', { variant: 'primary', cls: 'btn--sm', icon: 'wings', sfx: 'none', onClick: () => { close(); U.ascend(); } })), U.immoralRow(hero));
   };
 })(typeof window !== 'undefined' ? window : globalThis);

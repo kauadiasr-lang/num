@@ -320,7 +320,8 @@
     // avisado. Só "carregando" também não bastava: o pesado do rival tira mais de 35% da vida, ninguém troca golpe com ele. O
     // Exposto é a janela de castigo que todo pesado já abre: recua do aviso, o golpe passa no vazio, o soco entra certo.
     const breach = A.m.breach && (d.charging || has(d, 'exposed')) && !o.heavy && (sk.id === 'strike' || sk.range === 'weapon') && !o.free && !o.trap;
-    const forced = breach || o.noMiss || sk.special === 'quake' || (sk.special === 'void_rush' && a.res >= 5) || (sk.special === 'patience_shot' && a.res >= 4) || o.free;
+    const forced = breach || o.noMiss || sk.sure || (a.flags.sure && !o.trap) ||      // sure: a Quarta Flecha e as luvas dela (src/game/coliseum.js)
+      sk.special === 'quake' || (sk.special === 'void_rush' && a.res >= 5) || (sk.special === 'patience_shot' && a.res >= 4) || o.free;
     let hit;
     if (forced) hit = true;
     else if (has(d, 'evade') && !litBy(d, a)) hit = false;
@@ -817,7 +818,7 @@
       case 'item': if (trialOf(B, f) && trialOf(B, f).noItems) throw new Error('item ilegal: prova'); useItem(B, f, a.id); break;
       case 'spare': {                                   // oferecer a desistência: gasta o turno, aceite ou não
         const l = Game.spareLegal(B, f); if (!l.ok) throw new Error('poupar ilegal: ' + l.why);
-        f.cd.spare = Game.VIGIL.SPARE_CD; const ok = B.rng.chance(l.chance); emit(B, { t: 'spare', side: f.side, ok, chance: l.chance });
+        f.cd.spare = Game.VIGIL.SPARE_CD; const ok = B.rng.chance(l.chance); emit(B, { t: 'spare', side: f.side, ok, chance: l.chance }); if (!ok) f.flags.refused = (f.flags.refused || 0) + 1;
         if (ok) { B.spared = true; endFight(B, 'win'); }
         break;
       }
@@ -868,6 +869,7 @@
     B.emit = e => emit(B, e); B.text = (side, text, icon) => emit(B, { t: 'text', side, text, icon }); B.removeStatus = (f, id) => removeStatus(B, f, id);
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
     B.cast = (f, sk) => { if (!B.over) castSkill(B, f, sk); };          // a Máscara do Espelho lança a técnica copiada
+    B.push = (f, n) => { if (!B.over && f.hp > 0 && !f.d.m.noPull) moveBy(B, f, -n, 'push'); };                        // empurra n casas para longe do outro
     B.raiseMinion = (f, frac) => raiseMinion(B, f, frac);              // o Rei da Cova chama os súditos (src/game/king.js)
     B.endFight = r => endFight(B, r);                                   // a chama apagada encerra o rito (src/game/vigil.js)
     B.candles = []; B.addFlame = (f, n) => addFlame(B, f, n);          // Vigília: velas no chão e a Chama

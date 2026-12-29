@@ -125,7 +125,7 @@
   };
 
   // para onde o botão principal leva: quem lutou na estrada, na floresta ou num covil volta para lá (o botão dizia "praça" sempre)
-  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : foe.region || foe.heaven || foe.role === 'wrath' ? 'Continuar' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) || foe.unlock ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
+  const backLabel = (r, foe) => !r.ret ? 'Voltar à praça' : foe.cave ? 'Voltar ao covil' : foe.region || foe.heaven || foe.role === 'wrath' || foe.role === 'colis' ? 'Continuar' : (foe.enc && foe.enc.place === 'road') || (foe.journey && !foe.cave) || foe.unlock ? 'Voltar à estrada' : foe.forest || (foe.enc && foe.enc.place === 'forest') ? 'Voltar à floresta' : 'Voltar à praça';
   AoB.ResultUI = {
     /** show({ state, foe, B, rewards, slot, assist, result, ret }) — ret(action, venceu) recebe 'plaza' | 'rematch' | 'next' (torneio) */
     show(r) {

@@ -130,7 +130,7 @@
 
   // ---------- a passagem andável ----------
   class Heaven {
-    constructor() { this.W = Game().HEAVEN.W; this.t = 0; this.open = false; this.glow = 0; this.done = []; if (AoB.Gfx) AoB.Gfx.track(this); }
+    constructor() { this.W = Game().HEAVEN.W; this.t = 0; this.open = false; this.glow = 0; this.toll = 0; this.knock = 0; this.done = []; if (AoB.Gfx) AoB.Gfx.track(this); }
     gfxReset() { S = {}; if (this.w) this.resize(this.w, this.h, this.dpr); }
     /** Tela de um plano: wu × (y1−y0) em unidades do esboço, nunca acima da resolução da tela. */
     _cv(wu, y0, y1, f) { const s = Math.min(2, this.k * this.dpr) * U, cv = AoB.canvas(Math.max(1, wu * s), Math.max(1, (y1 - y0) * s)), x = cv.getContext('2d'); x.scale(cv.width / wu, cv.height / (y1 - y0)); x.translate(0, -y0); f(x); return { cv, tw: wu * U, y: y0 * U, h: (y1 - y0) * U }; }
@@ -144,9 +144,12 @@
       const gate = open => this._cv(400, 100, BACK + 8, c => { if (open) light(c, 200, BACK - 170, 200, '255,232,170', 0.5); column(c, 34, 236, BACK + 4, 40, false); column(c, 366, 236, BACK + 4, 40, false); c.translate(200, BACK + 4); c.scale(2.05, 2.05); facade(c, 0, 0, INK, open); });
       this.gates = [gate(false), gate(true)];
       this.down = this._cv(240, 300, BACK + 8, c => { fs2(c, P('M10,378 C16,300 224,300 230,378 L200,378 C194,330 46,330 40,378 Z'), '#f4e8dc', 2.6); c.lineWidth = 5; c.strokeStyle = GOLD; c.stroke(P('M25,376 C32,314 208,314 215,376')); column(c, 30, 404, BACK + 4, 34, false); column(c, 210, 404, BACK + 4, 34, false); cloud(c, 120, BACK - 6, 150, 60, '#ffffff', '#cdbbd8', { ink: 'rgba(92,72,128,.6)', seed: 5 }); });
+      // o Sino do Perdão: um arco baixo de mármore e o sino de ouro, que balança (view.toll) quando o herói pede perdão
+      this.arch = this._cv(210, 392, BACK + 10, c => { column(c, 34, 476, BACK + 4, 30, false); column(c, 176, 476, BACK + 4, 30, false); fs2(c, P('M10,452 C40,398 170,398 200,452 L176,452 C150,424 60,424 34,452 Z'), '#f4e8dc', 2.4); c.lineWidth = 4; c.strokeStyle = GOLD; c.stroke(P('M24,448 C54,408 156,408 186,448')); fs2(c, P(`M66,${BACK + 6} L144,${BACK + 6} L136,${BACK - 12} L74,${BACK - 12} Z`), '#efe4dc', 2.2); });
+      this.bellS = loose('sino', 84, 108, c => { const b = P('M-30,44 C-22,34 -24,-6 -14,-24 C-8,-34 8,-34 14,-24 C24,-6 22,34 30,44 Z'); fs2(c, P('M-6,-46 A7,7 0 1 1 6,-46 L5,-28 L-5,-28 Z'), '#c98f34', 2.2); fs2(c, b, lin(c, -30, 0, 30, 0, [[0, '#a8742c'], [0.35, '#f0bd48'], [0.6, '#ffe9a8'], [1, '#c98f34']]), 2.6); c.lineWidth = 2; c.strokeStyle = '#8a5a1e'; c.stroke(P('M-25,30 C-12,35 12,35 25,30 M-20,2 C-10,6 10,6 20,2')); const k = P(); k.arc(0, 48, 6, 0, TAU); fs2(c, k, '#c98f34', 2); });
       plume(); mote(); fallen(); loose('longe', 70, 50, c => { c.fillStyle = '#4c3f78'; c.fill(speck); c.beginPath(); c.arc(0, -8, 5, 0, TAU); c.fill(); c.lineWidth = 1.6; c.strokeStyle = '#ffd45a'; c.beginPath(); c.ellipse(0, -17, 6, 2.2, 0, 0, TAU); c.stroke(); });
     }
-    update(dt) { this.t += dt; this.glow += ((this.open ? 1 : 0) - this.glow) * Math.min(1, dt * 2); }
+    update(dt) { this.t += dt; this.toll = Math.max(0, this.toll - dt * 0.26); this.knock = Math.max(0, this.knock - dt); this.glow += ((this.open ? 1 : 0) - this.glow) * Math.min(1, dt * 2); }
     _row(c, o, cx, f, drift0) { const vw = this.w / this.k, tw = o.tw, off = ((cx * f + (drift0 || 0)) % tw + tw) % tw; AoB.stampRow(c, o.cv, 0, -off, vw, tw, o.y, o.h, this.k * this.dpr); }
     /** Fundo e ponte; o chamador desenha os corpos por cima e chama drawFront. cx: centro da câmera, em unidades do mundo. */
     drawBack(c, cx) {
@@ -162,8 +165,13 @@
       this._row(c, this.mid, cx, 0.34, T * 4);
       // a ponte e as colunas andam junto de quem caminha
       const vl = cx - vw / 2; c.save(); c.translate(-vl, 0);
-      for (let i = Math.floor((vl - 100) / 397); i * 397 < vl + vw + 60; i++) { const x = i * 397 + 200; if (x < 380 || x > this.W - 640) continue; const o = i % 3 === 1 ? this.brk : this.col; c.drawImage(o.cv, x - o.tw / 2, o.y, o.tw, o.h); }
+      for (let i = Math.floor((vl - 100) / 397); i * 397 < vl + vw + 60; i++) { const x = i * 397 + 200; if (x < 380 || x > this.W - 640 || Math.abs(x - Game().HEAVEN.BELL) < 130) continue; const o = i % 3 === 1 ? this.brk : this.col; c.drawImage(o.cv, x - o.tw / 2, o.y, o.tw, o.h); }
       if (vl < 320) c.drawImage(this.down.cv, 150 - this.down.tw / 2, this.down.y, this.down.tw, this.down.h);
+      const BX = Game().HEAVEN.BELL; if (vl < BX + 120 && vl + vw > BX - 120) {
+        const a = this.arch, b = this.bellS, q = this.toll > 0 ? Math.sin((1 - this.toll) * 34) * 0.62 * this.toll : Math.sin(this.knock * 40) * 0.05 * (this.knock * 2); c.drawImage(a.cv, BX - a.tw / 2, a.y, a.tw, a.h);
+        c.save(); c.translate(BX, 326); c.rotate(q); c.drawImage(b.cv, -b.w * 0.36, 0, b.w * 0.72, b.h * 0.72); c.restore();
+        if (this.toll > 0) { const u = (1 - this.toll) * 2.2 % 1; c.globalAlpha = (1 - u) * 0.6 * Math.min(1, this.toll * 3); c.lineWidth = 3; c.strokeStyle = '#ffe9a8'; c.beginPath(); c.arc(BX, 372, 30 + u * 150, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+      }
       if (vl + vw > G - 200) { const a = this.gates[0], z = this.gates[1]; c.drawImage(a.cv, G - a.tw / 2, a.y, a.tw, a.h); if (this.glow > 0.01) { c.globalAlpha = Math.min(1, this.glow); c.drawImage(z.cv, G - z.tw / 2, z.y, z.tw, z.h); c.globalAlpha = 1; } }
       c.restore(); this._row(c, this.bridge, cx, 1);
       c.save(); c.translate(-vl, 0); if (this.glow > 0.05 && vl + vw > G - 300) { c.globalAlpha = 0.5 * this.glow; c.drawImage(M.cv, G - 190, WALK - 46, 380, 80); c.globalAlpha = 1; }
@@ -175,18 +183,23 @@
       drift(c, vw, H0, this.t, 12, still); this._row(c, this.nearC, cx, 1.18, still ? 0 : this.t * 5); c.restore();
     }
     /** Lugar clicado: 'exit', 'gate' ou null (coordenadas do mundo). */
-    placeAt(x, y) { const G = Game().HEAVEN.GATE; if (Math.abs(x - 150) < 80 && y > 280 && y < 430) return 'exit'; if (Math.abs(x - G) < 130 && y > 120 && y < 430) return 'gate'; return null; }
+    placeAt(x, y) { const G = Game().HEAVEN.GATE; if (Math.abs(x - 150) < 80 && y > 280 && y < 430) return 'exit'; if (Math.abs(x - Game().HEAVEN.BELL) < 80 && y > 290 && y < 430) return 'bell'; if (Math.abs(x - G) < 130 && y > 120 && y < 430) return 'gate'; return null; }
   }
   const Game = () => AoB.Game;
 
   // ---------- a mesma passagem como fundo de luta ----------
+  // Cada camada só ocupa a tela onde tem tinta (medido no celular simulado: quatro telas inteiras transparentes, uma sobre a outra,
+  // dobravam o tempo do quadro). As nuvens do fundo, que quase não andam, ficam no próprio céu.
   function arena(A0, x, w, h, gy) {
-    const s = h / SH, W = w / s, back = (gy - h * 0.03) / s, front = (gy + h * 0.1) / s, dy = back - BACK, on = (y0, y1, f, paint) => { const c = A0._layer(y0 * s, y1 * s, f); c.save(); c.scale(s, s); paint(c); c.restore(); };
-    x.save(); x.scale(s, s); sky(x, W, SH); x.restore();
-    on(300 + dy, 570 + dy, 0.14, c => { c.translate((W - TW) / 2, dy); farClouds(c); if (W > TW) for (const m of [-1, 1]) { c.save(); c.translate(m * TW, 0); farClouds(c); c.restore(); } });
-    on(60 + dy, 550 + dy, 0.2, c => { c.translate(0, dy); citadel(c, W / 2, 408); isle(c, W * 0.15, 360, 0.86); isle(c, W * 0.86, 320, 0.68); });
-    on(434 + dy, 640 + dy, 0.45, c => { c.translate((W - TW) / 2, dy); midClouds(c); if (W > TW) for (const m of [-1, 1]) { c.save(); c.translate(m * TW, 0); midClouds(c); c.restore(); } });
-    on(0, SH, 1, c => { column(c, W * 0.045, 196 + dy, back + 4, 46, false); column(c, W * 0.955, 170 + dy, back + 4, 50, false); const m = (W / 2 - 138) % 276; c.translate(m - 276, 0); walkway(c, W + 552, SH, back, front, '#ffdfae'); c.translate(276 - m, 0);
+    const s = h / SH, W = w / s, back = (gy - h * 0.03) / s, front = (gy + h * 0.1) / s, dy = back - BACK;
+    const on = (y0, y1, f, paint, x0 = 0, x1 = W) => { const c = A0._layer(Math.max(0, y0) * s, y1 * s, f, x0 * s, x1 * s); c.save(); c.scale(s, s); paint(c); c.restore(); };
+    const wide = (c, f) => { c.translate((W - TW) / 2, dy); f(c); if (W > TW) for (const m of [-1, 1]) { c.save(); c.translate(m * TW, 0); f(c); c.restore(); } };
+    x.save(); x.scale(s, s); sky(x, W, SH); wide(x, farClouds); x.restore();
+    on(90 + dy, 550 + dy, 0.2, c => { c.translate(0, dy); citadel(c, W / 2, 408); }, W / 2 - 262, W / 2 + 262);
+    for (const [fx, y, sc] of [[0.15, 360, 0.86], [0.86, 320, 0.68]]) on(y + dy - 128 * sc, y + dy + 205 * sc, 0.24, c => { c.translate(0, dy); isle(c, W * fx, y, sc); }, W * fx - 92 * sc, W * fx + 92 * sc);
+    on(438 + dy, back + 2, 0.45, c => wide(c, midClouds));
+    for (const [fx, top, cw] of [[0.045, 196, 46], [0.955, 170, 50]]) on(top + dy - 32, back - 30, 1, c => column(c, W * fx, top + dy, back + 4, cw, false), Math.max(0, W * fx - cw / 2 - 20), Math.min(W, W * fx + cw / 2 + 20));
+    on(back - 64, SH, 1, c => { column(c, W * 0.045, 196 + dy, back + 4, 46, false); column(c, W * 0.955, 170 + dy, back + 4, 50, false); const m = (W / 2 - 138) % 276; c.translate(m - 276, 0); walkway(c, W + 552, SH, back, front, '#ffdfae'); c.translate(276 - m, 0);
       row(c, Math.max(W, 1200), [[W * 0.1, 772, 340, 78], [W * 0.36, 780, 320, 66], [W * 0.64, 774, 360, 78], [W * 0.92, 780, 340, 70]], '#fffaf4', '#cdbbd8', { ink: 'rgba(92,72,128,.6)' }); });
   }
   const live = (c, A0) => drift(c, A0.w, A0.groundY * 1.15, A0.t, 10, AoB.Settings.get('reduceMotion'));

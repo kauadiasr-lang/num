@@ -63,10 +63,11 @@
     const id = `${kind}|${L.sash}|${L.hair}`;
     return {
       body: bake(`corpo|${id}`, [-64, -214, 64, 18], c => {
-        A.hair(c, L.hair, '#d9a84e', kind === 'serafim' ? 0.9 : 1); A.feet(c); A.robe(c, L.sash);
+        A.hair(c, L.hair, '#d9a84e', kind === 'serafim' ? 0.9 : 1); A.robe(c, L.sash);
         if (kind === 'espada' || kind === 'serafim') A.armor(c);
         A.collar(c); if (kind === 'espada' || kind === 'serafim') { A.pauldron(c, -1); A.pauldron(c, 1); }
       }),
+      hang: bake('pes|ar', [-30, -20, 30, 18], A.feet), stand: bake('pes|chao', [-32, -20, 30, 12], A.stand),
       head: bake(`rosto|${kind}|${!!L.angry}`, [-50, -240, 50, -130], c => { A.head(c, { angry: L.angry }); if (kind === 'lanca') A.hood(c); if (kind === 'espada') A.helm(c); }),
       halo: bake(`halo|${!!L.angry}|${!!L.broken}|${kind === 'serafim'}`, [-60, -60, 60, 60], c => A.halo(c, 0, 0, kind === 'serafim' ? 26 : 18, L.broken, L.angry ? '#ff9a2a' : '#ffd45a', L.angry ? '255,110,40' : '255,220,120')),
       aura: bake(`aura|${!!L.angry}`, [-140, -140, 140, 140], c => { c.fillStyle = A.rad(c, 0, 0, 138, L.angry ? [[0, 'rgba(255,130,50,.55)'], [1, 'rgba(255,60,20,0)']] : [[0, 'rgba(255,240,200,.42)'], [1, 'rgba(255,236,190,0)']]); c.fillRect(-140, -140, 280, 280); }),
@@ -85,7 +86,7 @@
 
   // ---------- desenho ----------
   function drawAngel(c, pup, P) {
-    const kind = pup.look.angel, L = lookOf(pup), S = parts(kind, L), t = pup.t, air = (pup.lift || 0) > 20, a0 = c.globalAlpha;
+    const kind = pup.look.angel, L = lookOf(pup), S = parts(kind, L), t = pup.t, air = (pup.lift || 0) > 20 || pup._glide > 0.5, a0 = c.globalAlpha;
     const down = pup.dead || pup.state === 'dead', knee = down || pup.kneeling || pup.state === 'kneel';
     pup._knee = clamp((pup._knee || 0) + (knee ? 0.07 : -0.09), 0, 1);
     c.save(); c.scale(-AK, AK);                           // o desenho olha para a esquerda; o boneco, para a direita
@@ -95,7 +96,7 @@
       c.translate(0, -10 * (1 - eo(q)) + 2); c.rotate(-bow); c.scale(1.18, 1.18 * (0.96 + 0.04 * eo(q))); stamp(c, kneelArt(kind, L));
       pup._tipLocal = { x: 0, y: -90 * AK }; pup._handLocal = pup._tipLocal; c.restore(); return;
     }
-    const sink = pup._knee / 0.45, hov = Math.sin(t * 2.1) * 2.4 - (air ? 0 : 5);
+    const sink = pup._knee / 0.45, gl = (pup.lift || 0) > 20 ? 1 : pup._glide || 0, hov = Math.sin(t * 2.1) * (0.7 + 1.7 * gl) - (pup.lift > 20 ? 0 : 13 * gl);      // parado ele pisa; para andar, sai do chão e desliza
     c.translate(0, hov + sink * 42); c.rotate(-(P.lean - 0.05) * 0.5);
     c.globalAlpha = a0 * (0.75 + Math.sin(t * 2.4) * 0.12); c.drawImage(S.aura.cv, -140, -250, 280, 280); c.globalAlpha = a0;
     // asas: batem devagar no chão, com força no ar; no golpe abrem, e no mergulho fecham
@@ -104,6 +105,7 @@
       const pal = [].concat(L.pals[i]), beat = Math.sin(t * f - i * 0.5) * amp * k + open * k * (i === 1 ? -0.6 : 1);
       for (const m of [1, -1]) { const b = wingArt(pal[m > 0 ? 0 : pal.length - 1], r); c.save(); c.translate(x * m, y); c.scale(m * s, s); c.rotate(rot + beat); stamp(c, b); c.restore(); }
     });
+    if (air) stamp(c, S.hang); else { c.save(); c.translate(0, -hov); stamp(c, S.stand); c.restore(); }      // o manto respira; os pés ficam onde pisaram
     stamp(c, S.body);
     c.save(); c.translate(0, -152); c.rotate(-(P.tilt || 0) * 0.7 - (pup.state === 'hurt' ? 0.16 : 0)); c.translate(0, 152); stamp(c, S.head); c.restore();
     // arma e braços
@@ -132,6 +134,7 @@
   const proto = R.Puppet.prototype, draw = proto.draw, update = proto.update;
   proto.update = function (dt) {
     update.call(this, dt); if (!this.look.angel) return;
+    this._glide = clamp((this._glide || 0) + (Math.abs(this.x - this.px) > 0.4 || this.state === 'walk' ? dt * 6 : -dt * 4), 0, 1);
     const w = weaponAt(this), k = this.state === 'swing' ? 1 - Math.exp(-dt * 60) : 1 - Math.exp(-dt * 11); this._aw = this._aw ? mix3(this._aw, w, k) : w.slice();
   };
   proto.draw = function (c, alpha) {
