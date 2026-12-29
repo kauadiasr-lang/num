@@ -102,6 +102,9 @@
     combat_disarmed: { now: 1, icon: 'hand', text: 'O chicote arrancou sua arma. Você luta de punhos até pegar do chão: o botão Pegar a arma ({swap}) gasta a vez.', touch: 'O chicote arrancou sua arma. Você luta de punhos até tocar em Pegar a arma, que gasta a vez.', page: 'combate' },
     combat_exposed: { now: 1, icon: 'eye', text: 'O rival está Exposto: seu golpe dá 25% a mais neste turno. Ataque agora.', page: 'combate' },
     combat_resource: { icon: 'flame', text: '{res} no máximo (a barra embaixo da vida). {how}', page: 'estilos' },
+    combat_revide: { now: 1, icon: 'guard', text: 'Ele segurou o seu golpe na guarda: o próximo golpe dele sai mais forte (Revide). Guarde ({down}) agora, e da próxima vez espere ele baixar a guarda.', touch: 'Ele segurou o seu golpe na guarda: o próximo golpe dele sai mais forte (Revide). Guarde agora, e da próxima vez espere ele baixar a guarda.', page: 'inteligencia' },
+    combat_read: { now: 1, icon: 'eye', text: 'O olho no botão: você repetiu tanto esse golpe que o rival já sabe desviar. Use outro por uns turnos e ele esquece.', page: 'inteligencia' },
+    combat_held: { now: 1, icon: 'hourglass', text: 'Ele viu que você sempre responde igual e segurou o golpe pesado mais um turno. Guarde de novo, saia do alcance ou bata primeiro.', page: 'inteligencia' },
     combat_potion: { now: 1, icon: 'potion', text: 'Vida baixa e poção na bolsa: abra os itens ({item}). Gastar um turno bebendo vale mais que cair.', touch: 'Vida baixa e poção na bolsa: toque em Itens. Gastar um turno bebendo vale mais que cair.', page: 'vida' },
     loot: { icon: 'bag', text: 'Peça nova na bolsa. Vista na Ficha ({sheet}), aba Inventário: o que você veste aparece no herói.', touch: 'Peça nova na bolsa. Vista na Ficha, aba Inventário: o que você veste aparece no herói.', page: 'equipamento' },
   };

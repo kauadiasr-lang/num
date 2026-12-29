@@ -167,7 +167,7 @@
       stop(f.pup.x); f.pup.facing = -hero.facing;
       const d = f.def, hunter = d.creature === 'cacador';
       AoB.Audio.play('telegraph', { vol: 0.5, rate: hunter ? 1 : 0.75 });
-      const ok = await UI.confirm({ title: d.name, icon: hunter ? 'bow' : 'ghost', yes: 'Lutar', no: 'Deixar para lá',
+      const ok = await UI.confirm({ title: d.name, icon: hunter ? 'bow' : 'ghost', yes: 'Lutar', no: 'Deixar para lá', extra: AoB.Panels.foeRead(d),
         text: `${d.title}, nível ${d.level}. ${Game.ITEM_RULES['cr_' + d.creature].desc()} ${hunter ? 'Vencer dá uma Presa de Lobo.' : 'Fraco contra fogo e sagrado. Vencer dá Seiva Ancestral.'}` });
       if (ok && AoB.Engine.sceneId === 'forest') fight(d);
     }

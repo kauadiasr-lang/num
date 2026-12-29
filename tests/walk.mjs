@@ -233,7 +233,9 @@ const STEPS = [
       const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
       // a Tempestade espera um estado ruim no alvo; se for o último que falta, vai assim mesmo (é legal sem estados)
       const left = SP.filter(w => !seen[w]), id = SP.find(w => !seen[w] && opts.includes(w) && (want[w](s) || left.length === 1));
-      await p.keyboard.press(id ? 'Digit' + (SP.indexOf(id) + 1) : opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyA');
+      // o que falta pede distância e os dois estão colados: recuar, em vez de trocar golpes até o fim das tentativas
+      const far = !id && s.d < 3 && left.every(w => w === 'blink' || w === 'gravity_well' || w === 'fireball' || w === 'arcane_storm') && opts.includes('retreat');
+      await p.keyboard.press(far ? 'KeyA' : id ? 'Digit' + (SP.indexOf(id) + 1) : opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyA');
       if (id) { seen[id] = 1; await p.waitForTimeout(500); await t.shot('feitico_' + id); } else await p.waitForTimeout(100);
     }
     t.check('os 6 feitiços usados na cena real', Object.keys(seen).length === SP.length, { usados: Object.keys(seen), estado: await p.evaluate(() => { const c = __aob.combat, B = c.B; return { fase: c.phase, fim: B.over, rodada: B.round, dist: __aob.Game.Combat.dist(B), mp: B.p.mp, cd: B.p.cd, opcoes: __aob.Game.Combat.options(B, B.p).filter(o => !o.ok && o.id).map(o => o.id + ':' + o.why) }; }) });

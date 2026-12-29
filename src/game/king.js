@@ -18,7 +18,9 @@
   // ~0%, só poções 19–31%, poções + Bênção 55–67%, já morto (meia árvore) 12–40%. A cura é a arma, como o pedido manda.
   // MINION_HP: o súdito tem os atributos do Rei sem o peso de campeão — vida base dele × 0,6 (com 1,0 a 4ª camada de vida, no nível
   // 54, derrubava o herói só com poções para 12%). BITE: a mordida no fim do turno do Rei, ×0,5 da arma dele.
-  const K = Game.KING = { LEVEL: 30, MINION_FROM: 30, MINION_EVERY: 8, MINION_MAX: 3, MINION_HP: 0.6, BITE: 0.5, HP_MUL: 0.9, DMG_MUL: 0.75 };
+  // DMG_MUL era 0,75 com a IA antiga; com a cabeça de Boss ele guarda em um quinto dos turnos e batia menos (o robô médio passou de 50% para
+  // 83% de vitórias no nível 34). Com 1,00 voltou ao que era: 58% no nível 34, 69% no 50.
+  const K = Game.KING = { LEVEL: 30, MINION_FROM: 30, MINION_EVERY: 8, MINION_MAX: 3, MINION_HP: 0.6, BITE: 0.5, HP_MUL: 0.9, DMG_MUL: 1 };
 
   // ---------- estados ----------
   D.statuses.luz = { name: 'Luz da Vida', icon: 'sun', kind: 'good', stack: 1, reflect: true, untilFoeEnd: true,

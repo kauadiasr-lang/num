@@ -327,7 +327,7 @@
               const go = rs === 'locked' ? UI.btn('Bloqueado', { variant: 'ghost', cls: 'btn--sm', icon: 'lock', disabled: true, why: 'Derrote os outros gladiadores desta divisão primeiro.' })
                 : UI.btn(rs === 'beaten' ? 'Revanche' : 'Lutar', { variant: rs === 'beaten' || !lc.ok ? 'ghost' : 'primary', cls: 'btn--sm', icon: 'sword', disabled: !lc.ok, why: lc.why, onClick: () => startFight(r) });
               const tag = r.final ? UI.chip('crown', 'Final', 'chip--gold') : r.boss ? UI.chip('skull', 'Chefe da cidade', 'chip--bad') : r.champion ? UI.chip('crown', 'Campeão') : null;
-              box.append(el('div', { class: `card row${rs === 'locked' ? ' is-dim' : ''}${r.boss || r.final ? ' card--boss' : ''}` }, el('span', { class: 'item__ico', html: I().svg(r.boss || r.final ? 'skull' : r.champion ? 'crown' : 'helm', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, r.name, tag ? ' ' : '', tag, rs === 'beaten' ? UI.chip('check', 'Vencido') : null, studyChip(r)), el('div', { class: 'item__meta' }, `${r.title} · nível recomendado ${r.level}${rs === 'locked' ? '' : edgeText(hero, r)} `, rs === 'locked' ? null : potChip(r)),
+              box.append(el('div', { class: `card row${rs === 'locked' ? ' is-dim' : ''}${r.boss || r.final ? ' card--boss' : ''}` }, el('span', { class: 'item__ico', html: I().svg(r.boss || r.final ? 'skull' : r.champion ? 'crown' : 'helm', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, r.name, tag ? ' ' : '', tag, rs === 'beaten' ? UI.chip('check', 'Vencido') : null, studyChip(r)), el('div', { class: 'item__meta' }, `${r.title} · nível recomendado ${r.level}${rs === 'locked' ? '' : edgeText(hero, r)} `, rs === 'locked' ? null : potChip(r), rs === 'locked' ? null : P.mindChip(r)),
                 el('div', { class: 'item__meta' }, taught)), rs === 'locked' ? null : skullChip(hero, r), go));
             }
           }
@@ -342,7 +342,7 @@
             atCap ? el('p', { class: 'prose muted' }, `Você está no teto da arena (nível ${Game.arenaCap(state)}): a experiência daqui fica guardada até abrir a próxima divisão. O ouro vem na hora.`) : null);
           for (const f of Game.quickDuels(state)) {
             const est = Game.rewardFor(hero, f, null), cls = D.weaponClasses[f.weapon.split('_')[1]];
-            box.append(el('div', { class: 'card row' }, el('span', { class: 'item__ico', html: I().svg(cls ? cls.icon : 'sword', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `${f.title} · nível ${f.level} · ${cls ? cls.name : ''}`), el('div', { class: 'row wrap', style: { marginTop: '.25rem' } }, UI.chip('coin', '~' + est.gold, 'chip--gold'), UI.chip('star', '~' + est.xp + ' XP'), potChip(f))), skullChip(hero, f),
+            box.append(el('div', { class: 'card row' }, el('span', { class: 'item__ico', html: I().svg(cls ? cls.icon : 'sword', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `${f.title} · nível ${f.level} · ${cls ? cls.name : ''}`), el('div', { class: 'row wrap', style: { marginTop: '.25rem' } }, UI.chip('coin', '~' + est.gold, 'chip--gold'), UI.chip('star', '~' + est.xp + ' XP'), potChip(f)), P.foeRead(f)), skullChip(hero, f),
               UI.btn('Lutar', { variant: 'primary', cls: 'btn--sm', icon: 'sword', onClick: () => startFight(f) })));
           }
           return box; } },

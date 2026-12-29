@@ -57,11 +57,13 @@
     }
     return 0;
   }
-  function choose(B, f) {
+  /** O instinto: a nota de cada ação pela personalidade (arma e jeito de ocupar a pista). Era a IA inteira; agora é a base sobre a
+   *  qual a inteligência decide (src/game/mind.js). o: { noise (±, 0.25), reads (true/false: enxerga a guarda; sem isso, sorteia) } */
+  function score(B, f, o_ = {}) {
     const C = Game.Combat, o = f.side === 'p' ? B.e : B.p, W = PERS[f.ai] || PERS.tatico, aggr = W.aggr + f.aggr;
-    const d = C.dist(B), hpr = f.hp / f.d.hpMax, ohpr = o.hp / o.d.hpMax, ideal = idealRange(f), sc = [];
-    const push = (a, s) => sc.push({ a, s: s * B.rng.float(0.75, 1.25) });
-    const readsGuard = o.guard && B.rng.chance(W.reads);                // enxergou a guarda do jogador
+    const d = C.dist(B), hpr = f.hp / f.d.hpMax, ohpr = o.hp / o.d.hpMax, ideal = idealRange(f), sc = [], ns = o_.noise === undefined ? 0.25 : o_.noise;
+    const push = (a, s) => sc.push({ a, s: ns ? s * B.rng.float(1 - ns, 1 + ns) : s });
+    const readsGuard = o.guard && (o_.reads === undefined ? B.rng.chance(W.reads) : o_.reads);                // enxergou a guarda do jogador
     const atkMul = readsGuard ? 0.4 : 1;
     const lastHeavy = f.flags.lastHeavyRound === undefined ? -9 : f.flags.lastHeavyRound;
     // nunca spamma golpe pesado: precisa de um respiro entre eles. Depois de um pesado que saiu no ar, o respiro é maior: sem isso
@@ -73,7 +75,7 @@
     const hasTrapOwn = B.traps.some(t => t.owner === f.side);
     const opts = C.options(B, f);
     // o anjo de joelhos (src/game/heaven.js) não luta: espera a resposta. É a hora de poupar — ou de não poupar
-    if (f.status.rendido) return { type: 'hold', id: 'hold' };
+    if (f.status.rendido) return [{ a: { type: 'hold', id: 'hold' }, s: 1 }];
 
     for (const op of opts) {
       if (!op.ok) continue;
@@ -158,12 +160,27 @@
         push(op, s);
       }
     }
+    return sc;
+  }
+  /** A decisão. Quem tem um nível de inteligência (todo oponente: src/game/mind.js) decide por ele; o herói guiado pelos testes e
+   *  lutadores soltos, sem nível, seguem o instinto puro, igual a antes. */
+  function choose(B, f) {
+    if (f.mind && Game.mindChoose) return Game.mindChoose(B, f);
+    const a = instinct(B, f); mark(B, f, a); return a;
+  }
+  function instinct(B, f) {
+    const sc = score(B, f);
     if (!sc.length) return { type: 'guard', id: 'guard' };
     let best = sc[0]; for (const x of sc) if (x.s > best.s) best = x;
-    const a = best.a;
-    if (a.type === 'guard') f.flags.lastGuard = true; else f.flags.lastGuard = false;
-    if (a.type === 'skill' && D.skills[a.id].heavy) f.flags.lastHeavyRound = B.round;
-    return { type: a.type, id: a.id };
+    return { type: best.a.type, id: best.a.id };
   }
-  Game.AI = { choose, PERS };
+  /** O que a escolha deixa anotado em quem escolheu (respiro do golpe pesado, guarda seguida, golpe repetido, turnos esperando). */
+  function mark(B, f, a) {
+    const F = f.flags; F.lastGuard = a.type === 'guard'; if (a.type === 'skill' && D.skills[a.id].heavy) F.lastHeavyRound = B.round;
+    const k = a.type + ':' + a.id; F.sameKey = F.lastKey === k ? (F.sameKey || 1) + 1 : 1; F.lastKey = k;
+    F.waited = a.type === 'hold' || a.type === 'guard' ? (F.waited || 0) + 1 : 0;
+    F.gHeat = (F.gHeat || 0) * 0.6 + (a.type === 'guard' ? 1 : 0);                          // guardou muito há pouco: variar (src/game/mind.js)
+    if (a.type === 'retreat') F.lastBack = B.round;
+  }
+  Game.AI = { choose, score, instinct, mark, idealRange, PERS, DRINK };
 })(typeof window !== 'undefined' ? window : globalThis);

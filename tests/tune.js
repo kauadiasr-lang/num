@@ -1,7 +1,7 @@
 /* Calibra hpMul/dmgMul dos rivais contra o bot MÉDIO (a "pessoa comum"): para cada rival, busca binária de um fator único
  * que leva a taxa de vitória média (4 estilos, equipamento e peças do nível) até a meta da liga. Imprime os valores prontos para
  * colar em src/data/rivals.js. A relação vida:dano de cada rival (a "personalidade" em SHAPE: tanque, canhão de vidro) é preservada,
- * a não ser que a luta do bot hábil passe de TURNS turnos: aí a vida desce e o dano sobe (inclinação, até 0,72) e fica a primeira
+ * a não ser que a luta do bot hábil passe de TURNS turnos: aí a vida desce e o dano sobe (inclinação, até 0,55) e fica a primeira
  * inclinação que cabe no teto (ou a mais curta). O teto de golpe (40% da vida) limita o quanto o dano pode subir, por isso a inclinação tem piso.
  *   node tests/tune.js [--runs 60] [--apply] [--only marcus,selene]   (--only: calibra só esses rivais; os outros ficam como estão) */
 'use strict';
@@ -29,7 +29,8 @@ function rate(rv, L = rv.level) { const r = rates(rv, L); return r.reduce((a, b)
 // baixo (15% rival, 10% chefe, 8% a final): mais alto, a Almirante ia a 54% na média para a Dança passar de 15%
 const FLOOR = id => { const r = D.rivals[id]; return r.final ? 0.08 : r.boss ? 0.10 : r.champion ? 0.12 : 0.15; };
 // tamanho da luta: média de turnos do bot hábil (o que mais estica a luta) nos 4 estilos; campeões (com fase) podem durar um pouco mais
-const TURNS = 20, TURNS_CHAMP = 24;
+// (com as inteligências de src/game/mind.js os rivais guardam de verdade: o teto subiu de 20/24 para 24/28)
+const TURNS = 24, TURNS_CHAMP = 28;
 // personalidade de cada rival (vida ÷ dano) como foi desenhada; a inclinação parte SEMPRE daqui. Antes ela partia do valor atual do
 // arquivo e cada rodada com --apply inclinava de novo: em duas rodadas o Baldur (tanque, 1,20) virou canhão de vidro (0,33) e o Titã
 // passou a tirar 40% em quase todo golpe
@@ -43,11 +44,14 @@ const out = {};
 const only = arg('only', '') ? arg('only', '').split(',') : null;
 for (const id of D.rivalOrder.filter(id => !only || only.includes(id))) {
   const rv = D.rivals[id], h0 = Math.sqrt(SHAPE[id] || 1), d0 = 1 / h0, maxT = (rv.phases && rv.phases.length) ? TURNS_CHAMP : TURNS;
-  const fit = q => { let lo = 0.3, hi = 6.0; for (let it = 0; it < 11; it++) { const p = (lo + hi) / 2; rv.hpMul = h0 * p * q; rv.dmgMul = d0 * p / q; const rr = rates(rv), mean = rr.reduce((a, b) => a + b, 0) / rr.length; if (mean > TARGET[id] && Math.min(...rr) > FLOOR(id)) lo = p; else hi = p; } const p = (lo + hi) / 2; rv.hpMul = h0 * p * q; rv.dmgMul = d0 * p / q; return { q, p, t: turns(rv) }; };   // vitória alta demais → mais forte
+  const fit = q => { let lo = 0.3, hi = 6.0; for (let it = 0; it < 11; it++) { const p = (lo + hi) / 2; rv.hpMul = h0 * p * q; rv.dmgMul = d0 * p / q; const rr = rates(rv), mean = rr.reduce((a, b) => a + b, 0) / rr.length; if (mean > TARGET[id] && Math.min(...rr) > FLOOR(id)) lo = p; else hi = p; } const p = (lo + hi) / 2; rv.hpMul = h0 * p * q; rv.dmgMul = d0 * p / q; const last = rates(rv); return { q, p, t: turns(rv), over: Math.max(0, last.reduce((a, b) => a + b, 0) / last.length - TARGET[id]) }; };   // vitória alta demais → mais forte
   // luta longa: menos vida, mais dano. Testa as inclinações em ordem e fica com a primeira que cabe no teto (ou a mais curta);
   // antes parava na primeira que não encurtava meio turno, e o ruído de uma rodada fazia o Titã ficar sem inclinação (47 turnos)
   let best = fit(1);
-  for (let q = 0.9; best.t > maxT && q >= +(process.env.TILT_MIN || 0.72) - 1e-9; q = +(q - 0.07).toFixed(2)) { const r = fit(q); if (r.t < best.t) best = r; }
+  // a mesma inclinação resolve o rival que ficou fácil demais por causa do piso (três estilos passeando para um não ser impossível):
+  // com quem guarda de verdade a luta longa acaba com as 10 flechas do arqueiro; mais curta e mais dura, os quatro estilos se aproximam
+  const cost = r => Math.max(0, r.t / maxT - 1) + 2.5 * Math.max(0, r.over - 0.06);
+  for (let q = 0.9; cost(best) > 0.02 && q >= +(process.env.TILT_MIN || 0.55) - 1e-9; q = +(q - 0.07).toFixed(2)) { const r = fit(q); if (cost(r) < cost(best)) best = r; }
   out[id] = { hpMul: +(h0 * best.p * best.q).toFixed(2), dmgMul: +(d0 * best.p / best.q).toFixed(2) }; rv.hpMul = out[id].hpMul; rv.dmgMul = out[id].dmgMul;
   // no nível do rival anterior da escada: a meta da parte C é ~20% (o salto de um rival para o outro)
   const pi = D.rivalOrder.indexOf(id), pl = pi > 0 ? D.rivals[D.rivalOrder[pi - 1]].level : null;

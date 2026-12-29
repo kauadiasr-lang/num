@@ -207,7 +207,7 @@
     // rival da linhagem do Sangue (Krag): árvore sorteada pelo id, igual em todo save (a liga é a mesma para todos)
     if (Game.foeTree && def.lineage === 'sangue' && !def.linNodes && D.rivals && D.rivals[def.id]) def = Game.foeTree(null, Object.assign({}, def, { skills: def.skills.slice() }), 'sangue', def.id);
     const attrs = def.attrs || Game.statsFromProfile(def.profile, def.level, def.origin, def.culture);
-    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null,
+    const f = baseFighter('e', { id: def.id, name: def.name, level: def.level, origin: def.origin, culture: def.culture || null, attrs, equip: { weapon: def.weapon, offhand: def.offhand, body: def.body, head: def.head, hands: def.hands || null, legs: def.legs || null, feet: def.feet || null, ranged: def.ranged || null, ring: def.ring || null, charm: def.charm || null,
         // arma secundária: a do def (rivais escolhidos à mão) ou a que o montador sorteia pela força (src/game/arsenal.js); null = nenhuma
         alt: def.alt !== undefined ? def.alt : (Game.autoAlt ? Game.autoAlt(def) : null) }, style: def.style || null,
       nodes: def.nodes || (def.style ? D.styles[def.style].tree.map(n => n.id) : []), skills: def.skills.slice(), look: def.look, ai: def.ai, dmgMul: def.dmgMul, hpMul: def.hpMul, champion: def.champion, phases: def.phases || [], bag: Game.foeBag(def) });
@@ -215,6 +215,7 @@
     // linhagem do rival (o druida da Clareira é da Natureza, a xamã do Fosso das Sombras): só o dom da linhagem (a regra ln_*), sem nós
     f.lineage = def.lineage || null; f.linNodes = (def.linNodes || []).slice();
     f.sub = def.sub || null;          // guardião de rito de vertente (src/game/sublineages.js): a regra sl_* vem com ele
+    f.mind = Game.mindOf ? Game.mindOf(def) : null;                                     // nível de inteligência de batalha (src/game/mind.js)
     f.xrules = (def.rules || []).slice(); f.minionCfg = def.minions || null;   // o Rei da Cova: regra própria e os súditos (src/game/king.js)
     return Game.finalize(f);
   };

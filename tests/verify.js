@@ -121,7 +121,7 @@ section('feiticos', () => {
   // ---- Imagem: 2 imagens; cada golpe pode acertar uma (2/3, depois 1/2); some quando acabam
   let absorbed = 0, through = 0;
   for (let s = 0; s < 12; s++) {
-    B = duel(['mirror_image'], { seed: 40 + s }); act(B, 'mirror_image');
+    B = duel(['mirror_image'], { seed: 40 + s }); B.e.mind = null; act(B, 'mirror_image');        // mind null: só o instinto (quem pensa espera a Imagem passar)
     if (s === 0) ok('Imagem: 2 imagens por 5 turnos', B.p.status.mirror.stacks === 2 && B.p.status.mirror.turns === 5, B.p.status.mirror);
     const tap = es => { absorbed += es.filter(e => e.t === 'ench' && e.id === 'espelho').length; through += es.filter(e => e.t === 'hit' && e.dst === 'p' && !e.dot).length; };
     tap(C.advance(B)); for (let k = 0; k < 4 && !B.over && B.p.status.mirror; k++) tap(C.step(B, { type: 'guard', id: 'guard' }));
@@ -135,7 +135,7 @@ section('ia', () => {
   let B = duel([], { foe: withSkills(['blink'], 'w_sword_1') }); B.p.pos = 1; B.e.pos = 8; B.e.mp = 99;
   ok('IA corpo a corpo longe: Lampejo', G.AI.choose(B, B.e).id === 'blink', G.AI.choose(B, B.e));
   B = duel([], { foe: withSkills(['mirror_image']) }); B.e.mp = 99; B.p.charging = { skill: 'power_strike' }; B.p.pos = 4; B.e.pos = 5;
-  ok('IA vê golpe carregando: Imagem', G.AI.choose(B, B.e).id === 'mirror_image', G.AI.choose(B, B.e));
+  { const a = G.AI.choose(B, B.e); ok('IA vê golpe carregando: Imagem (ou sai do alcance)', a.id === 'mirror_image' || a.type === 'retreat', a); }
   B = duel([], { foe: withSkills(['arcane_storm'], 'w_staff_1') }); B.e.mp = 99; B.p.pos = 1; B.e.pos = 6; B.p.status.burn = { turns: 3, stacks: 1 }; B.p.status.slow = { turns: 2, stacks: 1 };
   ok('IA com 2 estados no alvo: Tempestade', G.AI.choose(B, B.e).id === 'arcane_storm', G.AI.choose(B, B.e));
 });
@@ -1196,13 +1196,62 @@ section('revisao do combate', () => {
     ok('lutas de rival cabem em ~30 turnos (antes da revisão: Titã 42, Baldur 33)', worst <= 34, { worst: +worst.toFixed(1), who }); }
 });
 
+section('inteligencia', () => {
+  // ---- os níveis e quem tem qual
+  ok('cinco níveis em ordem, com texto, dica e ícone', D.mindOrder.length === 5 && D.mindOrder.every((id, i) => D.minds[id].n === i && D.minds[id].desc.length > 30 && D.minds[id].tip.length > 15 && iconNames.has(D.minds[id].icon)), D.mindOrder);
+  ok('todo estilo de luta tem ícone, técnicas e peças que existem', D.buildOrder.every(id => { const b = D.builds[id]; return iconNames.has(b.icon) && b.sk.every(s => D.skills[s]) && b.charm.concat(b.ring || []).every(x => D.items[x]) && b.bag.every(x => D.consumables[x]) && (b.ench || []).every(e => D.enchants[e]); }));
+  const st = bots.heroAt('colosso', 40, 5, undefined, true), q = G.quickDuels(st);
+  ok('duelos: fácil Social, normal Inteligente, difícil Gladiador', q.map(G.mindOf).join() === 'social,inteligente,gladiador', q.map(G.mindOf));
+  const lad = D.rivalOrder.map(id => D.minds[G.mindOf(D.rivals[id])].n);
+  ok('escada: começa Social, os chefes de cidade são Boss e a inteligência cresce com a divisão', lad[0] === 1 && D.rivalOrder.filter(id => D.rivals[id].boss || D.rivals[id].final).every(id => G.mindOf(D.rivals[id]) === 'boss') && lad.slice(-12).every(n => n >= 3), lad.join(''));
+  // ---- montagem: errada embaixo, com sinergia do meio para cima
+  const many = (i, days = 300) => { const o = []; for (let d = 1; d <= days; d++) { st.world.day = d; o.push(G.quickDuels(st)[i]); } return o; };
+  const soc = many(0), mid = many(1), hard = many(2), share = (d, a) => d.profile[a] / D.attrs.reduce((s, k) => s + (d.profile[k] || 0), 0);
+  ok('Social de nível alto joga pontos fora num atributo que a arma não usa', soc.every(d => d.build && d.build.id === 'solto' && share(d, d.build.waste) >= 0.15), soc[0].build);
+  ok('…e às vezes é o orc de machado que subiu Inteligência e leva Bola de Fogo', soc.some(d => d.origin === 'orc' && d.build.waste === 'int' && d.skills.includes('fireball')));
+  const uses = { staff: 'int', bow: 'pre', xbow: 'pre' };
+  ok('do Inteligente para cima ninguém põe Inteligência em arma que não a usa, e quem usa cajado a tem no topo', mid.concat(hard).every(d => { const c = d.weapon.split('_')[1]; return c === 'staff' ? share(d, 'int') > 0.3 : !(d.profile.int > 0); }));
+  ok('…o arqueiro tem Precisão no topo', mid.concat(hard).every(d => { const a = uses[d.weapon.split('_')[1]]; return a !== 'pre' || D.attrs.every(k => (d.profile[k] || 0) <= d.profile.pre + 0.8); }));
+  ok('…e toda técnica dele funciona com a arma dele', mid.concat(hard).every(d => d.skills.every(s => { const k = D.skills[s], c = d.weapon.split('_')[1]; return k && (k.needs !== 'bow' || c === 'bow') && (k.needs !== 'shield' || /^s_/.test(d.offhand || '')); })));
+  { const of = (o, l) => { const n = {}; l.filter(d => d.origin === o).forEach(d => { n[d.build.id] = (n[d.build.id] || 0) + 1; }); return n; }, orc = of('orc', hard), ks = Object.keys(orc).sort((a, b) => orc[b] - orc[a]), tot = ks.reduce((s, k) => s + orc[k], 0);
+    ok('tendência, não repetição: o orc costuma ser Berserk (40% a 80%), e aparecem outros 3 estilos ou mais', ks[0] === 'berserk' && orc.berserk / tot > 0.4 && orc.berserk / tot < 0.8 && ks.length >= 4, orc); }
+  ok('Gladiador completa o conjunto (luvas, calças, botas) e leva um item de luta', hard.every(d => d.hands && d.legs && d.feet) && hard.filter(d => Object.keys(G.foeBag(d)).some(id => !D.consumables[id].use.heal)).length > 200);
+  ok('o amuleto dele vai mesmo para a luta', hard.filter(d => d.charm).length > 100 && hard.filter(d => d.charm).slice(0, 20).every(d => G.fighterFromFoe(d).equip.charm === d.charm));
+  ok('a mesma pessoa tem sempre a mesma montagem', (() => { st.world.day = 9; const a = JSON.stringify(G.quickDuels(st)); G.quickDuels(st); return a === JSON.stringify(G.quickDuels(st)); })());
+  ok('vampiro e morto continuam sem poção de vida, por mais espertos que sejam', (() => { const s2 = bots.heroAt('colosso', 60, 5, undefined, true); s2.world.time = 22; return G.nightVampires(s2).every(d => Object.keys(G.foeBag(d)).every(id => !D.consumables[id].use.heal)); })());
+  // ---- na luta
+  st.world.day = 4; const foeOf = (mind, x = {}) => Object.assign({ id: 'treino', name: 'Treino', level: 30, origin: 'humano', weapon: 'w_sword_2', body: 'b_medium_2', profile: { for: 3, def: 3, pre: 2, agi: 1 }, skills: ['power_strike', 'h_cleave'], ai: 'tatico', league: 2, look: {}, mind }, x);
+  const mk = (mind, x, seed = 5) => { const hf = G.fighterFromHero(bots.heroAt('colosso', 30, 5, undefined, true).hero), d = foeOf(mind, x), B = C.create({ hero: hf, foe: G.fighterFromFoe(d), seed, foeDef: d }); C.begin(B); C.advance(B); return B; };
+  const acts = (mind, set, n = 200) => { const B = mk(mind), c = {}; for (let i = 0; i < n; i++) { B.e.flags = {}; set(B); const a = G.AI.choose(B, B.e); c[a.type === 'skill' ? a.id : a.type] = (c[a.type === 'skill' ? a.id : a.type] || 0) + 1; } return c; };
+  const near = B => { B.p.pos = 4; B.e.pos = 5; };
+  ok('Selvagem nunca guarda nem bebe', (() => { const a = acts('selvagem', near); return !a.guard && !a.item; })());
+  ok('Boss não gasta golpe na sua guarda (o Selvagem gasta)', (() => { const f = B => { near(B); B.p.guard = true; B.p.guardNo = false; }, hit = a => (a.strike || 0) + (a.power_strike || 0); return hit(acts('boss', f)) < hit(acts('selvagem', f)) * 0.6; })(), [acts('boss', B => { near(B); B.p.guard = true; }), acts('selvagem', B => { near(B); B.p.guard = true; })]);
+  { // Revide: segurar um golpe na guarda carrega o próximo
+    const B = mk('gladiador'); near(B); B.e.guard = true; B.p.d.acc = 999; B.e.d.dodge = 0; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; C.act(B, { type: 'strike', id: 'strike' });
+    ok('Revide: a guarda dele segurou o golpe e o próximo sai mais forte', B.e.status.revide && B.e.status.revide.power === D.minds.gladiador.revide, B.e.status.revide);
+    const plain = mk('selvagem'); near(plain); plain.e.guard = true; plain.p.d.acc = 999; plain.turnOf = 'p'; plain.turnStarted = true; plain.waiting = true; C.act(plain, { type: 'strike', id: 'strike' }); ok('…o Selvagem não tem Revide', !plain.e.status.revide); }
+  { // decorar: a tela avisa antes, e variar apaga
+    const B = mk('gladiador'), ps = { type: 'skill', id: 'power_strike' }, sk = { type: 'strike', id: 'strike' }; B.out = [];
+    G.mindSee(B, ps); const one = G.mindReads(B, ps); G.mindSee(B, ps); const two = G.mindReads(B, ps); G.mindSee(B, ps);
+    ok('Decorado: a terceira vez do mesmo golpe em cinco ações já é lida (e só ela)', one === 0 && two === D.minds.gladiador.decora && G.mindReads(B, sk) === 0 && B.e.flags.wary === two, [one, two]);
+    for (let i = 0; i < 3; i++) G.mindSee(B, { type: 'guard', id: 'guard' }); ok('…três turnos sem ele e o rival esquece', G.mindReads(B, ps) === 0);
+    const C2 = mk('social'); for (let i = 0; i < 5; i++) G.mindSee(C2, ps); ok('…Selvagem e Social não decoram', G.mindReads(C2, ps) === 0); }
+  { // segurar o pesado: nunca o primeiro, nunca duas vezes o mesmo
+    let held = 0, first = 0; for (let s = 1; s <= 60; s++) { const B = mk('boss', {}, s); near(B); B.p.guard = true; B.e.charging = { skill: 'h_cleave' }; if (G.mindHold(B, B.e)) first++; G.mindSee(B, { type: 'guard', id: 'guard' }); G.mindSee(B, { type: 'guard', id: 'guard' }); G.mindSee(B, { type: 'guard', id: 'guard' }); if (G.mindHold(B, B.e)) { held++; if (G.mindHold(B, B.e)) first++; } }
+    ok('Golpe segurado: só depois de você guardar o pesado duas vezes, e uma vez por golpe', first === 0 && held > 20 && held < 60, [first, held]); }
+  { // esperteza vale: o mesmo corpo, cabeças diferentes, contra o mesmo herói
+    const bodies = [{ weapon: 'w_axe_3', ai: 'bruto', profile: { for: 5, sor: 3, pre: 2, def: 2, agi: 1 }, skills: ['power_strike', 'shoulder_charge', 'h_cleave'], hands: 'lu_manoplas_3', body: 'b_medium_3' }, { weapon: 'w_sword_3', offhand: 's_3', ai: 'cauteloso', profile: { def: 5, for: 4, pre: 2, sor: 1 }, skills: ['bash', 'power_strike', 'h_cleave'], body: 'b_heavy_3' }];
+    const win = mind => { let w = 0, n = 0; for (const b of bodies) for (const sty of Object.keys(bots.BUILD)) for (let s = 0; s < 10; s++) { const h = bots.heroAt(sty, 40, 700 + s, undefined, true); n++; if (bots.fight(h, foeOf(mind, Object.assign({ level: 40, hpMul: 1.7, dmgMul: 1.8, league: 3 }, b)), 'average').result === 'win') w++; } return w / n; };
+    const a = win('selvagem'), z = win('boss'); ok(`o mesmo corpo com cabeça de Boss vence mais que com cabeça de Selvagem (herói vence ${Math.round(z * 100)}% / ${Math.round(a * 100)}%)`, z < a - 0.1, [a, z]); }
+});
+
 section('pocoes e turno', () => {
   const R = D.rivals, bag = id => G.foeBag(R[id]);
   ok('bolsa do rival pela liga: Marcus 1 pequena, Thorin 1 pequena, Isolde 2 pequenas, Valerius 2 médias', JSON.stringify(bag('marcus')) === '{"pot_hp_s":1}' && JSON.stringify(bag('thorin')) === '{"pot_hp_s":1}' && JSON.stringify(bag('isolde')) === '{"pot_hp_s":2}' && JSON.stringify(bag('valerius')) === '{"pot_hp_m":2}', [bag('marcus'), bag('thorin'), bag('isolde'), bag('valerius')]);
   ok('rival mago leva também tônico de mana (Nyx, Mithras)', bag('nyx').pot_mp_s === 1 && bag('nyx').pot_hp_s === 2 && bag('mithras').pot_mp_s === 1, [bag('nyx'), bag('mithras')]);
   { const hs = bots.heroAt('colosso', 10, 3), q = G.quickDuels(hs).map(d => G.foeBag(d)), heal = b => Object.keys(b).filter(id => D.consumables[id].use.heal).reduce((n, id) => n + b[id], 0);
     ok('duelos: fácil 0, normal 1, difícil 2 poções de vida', heal(q[0]) === 0 && heal(q[1]) === 1 && heal(q[2]) === 2, q); }
-  { const hs = bots.heroAt('colosso', 10, 3); const enc = G.forestFoes ? G.forestFoes(hs)[0] : null; ok('fora da arena (floresta) ninguém leva poção', !enc || Object.keys(G.foeBag(enc)).length === 0, enc && G.foeBag(enc)); }
+  { const hs = bots.heroAt('colosso', 10, 3); const enc = G.forestFoes ? G.forestFoes(hs)[0] : null; ok('fora da arena (floresta) ninguém leva poção de vida (um item de luta, os mais espertos levam)', !enc || Object.keys(G.foeBag(enc)).every(id => !D.consumables[id].use.heal), enc && G.foeBag(enc)); }
   // limite de 3 poções de vida por luta, para os dois
   { const B = duel([], { style: 'muralha', L: 12 }); B.p.bag = { pot_hp_s: 6 }; let n = 0;
     for (let k = 0; k < 4; k++) { B.p.hp = 10; B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; const o = C.options(B, B.p).find(x => x.type === 'item' && x.id === 'pot_hp_s'); if (o && o.ok) { C.act(B, { type: 'item', id: 'pot_hp_s' }); n++; } else { ok('a 4ª poção de vida fica travada com o motivo', k === 3 && /3 poções/.test(o.why), o); } }
@@ -2740,7 +2789,7 @@ section('Rei da Cova (Zumberlênio): súditos, Luz da Vida e a cabeça que cai',
   // Luz da Vida: beber poção (ou técnica de cura) acende; o próximo golpe do Rei volta para ele; some no fim do turno dele
   B = duel(30, { bag: { pot_hp_m: 3 } }); myTurn(B, [4, 5]); B.p.hp = Math.round(B.p.d.hpMax * 0.5); B.addStatus(B.p, 'plague', 4, { src: B.e }); C.act(B, { type: 'item', id: 'pot_hp_m' });
   ok('Luz da Vida: a poção acende a Luz e queima a Praga de quem bebeu', B.p.status.luz && !B.p.status.plague);
-  let ph = B.p.hp; kh = B.e.hp; B.e.d.acc = 999; B.p.pos = 4; B.e.pos = 5; ev = kTurn(B);
+  let ph = B.p.hp; kh = B.e.hp; B.e.d.acc = 999; B.p.pos = 4; B.e.pos = 5; B.e.mind = null; ev = kTurn(B);
   ok('…o dano que o Rei tenta causar volta para ele (o herói não perde vida) e a Luz some no fim do turno dele', B.p.hp >= ph && B.e.hp < kh && ev.some(e => e.t === 'ench' && e.id === 'luz_volta') && !B.p.status.luz, [ph, B.p.hp, kh, B.e.hp]);
   const sm = Object.assign({}, D.skills.mend); B = duel(30); myTurn(B, [2, 7]); B.p.skills.push('mend'); B.p.hp = Math.round(B.p.d.hpMax * 0.5); C.act(B, { type: 'skill', id: 'mend' });
   ok('…a técnica de cura também acende; roubo de vida (Sede) não', B.p.status.luz && (B.removeStatus(B.p, 'luz'), B.heal(B.p, 10, 'sede'), !B.p.status.luz) && sm.kind === 'heal');
@@ -2748,7 +2797,7 @@ section('Rei da Cova (Zumberlênio): súditos, Luz da Vida e a cabeça que cai',
   const potOpt = C.options(B, B.p).find(x => x.type === 'item' && x.id === 'pot_hp_m');
   ok('Vampiro não bebe poção na frente do Rei (e diz por quê)', potOpt && !potOpt.ok && /vampiro/i.test(potOpt.why), potOpt);
   // Bafo Real: +2 camadas de Praga e Silêncio que ainda pega no próximo turno do herói
-  B = duel(30); B.p.pos = 4; B.e.pos = 5; B.e.mp = 99; B.e.cd = {}; B.e.d.acc = 999; B.e.skills = ['k_breath']; B.e.ai = 'bruto'; B.p.status = {}; ev = kTurn(B);
+  B = duel(30); B.p.pos = 4; B.e.pos = 5; B.e.mp = 99; B.e.cd = {}; B.e.d.acc = 999; B.e.skills = ['k_breath']; B.e.ai = 'bruto'; B.e.mind = null; B.p.status = {}; ev = kTurn(B);
   ok('Bafo Real: +2 camadas de Praga e Silêncio que vale no próximo turno do herói', B.p.status.plague && B.p.status.plague.stacks === 2 && B.p.status.silence && ev.some(e => e.t === 'attack' && e.skill === 'k_breath'), [B.p.status.plague, B.p.status.silence, ev.filter(e => e.t === 'attack').map(e => e.skill)]);
   // a Praga dele pega no Morto-Vivo (imune), com metade da força
   B = duel(30, { zumbi: true }); const pz = B.addStatus(B.p, 'plague', 4, { src: B.e }), pw = B.p.status.plague && B.p.status.plague.power;
@@ -3099,7 +3148,7 @@ section('Arma secundária: espaço, troca que gasta o turno, munição, peças �
   ok('IA: arco seco e espada nas costas — ela troca', G.AI.choose(Ba, Ba.e).type === 'swap');
   const Bb = fightWith({ weapon: 'w_sword_2', alt: null }, Object.assign(mine(), { weapon: 'w_hammer_2', alt: 'w_xbow_2', ai: 'cacador' }));
   Bb.p.pos = 0; Bb.e.pos = 6; Bb.e.flags.swapRound = undefined;            // 6 casas: dentro do alcance da besta (2–6)
-  ok('IA: o caçador de martelo, com o herói longe, troca para a besta', G.AI.choose(Bb, Bb.e).type === 'swap');
+  { let n = 0; for (let i = 0; i < 40; i++) if (G.AI.choose(Bb, Bb.e).type === 'swap') n++; ok('IA: o caçador de martelo, com o herói longe, troca para a besta (na maior parte das vezes: quem pensa varia)', n >= 22, n); }
   Bb.p.pos = 6; Bb.e.pos = 7;
   ok('IA: colado, ele não troca para a besta (ela não atira a 1 casa)', G.AI.choose(Bb, Bb.e).type !== 'swap');
   // dois arcos (Aelin): colado, com o arco da mão carregado e o das costas seco, ela NÃO troca (o seco é um porrete de 45%)
@@ -3688,7 +3737,7 @@ section('A cidade do Céu: portão, sino, Coliseu e Marlene (docs/CEU.md)', () =
   for (const i of [0, 1, 2]) { const st = mk(), B = mkB(st, G.heavenFoe(st, i)); B.e.hp = Math.round(B.e.d.hpMax * 0.3); B.turnOf = 'p'; B.dealDamage(B.p, B.e, 99999, { src: 'teste' }); const one = B.e.hp; B.round += 1; B.turnOf = 'e'; B.dealDamage(B.p, B.e, 99999, { src: 'teste' }); const two = B.e.hp; B.turnOf = 'p'; B.dealDamage(B.p, B.e, 99999, { src: 'teste' });
     ok(`anjo ${i}: o golpe mortal ajoelha, a resposta não mata, o golpe seguinte do herói mata`, one === 1 && two === 1 && B.e.hp <= 0, [one, two, B.e.hp]); }
   // o Coliseu: só os nomes que o jogador pediu, na ordem
-  ok('só os quatro pedidos, na ordem', JSON.stringify(Q.ORDER.map(id => Q.CAST[id].name)) === JSON.stringify(['MARLENIO II', 'MARLENIO IV', 'MARLENIO V', 'GOAT MARLENIO']) && Object.keys(Q.CAST).length === 4, Object.values(Q.CAST).map(x => x.name));
+  ok('só os quatro pedidos, na ordem', JSON.stringify(Q.ORDER.map(id => Q.CAST[id].name)) === JSON.stringify(['MARLENIO II', 'MARLENIO IV', 'MARLENIO V', 'GOAT MARLENIO']) && Object.keys(Q.CAST).join() === 'm2,m4,m5,goat,ltz' && Q.CAST.ltz.name === 'MARLENIOLTZ I', Object.values(Q.CAST).map(x => x.name));
   const rgb = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)), green = x => { const [r, g2, b2] = rgb(x); return g2 > r && g2 > b2; }, blond = x => { const [r, g2, b2] = rgb(x); return r > 215 && g2 > 180 && b2 < 190 && r >= g2; };
   ok('todos verdes, loiros, de focinho, nenhum anão, raças variadas; só o GOAT é vampiro', Q.ORDER.every(id => { const c = Q.CAST[id], l = c.look; return green(l.skin) && blond(l.hair) && l.snout && c.origin !== 'anao' && !!l.vamp === (id === 'goat'); }) && new Set(Q.ORDER.map(id => Q.CAST[id].origin)).size >= 3);
   ok('regra, prêmio, técnica e desenho existem', Q.ORDER.every(id => { const c = Q.CAST[id], it = D.item(c.prize); return G.ITEM_RULES[c.rule] && it && G.ITEM_RULES[it.rule] && c.skills.every(s => D.skills[s]) && Q.FORCE[id]; }));
@@ -3697,7 +3746,7 @@ section('A cidade do Céu: portão, sino, Coliseu e Marlene (docs/CEU.md)', () =
   { const B = mkB(s0, f0); B.over = true; B.result = 'win'; const r1 = G.applyFightResult(s0, B, f0, 'win'); ok('vencer: o prêmio e o seguinte', r1.colis.first && r1.colis.prize === 'ml_selo' && r1.colis.next === 'MARLENIO IV' && s0.hero.bag.filter(x => x === 'ml_selo').length === 1 && G.colisWhy(s0, 1).ok);
     s0.hero.hpf = 0.5; const f1 = G.colisFight(s0, 0), r2 = G.applyFightResult(s0, mkB(s0, f1), f1, 'win'); ok('revanche: não cura, não repete o prêmio, paga menos', f1.colis.beaten && !r2.colis.first && !r2.colis.prize && s0.hero.bag.filter(x => x === 'ml_selo').length === 1 && f1.quickGold < f0.quickGold);
     const g0 = s0.hero.gold, f2 = G.colisFight(s0, 1), r3 = G.applyFightResult(s0, mkB(s0, f2), f2, 'lose'); ok('perder não custa ouro nem abre o próximo', s0.hero.gold >= g0 && !r3.colis.first && G.colisWon(s0.hero) === 1); }
-  { const s = mk({ in: 1, n: 3 }), f = G.colisFight(s, 3), r = G.applyFightResult(s, mkB(s, f), f, 'win'); ok('o quarto fecha a lista', r.colis.all && !r.colis.next && G.colisWon(s.hero) === 4 && r.colis.prize === 'ml_chifres'); }
+  { const s = mk({ in: 1, n: 3 }), f = G.colisFight(s, 3), r = G.applyFightResult(s, mkB(s, f), f, 'win'); ok('o quarto fecha a lista e acorda o líder', r.colis.all && r.colis.next === 'MARLENIOLTZ I' && G.colisWon(s.hero) === 4 && r.colis.prize === 'ml_chifres'); }
   // os truques, dentro da luta
   const st = mk({ in: 1, n: 4 }), foe = i => mkB(st, G.colisFoe(st, i));
   { const B = foe(0), ask = (id, round) => { B.round = round; return G.ITEM_RULES.ml_ii.onTakeHit({ B, f: B.e, a: B.p, o: { skill: { id } }, dmg: 100 }); }; const r = [ask('strike', 1), ask('bash', 2), ask('strike', 3), ask('kick', 4), ask('bash', 5), ask('strike', 6)]; ok('MARLENIO II: repetir um dos dois últimos faz 30%; com três golpes, não', r.join() === [100, 100, 30, 100, 100, 100].join(), r); }
@@ -3709,10 +3758,54 @@ section('A cidade do Céu: portão, sino, Coliseu e Marlene (docs/CEU.md)', () =
   // Marlene Abener
   const m = mk({ in: 1 }); m.hero.mats.lagrima = 8; m.hero.gold = 5300; const shop = G.skyShop(m); ok('Marlene: quatro peças, cada uma com regra', shop.length === 4 && shop.every(x => G.ITEM_RULES[D.item(x.id).rule] && D.item(x.id).excl)); const by = G.skyBuy(m, 'ml_sandalias');
   ok('comprar cobra ouro e Lágrimas, uma vez', by.ok && m.hero.gold === 100 && m.hero.mats.lagrima === 2 && m.hero.bag.includes('ml_sandalias') && !G.skyBuy(m, 'ml_sandalias').ok); ok('sem dinheiro, não', !G.skyBuy(m, 'ml_anel').ok && m.hero.gold === 100);
-  ok('nada do Céu aparece nas lojas de baixo nem cai de rival comum', Object.keys(D.items).filter(id => id.startsWith('ml_')).length === 8 && Object.keys(D.items).filter(id => id.startsWith('ml_')).every(id => D.items[id].excl && !D.items[id].sell));
+  ok('nada do Céu aparece nas lojas de baixo nem cai de rival comum', Object.keys(D.items).filter(id => id.startsWith('ml_')).length === 9 && Object.keys(D.items).filter(id => id.startsWith('ml_')).every(id => D.items[id].excl && !D.items[id].sell));
   // save
   const sv = mk({ in: 1, n: 3 }); sv.hero.bag.push('ml_selo'); sv.world.heaven = { day: 3, res: { 0: 's' }, t: 2 }; const bk = G.sanitize(JSON.parse(JSON.stringify(sv))); ok('save: aceito, quem aceitou, Coliseu e a volta do sino', G.graced(bk.hero) && bk.hero.grace.who.length === 5 && G.colisWon(bk.hero) === 3 && bk.world.heaven.t === 2 && bk.hero.bag.includes('ml_selo'));
-  const bd = mk(); bd.hero.grace = { s: 'rei', who: 7 }; bd.hero.colis = { n: 99 }; const bz = G.sanitize(JSON.parse(JSON.stringify(bd))); ok('save mexido: lixo vira nada, número volta ao limite', !G.graceOf(bz.hero) && G.colisWon(bz.hero) === 4);
+  const bd = mk(); bd.hero.grace = { s: 'rei', who: 7 }; bd.hero.colis = { n: 99 }; const bz = G.sanitize(JSON.parse(JSON.stringify(bd))); ok('save mexido: lixo vira nada, número volta ao limite', !G.graceOf(bz.hero) && G.colisWon(bz.hero) === 5);
+});
+
+section('MARLENIOLTZ I: as armas dos quatro, movidas pela mente (src/game/ltz.js)', () => {
+  const Q = G.COLIS, L = G.LTZ, W = L.ORDER, mk = (n = 4, lv = 50) => { const st = G.newHero({ name: 'C', origin: 'humano', styleId: 'danca', alloc: { for: 2, agi: 2, int: 0, def: 2, pre: 1, sor: 1 }, seed: 9 }), h = st.hero; h.level = lv; h.attrs = G.statsFromProfile({ for: 3, agi: 3, int: 0, def: 3, pre: 3, sor: 1 }, lv, 'humano');
+    h.equipment.weapon = 'w_sword_4'; h.grace = { s: 'in', who: [] }; h.colis = { n }; return st; };
+  const mkB = (st, seed = 5) => { const def = G.colisFoe(st, 4), B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(def), seed, foeDef: def }); B.out = []; C.begin(B); B.out = []; return B; };
+  const rule = G.ITEM_RULES.ml_ltz, start = B => { B.out = []; rule.onTurn({ B, f: B.e, t: B.p }); return B.out; }, end = B => { B.out = []; rule.onEnd({ B, f: B.e, t: B.p }); return B.out; };
+  const arm = (B, ids, cell = B.p.pos) => { B.blades.aims = ids.map(id => ({ id, cell })); for (const id of ids) { B.blades.list[id].state = 'aim'; B.blades.seen[id] = 1; } };
+  ok('só desce para quem venceu os quatro', !G.colisWhy(mk(3), 4).ok && G.colisWhy(mk(4), 4).ok && G.colisFight(mk(3), 4) === null);
+  { const c = Q.CAST.ltz, [x, y, z] = [1, 3, 5].map(i => parseInt(c.look.skin.slice(i, i + 2), 16)); ok('verde, loiro, de focinho, e não é anão', y > x && y > z && c.look.snout && c.origin !== 'anao' && c.look.hair === '#ffe27a'); }
+  ok('ele não segura arma nenhuma', !G.colisFoe(mk(), 4).weapon && !G.colisFoe(mk(), 4).offhand); ok('é Boss na inteligência', G.mindOf(G.colisFoe(mk(), 4)) === 'boss');
+  ok('as quatro armas são as dos quatro, uma de cada', W.length === 4 && W.map(id => D.blades[id].own).join() === Q.ORDER.join() && W.every((id, i) => Q.CAST[Q.ORDER[i]].weapon === D.blades[id].cls), W.map(id => D.blades[id].own + ':' + D.blades[id].cls));
+  // cada arma, uma resposta: a certa livra, as outras não
+  const ask = (id, set) => { const B = mkB(mk()); B.p.pos = 3; B.e.pos = 7; if (set) set(B); arm(B, [id]); return G.bladesAnswer(B); };
+  ok('Espada: guardar', ask('espada').join() === 'guard'); ok('Arco: sair da casa', ask('arco').join() === 'advance,retreat', ask('arco')); ok('Martelo: duas casas para qualquer lado', ask('martelo').join() === 'advance,retreat');
+  ok('Martelo: colado nele, só para trás', ask('martelo', B => { B.p.pos = 5; B.e.pos = 6; }).join() === 'retreat'); ok('Machado: só chegar perto', ask('machado').join() === 'advance');
+  const land = (id, act, seed = 5) => { const B = mkB(mk(), seed); B.p.pos = 3; B.e.pos = 7; arm(B, [id]); if (act === 'guard') B.p.guard = true; if (act === 'advance') B.p.pos = 5; if (act === 'retreat') B.p.pos = 1; const hp = B.p.hp, m = B.blades.mind; start(B); return { d: hp - B.p.hp, B, m: m - B.blades.mind }; };
+  for (const [id, act] of [['arco', 'advance'], ['arco', 'retreat'], ['martelo', 'retreat'], ['machado', 'advance']]) { const x = land(id, act); ok(`${D.blades[id].name}: ${act} não leva nada e gasta a Concentração`, x.d === 0 && x.m > 0, [x.d, x.m]); }
+  { let g2 = 0, open = 0; for (let i = 1; i < 30; i++) { g2 += land('espada', 'guard', i).d; open += land('espada', 'stay', i).d; } ok('Espada: guardada só raspa (menos de um terço)', open > 0 && g2 < open * 0.34, [g2, open]); }
+  { let through = 0; for (let i = 1; i < 20; i++) through += land('arco', 'guard', i).d > 0 ? 1 : 0; ok('Arco: a guarda não segura a flecha', through === 19, through); }
+  { const x = land('martelo', 'stay'); ok('Martelo: acerta e atordoa', x.d > 0 && !!x.B.p.status.stun); const y = land('machado', 'stay'); ok('Machado: dois cortes, sangra, e ele bebe', y.d > 0 && !!y.B.p.status.bleed); }
+  // nunca é impossível: em lutas de verdade, todo aviso tem saída, e o turno depois da queda é livre
+  { let bad = 0, n = 0, pairs = 0, both = 0, order = null, free = 0, strikes = 0; const kinds = new Set();
+    for (let s = 1; s <= 24; s++) { const st = mk(4, 40 + s), B = mkB(st, s * 17), first = []; B.p.hp = B.p.d.hpMax = 60000; let t = 0, seen = null; B.waiting = false; B.turnStarted = false; C.advance(B);
+      while (!B.over && t++ < 90) { const T = B.blades, now = T.aims; if (now.length && now !== seen) { seen = now; n++; const an = G.bladesAnswer(B); if (!an.length || an.includes('stay')) bad++; if (T.aims.length > 1) { pairs++; kinds.add(T.aims.map(a => a.id).join('+')); } for (const a of T.aims) if (!first.includes(a.id)) first.push(a.id); }
+        const an = G.bladesAnswer(B).filter(x => C.options(B, B.p).some(o => o.type === x && o.ok)), had = T.aims.length > 0, before = T.stage; const out = C.step(B, an.length ? { type: an[t % an.length], id: an[t % an.length] } : { type: 'guard', id: 'guard' }) || [];
+        if (had && before === 1 && B.blades.stage === 1 && B.blades.broken <= 0 && B.blades.aims !== now) { strikes++; if (!B.blades.aims.length) free++; }
+        if (T.stage === 1 && t === 40) B.e.hp = Math.round(B.e.d.hpMax * 0.55); }
+      if (first.slice(0, 4).sort().join() === W.slice().sort().join()) both++; }
+    ok('todo aviso tem uma saída, e ficar parado nunca é ela', n > 300 && bad === 0, [n, bad]); ok('na segunda metade vêm duas de uma vez', pairs > 60 && kinds.size >= 3, [pairs, [...kinds]]); ok('as quatro primeiras apresentam uma arma cada', both === 24, both); ok('depois da queda, um turno sem arma apontada', strikes > 40 && free === strikes, [free, strikes]); }
+  // a Concentração: no zero cai tudo; pisar devolve ao dono; atordoar derruba na hora
+  { const B = mkB(mk()); B.p.pos = 2; B.e.pos = 6; B.blades.mind = 5; rule.onHurt({ B, f: B.e, a: B.p, dmg: 10 }); const T = B.blades, down = W.filter(id => T.list[id].state === 'down'); ok('no zero as quatro caem em casas livres, e ele fica Exposto', down.length === 4 && new Set(down.map(id => T.list[id].cell)).size === 4 && down.every(id => ![B.p.pos, B.e.pos].includes(T.list[id].cell)) && !!B.e.status.exposed);
+    ok('sem as armas, ele leva mais dano', rule.onTakeHit({ B, f: B.e, a: B.p, o: {}, dmg: 100 }) === Math.round(100 * (1 + L.BARE))); ok('caído, não aponta nada', end(B).length === 0 && !T.aims.length);
+    const c0 = T.list.martelo.cell; B.out = []; C.moveBy(B, B.p, c0 > B.p.pos ? 1 : -1, 'advance'); let g2 = 0; while (T.list.martelo.state === 'down' && g2++ < 9 && B.p.pos !== c0) { const before = B.p.pos; if (c0 > before) C.moveBy(B, B.p, 1, 'advance'); else C.moveBy(B, B.p, -1, 'retreat'); if (B.p.pos === before) { B.p.pos = c0; G.bladesStep(B, B.p, c0); } }
+    ok('pisar na arma a devolve ao dono', T.list.martelo.state === 'out' && B.out.some(e => e.t === 'blade' && e.what === 'take' && e.id === 'martelo' && e.own === 'm5')); start(B); B.round++; start(B); ok('ele se levanta com as outras três', T.broken === 0 && T.mind === L.MIND && W.filter(id => T.list[id].state === 'float').length + W.filter(id => T.list[id].state === 'out').length === 4 && T.list.martelo.state === 'out');
+    B.round = T.list.martelo.back; start(B); ok('e a devolvida volta depois de um tempo', T.list.martelo.state === 'float'); }
+  { const B = mkB(mk()); arm(B, ['martelo']); B.addStatus(B.e, 'stun', 1, { src: B.p }); const hp = B.p.hp; start(B); ok('atordoar derruba as armas antes do golpe', B.p.hp === hp && W.every(id => B.blades.list[id].state === 'down')); }
+  { const B = mkB(mk()), hit = () => rule.onTakeHit({ B, f: B.e, a: B.p, o: {}, dmg: 100 }); const r1 = hit(), r2 = hit(); B.round += L.SHIELD_CD; ok('o Escudo do II apara um golpe e leva três rodadas para voltar', r1 === 50 && r2 === 100 && hit() === 50); }
+  // a volta da morte: uma vez
+  { const B = mkB(mk()), e = B.e; B.turnOf = 'p'; B.dealDamage(B.p, e, 9e6, { src: 'teste' }); e.hp = Math.min(e.hp, 5); B.blades.shield = 99; for (let i = 0; i < 6 && !B.blades.again; i++) { e.hp = 5; B.dealDamage(B.p, e, 9e6, { src: 'teste' }); } const up = e.hp / e.d.hpMax; e.hp = 5; for (let i = 0; i < 6 && e.hp > 0; i++) B.dealDamage(B.p, e, 9e6, { src: 'teste' }); ok('ele cai, volta da morte uma vez, e só uma', B.blades.again && up > 0.25 && up < 0.4 && e.hp <= 0, [up, e.hp]); }
+  { const B = mkB(mk()); let same = 0; for (let i = 0; i < 40; i++) { const m = B.blades.mind, o = B.out.length; G.AI.choose(B, B.e); if (B.blades.mind === m && B.out.length === o) same++; } ok('escolher não mexe na luta (o jogador com Olhos da Vigília vê o plano antes)', same === 40, same); }
+  // o prêmio
+  { const st = mk(), B0 = mkB(st), f = G.colisFight(st, 4), rw = (B0.over = true, B0.result = 'win', G.applyFightResult(st, B0, f, 'win')); ok('vencer: o quinto nome e a Mente do Primeiro', rw.colis.first && rw.colis.lead && rw.colis.prize === 'ml_mente' && !rw.colis.next && G.colisWon(st.hero) === 5 && st.hero.bag.includes('ml_mente'));
+    st.hero.equipment.charm = 'ml_mente'; st.hero.equipment.alt = 'w_bow_4'; const B = mkB(st); let n = 0; const M = G.ITEM_RULES.mente; for (let i = 0; i < 9; i++) { B.out = []; M.onTurn({ B, f: B.p, t: B.e }); if (B.out.some(e => e.t === 'blade' && e.what === 'ally' && e.weapon === 'w_bow_4')) n++; } ok('a Mente do Primeiro: a sua outra arma ataca sozinha a cada três turnos', n === 3 && B.e.hp < B.e.d.hpMax, n); }
 });
 
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);

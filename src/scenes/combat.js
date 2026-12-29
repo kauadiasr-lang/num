@@ -156,6 +156,8 @@
       if (pots) pots.dataset.tip = potsTip(side, pn);
       const name = el('div', { class: 'plate__name' }, f.name, el('small', null, 'Nv ' + f.level), fat, pots);
       const hp = UI.bar(side === 'p' ? 'hp' : 'foe', { cls: 'bar--lg' }); const parts = [name, hp];
+      // a inteligência e o estilo dele (src/ui/mind.js): o que esperar da cabeça de quem está do outro lado
+      if (side === 'e' && f.mind && AoB.Panels.mindChip) parts.push(el('div', { class: 'cb-read' }, AoB.Panels.buildChip(P.foe, true), AoB.Panels.mindChip(Object.assign({}, P.foe, { mind: f.mind }), true)));
       let mp = null, res = null, resLabel = null;
       if (side === 'p') { mp = UI.bar('mp', { cls: 'bar--sm' }); parts.push(mp); }
       if (st) { res = UI.bar('res', { cls: 'bar--sm' }); resLabel = el('span', { class: 'cb-reslabel' }, st.res.name); const wrap = el('div', { class: 'cb-res' }, resLabel, res); parts.push(wrap); }
@@ -228,9 +230,9 @@
     function setTelegraph(on, ev) {
       const t = hud.tel; if (!on) { t.hidden = true; tele = null; return; }
       const sk = D.skills[ev.skill]; tele = { skill: ev.skill, range: sk.range, at: time };
-      t.classList.toggle('is-snuff', !!sk.snuff);
+      t.classList.toggle('is-snuff', !!sk.snuff); t.classList.toggle('is-held', !!ev.held);
       t.hidden = false; t.innerHTML = ''; t.classList.remove('is-in'); void t.offsetWidth; t.classList.add('is-in');
-      t.insertAdjacentHTML('beforeend', AoB.Icons.svg('bolt', 20)); t.append(el('div', { class: 'cb-tell__t' }, el('b', null, `${foe.name} prepara ${sk.name}`), el('span', null, `${ev.tell || sk.tell} · ${sk.snuff ? 'Guarde (↓) ou atordoe' : 'Guarde (↓), saia do alcance ou atordoe'}`)));
+      t.insertAdjacentHTML('beforeend', AoB.Icons.svg('bolt', 20)); t.append(el('div', { class: 'cb-tell__t' }, el('b', null, ev.held ? `${foe.name} segura ${sk.name}` : `${foe.name} prepara ${sk.name}`), el('span', null, `${ev.held ? 'Esperou você, e o golpe continua armado' : ev.tell || sk.tell} · ${sk.snuff ? 'Guarde (↓) ou atordoe' : 'Guarde (↓), saia do alcance ou atordoe'}`)));
     }
 
     // ---------- barra de ações ----------
@@ -302,6 +304,13 @@
         const a = b._o.action; if (a.type === 'items' || a.type === 'yield') continue;
         const op = opts.find(o => o.type === a.type && (a.type !== 'skill' || o.id === a.id)); b._op = op; const ok = op && op.ok;
         b.setAttribute('aria-disabled', ok ? 'false' : 'true'); b.dataset.why = ok ? '' : ((op && op.why) || 'Indisponível agora');
+        // golpe decorado (src/game/mind.js): o olho no botão ANTES de gastar o turno
+        if (a.type === 'strike' || a.type === 'skill' || a.type === 'throw') {
+          const rd = Game.mindReads ? Game.mindReads(B, a) : 0, had = b.classList.contains('is-read');
+          if (rd && !had) { b.insertAdjacentHTML('beforeend', `<span class="act__eye">${AoB.Icons.svg('eye', 15)}</span>`); if (AoB.Tips) AoB.Tips.first('combat_read'); }
+          else if (!rd && had) { const y = b.querySelector('.act__eye'); if (y) y.remove(); }
+          if (!!rd !== had) { b.classList.toggle('is-read', !!rd); b.dataset.tip = (b._o.tip || '') + (rd ? `<br><b>Decorado:</b> ele tem +${rd} de esquiva contra este golpe. Use outro por uns turnos.` : ''); }
+        }
         if (a.type === 'throw') {         // a contagem mora no botão (no celular, num número no canto): sem legenda brigando com "Age de novo!"
           const sub = b.querySelector('.act__s'); if (sub) sub.textContent = throwSub();
           let n = b.querySelector('.act__n'); if (!n) { n = el('b', { class: 'act__n' }); b.append(n); }
@@ -668,7 +677,9 @@
         }
         case 'telegraph': {
           puppetOf(side === 'p' ? 'e' : 'p').dread = true;      // quem vai levar o golpe pesado faz cara de medo enquanto ele carrega
-          if (side === 'e' || true) { p.setState('charge'); setTelegraph(true, ev); AoB.Audio.play('telegraph', { vol: 1 }); fx.ring(headOf(side).x, headOf(side).y + 20, { r1: 90, color: '#ff6a4a', life: 0.5, width: 4 }); fx.flash('#ff4a2a', 0.14, 160); AoB.Engine.shake(0.18); wait = 0.55; if (ev.second) UI.caption('Segundo golpe a caminho!'); } break;
+          if (side === 'e' || true) { p.setState('charge'); setTelegraph(true, ev); AoB.Audio.play('telegraph', { vol: 1 }); fx.ring(headOf(side).x, headOf(side).y + 20, { r1: 90, color: '#ff6a4a', life: 0.5, width: 4 }); fx.flash('#ff4a2a', 0.14, 160); AoB.Engine.shake(0.18); wait = 0.55; if (ev.second) UI.caption('Segundo golpe a caminho!');
+            // segurou o pesado: ele percebeu a sua guarda. Sem susto novo (o golpe é o mesmo), só o aviso de que mudou o tempo
+            if (ev.held) { fx.text(headOf(side).x, headOf(side).y - 40, 'Segurou o golpe!', { color: '#ffd36b', size: 21 }); AoB.Audio.play('whiff', { vol: 0.5, rate: 0.7 }); if (AoB.Tips) AoB.Tips.first('combat_held'); } } break;
         }
         case 'release': { setTelegraph(false); puppetOf(side === 'p' ? 'e' : 'p').dread = false; if (p.state === 'charge') p.setState('idle'); wait = 0.04; break; }
         case 'charge_broken': { setTelegraph(false); puppetOf(side === 'p' ? 'e' : 'p').dread = false; p.setState('stun'); fx.text(headOf(side).x, headOf(side).y, 'Interrompido!', { color: '#ffe08a', size: 28 }); AoB.Audio.play('stun'); AoB.Engine.shake(0.3); wait = 0.4; break; }
@@ -864,6 +875,17 @@
       ru_espinheiro(ev) {    // quem avançou pisou em espinhos: galhos verdes rasgam do chão sob os pés dele
         const p = puppetOf(ev.dst), x = p.anchor('feet', 1).x; for (const dx of [-26, 0, 26]) fx.slash(x + dx, L.gy + 6, x + dx * 0.5, L.gy - 56, { color: '#5f8a3a', life: 0.3, width: 6, bend: 0.3 });
         fx.dust(x, L.gy, 7, 'rgba(95,138,58,.5)'); say(ev.dst, 'Espinhos', '#9be07a', 52); AoB.Audio.play('trap_trigger', { vol: 0.55, rate: 1.25 }); wait = Math.max(wait, 0.25);
+      },
+    });
+    // inteligência do rival (src/game/mind.js)
+    Object.assign(LIN_FX, {
+      revide(ev) {           // o golpe que ele segurou volta: o aço raspa no escudo dele e o corte sai mais largo
+        const c = chestOf(ev.side), t = chestOf(ev.dst), f = puppetOf(ev.side).facing; fx.ring(c.x + f * 26, c.y, { r0: 10, r1: 58, color: '#ffd36b', life: 0.24, width: 4 });
+        fx.slash(t.x - f * 74, t.y - 46, t.x + f * 40, t.y + 34, { color: '#ffd36b', life: 0.28, width: 8, bend: 0.35 }); say(ev.side, 'Revide!', '#ffd36b'); AoB.Audio.play('clash', { vol: 0.55, rate: 1.2 }); wait = Math.max(wait, 0.2);
+      },
+      decorou(ev) {          // leu o golpe repetido: o olhar fecha em cima de quem bateu
+        const h = headOf(ev.side), c = chestOf(ev.side === 'e' ? 'p' : 'e'), sk = D.skills[ev.skill]; fx.ring(c.x, c.y, { r0: 84, r1: 20, color: '#8fd0ff', life: 0.36, width: 3 }); fx.glow(h.x, h.y + 6, { r: 34, life: 0.4, color: '143,208,255' });
+        say(ev.side, sk ? `Já conheço ${sk.name}!` : 'Já conheço esse golpe!', '#bfe4ff', 34); AoB.Audio.play('mirror_chime', { vol: 0.35, rate: 0.8 }); wait = Math.max(wait, 0.45);
       },
     });
     // encontros da viagem (src/game/encounters.js)
@@ -1168,6 +1190,7 @@
         T.first('combat_range');
         if (B.e.charging && !(D.skills[B.e.charging.skill] || {}).snuff) T.first('combat_telegraph');
         if (B.e.status && B.e.status.exposed) T.first('combat_exposed');
+        if (B.e.status && B.e.status.revide) T.first('combat_revide');
         // arma secundária (#116): a dica de trocar só quando a troca está valendo; sem munição e desarmado, na hora
         { const sw = C().options(B, B.p).find(o => o.type === 'swap');
           if (B.p.disarmed) T.first('combat_disarmed'); else if (B.p.dry) T.first('combat_dry'); else if (sw && sw.ok && B.round >= 1) T.first('combat_swap'); }

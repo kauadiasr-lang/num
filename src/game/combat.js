@@ -239,14 +239,15 @@
   function moveBy(B, f, steps, kind) {
     // steps > 0: aproximar; < 0: afastar. Para ao encostar no oponente, na parede ou numa armadilha inimiga.
     const pin = pinOf(f); if (pin) { emit(B, { t: 'text', side: f.side, text: pin.name, icon: pin.icon }); return 0; }
-    const o = other(B, f), dir = steps > 0 ? dirTo(B, f) : -dirTo(B, f), n = Math.abs(steps), from = f.pos; let triggered = null;
+    const o = other(B, f), dir = steps > 0 ? dirTo(B, f) : -dirTo(B, f), n = Math.abs(steps), from = f.pos; let triggered = null, over = null;
     for (let i = 0; i < n; i++) {
       const nx = f.pos + dir; if (nx < 0 || nx > LANE - 1 || nx === o.pos) break;
-      f.pos = nx;
+      f.pos = nx; if (B.blades && Game.bladesStep) (over || (over = [])).push(nx);
       const ti = has(f, 'voo') ? -1 : B.traps.findIndex(t => t.cell === nx && t.owner !== f.side);      // quem voa não pisa em armadilha
       if (ti >= 0) { triggered = B.traps.splice(ti, 1)[0]; break; }
     }
     if (f.pos !== from) { emit(B, { t: 'move', side: f.side, from, to: f.pos, kind }); f.flags.moves = (f.flags.moves || 0) + 1; if (steps < 0) f.flags.backs = (f.flags.backs || 0) + 1; }   // backs: o voto "Sem recuar" (src/game/sublineages.js)
+    if (over) for (const c of over) Game.bladesStep(B, f, c);          // depois do 'move': a arma sai do chão quando você chega nela
     if (triggered) triggerTrap(B, f, triggered);
     return Math.abs(f.pos - from);
   }
@@ -307,6 +308,7 @@
   function dodgeOf(B, d) {
     let v = d.d.dodge; const P = d.d.pass;
     if (d.style === 'danca') v += d.res * (4 + (P.flowDodge || 0) * 100);
+    if (d.flags.wary) v += d.flags.wary;               // decorou este golpe (src/game/mind.js): quem repete demais erra mais
     if (has(d, 'slow')) v -= 12; if (d.flags.held) v += 6; if (has(d, 'stun') || has(d, 'rendido')) v = -100;
     return v;
   }
@@ -362,6 +364,8 @@
     if (weaponHit && a.flags.momentumNow) { bon += A.m.charge; a.flags.momentumNow = false; emit(B, { t: 'ench', id: 'impulso', side: a.side }); }
     if (weaponHit && a.flags.oath) { bon += A.m.oath * a.flags.oath; a.flags.oath = 0; emit(B, { t: 'ench', id: 'juramento', side: a.side, n: 0 }); }
     if (o.heavy && d.d.m.heavyTakenMul) bon += d.d.m.heavyTakenMul;                 // Ancorado: pé firme contra o golpe avisado
+    // Revide (src/game/mind.js): quem guardou na hora certa devolve no próximo golpe (uma vez)
+    if (has(a, 'revide') && !o.free && !o.trap && !o.minion && !o.i) { bon += a.status.revide.power || 0; removeStatus(B, a, 'revide'); emit(B, { t: 'ench', id: 'revide', side: a.side, dst: d.side }); }
     if (breach) { bon += A.m.breach; emit(B, { t: 'ench', id: 'brecha', side: a.side, dst: d.side }); }
     // Véu (Sombras): o golpe que sai da sombra é uma emboscada (crítico que passa pela guarda) e deixa o alvo Apavorado
     if (has(a, 'veil')) { a.flags.unveil = true; a.flags.sureCrit = true; a.flags.veilStrike = true; }
@@ -405,7 +409,7 @@
     if (d.style === 'muralha') dmg *= (1 - 0.04 * d.res);
     if (B.assist && d.side === 'p') dmg *= 0.8;
     dmg = Math.max(1, Math.round(dmg * a.dmgMul));
-    if (guarded) d.stored = Math.min(d.d.hpMax * 0.6, d.stored + blockedAmt);
+    if (guarded) { d.stored = Math.min(d.d.hpMax * 0.6, d.stored + blockedAmt); if (d.mind && Game.mindBlocked && !o.noReact) Game.mindBlocked(B, d); }
     // o Súdito Erguido fica na frente do Rei (src/game/king.js): o golpe de perto bate nele; arremesso, bomba, feitiço e o que vem
     // de 3 casas ou mais (flecha) passam por cima. O súdito não guarda estado nenhum: o resto do golpe (Praga, sangue...) se perde
     if (shielded(B, a, d, sk, o)) {
@@ -457,6 +461,30 @@
       if (guarded && !o.noReact && !B.over && d.d.pass.counterBlock && B.rng.chance(d.d.pass.counterBlock) && inRangeOf(B, d, weaponRange(d))) freeStrike(B, d, a, 0.6, 'resposta');
     }
     return { hit: true, dmg, crit, guarded };
+  }
+  /** Quanto este golpe deve tirar, em média (sem sortear nada nem mexer na luta): é a conta que os inimigos espertos fazem antes de
+   *  escolher (src/game/mind.js). Segue resolveHit passo a passo; as regras das peças ficam de fora (várias mudam a luta ao serem
+   *  chamadas). o: { dist, guard, atk }. → { hit (0..1), per (um golpe que acerta), total (média da técnica inteira) } */
+  function estimate(B, a, d, sk, o = {}) {
+    const A = a.d, P = A.pass, dd = o.dist === undefined ? dist(B) : o.dist, weapon = sk.id === 'strike' || sk.range === 'weapon', close = weapon && dd < weaponRange(a)[0];
+    let hit;
+    if (sk.sure || a.flags.sure || (has(d, 'stun') && dodgeOf(B, d) < 0)) hit = 1;
+    else if (has(d, 'evade') && !litBy(d, a)) hit = 0;
+    else { hit = clamp(A.acc + (sk.accBonus || 0) - (B.assist && a.side === 'e' ? 6 : 0) - (close ? 10 : 0) - (has(a, 'blind') ? 35 : 0) - dodgeOf(B, d), 25, 99) / 100; if (has(d, 'veil') && !litBy(d, a)) hit *= 0.5; }
+    if (has(d, 'mirror') && !litBy(d, a)) hit /= d.status.mirror.stacks + 1;
+    const magic = sk.stat === 'int' || sk.kind === 'cast';
+    let dmg = (magic ? A.spellBase * (1 + A.m.magicMul) : (o.atk || A.atk)) * sk.mult * (close ? 0.7 : 1), bon = 1;
+    if (has(a, 'fury')) bon += 0.25; if (a.style === 'colosso') bon += a.res * (0.04 + (P.comboDmg || 0)); if (a.style === 'predador' && dd >= 3) bon += a.res * (0.03 + (P.tensionDmg || 0));
+    if (a.origin === 'orc' && a.hp / A.hpMax < 0.5) bon += 0.10; if (has(d, 'marked')) bon += 0.15; if (litBy(d, a)) bon += 0.15; if (has(d, 'exposed')) bon += 0.25;
+    if (has(a, 'fear')) bon -= 0.2; if (has(a, 'sapped')) bon -= 0.15; if (has(a, 'revide')) bon += a.status.revide.power || 0; if (sk.heavy && d.d.m.heavyTakenMul) bon += d.d.m.heavyTakenMul;
+    dmg *= bon;
+    const guard = (o.guard === undefined ? d.guard : o.guard) && !sk.ignoresGuard && !a.flags.sureCrit;
+    if (a.flags.sureCrit) dmg *= 1.6 + A.m.critDmg; else if (!guard) dmg *= 1 + clamp(A.crit + (sk.critBonus || 0), 0, 100) / 100 * (0.6 + A.m.critDmg);
+    const defv = Math.max(0, d.d.def * d.defMul * (has(d, 'weaken') ? 0.75 : 1) * (1 - clamp(A.m.pierce + (sk.pierce || 0), 0, 0.9))), K = Game.armorK(a.level); dmg *= K / (K + defv);
+    dmg = Math.min(dmg * a.dmgMul, d.d.hpMax * HIT_CAP); if (guard) dmg *= 1 - clamp(d.d.guardRed, 0.3, 0.85);
+    if (d.style === 'muralha') dmg *= 1 - 0.04 * d.res;
+    if (has(d, 'barrier') && !o.raw) dmg = Math.max(dmg * 0.35, dmg - d.status.barrier.amount * 0.5);     // a barreira come parte: bater nela ainda vale, mas menos
+    return { hit, per: dmg, total: hit * dmg * (sk.hits || 1) };
   }
   /** Contra-golpe/reação: um golpe grátis que nunca erra e não dispara outras reações. */
   function freeStrike(B, f, t, mult, src) {
@@ -592,6 +620,7 @@
   }
   function endTurn(B, f) {
     if (f.minion && f.minion.hp > 0 && !B.over) { minionBite(B, f); if (B.over) return; }
+    for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onEnd && !B.over) def.onEnd({ B, f, t: other(B, f), rt: r.rt }); }      // fim do turno: MARLENIOLTZ I aponta as armas
     // estados do outro lado que valem "até o fim do próximo turno deste" (Luz da Vida): saem aqui
     { const o = other(B, f); for (const id of Object.keys(o.status)) if (D.statuses[id] && D.statuses[id].untilFoeEnd) removeStatus(B, o, id); }
     B.turnStarted = false; B.turnOf = f.side === 'p' ? 'e' : 'p';
@@ -772,6 +801,7 @@
   }
 
   function perform(B, f, a) {
+    if (f.side === 'p' && Game.mindSee) Game.mindSee(B, a);                // o que o jogador faz: é isto que os inimigos mais espertos aprendem
     B.log.push(f.side + ':' + a.type + (a.id && a.type !== a.id ? ':' + a.id : ''));
     const t = other(B, f);
     // o que a ação anterior deixou carregado vale só para ESTA ação (Impulso depois de avançar, Golpe Preparado depois de segurar)
@@ -870,6 +900,7 @@
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
     B.cast = (f, sk) => { if (!B.over) castSkill(B, f, sk); };          // a Máscara do Espelho lança a técnica copiada
     B.push = (f, n) => { if (!B.over && f.hp > 0 && !f.d.m.noPull) moveBy(B, f, -n, 'push'); };                        // empurra n casas para longe do outro
+    B.hit = (a, d, sk, o) => (B.over || d.hp <= 0 ? null : resolveHit(B, a, d, sk, o || {}));      // um golpe que não sai da mão: as armas que flutuam (src/game/ltz.js)
     B.raiseMinion = (f, frac) => raiseMinion(B, f, frac);              // o Rei da Cova chama os súditos (src/game/king.js)
     B.endFight = r => endFight(B, r);                                   // a chama apagada encerra o rito (src/game/vigil.js)
     B.candles = []; B.addFlame = (f, n) => addFlame(B, f, n);          // Vigília: velas no chão e a Chama
@@ -916,7 +947,7 @@
     const plan = B.intent; B.intent = null;
     if (!plan) return Game.AI.choose(B, f);
     if (options(B, f).some(o => o.type === plan.type && o.id === plan.id && o.ok)) {
-      f.flags.lastGuard = plan.type === 'guard'; if (plan.type === 'skill' && D.skills[plan.id].heavy) f.flags.lastHeavyRound = B.round;
+      Game.AI.mark(B, f, plan);
       return plan;
     }
     const a = Game.AI.choose(B, f); if (a.type !== plan.type || a.id !== plan.id) emit(B, { t: 'text', side: f.side, text: 'Mudou de ideia', icon: 'eye' });
@@ -931,6 +962,8 @@
       if (!B.turnStarted) {
         B.turnStarted = true; const r = startTurn(B, f); if (B.over) break;
         if (r === 'skip') { endTurn(B, f); continue; }
+        // quem já viu a sua resposta segura o golpe pesado mais um turno (src/game/mind.js) em vez de soltá-lo no vazio ou na guarda
+        if (r === 'release' && f.mind && Game.mindHold && Game.mindHold(B, f)) { endTurn(B, f); continue; }
         if (r === 'release') { releaseCharge(B, f); if (B.over) break; afterAction(B, f, true); continue; }
       }
       if (f.side === 'p') { peekFoe(B); B.waiting = true; break; }
@@ -951,5 +984,5 @@
   /** Para bots e testes: joga a ação e deixa o inimigo responder, devolvendo todos os eventos. */
   function step(B, action) { const ev = act(B, action); if (!B.over) ev.push(...advance(B)); return ev; }
 
-  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, swapLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, canRetreat, canAdvance, shoveLegal, checkPhases, MAX_ROUNDS };   // checkPhases: os testes conferem os verbos de fase sem jogar a luta inteira
+  Game.Combat = { create, begin, advance, act, step, options, strikeLegal, skillLegal, throwLegal, swapLegal, isSpell, weaponRange, skillRange, dist, inRangeOf, estimate, moveBy, emit, canRetreat, canAdvance, shoveLegal, checkPhases, MAX_ROUNDS };   // checkPhases: os testes conferem os verbos de fase sem jogar a luta inteira
 })(typeof window !== 'undefined' ? window : globalThis);

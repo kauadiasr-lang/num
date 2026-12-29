@@ -43,9 +43,17 @@ function inReach(B, f, range) { const d = C.dist(B); return d >= range[0] && d <
 // arma secundária (#116): o arco da mão ficou sem flecha e há outra nas costas — trocar (a tela grita "Sem flechas!"; até o descuidado vê)
 function wantSwap(B, p, opts) { const sw = opts.find(o => o.type === 'swap' && o.ok); return !!sw && (sw.pickup || (p.dry && p.ammo && p.ammo.a !== 0 && !B.e.charging)); }   // as costas vazias também: trocar porrete por porrete só perde turno
 
+// MARLENIOLTZ I (src/game/ltz.js): as armas avisam um turno antes, e a tela diz o que fazer. O hábil quase sempre obedece, o médio
+// às vezes, o descuidado nunca lê. Entre duas saídas, cada um escolhe a que deixa a própria arma no alcance.
+function bladeMove(B, p, ok, care) {
+  if (!Game.bladesAnswer) return null; const go = Game.bladesAnswer(B).filter(t => ok(t)); if (!go.length || !B.rng.chance(care)) return null;
+  const d = C.dist(B), W = p.d.range, after = { advance: Math.max(1, d - p.d.moveAdv), retreat: d + Math.min(p.d.moveRet, p.pos), guard: d }, miss = t => { const x = after[t]; return x < W[0] ? W[0] - x : x > W[1] ? x - W[1] : 0; };
+  go.sort((a, b) => miss(a) - miss(b)); return { type: go[0], id: go[0] };
+}
 function chooseSkilled(B) {
   const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok);
   const d = C.dist(B), W = p.d.range;
+  const bl = bladeMove(B, p, ok, 0.93); if (bl) return bl;
   // 1) golpe pesado a caminho: sair do alcance (grátis) ou guardar; o jogador hábil nunca troca golpe com carga de graça
   if (e.charging) {
     const sk = D.skills[e.charging.skill], r = C.skillRange(e, sk);
@@ -63,6 +71,17 @@ function chooseSkilled(B) {
   if (hpr(p) < ((p.status.burn || p.status.bleed) ? 0.5 : 0.38)) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; if (ok('skill', 'mend')) return { type: 'skill', id: 'mend' }; }
   if (p.status.bleed && p.bag.antidote > 0 && hpr(p) < 0.6 && ok('item', 'antidote')) return { type: 'item', id: 'antidote' };
   if (wantSwap(B, p, opts)) return { type: 'swap', id: 'swap' };
+  // 2b) a guarda de quem tem Revide (Inteligente para cima, src/game/mind.js): o hábil não bate nela. Passa por baixo (Finta e o que
+  // ignora guarda), aproveita o turno livre para beber, ou se guarda; e guarda também o golpe que vem com o Revide pronto
+  const minded = e.mind && Game.MIND[e.mind].revide;
+  if (minded && e.guard) {
+    const by = opts.find(o => o.type === 'skill' && o.ok && D.skills[o.id].ignoresGuard && ['attack', 'cast'].includes(D.skills[o.id].kind)); if (by) return { type: 'skill', id: by.id };
+    if (hpr(p) < 0.55) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; }
+    for (const id of ['warcry', 'arcane_shield', 'set_trap']) if (ok('skill', id)) return { type: 'skill', id };
+    if (!p.flags.botG && B.rng.chance(0.75)) { p.flags.botG = true; return d <= e.d.range[1] + 1 ? { type: 'guard', id: 'guard' } : { type: 'hold', id: 'hold' }; }        // nunca dois turnos seguidos: os dois de guarda era luta parada
+  }
+  if (minded && e.status.revide && !p.flags.botG && d <= e.d.range[1] && B.rng.chance(0.6)) { p.flags.botG = true; return { type: 'guard', id: 'guard' }; }
+  const rested = p.flags.botG; p.flags.botG = false;
   // 3) assinatura do estilo
   const S = D.styles[p.style];
   if (S) {
@@ -71,8 +90,8 @@ function chooseSkilled(B) {
     if (sig && p.res >= need) return { type: 'skill', id: S.signature };
   }
   // 4) estilos que constroem recurso com uma ação específica
-  if (p.style === 'muralha' && p.res < 4 && d <= e.d.range[1] + 1 && !e.charging && C.strikeLegal(B, p).ok && p.hp > p.d.hpMax * 0.4 && B.rng.chance(0.4)) return { type: 'guard', id: 'guard' };
-  if (p.style === 'predador' && ok('skill', 'set_trap') && !B.traps.some(t => t.side === 'p') && d >= 3 && d <= 6) return { type: 'skill', id: 'set_trap' };      // armadilha antes de o rival fechar a distância
+  if (p.style === 'muralha' && p.res < 4 && !rested && d <= e.d.range[1] + 1 && !e.charging && C.strikeLegal(B, p).ok && p.hp > p.d.hpMax * 0.4 && B.rng.chance(minded ? 0.2 : 0.4)) return { type: 'guard', id: 'guard' };
+  if (p.style === 'predador' && !B.blades && ok('skill', 'set_trap') && !B.traps.some(t => t.side === 'p') && d >= 3 && d <= 6) return { type: 'skill', id: 'set_trap' };      // (MARLENIOLTZ quase não anda: armadilha contra ele é turno perdido) armadilha antes de o rival fechar a distância
   if (p.style === 'predador' && p.res < 3 && d >= 6 && p.hp > p.d.hpMax * 0.5 && ok('hold')) return { type: 'hold', id: 'hold' };
   // 5) posição: precisa de alcance (antes, um arremesso se ele vale a pena)
   if (wantThrow(B, p, opts)) return { type: 'throw', id: 'throw' };
@@ -94,12 +113,19 @@ function chooseSkilled(B) {
   // 6) habilidades de dano: a de maior multiplicador disponível, se o mana permitir
   let best = null, bs = 1.0;
   for (const o of opts) if (o.type === 'skill' && o.ok) { const sk = D.skills[o.id]; if (sk.kind !== 'attack' && sk.kind !== 'cast') continue; if (sk.special) continue; const s = sk.mult * (sk.hits || 1) * (sk.status.length ? 1.15 : 1); if (s > bs && p.mp >= (sk.cost.mp || 0) + 4) { bs = s; best = o; } }
+  // o Gladiador e o Boss decoram (src/game/mind.js): se a tela marca o golpe como decorado, o hábil troca
+  if (Game.mindReads(B, best ? { type: 'skill', id: best.id } : { type: 'strike', id: 'strike' })) {
+    const alt = opts.filter(o => o.ok && !D.skills[o.id]?.special && (o.type === 'strike' || (o.type === 'skill' && ['attack', 'cast'].includes(D.skills[o.id].kind) && (p.mp >= (D.skills[o.id].cost.mp || 0)))) && !Game.mindReads(B, o));
+    if (alt.length) return { type: alt[0].type, id: alt[0].id };
+    if (B.rng.chance(0.6)) return { type: 'guard', id: 'guard' };
+  }
   if (best && B.rng.chance(0.85)) return { type: 'skill', id: best.id };
   if (e.guard && ok('skill', 'feint')) return { type: 'skill', id: 'feint' };
   return { type: 'strike', id: 'strike' };
 }
 function chooseAverage(B) {
   const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
+  const bl = bladeMove(B, p, ok, 0.6); if (bl) return bl;
   if (hpr(p) < 0.25) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; }
   if (e.charging && B.rng.chance(0.5)) return { type: 'guard', id: 'guard' };
   if (wantSwap(B, p, opts) && B.rng.chance(0.7)) return { type: 'swap', id: 'swap' };

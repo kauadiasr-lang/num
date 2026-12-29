@@ -25,7 +25,7 @@
     K().ORDER.forEach((id, i) => {
       const M = K().CAST[id], beaten = i < won, open = i === won, locked = i > won, it = D.item(M.prize), rule = Game.ITEM_RULES[M.rule];
       box.append(el('div', { class: `card sky-foe${open ? ' is-next' : ''}${locked ? ' is-locked' : ''}` }, bust(id, locked),
-        el('div', { class: 'grow' }, el('div', { class: 'item__name' }, M.name), el('div', { class: 'item__meta' }, `${M.title} · ${D.origins[M.origin].name.toLowerCase()}`),
+        el('div', { class: 'grow' }, el('div', { class: 'item__name' }, M.name), el('div', { class: 'item__meta' }, `${M.title} · ${D.origins[M.origin].name.toLowerCase()}`), locked ? null : el('div', { class: 'row foe-read' }, AoB.Panels.mindChip({ colis: { id } })),
           locked ? el('div', { class: 'item__meta' }, `Vença ${K().CAST[K().ORDER[i - 1]].name} primeiro.`) : el('div', { class: 'item__meta sky-foe__rule' }, el('b', null, rule.name + ': '), rule.desc()),
           locked ? null : el('div', { class: 'item__meta sky-foe__prize' }, el('span', { html: I().svg(it.icon, 15) }), ` ${beaten ? 'Prêmio recebido' : 'Prêmio'}: ${it.name}`)),
         el('div', { class: 'order-item__act' }, locked ? UI.chip('lock', 'Fechado') : UI.btn(beaten ? 'Revanche' : 'Lutar', { variant: beaten ? 'ghost' : 'primary', cls: 'btn--sm', icon: 'sword', sfx: 'none', onClick: () => { h.close(); ctx.fight(i); } }))));

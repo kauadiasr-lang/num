@@ -105,7 +105,7 @@
       AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.8 });
       // o texto segue a árvore sorteada dele (src/game/sublineages.js): a Névoa só aparece em quem tem o nó
       const has = id => (d.linNodes || []).includes(id);
-      const ok = await UI.confirm({ title: d.name, icon: 'bat', yes: 'Lutar', no: 'Deixar para lá', extra: AoB.Panels.foeTreeBox ? AoB.Panels.foeTreeBox(d) : null,
+      const ok = await UI.confirm({ title: d.name, icon: 'bat', yes: 'Lutar', no: 'Deixar para lá', extra: AoB.el('div', { class: 'stack' }, AoB.Panels.foeRead(d), AoB.Panels.foeTreeBox ? AoB.Panels.foeTreeBox(d) : null),
         text: `Vampiro, nível ${d.level}. Sede: cada golpe que acerta cura um pouco.${has('sg_1') ? ' Presas: de perto, a mordida cura muito.' : ''}${has('sg_3') ? ' Névoa: com pouca vida, some por 2 turnos.' : ''}${has('sg_5') ? ' Carne da Noite: cura um pouco a cada turno.' : ''} Fraco contra ${weak}. Vencer dá Essência Vampírica.` });
       if (!ok || AoB.Engine.sceneId !== 'plaza') return;
       startFight(d);

@@ -91,7 +91,7 @@
       const d = gd.def, RL = D.caveRules[C.rule], hp = Math.round(Game.hpf(state.hero) * 100);
       AoB.Audio.play(gd.boss ? 'drum_deep' : 'telegraph', { vol: 0.5, rate: gd.boss ? 1 : 0.8 });
       const low = hp < 55 ? ` Você está com ${hp}% da vida e ela não volta entre as salas: uma poção (Bolsa) antes ajuda.` : '';
-      const ok = await UI.confirm({ title: d.name, icon: gd.boss ? 'crown' : 'skull', yes: 'Lutar', no: 'Ainda não',
+      const ok = await UI.confirm({ title: d.name, icon: gd.boss ? 'crown' : 'skull', yes: 'Lutar', no: 'Ainda não', extra: AoB.Panels.foeRead(d),
         text: `${d.title}, nível ${d.level}${gd.boss ? ', o chefe do covil' : ''}. ${RL.name}: ${RL.text}${low}` });
       if (ok && AoB.Engine.sceneId === 'cave') fight(d);
     }

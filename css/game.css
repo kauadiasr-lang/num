@@ -12,6 +12,16 @@ body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { 
 .bar--lg { height: 1.55rem; } .bar--sm { height: 1rem; min-width: 5rem; } .bar--sm .bar__text { font-size: .72rem; line-height: 1; }
 .cb-res { display: flex; align-items: center; gap: .45rem; } .cb-res .bar { flex: 1; } .cb-reslabel { font: 600 .72rem var(--font-title); letter-spacing: .1em; text-transform: uppercase; color: var(--violet); min-width: 4.2rem; }
 .cb-status { display: flex; flex-wrap: wrap; gap: .25rem; min-height: 1.35rem; }
+/* inteligência do rival (src/ui/mind.js): ícone, palavra e cinco traços; o estilo de luta ao lado */
+.foe-read { flex-wrap: wrap; gap: .35rem; margin-top: .3rem; }
+.mind { border-color: color-mix(in srgb, var(--mc) 65%, transparent); color: #f3e8d6; } .mind svg { color: var(--mc); }
+.mind__n { display: inline-flex; gap: 2px; margin-left: .15em; } .mind__n i { width: 4px; height: .62em; border-radius: 1px; background: rgba(255,255,255,.18); } .mind__n i.on { background: var(--mc); }
+.mind-build svg { color: #d9c08a; } .mind-build.is-bad { opacity: .85; border-style: dashed; } .mind-tool { white-space: normal; }
+.cb-read { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .25rem; } .mind--sm { font-size: .74rem; padding: .04rem .45rem; background: rgba(16,12,9,.82); }
+.act__eye { position: absolute; top: -7px; left: -7px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #14324a; border: 2px solid #8fd0ff; color: #d6eeff; animation: eyein .28s var(--ease-pop); }
+@keyframes eyein { from { transform: scale(0); } } .act.is-read { border-color: #8fd0ff; border-style: dashed; }
+.cb-tell.is-held { background: linear-gradient(180deg, rgba(150,100,24,.95), rgba(84,52,14,.95)); border-color: #ffd98a; }
+@media (prefers-reduced-motion: reduce) { .act__eye { animation: none; } }
 /* Chama da Vigília: cinco labaredas (cheia ou apagada: forma e brilho, não só cor) e o plano anunciado do rival */
 .cb-flame { display: flex; align-items: center; gap: .18rem; } .cb-flame__l { font: 600 .72rem var(--font-title); letter-spacing: .1em; text-transform: uppercase; color: #ffd257; min-width: 4.2rem; }
 .cb-flame__p { display: inline-flex; color: rgba(214,190,140,.3); } .cb-flame__p.on { color: #ffd257; filter: drop-shadow(0 0 3px #ff9a2e); } .cb-flame__p.on svg { fill: #ffb13a; }
@@ -977,3 +987,11 @@ body[data-input='touch'] .pz-map { width: min(30rem, calc(100vw - 2 * var(--gutt
 .sky-foe__rule b { color: #ffd98a; } .sky-foe__prize { color: #ffe9b8; } .sky-foe__prize span { vertical-align: -.15em; }
 .sky-foe--lead { border-style: dashed; } .sky-foe--lead .lin-ico { width: 5.4rem; text-align: center; color: #ffd98a; flex: none; }
 @media (max-width: 640px), (max-height: 460px) { .sky-bust, .sky-foe--lead .lin-ico { width: 3.6rem; height: 3.6rem; } .sky-foe { gap: .55rem; padding: .35rem .5rem .35rem .35rem; } .sky-foe .item__meta, .sky-list .order-item .item__meta { font-size: .8rem; line-height: 1.25; } }
+/* A dica desce quando há um aviso de golpe no alto: o aviso é o que decide o turno, nada passa por cima dele. */
+body[data-scene='combat']:has(.cb-tell:not([hidden])) .coach:not(.is-held) { top: 11.2rem; }
+/* Placa do rival: o nível nunca quebra em duas linhas, e o nome comprido encolhe em vez de empurrar a vida para baixo. */
+.cb-plate .plate__name small, .cb-plate .cb-pots { flex: none; white-space: nowrap; }
+@media (max-height: 520px), (max-width: 900px) {
+  body[data-scene='combat']:has(.cb-tell:not([hidden])) .coach:not(.is-held) { top: 43%; }
+  .cb-plate--e .plate__name { font-size: .74rem; line-height: 1.08; gap: .35rem; letter-spacing: .02em; }
+}

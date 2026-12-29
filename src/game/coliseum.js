@@ -12,7 +12,7 @@
  *  - cada um tem UM truque, que se lê em um turno e tem resposta (o prêmio dele é o mesmo truque na mão do herói);
  *  - a primeira luta com cada um começa com a vida cheia: a dificuldade foi medida assim. Revanche não cura, e paga menos;
  *  - GOAT não conta como criatura sombria: o Céu o perdoou, e a arma consagrada não bate mais forte nele;
- *  - MARLENIOLTZ I ainda não luta: o jogador vai escolher como é a batalha. */
+ *  - MARLENIOLTZ I é o quinto (K.LTZ), em arquivo próprio: src/game/ltz.js. Só desce para quem venceu os quatro. */
 (function (g) {
   'use strict';
   const AoB = g.AoB, D = AoB.Data, Game = AoB.Game, RULES = Game.ITEM_RULES, clamp = AoB.clamp;
@@ -101,17 +101,18 @@
   };
 
   // hero.colis = { n: quantos já caíram (na ordem), news: 1 quando um novo acabou de cair }
-  const won = hero => clamp(((hero && hero.colis && hero.colis.n) | 0), 0, K.ORDER.length);
+  // n vai até 5: os quatro na ordem e, por último, MARLENIOLTZ I
+  const won = hero => clamp(((hero && hero.colis && hero.colis.n) | 0), 0, K.ORDER.length + 1), idAt = i => (i === K.ORDER.length ? 'ltz' : K.ORDER[i]);
   Game.colisWon = won;
   Game.colisWhy = function (state, i) {
     const n = won(state.hero); if (!Game.graced(state.hero)) return { ok: false, why: 'O Coliseu é só para quem os anjos aceitaram.' };
-    if (i > n) return { ok: false, why: `Vença ${C[K.ORDER[i - 1]].name} primeiro.` };
+    if (i > n) return { ok: false, why: i === K.ORDER.length ? 'Ele só desce para quem vencer os quatro.' : `Vença ${C[K.ORDER[i - 1]].name} primeiro.` };
     return { ok: true, beaten: i < n };
   };
   Game.colisFoe = function (state, i) {
-    const id = K.ORDER[i], M = C[id], level = state.hero.level, tier = Game.tierOf(level), F = forceAt(id, level), beaten = i < won(state.hero);
+    const id = idAt(i), M = C[id], level = state.hero.level, tier = Game.tierOf(level), F = forceAt(id, level), beaten = i < won(state.hero);
     return { id: 'colis_' + id, role: 'colis', colis: { i, id, beaten }, quick: true, champion: true, noPenalty: true, noDrop: true, noMercy: true, name: M.name, title: M.title, level, league: tier, origin: M.origin,
-      weapon: `w_${M.weapon}_${tier}`, offhand: M.offhand ? `${M.offhand}_${tier}` : null, body: `b_${M.body}_${tier}`, head: null, alt: null, profile: Object.assign({}, M.profile), ai: M.ai, skills: M.skills.slice(), rules: [M.rule],
+      weapon: M.weapon ? `w_${M.weapon}_${tier}` : null, offhand: M.offhand ? `${M.offhand}_${tier}` : null, body: `b_${M.body}_${tier}`, head: null, alt: null, profile: Object.assign({}, M.profile), ai: M.ai, skills: M.skills.slice(), rules: [M.rule],
       hpMul: +F[0].toFixed(2), dmgMul: +F[1].toFixed(2), quickGold: beaten ? 0.8 : 3, quickXp: beaten ? 0.6 : 2.5, reward: null, place: 'colis', night: false, region: null, bossDrum: true, phases: (M.phases || []).map(p => Object.assign({}, p)),
       look: Object.assign({}, M.look), intro: M.intro, line: M.line, defeat: M.defeat };
   };
@@ -126,7 +127,7 @@
     const rw = afr(state, B, foeDef, result, assist), q = foeDef && foeDef.colis; if (!q) return rw;
     const h = state.hero, M = C[q.id], first = result === 'win' && q.i === won(h);
     if (first) { h.colis = { n: q.i + 1 }; h.bag.push(M.prize); if (state.codex && !state.codex.items.includes(M.prize)) state.codex.items.push(M.prize); }
-    rw.colis = { i: q.i, id: q.id, first, prize: first ? M.prize : null, next: first && K.ORDER[q.i + 1] ? C[K.ORDER[q.i + 1]].name : null, all: first && q.i + 1 === K.ORDER.length }; return rw;
+    rw.colis = { i: q.i, id: q.id, first, prize: first ? M.prize : null, next: first && q.i < K.ORDER.length && C[idAt(q.i + 1)] ? C[idAt(q.i + 1)].name : null, all: first && q.i + 1 === K.ORDER.length, lead: first && q.i === K.ORDER.length }; return rw;
   };
 
   // ---------- Marlene Abener ----------
@@ -160,5 +161,5 @@
   };
 
   const san = Game.sanitize;
-  Game.sanitize = function (s) { const out = san(s), v = s && s.hero && s.hero.colis; if (v && typeof v === 'object') { const n = clamp(Math.round(Number(v.n) || 0), 0, K.ORDER.length); if (n) out.hero.colis = { n }; } return out; };
+  Game.sanitize = function (s) { const out = san(s), v = s && s.hero && s.hero.colis; if (v && typeof v === 'object') { const n = clamp(Math.round(Number(v.n) || 0), 0, K.ORDER.length + 1); if (n) out.hero.colis = { n }; } return out; };
 })(typeof window !== 'undefined' ? window : globalThis);

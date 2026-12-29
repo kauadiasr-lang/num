@@ -89,7 +89,7 @@
     box.append(el('div', { class: `wanted${W.st === 'done' ? ' is-done' : ''}` },
       el('div', { class: 'wanted__h' }, ela ? 'Procurada' : 'Procurado'), posterFace(foe),
       el('div', { class: 'wanted__name' }, foe.name),
-      el('div', { class: 'wanted__crime' }, `Por ${W.crime}. Nível ${W.lv} · ${cls ? cls.name : 'arma'}.`),
+      el('div', { class: 'wanted__crime' }, `Por ${W.crime}. Nível ${W.lv} · ${cls ? cls.name : 'arma'}.`), P.foeRead(foe),
       el('div', { class: 'wanted__pay' }, el('span', { html: I().svg('coin', 18) }), `${AoB.fmt(W.gold)} de recompensa`, el('small', null, `+${Game.sideXp(state.hero, S().WANTED_XP)} XP, além do que a luta paga`)),
       stamp));
     let act;
@@ -148,7 +148,7 @@
       el('p', { class: 'prose muted grow', style: { margin: 0 } }, `${foe.name} não está aqui de dia. Volte depois das 20h.`));
     const go = UI.btn('Enfrentar', { variant: 'danger', cls: 'btn--sm', icon: 'sword', onClick: () => { if (h) h.close(); const at = placeX('beco'); fightNow(foe, () => toPlaza(at)); } });
     return el('div', { class: 'card row wanted-here' }, el('span', { class: 'item__ico', html: I().svg('skull', 24) }),
-      el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${foe.name} está ${ela ? 'encostada' : 'encostado'} na parede`), el('div', { class: 'item__meta' }, `Nível ${foe.level}. Recompensa do cartaz: ${AoB.fmt(W.gold)} de ouro.`)), go);
+      el('div', { class: 'grow' }, el('div', { class: 'item__name' }, `${foe.name} está ${ela ? 'encostada' : 'encostado'} na parede`), el('div', { class: 'item__meta' }, `Nível ${foe.level}. Recompensa do cartaz: ${AoB.fmt(W.gold)} de ouro.`), P.foeRead(foe)), go);
   };
 
   // ---------- bicos (minijogo) ----------
@@ -234,7 +234,7 @@
       const cls = D.weaponClasses[f.weapon.split('_')[1]], st = T.st === 'won' || k < T.round ? 'won' : T.st === 'on' && k === T.round ? 'now' : T.st === 'out' && k === T.round ? 'lost' : 'next';
       list.append(el('div', { class: `tour__step is-${st}` }, el('span', { class: 'tour__n' }, st === 'won' ? el('span', { html: I().svg('check', 16) }) : String(k + 1)),
         el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name, f.champion ? ' ' : '', f.champion ? UI.chip('crown', 'Campeão', 'chip--gold') : null),
-          el('div', { class: 'item__meta' }, `Nível ${f.level} · ${cls ? cls.name : 'arma'}`))));
+          el('div', { class: 'item__meta' }, `Nível ${f.level} · ${cls ? cls.name : 'arma'}`), P.foeRead(f))));
     });
     box.append(list);
     box.append(el('div', { class: 'row', style: { flexWrap: 'wrap', gap: '.35rem' } }, UI.chip('coin', `Inscrição ${AoB.fmt(T.fee)}`), UI.chip('trophy', `Prêmio ${AoB.fmt(T.gold)} de ouro`, 'chip--gold'), UI.chip('star', `+${T.xp} XP no fim`)));
