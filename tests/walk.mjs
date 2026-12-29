@@ -856,6 +856,21 @@ const STEPS = [
     t.check('Apostas do Recife: os três capitães aparecem', !b.errs.length && b.leitura === 3, b);
     await p.evaluate(() => AoB.UI.closeAll());
   }],
+  ['altar', async (p, t) => {
+    // "Calor Sem Fim" (#157): com o pedido aceito, de dia, falar com um peregrino oferece o duelo; vencer conta
+    await newRun(p, { level: 30, time: 14 }); await p.evaluate(() => { AoB.Game.cqAccept(window.__st, 'so_calor'); AoB.Save.write(1, window.__st); });
+    await p.evaluate(() => { const st = window.__st; AoB.Game.startRoad(st, 'gorkhal'); AoB.Engine.go('region', { state: st, slot: 1, id: 'sol' }, { instant: true }); });
+    await t.scene('region', 8000); await p.waitForTimeout(1100); await closeTips(p);
+    const who = await p.evaluate(() => AoB.qaRegion.folk()[0]);
+    await p.evaluate(x => AoB.qaRegion.tp(x), who.x); await p.waitForTimeout(500); await closeTips(p);
+    t.check('o peregrino fica ao alcance', await p.evaluate(() => AoB.qaRegion.near()) === 'folk', who);
+    await p.evaluate(() => AoB.qaRegion.use()); await p.waitForTimeout(600); await t.layout('altar/duelo'); await t.shot('altar_duelo');
+    t.check('o desafio abre, com o rival à mostra', await p.locator('.panel .foe-read').count() === 1);
+    await p.locator('.panel button:has-text("Lutar")').click(); await t.scene('combat', 8000); await p.waitForTimeout(1600); await closeTips(p);
+    t.check('a luta no Altar termina em vitória', await fightToEnd(p, 500, true));
+    const contou = await p.waitForFunction(() => AoB.Game.cqOf(AoB.Run.state, 'so_calor').p === 1, null, { timeout: 12000 }).then(() => true, () => false);    // conta quando a tela do resultado abre
+    t.check('a vitória conta para o pedido (1 de 2)', contou);
+  }],
   ['runas', async (p, t) => {
     // Forja de Kharzum: aba só lá, minijogo de 3 batidas (mira por ?qa=1, bate pelo botão e pela tecla), runa gravada e paga
     await newRun(p, { level: 12, mats: { ferro_estrela: 4, seiva: 4 } });

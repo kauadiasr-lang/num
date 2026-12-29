@@ -227,7 +227,10 @@
       const K = D.regionKits[Rd.kit]; let line = f.line;
       if (id === 'mascaras') { const m = Game.maskOf(state); if (state.hero.sub === 'mascara') line = 'Ah, você é dos nossos. Nem precisa de máscara: ninguém lembra do seu rosto mesmo.'; else if (!m) line = 'Sem máscara? Aqui isso é andar pelado. O varal fica na entrada.'; }
       if (id === 'desterrados' && state.hero.bounty) line = `${'★'.repeat(state.hero.bounty)} no mural... Gente procurada aqui é gente normal.`;
+      const duel = id === 'sol' && !f.hostile ? Game.sunDuel(state, f.res.i) : null;
+      if (duel) line = 'É o pedido da Áurea? Então pise na areia.';
       showSay(f.pup, `${f.res.name}, ${D.forSex(K.title, f.res.sex).toLowerCase()}`, line);
+      if (duel) AoB.RegionUI.sunDuel(ctx(), duel);
       AoB.Audio.play('ui_tick', { vol: 0.4 });
     }
     function openPause() {

@@ -3023,6 +3023,18 @@ section('Arma de osso do Rei: a cópia, a queda e o Encantamento Fixo', () => {
       return Math.max(...ys) <= waist + 0.01 && Math.min(...ys) <= sh - 8 + 0.01; })); }
 });
 
+section('Calor Sem Fim: dá para cumprir de dia, sem ser Vigília (#157)', () => {
+  const st = G.newHero({ name: 'Rena', origin: 'humano', styleId: 'danca' }); st.hero.level = 30; st.world.time = 14;
+  ok('sem o pedido aceito, nenhum peregrino desafia', G.sunDuel(st, 0) === null);
+  ok('o pedido dá para aceitar no nível 30', G.cqAccept(st, 'so_calor'), G.cqCheck(st, 'so_calor'));
+  const f = G.sunDuel(st, 0);
+  ok('de dia, com o pedido, o peregrino vira oponente (herói sem linhagem)', !!f && f.region === 'sol' && f.role === 'duel' && f.noPenalty && !st.hero.lineage, f);
+  st.world.time = 23; ok('de noite não há roda na areia', G.sunDuel(st, 0) === null); st.world.time = 14;
+  const B0 = { stats: { items: 0, minHp: 1 }, round: 5 };
+  for (let k = 0; k < 2; k++) { G.regionWin(st, f); G.cqEvent(st, 'win', { foe: f, B: B0 }); }
+  ok('duas vitórias fecham o pedido; o peregrino continua no lugar e para de desafiar', G.cqStatus(st, 'so_calor') === 'ready' && !G.regionState(st, 'sol').gone.includes(0) && G.sunDuel(st, 0) === null, [G.cqStatus(st, 'so_calor'), G.regionState(st, 'sol').gone]);
+});
+
 section('Feitiços básicos: Fuga, Salto e Recarregar (#117)', () => {
   const foeDef = (extra = {}) => Object.assign({ name: 'Treino', level: 20, origin: 'humano', weapon: 'w_sword_2', body: 'b_light_2', profile: { for: 3, agi: 1, def: 3, pre: 2, int: 0, sor: 1 }, skills: [], ai: 'bruto', alt: null }, extra);
   const fight = (eq = {}, extra, seed = 9, agi = 1) => {

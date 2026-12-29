@@ -269,6 +269,14 @@
     return false;
   };
 
+  /** Duelo de dia no Altar, enquanto houver pedido aceito que pede vitória lá ("Calor Sem Fim"). Sem ele só a Vigília, de noite,
+   *  tinha com quem lutar no Altar, e o pedido não fechava para mais ninguém. Devolve o peregrino i como oponente, ou null. */
+  Game.sunDuel = function (state, i) {
+    if (!Game.sunOn(state) || Game.regionState(state, 'sol').gone.includes(i)) return null;
+    const wants = Object.keys(state.world.cq || {}).some(id => { const S = Game.cqStep(state, id); return !!S && S.on === 'win' && !!S.f && S.f.region === 'sol' && !S.f.role; });
+    return wants ? Game.regionFoe(state, 'sol', i, 'duel', { tag: '_sol', line: 'Aqui se luta com o sol por cima. Ele não torce por ninguém.', intro: 'Os peregrinos abrem uma roda na areia vermelha.' }) : null;
+  };
+
   // ---------- quem luta ----------
   // FOE: os moradores são gente comum do lugar (um pouco mais fracos que o salteador de estrada, que vem treinado); quem vem
   // correndo golpeia primeiro (charged). O lobo da lua e o morto batem mais; o dono da banca roubada defende o que é dele.

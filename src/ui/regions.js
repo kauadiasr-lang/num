@@ -88,6 +88,13 @@
     const fn = KIND[p.kind]; if (fn) fn(ctx, p);
   };
 
+  /** Desafio de dia no Altar do Sol (só com o pedido aceito: Game.sunDuel). Perder não custa nada e o peregrino continua lá. */
+  U.sunDuel = async function (ctx, f) {
+    if (UI.bannerOff) UI.bannerOff();     // o letreiro da entrada passava por cima da janela
+    const ok = await UI.confirm({ theme: THEME.sol, title: 'Duelo sob o sol', icon: 'sun', yes: 'Lutar', no: 'Ainda não', extra: AoB.Panels.foeRead(f), text: `${f.name}, nível ${f.level}, aceita lutar na areia. Vencer conta para o pedido do Altar.` });
+    if (ok && AoB.Engine.sceneId === 'region') ctx.fight(f, { stay: true });
+  };
+
   const KIND = {
     // ---------- Vila das Máscaras ----------
     masks(ctx) {
@@ -122,6 +129,7 @@
       const f = Game.stageFoe(state);
       if (!f) { ctx.say(`Três duelos hoje já. O palco descansa até amanhã.`); return; }
       const n = (Game.regionState(state, 'mascaras').did.stage || 0) + 1;
+      if (UI.bannerOff) UI.bannerOff();
       const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Palco dos Mascarados', icon: 'mask', yes: 'Subir', no: 'Ainda não', extra: AoB.Panels.foeRead(f), text: `Duelo ${n} de ${Game.STAGE.PER_DAY} hoje: ${f.name}, nível ${f.level}. Cair aqui não custa ouro — só orgulho.${S ? '' : ''}` });
       if (ok && AoB.Engine.sceneId === 'region') ctx.fight(f, { stay: true });
     },

@@ -639,7 +639,7 @@
         '"O sol agradece. Do jeito dele: amanhã vai fazer mais calor."', [0.2, 0.6]),
       q('so_calor', 'keeper', 30, 'sun', 'Calor Sem Fim',
         'Lutar no Altar é lutar contra dois: o oponente e o sol. Vença duas lutas aqui dentro.',
-        [W(2, { region: 'sol' }, 'Vença 2 lutas no Altar do Sol.')],
+        [W(2, { region: 'sol' }, 'Vença 2 lutas no Altar do Sol (de dia, fale com um peregrino).')],
         'Áurea molha um pano no poço e põe na sua nuca. "Assim."', [0.22, 0.7]),
       q('so_brasa', 'keeper', 35, 'flame', 'Lâmina de Brasa',
         'O sol gosta de fogo. Encante uma arma com fogo e vença três lutas com ela.',
