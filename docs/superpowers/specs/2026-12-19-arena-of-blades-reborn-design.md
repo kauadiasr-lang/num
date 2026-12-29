@@ -1665,6 +1665,38 @@ Spec própria: `2026-12-27-alquimia-design.md`. Regras em `src/game/alchemy.js`,
 - **Quem bebe:** vampiro (herói ou rival) só bebe a Poção de Essência; o Morto-Vivo não bebe poção de cura nenhuma (a Carne em Conserva é comida e continua).
 - **Testes:** `verify.js`, seção Alquimia; `walk.mjs`, passo `alquimia`.
 
+### 4.61 Feitiços básicos: Fuga, Salto e Recarregar (#117)
+
+Pedido: "feitiços básicos como teleportar para o ponto mais afastado do inimigo, recarregar munição, se aproximar do inimigo" e
+inimigos "com estratégias quanto mais fortes".
+
+| Feitiço | Custo | O que faz | Trava quando |
+| --- | --- | --- | --- |
+| Fuga | 12 PM, recarga 5 | vai para a ponta do próprio lado (os dois nunca se cruzam); se isso não abrir 5 casas, joga o outro para trás | preso, já longe e na ponta, voto "sem recuar" |
+| Salto | 12 PM, recarga 5 | cola no rival, sem pisar em armadilha | preso, já colado |
+| Recarregar | 10 PM, recarga 4 | enche a aljava das duas armas | cheia; sem arco nem besta nem aparece |
+
+Todo herói sabe os três (botão Feitiços; teclas Z, X, C; V abre a janela; no controle, R3). Não ocupam a barra de 6 técnicas. Silêncio e
+Prova sem técnica travam. O Lampejo, que é comprado, ganhou o que o separa dos básicos: o próximo golpe de arma passa pela Guarda.
+
+**Oponentes** (`Game.basicsOfFoe`): Gladiador sabe a Fuga; Boss sabe os três, com o Salto em recarga nos dois primeiros turnos.
+Selvagem e Social não trocam mais de arma por vontade própria. Ficam de fora bichos, mortos, o Rei, Seraphiel, o Coliseu do Céu e o rito.
+A IA só foge quando o outro colou, há espaço, ele não atira e existe com que bater de longe; depois saca a arma de longe.
+
+**Medido** (`tests/bots.js`, 60 lutas por célula, bot hábil; "antes" é o jogo sem os três feitiços):
+
+| Estilo de arco (só arcos) contra | antes | Salto do chefe, Fuga só até a ponta | como ficou |
+| --- | --- | --- | --- |
+| Ragnar | 100% | 27% | 57% |
+| Valério | 100% | 8% | 43% |
+| Thrain | 98% | 67% | 85% |
+| Urzog | 72% | 67% | 67% |
+| Thalassa | 100% | 90% | 98% |
+
+Média dos 4 estilos contra dez rivais fortes: 82,7% → 79,3%. A queda vem do Salto do chefe sozinho (sem ele os números voltam aos de
+antes, e limitar o salto a uma vez por luta não muda nada). Por isso a Fuga garante 5 casas em vez de o Salto ficar mais raro. Os rivais
+fracos e médios não sabem os feitiços e não mudaram.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

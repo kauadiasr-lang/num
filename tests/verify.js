@@ -3023,6 +3023,78 @@ section('Arma de osso do Rei: a cópia, a queda e o Encantamento Fixo', () => {
       return Math.max(...ys) <= waist + 0.01 && Math.min(...ys) <= sh - 8 + 0.01; })); }
 });
 
+section('Feitiços básicos: Fuga, Salto e Recarregar (#117)', () => {
+  const foeDef = (extra = {}) => Object.assign({ name: 'Treino', level: 20, origin: 'humano', weapon: 'w_sword_2', body: 'b_light_2', profile: { for: 3, agi: 1, def: 3, pre: 2, int: 0, sor: 1 }, skills: [], ai: 'bruto', alt: null }, extra);
+  const fight = (eq = {}, extra, seed = 9, agi = 1) => {
+    const st = bots.heroAt('danca', 20, 41), h = st.hero; h.attrs.agi = agi; Object.assign(h.equipment, { alt: null }, eq);
+    const def = foeDef(extra), B = C.create({ hero: G.fighterFromHero(h), foe: G.fighterFromFoe(def), seed, foeDef: def });
+    B.out = []; C.begin(B); C.advance(B); B.out = null; return B;
+  };
+  const turn = B => { B.turnOf = 'p'; B.turnStarted = true; B.waiting = true; B.p.cd = {}; B.p.mp = B.p.d.mpMax; return B; };
+  const op = (B, id) => C.options(B, B.p).find(o => o.type === 'skill' && o.id === id);
+  const cast = (B, id) => { B.extraUsed.p = true; return C.act(B, { type: 'skill', id }) || []; };
+
+  let B = turn(fight()); B.p.pos = 4; B.e.pos = 5;
+  ok('Herói: Fuga e Salto sem estar na barra de técnicas; sem arco nem besta, não há Recarregar', op(B, 'fuga').ok && op(B, 'salto') && !op(B, 'recarregar') && !B.p.skills.includes('fuga'));
+  ok('Salto: colado, fica travado', !op(B, 'salto').ok && op(B, 'salto').why === 'Já está colado');
+  const mp = B.p.mp; cast(B, 'fuga');
+  ok('Fuga: vai para a ponta mais longe, gasta PM, o turno e entra em recarga; sem Evasão', B.p.pos === 0 && B.p.mp < mp && B.p.cd.fuga > 0 && !B.p.status.evade, [B.p.pos, B.p.mp, B.p.cd.fuga]);
+  turn(B); B.p.pos = 0; B.e.pos = 6; ok('Fuga: na ponta e já longe, fica travada', !op(B, 'fuga').ok && op(B, 'fuga').why === 'Já está na ponta');
+  turn(B); B.p.pos = 0; B.e.pos = 2; const pushed = cast(B, 'fuga').filter(e => e.t === 'move');
+  ok('Fuga encurralado: fica na ponta e o clarão joga o oponente a 5 casas', B.p.pos === 0 && B.e.pos === G.FUGA_GAP && pushed.length === 1 && pushed[0].side === 'e' && pushed[0].skill === 'fuga', [B.p.pos, B.e.pos, pushed]);
+  turn(B); B.p.pos = 1; B.e.pos = 2; const both = cast(B, 'fuga').filter(e => e.t === 'move');
+  ok('Fuga com pouca pista atrás: vai até a ponta e ainda empurra até completar 5 casas', B.p.pos === 0 && B.e.pos === 5 && both.map(e => e.side).join() === 'p,e', [B.p.pos, B.e.pos, both]);
+  turn(B); B.p.pos = 0; B.e.pos = 2; B.e.d.m.noPull = 1;
+  ok('Fuga encurralado contra Pé firme: não empurra, então não sai', !op(B, 'fuga').ok && op(B, 'fuga').why === 'Pé firme: não sai do lugar', op(B, 'fuga'));
+  B.e.d.m.noPull = 0;
+  turn(B); B.p.pos = 1; B.e.pos = 8; cast(B, 'salto'); ok('Salto: aparece colado no oponente', B.p.pos === 7, [B.p.pos, B.e.pos]);
+  turn(B); B.p.pos = 3; B.e.pos = 6; B.p.status.root = { turns: 2 };
+  ok('Preso (raiz, rede, gravidade): não foge nem salta', !op(B, 'fuga').ok && !op(B, 'salto').ok);
+  delete B.p.status.root; B.p.status.silence = { turns: 2 }; ok('Silenciado: os básicos são feitiços, não saem', !op(B, 'fuga').ok && op(B, 'fuga').why === 'Silenciado');
+  delete B.p.status.silence;
+  B.p.vowRule = { label: 'Voto', noSkills: true }; ok('Voto sem técnica: sem feitiço básico', !op(B, 'fuga').ok && !op(B, 'salto').ok);
+  B.p.vowRule = { label: 'Voto', noRetreat: true }; ok('Voto sem recuar: a Fuga conta como recuo; o Salto não', !op(B, 'fuga').ok && op(B, 'salto').ok);
+  B.p.vowRule = null;
+
+  B = turn(fight({ weapon: 'w_bow_2', alt: 'w_xbow_2' })); B.p.pos = 1; B.e.pos = 7;
+  ok('Recarregar: aparece com arco ou besta, travado com a munição cheia', op(B, 'recarregar') && !op(B, 'recarregar').ok && op(B, 'recarregar').why === 'Munição cheia');
+  B.p.ammo = { w: 0, a: 1 }; B.p.dry = true; G.rederive(B.p);
+  const dryRange = B.p.d.W.range[1];
+  const ev = cast(B, 'recarregar');
+  ok('Recarregar: enche as duas armas (10 flechas, 3 virotes) e o porrete volta a ser arco', B.p.ammo.w === 10 && B.p.ammo.a === 3 && !B.p.dry && dryRange === 1 && B.p.d.W.range[1] > 1 && ev.some(e => e.t === 'ammo' && e.full), [B.p.ammo, dryRange, B.p.d.W.range]);
+
+  // Lampejo: o que ele tem a mais que a Fuga e o Salto
+  B = turn(fight()); B.p.skills = ['blink']; B.p.pos = 1; B.e.pos = 7; cast(B, 'blink');
+  ok('Lampejo: além do salto, deixa Evasão e o clarão para o próximo golpe de arma', B.p.status.evade && B.p.flags.flash === true);
+  turn(B); B.e.guard = true; B.e.d.dodge = 0; B.p.d.acc = 999;
+  const open = C.estimate(B, B.p, B.e, { id: 'strike', kind: 'attack', mult: 1, hits: 1, range: 'weapon' }, {}).total;
+  B.p.flags.flash = false; const closed = C.estimate(B, B.p, B.e, { id: 'strike', kind: 'attack', mult: 1, hits: 1, range: 'weapon' }, {}).total; B.p.flags.flash = true;
+  ok('Clarão: o golpe passa pela Guarda e o clarão se gasta', open > closed && (C.act(B, { type: 'strike', id: 'strike' }), B.p.flags.flash === false), [open, closed]);
+
+  // ---- os oponentes ----
+  const basics = (extra, mind) => G.basicsOfFoe(Object.assign(foeDef(extra)), mind).join(',');
+  ok('Oponentes: o fraco e o médio não sabem; o Gladiador foge; o Boss também salta e recarrega', basics({}, 'selvagem') === '' && basics({}, 'social') === '' && basics({}, 'inteligente') === '' && basics({}, 'gladiador') === 'fuga' && basics({}, 'boss') === 'fuga,salto,recarregar');
+  const cold = fight({}, { mind: 'boss' });
+  ok('Chefe: o Salto começa a luta recarregando (o dele, não o do herói)', cold.e.cd.salto >= 2 && !cold.p.cd.salto, [cold.e.cd.salto, cold.p.cd.salto]);
+  ok('Fora: bichos, o Rei, Seraphiel, o Coliseu do Céu e o rito da Vigília', [{ creature: 'lobo' }, { king: true }, { wrath: true }, { colis: { id: 'ii' } }, { vigil: { wave: 1, of: 3 } }].every(x => basics(x, 'boss') === ''));
+  // o forte joga a combinação: colado e com arco nas costas, foge; depois, de longe, troca para o arco
+  // (o herói do teste é rápido e age primeiro, então o rival ainda está como nasceu)
+  const plays = (mind, extra, setup) => { const n = {}; for (let i = 0; i < 40; i++) { const Bx = fight({}, Object.assign({ mind, ai: 'cacador', alt: 'w_bow_2' }, extra), 100 + i, 90); Bx.p.pos = 3; Bx.e.pos = 4; Bx.e.mp = Bx.e.d.mpMax; Bx.e.cd = {}; if (setup) setup(Bx); Bx.turnOf = 'e'; const c = G.AI.choose(Bx, Bx.e), k = c.type === 'skill' ? c.id : c.type; n[k] = (n[k] || 0) + 1; } return n; };
+  const strong = plays('gladiador'), weak = plays('social'), mid = plays('inteligente');
+  ok('Gladiador colado com arco nas costas: foge quase sempre', strong.fuga >= 26, strong);
+  ok('Médio e fraco nunca fogem nem saltam (não sabem)', !mid.fuga && !mid.salto && !weak.fuga && !weak.salto, [mid, weak]);
+  const far = plays('gladiador', {}, Bx => { Bx.p.pos = 0; Bx.e.pos = 9; });
+  ok('Gladiador, depois da fuga (longe): troca para o arco', far.swap >= 30, far);
+  const commit = plays('gladiador', { alt: 'w_xbow_2' }, Bx => { Bx.p.pos = 2; Bx.e.pos = 9; Bx.e.flags.lastKey = 'skill:fuga'; });
+  ok('Gladiador que acabou de fugir: saca a arma de longe na jogada seguinte', commit.swap >= 38, commit);
+  const farWeak = plays('social', {}, Bx => { Bx.p.pos = 0; Bx.e.pos = 9; });
+  ok('Fraco não pensa em trocar de arma', !farWeak.swap, farWeak);
+  const leap = plays('boss', { ai: 'bruto', alt: null }, Bx => { Bx.p.pos = 0; Bx.e.pos = 9; Bx.p.equip.weapon = 'w_bow_2'; G.rederive(Bx.p); Bx.p.ammo = { w: 10, a: null }; });
+  ok('Boss de perto contra arqueiro, longe demais para andar: salta', leap.salto >= 24, leap);
+  const dry = plays('boss', { weapon: 'w_bow_2', alt: null }, Bx => { Bx.p.pos = 0; Bx.e.pos = 7; Bx.e.ammo = { w: 0, a: null }; Bx.e.dry = true; G.rederive(Bx.e); });
+  ok('Boss sem flechas: recarrega', dry.recarregar >= 30, dry);
+});
+
 section('Arma secundária: espaço, troca que gasta o turno, munição, peças únicas e os oponentes', () => {
   // ---- dados ----
   ok('Espaço: aceita arco, besta e peça única; recusa espada, martelo, escudo e nada', D.altOk(D.items.w_bow_2) && D.altOk(D.items.w_xbow_0) && D.altOk(D.items.ua_chicote)

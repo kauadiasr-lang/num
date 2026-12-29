@@ -69,6 +69,15 @@
    *  trocar para o tiro, a arma de perto fica nas costas — e é para ela que ele volta quando o jogador cola.
    *  Fica de fora: quem já atira, criaturas (bicho não carrega besta), vertentes, súditos, rivais da escada (esses têm a secundária
    *  escrita à mão em src/data/rivals.js, como as runas), provas dos mestres e magos de cajado (a "secundária" deles são os feitiços). */
+  /** Os feitiços básicos de um oponente (#117), pela força: o Gladiador foge; o Boss foge, salta e recarrega. Os outros não sabem.
+   *  O Salto ficou só com os chefes porque decide a luta contra quem só tem arco (medido: nas mãos de todo Gladiador, o herói de dois
+   *  arcos caía de 100% para 7%; com uma adaga nas costas ele ainda vence). Ficam de fora os bichos e mortos, e as lutas com regra
+   *  própria (o Rei, Seraphiel, o Coliseu do Céu, o rito da Vigília). */
+  Game.basicsOfFoe = function (def, mind) {
+    if (!def || def.creature || def.sub === 'zumbi' || def.king || def.wrath || def.colis || def.vigil || def.minion || def.noBasics) return [];
+    return mind === 'boss' ? ['fuga', 'salto', 'recarregar'] : mind === 'gladiador' ? ['fuga'] : [];
+  };
+
   Game.autoAlt = function (def) {
     if (!def || def.creature || def.sub || def.minion || def.trial || def.noAlt || !def.weapon) return null;
     if (D.rivals && D.rivals[def.id] && !def.quick) return null;

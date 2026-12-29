@@ -28,11 +28,15 @@
    *  bruto prefere andar. Quem acabou de trocar não destroca no turno seguinte (sem vaivém). */
   function swapScore(B, f, o, op, d, W) {
     if (op.pickup) return d <= 2 ? 88 : 70;                                       // arma no chão (Chicote): pegar quase sempre
+    if ((f.mind === 'selvagem' || f.mind === 'social') && !f.d.W.dry) return 0;   // o fraco não pensa em trocar (#117); só larga a arma seca
     const alt = op.to === 'bare' ? Game.BARE : Game.item(op.to); if (!alt) return 0;
     const cur = f.d.W, altAmmo = f.ammo ? f.ammo.a : null, again = f.flags.swapRound !== undefined && B.round - f.flags.swapRound <= 1 ? 0.25 : 1;
     const altShoots = (alt.cls === 'bow' || alt.cls === 'xbow') && altAmmo !== 0 && !(alt.rule === 'sopro' && f.mp < f.d.mpMax * 0.1);
     const curShoots = !cur.dry && (cur.cls === 'bow' || cur.cls === 'xbow');
-    const altReach = d >= alt.range[0] && d <= alt.range[1];
+    // fugiu para atirar: agora saca (o plano não pode morrer no meio, senão a Fuga foi um turno jogado fora)
+    if (f.flags.lastKey === 'skill:fuga' && altShoots && !curShoots && d >= alt.range[0]) return 150;
+    // um passo além do alcance ainda vale: o outro vai ter de andar até aqui (depois de uma Fuga a distância é a pista inteira)
+    const altReach = d >= alt.range[0] && d <= alt.range[1] + o.d.moveAdv;
     // a Tocha: acende contra a criatura da noite, guarda contra gente
     if (alt.rule === 'tocha') return Game.nightCreature && Game.nightCreature(o.creature) && !o.lit ? 74 * again : 0;
     if (cur.rule === 'tocha' && !(Game.nightCreature && Game.nightCreature(o.creature))) return 60 * again;
@@ -55,6 +59,28 @@
       if (shots >= 2) return (myReach ? 40 : 58 + 4 * Math.min(3, shots - 2)) * (0.55 + W.kite) * again;
       if (!myReach && d - f.d.moveAdv > f.d.range[1] && shots >= 1) return 26 * (0.55 + W.kite) * again;   // nem um passo me põe no alcance
     }
+    return 0;
+  }
+  /** Feitiços básicos (#117). A Fuga só vale para quem tem com que bater (ou se curar) de longe; o Salto, para quem bate de perto e
+   *  não chegaria andando; o Recarregar, quando a aljava secou. Com a Fuga, o forte abre distância e no turno seguinte troca para o
+   *  arco (swapScore já dá valor alto ao tiro quando o outro está longe). */
+  function basicScore(B, f, o, sk, d, W) {
+    const cur = f.d.W, q = f.ammo || {}, eq = f.equip || {}, alt = eq.alt && eq.alt !== 'bare' ? Game.item(eq.alt) : null;
+    const shooter = w => !!w && (w.cls === 'bow' || w.cls === 'xbow'), shootsNow = shooter(cur) && !cur.dry, backShoots = shooter(alt) && q.a !== 0;
+    if (sk.reload) return cur.dry ? 86 : d >= 4 && shootsNow && q.w <= 1 ? 50 : d >= 4 && shooter(alt) && q.a === 0 ? 44 : 0;
+    if (sk.escape) {
+      const end = f.side === 'p' ? o.pos : Game.LANE - 1 - o.pos, far = o.d.m.noPull ? end : Math.max(end, Game.FUGA_GAP);      // a distância depois da Fuga
+      // só quando ele colou, há para onde ir e ele não atira: fugir de um arqueiro é dar a ele o que ele quer
+      if (d > 2 || far - d < 3 || (shooter(o.d.W) && !o.d.W.dry)) return 0;
+      if (shootsNow) return 70;
+      // nas costas: o arco (alcance longo) compensa a fuga e a troca; a besta curta, só com o outro preso ou lento (rede, raiz)
+      // ou quando está apanhando e precisa respirar
+      const held = o.status.slow || Object.keys(o.status).some(id => D.statuses[id] && D.statuses[id].pin);
+      if (backShoots && (alt.cls === 'bow' || held || f.hp < f.d.hpMax * 0.55)) return 56 * (0.55 + W.kite);
+      if (f.skills.some(id => { const x = D.skills[id]; return x && x.kind === 'cast' && Game.Combat.skillRange(f, x)[0] >= 2; })) return 46;
+      return 0;
+    }
+    if (sk.leap) return !shootsNow && f.d.range[1] <= 2 && d - f.d.moveAdv > f.d.range[1] ? 66 : 0;
     return 0;
   }
   /** O instinto: a nota de cada ação pela personalidade (arma e jeito de ocupar a pista). Era a IA inteira; agora é a base sobre a
@@ -82,6 +108,7 @@
       if (op.type === 'strike') push(op, (d >= ideal[0] && d <= ideal[1] ? 52 : 40) * aggr * atkMul);
       else if (op.type === 'skill') {
         const sk = D.skills[op.id];
+        if (sk.basic) { const s = basicScore(B, f, o, sk, d, W); if (s) push(op, s); continue; }
         if (sk.snuff) { push(op, 400); continue; }            // o rito: a sombra veio pela chama (a recarga dá o ritmo)
         if (sk.lands) { if (f.status.voo && (f.flags.air || 0) >= 2) push(op, 400); continue; }      // mergulho: uma volta no ar e desce (src/game/wrath.js)
         if (sk.heavy) { if (heavyOk && !o.status.stun) push(op, 78 * W.heavy * aggr * atkMul * (hpr < 0.3 ? 0.8 : 1)); continue; }

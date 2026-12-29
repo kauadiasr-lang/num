@@ -176,6 +176,9 @@
         // ninguém alcança ninguém: quem luta de perto usa o turno para chegar, em vez de os dois ficarem se olhando
         V.set(x, -open.hit * TN(x1, false) + G * F(next(x1)) / ohp - (trap ? 0.8 * u : 0) + (f.d.range[1] <= 3 && T(x1, false) <= 0 ? 0.22 * u : 0));
       }
+      // Salto (#117): é um avanço até colar; a conta é a mesma, sem pisar em armadilha
+      // (e contra arco ou besta vale mais: colado, o outro fica dentro do alcance mínimo e as flechas param)
+      else if (sk && sk.leap) V.set(x, -open.hit * TN(1, false) + G * F(next(1)) / ohp + (f.d.range[1] <= 3 && T(1, false) <= 0 ? 0.22 * u : 0) + (!o.d.W.dry && (o.d.W.cls === 'bow' || o.d.W.cls === 'xbow') ? 0.4 * u : 0) - 0.004 * sk.cost.mp * u);
       else if (a.type === 'retreat') {
         const room = f.side === 'p' ? f.pos : LANE - 1 - f.pos, x1 = a.shove ? d + Math.min(Game.SHOVE, o.side === 'p' ? o.pos : LANE - 1 - o.pos) : d + Math.min(Math.max(1, f.d.moveRet - (f.status.slow ? 1 : 0)), room);
         V.set(x, x1 === d ? -9 : -open.hit * TN(x1, false) + G * F(next(x1)) / ohp - (f.flags.lastBack !== undefined && B.round - f.flags.lastBack <= 1 ? 0.5 * u : 0) - (f.d.range[1] <= 2 && !a.shove ? 0.3 * u : 0));

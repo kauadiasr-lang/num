@@ -16,7 +16,8 @@
   const FLASK = { bomb: '#ff9a3a', po_atordoa: '#ffe08a', po_enfraquece: '#8fbf6a', frasco_veneno: '#7ee06a', frasco_solar: '#ffb030', frasco_cova: '#c8c0a0' };   // cor do que cada frasco leva
   const SPELL_SND = { fireball: 'fire', h_inferno: 'fire', frost_lance: 'ice', mend: 'heal', arcane_shield: 'barrier', warcry: 'buff', veil_dance: 'dodge', shadow_step: 'dodge',
     blink: 'whiff', gravity_well: 'drum_deep', arcane_storm: 'thunder', time_anchor: 'ui_tick', mirror_image: 'reveal_uncommon',
-    l_mark: 'cast', l_lance: 'fire', l_dawn: 'reveal_rare', l_beacon: 'reveal_uncommon', l_candle: 'fire', sr_rain: 'wings' };
+    l_mark: 'cast', l_lance: 'fire', l_dawn: 'reveal_rare', l_beacon: 'reveal_uncommon', l_candle: 'fire', sr_rain: 'wings',
+    fuga: 'whiff', salto: 'whiff', recarregar: 'bag_rummage' };
   // cor do brilho de quem conjura, por feitiço (o resto usa o dourado de sempre)
   const CAST_GLOW = { frost_lance: '150,210,255', blink: '190,170,255', gravity_well: '120,90,200', arcane_storm: '150,190,255', time_anchor: '240,210,140', mirror_image: '170,220,255' };
   // Gesto de cada habilidade (render/gladiator.js, SWING). O que não está aqui usa os dois golpes da arma, alternando.
@@ -31,12 +32,15 @@
   const SPELL_COL = { fireball: '255,140,60', h_inferno: '255,110,40', frost_lance: '150,210,255', gravity_well: '150,110,230', arcane_storm: '150,190,255', l_smite: '255,236,160', l_blind: '255,246,200', l_ward: '255,236,160',
     nt_root: '130,220,110', nt_seed: '150,230,120', nt_regrow: '130,220,110', sb_fear: '170,110,255', sb_silence: '170,110,255', sb_steal: '140,90,220', sb_veil: '150,120,220', v_swarm: '220,60,80', v_pact: '230,70,80',
     mend: '150,240,170', arcane_shield: '150,200,255', time_anchor: '240,210,140', mirror_image: '170,220,255',
-    l_mark: '255,214,120', l_lance: '255,226,120', l_dawn: '255,190,110', l_candle: '255,200,110', l_beacon: '255,244,190', sr_rain: '255,150,60' };
+    l_mark: '255,214,120', l_lance: '255,226,120', l_dawn: '255,190,110', l_candle: '255,200,110', l_beacon: '255,244,190', sr_rain: '255,150,60',
+    fuga: '150,215,255', salto: '255,190,110', recarregar: '230,220,170' };
   // a palavra que o conjurador diz ao soltar (latim de taverna: curta, para ler de relance)
   const INCANT = { fireball: 'Ignis!', h_inferno: 'Infernum!', frost_lance: 'Glacies!', gravity_well: 'Gravitas!', arcane_storm: 'Tempestas!', l_smite: 'Lux!', l_blind: 'Fulgur!', l_ward: 'Sanctum!',
     nt_root: 'Radix!', nt_seed: 'Germina!', nt_regrow: 'Viresce!', sb_fear: 'Timor!', sb_silence: 'Tace!', sb_steal: 'Umbra!', sb_veil: 'Velum!', v_swarm: 'Volate!', v_pact: 'Sanguis!',
     mend: 'Sana!', arcane_shield: 'Scutum!', time_anchor: 'Mora!', mirror_image: 'Speculum!', warcry: 'Aaargh!',
-    l_mark: 'Signum!', l_lance: 'Hasta Solis!', l_dawn: 'Aurora!', l_candle: 'Lumen!', l_beacon: 'Pharus!', sr_rain: 'Plumae!' };
+    l_mark: 'Signum!', l_lance: 'Hasta Solis!', l_dawn: 'Aurora!', l_candle: 'Lumen!', l_beacon: 'Pharus!', sr_rain: 'Plumae!',
+    fuga: 'Fuge!', salto: 'Salta!', recarregar: 'Redi!' };
+  const BASIC_KEY = { fuga: 'fuga', salto: 'salto', recarregar: 'reload' };                      // a ação (tecla) de cada feitiço básico
   // facho de luz do lançador até o alvo (além do golpe): largura e cor de cada um
   const BEAMS = { l_mark: [5, '#ffd678'], l_lance: [16, '#ffe278'], l_beacon: [11, '#fff4be'] };
   const RES_NAME = { combo: 'Combo', flow: 'Fluxo', stance: 'Postura', tension: 'Tensão' };
@@ -300,13 +304,17 @@
       { const sp = find('spare'); if (sp) atk.querySelector('.cb-grp__b').append(mk('spare', null, { icon: 'hand', label: 'Poupar', sub: spareSub(sp), cls: 'act--holy',
         tip: '<b>Presente do Poupador</b><br>Oferece ao rival a chance de desistir: quanto menos vida ele tem, mais chance. Gasta a vez. Cada poupado vale +1 de agilidade e mais dano contra criaturas sombrias.' })); }
       const oth = group('Defesa', mk('guard', null, { icon: 'guard', label: 'Guardar', key: 'down', tip: 'Reduz muito o dano do próximo golpe e impede críticos. É a resposta ao golpe pesado avisado.' }), actBtn({ action: { type: 'items' }, icon: 'bag', label: 'Itens', key: 'item', tip: 'Poções e itens de combate.' }), actBtn({ action: { type: 'yield' }, icon: 'flag', label: 'Render', cls: 'act--quiet', tip: 'Encerra a luta. Custa metade da penalidade de uma derrota.' }));
-      bar.append(move, atk, oth); hud.btns.push(...[...oth.querySelectorAll('.act')].filter(b => !hud.btns.includes(b)));
+      // feitiços básicos (#117): um botão só, num grupo próprio, para a barra não encher; as teclas Z, X e C lançam direto
+      const magic = (B.p.basics || []).length ? group('Feitiços', actBtn({ action: { type: 'spells' }, icon: 'sparkle', label: 'Feitiços', key: 'spells', tip: 'Fuga, Salto e Recarregar. Gastam mana e a vez.' })) : null;
+      bar.append(move, atk); if (magic) bar.append(magic); bar.append(oth);
+      move.classList.add('cb-grp--move'); oth.classList.add('cb-grp--def'); bar.classList.toggle('is-full', atk.querySelectorAll('.act').length >= 7);      // barra cheia: o celular junta os dois grupos pequenos (game.css)
+      for (const g2 of [magic, oth]) if (g2) hud.btns.push(...[...g2.querySelectorAll('.act')].filter(b => !hud.btns.includes(b)));
       refreshBar();
     }
     function refreshBar() {
       if (!hud.btns || phase !== 'input') return; const opts = C().options(B, B.p);
       for (const b of hud.btns) {
-        const a = b._o.action; if (a.type === 'items' || a.type === 'yield') continue;
+        const a = b._o.action; if (a.type === 'items' || a.type === 'yield' || a.type === 'spells') continue;
         const op = opts.find(o => o.type === a.type && (a.type !== 'skill' || o.id === a.id)); b._op = op; const ok = op && op.ok;
         b.setAttribute('aria-disabled', ok ? 'false' : 'true'); b.dataset.why = ok ? '' : ((op && op.why) || 'Indisponível agora');
         // golpe decorado (src/game/mind.js): o olho no botão ANTES de gastar o turno
@@ -351,10 +359,23 @@
       UI.open({ id: 'cb-items', title: 'Itens de combate', icon: 'bag', width: '30rem', body });
     }
 
+    /** Os três feitiços básicos, com o preço e o motivo de cada um não sair agora. */
+    function openSpells() {
+      const opts = C().options(B, B.p).filter(o => o.basic), body = el('div', { class: 'stack' });
+      for (const op of opts) {
+        const sk = D.skills[op.id], cd = B.p.cd[op.id] || 0, meta = cd > 0 ? `recarga ${cd}` : `${sk.cost.mp} PM · recarga de ${sk.cd} turnos`;
+        const row = el('button', { class: 'card card--btn row', type: 'button', 'data-spell': op.id, 'aria-disabled': op.ok ? 'false' : 'true', 'data-why': op.why || '' }, el('span', { class: 'item__ico', html: AoB.Icons.svg(sk.icon, 26) }),
+          el('div', { class: 'grow' }, el('div', { class: 'item__name' }, sk.name), el('div', { class: 'item__meta' }, sk.desc), el('div', { class: 'item__meta' }, op.ok || cd > 0 ? meta : `${meta} · ${op.why}`)), AoB.Input.mode === 'touch' ? null : UI.keycap(BASIC_KEY[op.id]));
+        row.onclick = () => { if (op.ok) { UI.closeAll(); doAction({ type: 'skill', id: op.id }); } else { UI.shake(row); AoB.Audio.play('ui_deny'); } }; body.append(row);
+      }
+      UI.open({ id: 'cb-spells', title: 'Feitiços básicos', icon: 'sparkle', width: '30rem', body });
+    }
+
     // ---------- entrada do jogador ----------
     function doAction(a, btn) {
       if (phase !== 'input') return;
       if (a.type === 'items') { openItems(); return; }
+      if (a.type === 'spells') { openSpells(); return; }
       if (a.type === 'yield') { UI.confirm({ title: 'Render-se?', text: P.foe.vigil ? 'O rito acaba aqui: a chama se apaga e você recomeça outra noite. Você perde metade do que perderia numa derrota.' : 'A luta termina agora. Você perde metade do que perderia numa derrota.', yes: 'Render-se', no: 'Continuar lutando', danger: true }).then(ok => { if (ok) submit(a); }); return; }
       const op = C().options(B, B.p).find(o => o.type === a.type && (a.type === 'strike' || a.type === 'guard' || a.type === 'advance' || a.type === 'retreat' || a.type === 'hold' || o.id === a.id));
       if (!op || !op.ok) { if (btn) { UI.shake(btn); AoB.Audio.play('ui_deny'); UI.toast((op && op.why) || 'Não dá para fazer isso agora.', { icon: 'info', kind: 'warn', ms: 1800 }); } return; }
@@ -670,9 +691,10 @@
         case 'whiff': { fx.text(headOf(side).x, headOf(side).y, 'No ar!', { color: '#cfc4ad', size: 24 }); AoB.Audio.play('whiff', { vol: 0.9 }); wait = 0.3; setTelegraph(false); break; }
         case 'move': {
           const nx = bodyX(ev.side, ev.to); const mover = puppetOf(ev.side), dir = Math.sign(ev.to - ev.from) * mover.facing;
-          if (ev.kind === 'blink') {    // Lampejo: some num estalo violeta e reaparece no outro ponto, sem andar
-            const a = mover.anchor('chest', 1); fx.spark(a.x, a.y, { n: 18, color: '#c9b6ff', spread: 6.28, speed: 260 }); fx.ring(a.x, a.y, { r0: 70, r1: 4, color: '#b9a2ff', life: 0.25, width: 3 });
-            mover.x = mover.px = mover.tx = nx; const b = mover.anchor('chest', 1); fx.ring(b.x, b.y, { r0: 6, r1: 90, color: '#d9ccff', life: 0.3, width: 3 }); fx.glow(b.x, b.y, { r: 110, life: 0.4, color: '190,170,255' });
+          if (ev.kind === 'blink') {    // Lampejo, Fuga e Salto: some num estalo e reaparece no outro ponto, sem andar (cada um com a sua cor)
+            const col = ev.skill === 'fuga' || ev.skill === 'salto' ? SPELL_COL[ev.skill] : '190,170,255', rgb = `rgb(${col})`;
+            const a = mover.anchor('chest', 1); fx.spark(a.x, a.y, { n: 18, color: rgb, spread: 6.28, speed: 260 }); fx.ring(a.x, a.y, { r0: 70, r1: 4, color: rgb, life: 0.25, width: 3 });
+            mover.x = mover.px = mover.tx = nx; const b = mover.anchor('chest', 1); fx.ring(b.x, b.y, { r0: 6, r1: 90, color: rgb, life: 0.3, width: 3 }); fx.glow(b.x, b.y, { r: 110, life: 0.4, color: col });
             AoB.Audio.play('dodge', { vol: 0.8, rate: 1.3 }); mover.setState('idle'); wait = 0.3; break;
           }
           if (ev.kind === 'pull' || ev.kind === 'push') { mover.moveTo(nx); mover.setState('hurt'); mover.stT = 0; fx.dust(mover.anchor('feet', 1).x, mover.y, 9); AoB.Audio.play('step_dirt', { vol: 0.9, rate: 0.8 }); waitFor = () => Math.abs(mover.x - nx) < 4; break; }
@@ -712,7 +734,7 @@
         // troca de arma no meio da luta (fase de chefe: a Almirante larga o tridente e saca sabre e broquel): o boneco faz o gesto de usar,
         // a arma nova aparece na mão com um brilho de metal e o som de equipar; o resto do equipamento fica como estava
         // arma secundária (#116): a mão de trás busca a peça nas costas (ou no chão, depois do chicote) e o nome dela sobe curto
-        case 'ammo': { const am = ev.max; if (ev.left === 0) p.equip.dry = true; if (ev.left > 0 && (am <= 3 || ev.left <= 3)) fx.text(headOf(ev.side).x + p.facing * 34, headOf(ev.side).y - 14, `${ev.left} ${ev.cls === 'xbow' ? (ev.left > 1 ? 'virotes' : 'virote') : (ev.left > 1 ? 'flechas' : 'flecha')}`, { color: '#e6d9b8', size: 15, life: 0.8 }); break; }
+        case 'ammo': { const am = ev.max; if (ev.left === 0) p.equip.dry = true; if (ev.full) { p.equip.dry = false; const c0 = chestOf(side); fx.spark(c0.x, c0.y - 20, { n: 14, color: '#f0e6c0', speed: 120, gravity: 260, life: 0.55, spread: 2.2, dir: -1.57 }); AoB.Audio.play('equip', { vol: 0.9, delay: 0.1 }); } if (ev.left > 0 && (am <= 3 || ev.left <= 3)) fx.text(headOf(ev.side).x + p.facing * 34, headOf(ev.side).y - 14, `${ev.left} ${ev.cls === 'xbow' ? (ev.left > 1 ? 'virotes' : 'virote') : (ev.left > 1 ? 'flechas' : 'flecha')}`, { color: '#e6d9b8', size: 15, life: 0.8 }); break; }
         case 'swap': if (ev.alt !== undefined || ev.pickup) {
           const f = ev.side === 'p' ? hero : foe; p.equip = Object.assign(lookOf(f, ev.side === 'p'), { ench: f.enchant || null, dry: !!f.dry }); if (mindArm && ev.side === 'p') p.equip.alt = null;
           p.attack('use', {}); const c0 = chestOf(side), w = D.item(f.equip.weapon);
@@ -1185,6 +1207,9 @@
         for (const [act, a] of map) if (I.pressed(act)) { doAction(a, hud.btns.find(b => b._o.action.type === a.type)); return; }
         B.p.skills.forEach((id, i) => { if (i < 6 && I.pressed('skill' + (i + 1))) doAction({ type: 'skill', id }, hud.btns.find(b => b._o.action.id === id)); });
         if (I.pressed('item')) doAction({ type: 'items' });
+        const sb = hud.btns.find(b => b._o.action.type === 'spells');
+        if (I.pressed('spells')) doAction({ type: 'spells' });
+        for (const id of B.p.basics || []) if (I.pressed(BASIC_KEY[id])) { doAction({ type: 'skill', id }, sb); return; }
       }
     };
     function onTurnReady() {
@@ -1202,6 +1227,9 @@
           if (B.p.disarmed) T.first('combat_disarmed'); else if (B.p.dry) T.first('combat_dry'); else if (sw && sw.ok && B.round >= 1) T.first('combat_swap'); }
         { const rt = C().options(B, B.p).find(o => o.type === 'retreat'); if (rt && rt.shove && rt.ok) T.first('combat_shove'); }
         const st = B.p.style && D.styles[B.p.style]; if (st && st.res && st.res.max && B.p.res >= st.res.max) T.first('combat_resource', { res: st.res.name, how: st.res.desc });
+        // feitiços básicos (#117): o aviso do Salto do rival na hora; o dos três feitiços no segundo turno, para não chegar tudo junto
+        if (B.log.includes('e:skill:salto')) T.first('combat_leap');
+        if (B.round >= 2 && C().options(B, B.p).some(o => o.basic && o.ok)) T.first('combat_basics');
         const bag = B.p.bag || {};
         const mine = Object.keys(bag).filter(id => bag[id] > 0 && D.consumables[id] && D.consumables[id].use && D.consumables[id].use.heal), no = id => Game.potionWhy && Game.potionWhy(B.p, D.consumables[id]);
         if (mine.some(no)) T.first('undead_potion');                                    // vampiro ou morto-vivo levando poção que não desce

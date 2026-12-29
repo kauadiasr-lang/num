@@ -93,13 +93,18 @@ function chooseSkilled(B) {
   if (p.style === 'muralha' && p.res < 4 && !rested && d <= e.d.range[1] + 1 && !e.charging && C.strikeLegal(B, p).ok && p.hp > p.d.hpMax * 0.4 && B.rng.chance(minded ? 0.2 : 0.4)) return { type: 'guard', id: 'guard' };
   if (p.style === 'predador' && !B.blades && ok('skill', 'set_trap') && !B.traps.some(t => t.side === 'p') && d >= 3 && d <= 6) return { type: 'skill', id: 'set_trap' };      // (MARLENIOLTZ quase não anda: armadilha contra ele é turno perdido) armadilha antes de o rival fechar a distância
   if (p.style === 'predador' && p.res < 3 && d >= 6 && p.hp > p.d.hpMax * 0.5 && ok('hold')) return { type: 'hold', id: 'hold' };
+  // feitiços básicos (#117): recarrega a aljava seca; de arco e colado, foge; de perto e longe demais para andar, salta em quem atira
+  const bowNow = !p.d.W.dry && (p.d.W.cls === 'bow' || p.d.W.cls === 'xbow'), eShoots = !e.d.W.dry && (e.d.W.cls === 'bow' || e.d.W.cls === 'xbow');
+  if (p.dry && ok('skill', 'recarregar')) return { type: 'skill', id: 'recarregar' };
+  if (bowNow && d < W[0] && ok('skill', 'fuga')) return { type: 'skill', id: 'fuga' };     // abre pelo menos FUGA_GAP casas: o tiro volta a sair
+  if (!bowNow && eShoots && d - p.d.moveAdv > W[1] && ok('skill', 'salto')) return { type: 'skill', id: 'salto' };
   // 5) posição: precisa de alcance (antes, um arremesso se ele vale a pena)
   if (wantThrow(B, p, opts)) return { type: 'throw', id: 'throw' };
   const strike = ok('strike');
   if (!strike) {
     if (d < W[0] && ok('retreat')) return { type: 'retreat', id: 'retreat' };
     if (d > W[1] && ok('advance')) return { type: 'advance', id: 'advance' };
-    for (const o of opts) if (o.type === 'skill' && o.ok && D.skills[o.id].kind !== 'heal') return { type: 'skill', id: o.id };
+    for (const o of opts) if (o.type === 'skill' && o.ok && !o.basic && D.skills[o.id].kind !== 'heal') return { type: 'skill', id: o.id };
     return { type: ok('retreat') ? 'retreat' : 'guard', id: ok('retreat') ? 'retreat' : 'guard' };
   }
   // colar em quem luta de longe: se a arma alcança a 1 casa e as magias/habilidades do rival não, o hábil fecha a distância
@@ -129,6 +134,7 @@ function chooseAverage(B) {
   if (hpr(p) < 0.25) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; }
   if (e.charging && B.rng.chance(0.5)) return { type: 'guard', id: 'guard' };
   if (wantSwap(B, p, opts) && B.rng.chance(0.7)) return { type: 'swap', id: 'swap' };
+  if (p.dry && ok('skill', 'recarregar') && B.rng.chance(0.6)) return { type: 'skill', id: 'recarregar' };
   const S = D.styles[p.style]; if (S && ok('skill', S.signature) && p.res >= 4 && B.rng.chance(0.7)) return { type: 'skill', id: S.signature };
   if (ok('strike')) { if (B.rng.chance(0.3)) { const sk = opts.filter(o => o.type === 'skill' && o.ok && !D.skills[o.id].special && ['attack', 'cast'].includes(D.skills[o.id].kind)); if (sk.length) return { type: 'skill', id: B.rng.pick(sk).id }; } if (B.rng.chance(0.12) && ok('guard')) return { type: 'guard', id: 'guard' }; return { type: 'strike', id: 'strike' }; }
   if (wantThrow(B, p, opts) && B.rng.chance(0.5)) return { type: 'throw', id: 'throw' };

@@ -95,6 +95,8 @@ body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { 
   .cb-bar { bottom: 4px; padding: .3rem .4rem .35rem; gap: .3rem; } .cb-grp__t { display: none; } .act { min-width: 3.3rem; min-height: 3rem; padding: .25rem .3rem .2rem; font-size: .68rem; } .act__n { display: block; } .act__s { display: none; } .act--hero { min-width: 4.4rem; min-height: 3.4rem; }
   /* com 5 ou 6 técnicas a barra quebrava em duas fileiras e tapava as pernas dos lutadores: nomes em duas linhas e menos vão */
   .act { padding-left: .2rem; padding-right: .2rem; } .act__t { max-width: 3.9rem; min-width: min-content; } .cb-grp__b { gap: .18rem; flex-wrap: nowrap; } .cb-bar { padding-left: .25rem; padding-right: .25rem; }
+  /* barra cheia (7+ no ataque): Posição e Defesa dividem a fileira de cima e o ataque fica embaixo, duas fileiras em vez de três */
+  .cb-bar.is-full .cb-grp--move { order: -2; } .cb-bar.is-full .cb-grp--def { order: -1; }
 }
 
 /* ---------- Resultado ---------- */

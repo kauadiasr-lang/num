@@ -174,6 +174,7 @@
     f.lineage = hero.lineage || null; f.linNodes = (hero.linNodes || []).slice(); f.blessed = (hero.blessed || 0) > 0;
     f.sub = hero.sub || null; f.fx = (hero.fx || []).map(x => x.id);
     f.vowRule = Game.vowRule ? Game.vowRule(hero) : null;          // voto do Juramentado: trava uma ação, como as Provas (src/game/combat.js)
+    f.basics = (D.basics || []).slice();                           // Fuga, Salto e Recarregar: todo herói já sabe (#117)
     f.marks = (hero.trials && hero.trials.marks || []).slice();
     f.xrules = Game.heroXrules ? Game.heroXrules(hero) : [];        // maldições que duram dias (a Mordida Real do Rei da Cova, src/game/king.js)
     f.dawned = !!(hero.dawned && hero.lineage === 'luz');               // Vigília despertada pelo Cálice de Seraphiel (src/game/wrath.js): a Chama vai até 8
@@ -216,6 +217,7 @@
     f.lineage = def.lineage || null; f.linNodes = (def.linNodes || []).slice();
     f.sub = def.sub || null;          // guardião de rito de vertente (src/game/sublineages.js): a regra sl_* vem com ele
     f.mind = Game.mindOf ? Game.mindOf(def) : null;                                     // nível de inteligência de batalha (src/game/mind.js)
+    f.basics = Game.basicsOfFoe ? Game.basicsOfFoe(def, f.mind) : [];
     f.xrules = (def.rules || []).slice(); f.minionCfg = def.minions || null;   // o Rei da Cova: regra própria e os súditos (src/game/king.js)
     return Game.finalize(f);
   };

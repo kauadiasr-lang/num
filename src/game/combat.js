@@ -14,6 +14,10 @@
   const pinOf = f => { for (const id in f.status) { const d = D.statuses[id]; if (d && d.pin) return d; } return null; };
   const emit = (B, ev) => { if (B.out) B.out.push(ev); return ev; };
   const dirTo = (B, f) => (other(B, f).pos > f.pos ? 1 : -1);
+  // munição das duas armas (a da mão: ammo.w; a das costas: ammo.a). O feitiço Recarregar e o botão dele olham por aqui
+  const ammoMax = id => (id ? D.ammoOf(Game.item(id)) : null);
+  const usesAmmo = f => !!(f.equip && (ammoMax(f.equip.weapon) || ammoMax(f.equip.alt)));
+  const lacksAmmo = f => { const q = f.ammo || {}, w = ammoMax(f.equip && f.equip.weapon), a = ammoMax(f.equip && f.equip.alt); return !!((w && q.w != null && q.w < w) || (a && q.a != null && q.a < a)); };
   // Provas de Gorkhal (src/game/trials.js): a regra da prova vem no oponente e vale só para o jogador
   // a prova de Gorkhal (src/game/trials.js) e o voto do Juramentado (src/game/sublineages.js) usam a mesma trava de ações;
   // label diz na interface de onde a trava vem ("Prova: sem itens", "Voto: sem recuar")
@@ -70,12 +74,22 @@
       if (veiled(B, f) && !litBy(tg, f)) return { ok: false, why: 'Alvo no Véu' };
       if (sk.dash && dist(B) > r[0] && pinOf(f)) return { ok: false, why: pinOf(f).name };
     }
-    if (sk.kind === 'move' && (sk.move || sk.blink) && pinOf(f)) return { ok: false, why: pinOf(f).name };
+    if (sk.kind === 'move' && (sk.move || sk.blink || sk.escape || sk.leap) && pinOf(f)) return { ok: false, why: pinOf(f).name };
+    if (sk.escape && tr && tr.noRetreat) return { ok: false, why: `${tr.label || 'Prova'}: sem recuar` };
+    if (sk.escape && !canFlee(B, f)) return { ok: false, why: dist(B) < FUGA_GAP ? 'Pé firme: não sai do lugar' : 'Já está na ponta' };
+    if (sk.leap && dist(B) <= 1) return { ok: false, why: 'Já está colado' };
+    if (sk.reload && !lacksAmmo(f)) return { ok: false, why: usesAmmo(f) ? 'Munição cheia' : 'Nada para recarregar' };
     if (sk.blink && dist(B) < 3 && !canRetreat(B, f)) return { ok: false, why: 'Já está na ponta' };      // Lampejo de perto vai para a ponta da pista
     if (sk.kind === 'move' && sk.move < 0 && !canRetreat(B, f)) return { ok: false, why: 'Sem espaço' };
     return { ok: true };
   }
   function canRetreat(B, f) { return f.side === 'p' ? f.pos > 0 : f.pos < LANE - 1; }
+  // Fuga: você vai para a sua ponta da pista; se isso não abrir FUGA_GAP casas, o clarão joga o oponente para trás até abrir. Sem o
+  // empurrão, o arqueiro ficava sem jogada depois de um Salto: rival a 2 casas, o arco pedindo 3, parede atrás e o Empurrão só valendo
+  // colado. Medido (#117, 60 lutas): o estilo de arco contra Valério caía de 100% para 8%; com o empurrão, 43%.
+  const FUGA_GAP = 5; Game.FUGA_GAP = FUGA_GAP;
+  const ownEnd = f => (f.side === 'p' ? 0 : LANE - 1);
+  const canFlee = (B, f) => canRetreat(B, f) || (dist(B) < FUGA_GAP && !other(B, f).d.m.noPull);
   // Empurrão: encostado na borda com o oponente colado, Recuar vira Empurrar — ele volta SHOVE casas (pisa nas suas armadilhas no
   // caminho). Uma vez por luta: é a saída de quem ficou preso, não um jeito de manter o outro longe. Com recarga de 3 turnos o rival
   // de lança, cajado ou arco empurrava a Muralha cerca de 5 vezes por luta, e ela perdia quase todas essas (medido, equipamento inicial
@@ -145,6 +159,8 @@
     if (f.d.thr) { const l = throwLegal(B, f); out.push({ type: 'throw', id: 'throw', ok: l.ok, why: l.why, left: f.throws || 0 }); }
     if (f.disarmed || (f.equip && f.equip.alt)) { const l = swapLegal(B, f); out.push({ type: 'swap', id: 'swap', ok: l.ok, why: l.why, pickup: !!l.pickup, to: l.pickup ? f.equip.weapon : f.equip.alt }); }
     for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
+    // feitiços básicos: o Recarregar só aparece para quem leva arco ou besta
+    for (const id of f.basics || []) { const sk = D.skills[id]; if (!sk || (sk.reload && !usesAmmo(f))) continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, basic: true, ok: l.ok, why: l.why }); }
     const tr = trialOf(B, f);
     out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? `${tr.label || 'Prova'}: sem guardar` : undefined });
     // o Presente do Poupador (src/game/vigil.js): o botão só existe com a arma consagrada na mão
@@ -376,7 +392,9 @@
     for (const r of A.rules) { if (notMine(r)) continue; const def = Game.ITEM_RULES[r.id]; if (def && def.modDamage) { mc.rt = r.rt; dmg *= def.modDamage(mc); } }
     dmg *= B.rng.float(0.9, 1.1);
     const sure = !!a.flags.sureCrit;                    // Emboscada (Sombras): o primeiro golpe que acerta é crítico e passa pela guarda
-    const guarded = d.guard && !sk.ignoresGuard && !o.trap && !mc.ignoreGuard && !sure;
+    const flash = weaponHit && !!a.flags.flash;          // clarão do Lampejo: gasta no primeiro golpe de arma que chega
+    if (flash) a.flags.flash = false;
+    const guarded = d.guard && !sk.ignoresGuard && !o.trap && !mc.ignoreGuard && !sure && !flash;
     // Aparar (braçadeiras): guardando, de perto, o golpe pode ser desviado inteiro — e quem bateu fica aberto.
     // O sorteio só acontece para quem tem a regra: as lutas de quem não tem continuam idênticas.
     if (guarded && d.d.m.parry && !o.noReact && !o.trap && !magic && dist(B) <= 2 && B.rng.chance(d.d.m.parry)) {
@@ -478,7 +496,7 @@
     if (a.origin === 'orc' && a.hp / A.hpMax < 0.5) bon += 0.10; if (has(d, 'marked')) bon += 0.15; if (litBy(d, a)) bon += 0.15; if (has(d, 'exposed')) bon += 0.25;
     if (has(a, 'fear')) bon -= 0.2; if (has(a, 'sapped')) bon -= 0.15; if (has(a, 'revide')) bon += a.status.revide.power || 0; if (sk.heavy && d.d.m.heavyTakenMul) bon += d.d.m.heavyTakenMul;
     dmg *= bon;
-    const guard = (o.guard === undefined ? d.guard : o.guard) && !sk.ignoresGuard && !a.flags.sureCrit;
+    const guard = (o.guard === undefined ? d.guard : o.guard) && !sk.ignoresGuard && !a.flags.sureCrit && !(a.flags.flash && (sk.id === 'strike' || sk.range === 'weapon'));
     if (a.flags.sureCrit) dmg *= 1.6 + A.m.critDmg; else if (!guard) dmg *= 1 + clamp(A.crit + (sk.critBonus || 0), 0, 100) / 100 * (0.6 + A.m.critDmg);
     const defv = Math.max(0, d.d.def * d.defMul * (has(d, 'weaken') ? 0.75 : 1) * (1 - clamp(A.m.pierce + (sk.pierce || 0), 0, 0.9))), K = Game.armorK(a.level); dmg *= K / (K + defv);
     dmg = Math.min(dmg * a.dmgMul, d.d.hpMax * HIT_CAP); if (guard) dmg *= 1 - clamp(d.d.guardRed, 0.3, 0.85);
@@ -658,6 +676,14 @@
     emit(B, { t: 'attack', side: f.side, skill: 'strike', cls: W.cls, dry: !!W.dry });
     resolveHit(B, f, t, sk, {}); unveil(B, f); spendShot(B, f);
   }
+  /** Recarregar: enche a aljava das duas armas. Se a da mão estava seca (porrete), a conta da luta volta a ser a de um tiro. */
+  function reload(B, f) {
+    f.ammo = { w: ammoMax(f.equip && f.equip.weapon), a: ammoMax(f.equip && f.equip.alt) };
+    if (f.dry) { f.dry = false; Game.rederive(f); }
+    const raw = Game.item(f.equip && f.equip.weapon), max = D.ammoOf(raw);
+    if (max) emit(B, { t: 'ammo', side: f.side, left: max, max, cls: raw.cls, full: true });
+    emit(B, { t: 'text', side: f.side, text: 'Recarregado!', icon: 'bow' });
+  }
   /** Um disparo a menos (arco 10, besta 3 por luta). O último deixa a peça como porrete: a conta da luta é refeita na hora. */
   function spendShot(B, f) {
     const raw = Game.item(f.equip && f.equip.weapon), max = D.ammoOf(raw);
@@ -741,8 +767,17 @@
       if (to !== from) { f.pos = to; emit(B, { t: 'move', side: f.side, from, to, kind: 'blink' }); f.flags.moves = (f.flags.moves || 0) + 1; }
       // gasta o turno como qualquer habilidade (antes era ação livre e dava para teleportar e bater no mesmo turno); em troca, quem
       // aparece fica com Evasão até o próximo turno dele: o oponente não castiga o pouso
-      addStatus(B, f, 'evade', 1, { src: f }); f.flags.retreated = !far; return;
+      addStatus(B, f, 'evade', 1, { src: f }); f.flags.retreated = !far; f.flags.flash = true; return;
     }
+    if (sk.escape || sk.leap) {                       // Fuga e Salto: teleporte puro (não pisa em armadilha no caminho)
+      const from = f.pos, to = sk.leap ? t.pos - dirTo(B, f) : ownEnd(f);
+      emit(B, { t: 'cast', side: f.side, skill: sk.id });
+      if (to !== from) { f.pos = to; emit(B, { t: 'move', side: f.side, from, to, kind: 'blink', skill: sk.id }); f.flags.moves = (f.flags.moves || 0) + 1; }
+      f.flags.retreated = !!sk.escape;
+      if (sk.escape && dist(B) < FUGA_GAP && !t.d.m.noPull) { const back = t.pos; t.pos = f.pos + (f.side === 'p' ? FUGA_GAP : -FUGA_GAP); emit(B, { t: 'move', side: t.side, from: back, to: t.pos, kind: 'blink', skill: sk.id }); }
+      return;
+    }
+    if (sk.reload) { emit(B, { t: 'cast', side: f.side, skill: sk.id }); reload(B, f); return; }
     if (sk.kind === 'buff' || (sk.kind === 'move' && !sk.move)) {
       emit(B, { t: 'cast', side: f.side, skill: sk.id }); if (sk.barrier) addBarrier(B, f, sk.barrier * (1 + f.d.m.magicMul) + f.d.at.int * 0.002);
       if (sk.anchor) addStatus(B, f, 'anchor', 2, { src: f, amount: f.hp, power: sk.anchor });
@@ -920,6 +955,8 @@
       // flechas e virotes também voltam cheios a cada luta (#116): um contador para a arma da mão (w) e um para a secundária (a)
       f.ammo = { w: D.ammoOf(Game.item(f.equip && f.equip.weapon)), a: D.ammoOf(Game.item(f.equip && f.equip.alt)) }; f.dry = false; f.disarmed = false;
       const pass = f.d.pass; if (pass.startBarrier) addBarrier(B, f, pass.startBarrier);
+      // o chefe não salta de cara (#117): dá dois turnos para atirar, armar a armadilha ou trocar para a arma de perto
+      if (f.side === 'e' && f.basics && f.basics.includes('salto')) f.cd.salto = 3;
       for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onStart) def.onStart({ B, f, rt: r.rt }); }
     }
     if (Game.torchCheck) Game.torchCheck(B);          // quem já entra com a Tocha na mão apaga a regra da criatura desde o começo

@@ -804,6 +804,41 @@ const STEPS = [
     await closeTips(p); await t.layout('luta/besta na mão');
     t.check('luta com a besta termina', await fightToEnd(p));
   }],
+  ['basicos', async (p, t) => {
+    // feitiços básicos (#117): um botão na barra abre os três; Z, X e C lançam direto. Barra cheia: 6 técnicas, arremesso e troca
+    const phaseIn = () => p.waitForFunction(() => __aob.combat && (__aob.combat.phase === 'input' || __aob.combat.B.over), null, { timeout: 20000 });
+    const B = f => p.evaluate(f);
+    await newRun(p, { level: 30, spells: ['power_strike', 'feint', 'bash', 'warcry', 'fireball', 'mend'], equip: { alt: 'w_bow_2', ranged: 'ar_rede_1' } });
+    await go(p, 'combat', "G.quickDuels(window.__st)[1]"); await t.scene('combat'); await p.waitForTimeout(1600); await closeTips(p); await phaseIn(); await p.waitForTimeout(200);
+    await B(() => { const B = __aob.combat.B; B.e.hp = B.e.d.hpMax = 9999; B.p.hp = B.p.d.hpMax = 9999; B.e.basics = []; B.e.skills = []; });
+    t.check('botão Feitiços na barra, num grupo próprio', await p.locator('.cb-grp:has(.cb-grp__t:text-is("Feitiços")) .act').count() === 1);
+    const fit = await p.evaluate(() => { const r = document.querySelector('.cb-bar').getBoundingClientRect(), a = [...document.querySelectorAll('.cb-bar .act')].map(b => b.getBoundingClientRect()); return { l: r.left, r: r.right, h: r.height, w: innerWidth, H: innerHeight, out: a.filter(q => q.left < -1 || q.right > innerWidth + 1).length, rows: new Set(a.map(q => Math.round(q.bottom / 20))).size }; });
+    t.check('barra cheia cabe na tela, sem botão cortado', fit.out === 0 && fit.l >= -1 && fit.r <= fit.w + 1 && fit.h < fit.H * 0.37, fit);
+    await t.shot('basicos_barra');
+    await p.locator('.act:has-text("Feitiços")').click(); await p.waitForTimeout(400);
+    t.check('a janela mostra Fuga, Salto e Recarregar', await p.locator('[data-spell]').count() === 3, await p.locator('[data-spell]').allInnerTexts());
+    await t.layout('feitiços básicos'); await t.shot('basicos_janela');
+    await B(() => { const B = __aob.combat.B; B.p.pos = 4; B.e.pos = 5; B.p.mp = B.p.d.mpMax; });
+    await p.keyboard.press('Escape'); await p.waitForTimeout(300); await phaseIn();
+    await p.keyboard.press('KeyZ'); await p.waitForTimeout(550); await t.shot('basicos_fuga'); await phaseIn(); await p.waitForTimeout(200);
+    t.check('Z foge para a ponta e gasta a vez', await B(() => __aob.combat.B.log.includes('p:skill:fuga')), await B(() => __aob.combat.B.log.slice(-4)));
+    // encurralado (o herói acabou de fugir para a ponta, de verdade), a Fuga joga o oponente para trás. O boneco dele parte de um lugar
+    // falso (-999): só a cena pode trazê-lo de volta.
+    // Atordoado, o rival não anda depois; e sem "Pé firme", que alguns sorteados têm e recusa o empurrão (o verify.js cobre)
+    await B(() => { const C = __aob.combat, B = C.B; B.e.pos = 2; B.p.mp = B.p.d.mpMax; B.p.cd = {}; B.p.status = {}; B.e.status = { stun: { turns: 1 } }; B.e.d.m.noPull = 0; C.pu.e.x = C.pu.e.px = C.pu.e.tx = -999; });
+    await p.keyboard.press('KeyZ'); await p.waitForTimeout(550); await t.shot('basicos_empurra'); await phaseIn(); await p.waitForTimeout(400);
+    const push = await B(() => ({ pos: __aob.combat.B.e.pos, x: __aob.combat.pu.e.x, hero: __aob.combat.B.p.pos, hx: __aob.combat.pu.p.x, log: __aob.combat.B.log.slice(-3) }));
+    t.check('Fuga encurralado: o rival é jogado a 5 casas, e o boneco vai junto', push.pos === 5 && push.x > 0 && push.hero === 0 && push.hx < push.x, push);
+    await B(() => { const B = __aob.combat.B; B.p.pos = 1; B.e.pos = 8; B.p.mp = B.p.d.mpMax; B.p.cd = {}; B.p.status = {}; });
+    await p.keyboard.press('KeyX'); await p.waitForTimeout(550); await t.shot('basicos_salto'); await phaseIn(); await p.waitForTimeout(200);
+    t.check('X salta para colar no rival', await B(() => __aob.combat.B.log.includes('p:skill:salto')));
+    // Recarregar pelo botão da janela, com a aljava seca
+    await B(() => { const B = __aob.combat.B; B.p.mp = B.p.d.mpMax; B.p.cd = {}; B.p.status = {}; B.p.ammo = { w: B.p.ammo.w, a: 0 }; });
+    await p.locator('.act:has-text("Feitiços")').click(); await p.waitForTimeout(400);
+    await p.locator('[data-spell="recarregar"]').click(); await p.waitForTimeout(550); await phaseIn(); await p.waitForTimeout(200);
+    t.check('Recarregar enche as flechas das costas', await B(() => __aob.combat.B.p.ammo.a === 10), await B(() => __aob.combat.B.p.ammo));
+    await closeTips(p); t.check('luta termina', await fightToEnd(p, 500, true));
+  }],
   ['runas', async (p, t) => {
     // Forja de Kharzum: aba só lá, minijogo de 3 batidas (mira por ?qa=1, bate pelo botão e pela tecla), runa gravada e paga
     await newRun(p, { level: 12, mats: { ferro_estrela: 4, seiva: 4 } });
