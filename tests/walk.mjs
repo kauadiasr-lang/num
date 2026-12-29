@@ -1187,7 +1187,7 @@ const STEPS = [
         const Q = c.ag.qa, T = B.blades, note = w => { if (log.bad.length < 6) log.bad.push(`${w} (rodada ${B.round})`); }; log.turns++; log.breaks = T.breaks; log.again = T.again; if (T.aims.length) log.aims++;
         for (const id in T.list) { const a = T.list[id].state; if ((a === 'out' ? 'home' : a) !== Q.W[id].state) note(`${id}: regra ${a}, cena ${Q.W[id].state}`); }
         if ((T.broken > 0) !== Q.broken) note('joelhos'); if ((T.aims.length > 0) === document.querySelector('.cb-tell--mind').hidden) note('aviso'); if (+document.querySelector('.cb-mind .bar__text').textContent !== Math.round(T.mind)) note('medidor');
-        if (B.p.hp < B.p.d.hpMax * 0.6) B.p.hp = B.p.d.hpMax;                       // o herói do teste não cai: a prova é da cena
+        B.p.hp = B.p.d.hpMax;                       // o herói do teste não cai: a prova é da cena (com 60% ele às vezes caía numa rodada só, com duas armas e um golpe seguidos)
         const o = G.Combat.options(B, B.p), ok = k => o.find(x => x.type === k && x.ok), an = T.aims.length && ++n % 4 ? G.bladesAnswer(B)[0] : null, a = (an && ok(an.type || an)) || ok('strike') || ok('advance') || ok('guard') || o.find(x => x.ok); c.act({ type: a.type, id: a.id });
       }, 40);
     });

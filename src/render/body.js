@@ -421,6 +421,7 @@
     for (let i = 0; i < n; i++) { const m = mid(pts[i], pts[(i + 1) % n]); p.quadraticCurveTo(pts[i][0], pts[i][1], m[0], m[1]); } p.closePath(); return p;
   }
   function poly(pts) { const p = new Path2D(); p.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]); p.closePath(); return p; }
+  const fpoly = pts => poly(FIT ? pts.map(FIT) : pts), at = p => (FIT ? FIT(p) : p), raw = fn => { const F = FIT, I = INNER, H = HOLE; FIT = INNER = HOLE = null; try { fn(); } finally { FIT = F; INNER = I; HOLE = H; } };      // polígono e ponto que também vão para a cabeça certa (as barbas)
   function fs(c, path, fill, lw) { c.lineJoin = 'round'; c.lineCap = 'round'; c.fillStyle = fill; c.fill(path); c.strokeStyle = INK; c.lineWidth = lw || LWP; c.stroke(path); }
   // ---------- cabelo e barba presos ao desenho ----------
   // Raio do contorno do crânio (borda de FORA do traço) medido no desenho a cada 10°, de -180° (nuca) a 0° (testa); -90° é o topo.
@@ -431,7 +432,7 @@
     f: [47, 47.5, 48.8, 49.5, 49.8, 49.8, 49.5, 48.8, 49.8, 48.8, 49.8, 50, 50.8, 51.2, 51.2, 51.8, 51, 51.8, 50.8]
   };
   function onSkull(sx, deg, add) {
-    const T = SKR[sx], f = clamp((deg + 180) / 10, 0, T.length - 1), i = Math.min(T.length - 2, Math.floor(f)), r = T[i] + (T[i + 1] - T[i]) * (f - i) + (add || 0), a = deg * Math.PI / 180;
+    const T = SKR[sx], f = clamp((deg + 180) / 10, 0, T.length - 1), i = Math.min(T.length - 2, Math.floor(f)), r = T[i] + (T[i + 1] - T[i]) * (f - i) + (add || 0) + (LOFT && add > 2 ? loft(deg) * Math.min(1, (add - 2) / 2.5) : 0), a = deg * Math.PI / 180;
     return [Math.cos(a) * r, Math.sin(a) * r];
   }
   /** Arco do contorno do crânio de d0 a d1 graus, afastado add(t) (t vai de 0 a 1 ao longo do arco). */
@@ -445,6 +446,7 @@
   /** Caminho fechado feito de trechos suaves (Catmull-Rom). Onde um trecho acaba e o próximo começa fica uma quina:
    *  é assim que as pontas das mechas saem afiadas enquanto o resto do contorno fica redondo. */
   function runs(list) {
+    if (FIT) list = list.map(pts => pts.map(FIT));
     const p = new Path2D(); p.moveTo(list[0][0][0], list[0][0][1]);
     for (const pts of list) for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i - 1] || pts[i], b = pts[i], q = pts[i + 1], d = pts[i + 2] || q;
@@ -452,11 +454,108 @@
     }
     p.closePath(); return p;
   }
+  // ---------- cabelo e barba ENCAIXADOS na cabeça (usuário: "as barbas e cabelos estão encaixando mal, tirando a crista") ----------
+  // 1. No rascunho o traço grosso é só da silhueta; dentro do rosto as linhas são finas. Com o traço grosso na linha do cabelo e na costeleta, o
+  //    cabelo parecia uma touca e a barba uma alça de capacete (a crista não tinha isso: ela fica quase toda fora da cabeça). INNER é tudo o
+  //    que está FORA do rosto: ali o contorno é grosso, dentro dele é fino.
+  // 2. Os penteados colavam no crânio. LOFT afasta o contorno do cabelo dele, mais no alto do que na testa e na nuca.
+  // 3. A barba de cada raça era a do humano esticada numa conta só, e o maxilar do elfo e do orc começa mais para dentro e tem o queixo mais
+  //    alto: a quina da frente saía da bochecha e a barba ficava pendurada no ar. FIT leva cada ponto da barba humana ao lugar dele na outra
+  //    cabeça, a partir de pontos medidos nos dois desenhos (orelha, maxilar, queixo, bochecha, olho, boca).
+  const LOFTS = { 1: 0, 4: 0, 5: 0, 6: 0, 13: 0, 14: 3, 22: 2, 30: 0, 35: 0 };      // as cristas, o raspado e a careca não ganham volume
+  const LWI = 2.3; let INNER = null, FIT = null, LOFT = 0, HOLE = null;      // HOLE: o focinho, que recorta a barba (a borda do corte também leva traço)
+  const loft = deg => { const u = clamp((-deg - 14) / 150, 0, 1); return LOFT * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.86 + 0.1)), 0.8); };
+  /** Pontos medidos (quadro do crânio): os mesmos lugares do rosto em cada cabeça. */
+  const FACE_PT = {
+    m: [[-46, -1], [-35, -1], [-45, 18], [-45, 37], [-45, 49], [-30, 59.5], [0, 72], [28.5, 71.5], [33, 64], [45, 36], [50, 20], [-26, 30], [0, 35], [-14, 45], [14, 54], [10, 110], [0, 170], [-45, 110], [45, 110]],
+    elfo: [[-33, -4], [-23, -4], [-33, 14], [-32, 33], [-32, 43], [-20, 48], [5, 58], [31, 57], [35, 51], [45, 37], [50, 25], [-19, 23], [3, 27], [0, 38], [19, 44], [15, 96], [5, 156], [-34, 96], [46, 96]],
+    orc: [[-38, -4], [-27, -4], [-39, 16], [-38, 30], [-34, 46], [-22, 54], [5, 64], [39, 63], [43, 58], [49.5, 42], [50, 26], [-20, 25], [4, 28], [-7, 43], [38, 50], [17, 104], [7, 164], [-36, 104], [50, 104]],
+  };
+  const JAW = [[52, 6], [50, 20], [45, 36], [33, 64], [28.5, 71.5], [0, 72], [-30, 59.5], [-45, 49], [-45, 37], [-50, 6]];      // o maxilar do humano, por fora do traço
+  /** Interpolação lisa que leva cada ponto de A ao seu par em B (placa fina): longe deles vira uma conta simples, então a ponta de uma barba comprida não entorta. */
+  function plate(A, B) {
+    const n = A.length, N = n + 3, U2 = (dx, dy) => { const r = dx * dx + dy * dy; return r < 1e-6 ? 0 : r * Math.log(r); }, M = Array.from({ length: N }, () => new Float64Array(N + 2));
+    for (let i = 0; i < n; i++) { for (let j = 0; j < n; j++) M[i][j] = U2(A[i][0] - A[j][0], A[i][1] - A[j][1]); M[i][i] += 40; M[i][n] = M[n][i] = 1; M[i][n + 1] = M[n + 1][i] = A[i][0]; M[i][n + 2] = M[n + 2][i] = A[i][1]; M[i][N] = B[i][0]; M[i][N + 1] = B[i][1]; }      // +40: não precisa passar cravado em cada ponto, e assim o contorno sai sem calombo
+    for (let k = 0; k < N; k++) { let p = k; for (let i = k + 1; i < N; i++) if (Math.abs(M[i][k]) > Math.abs(M[p][k])) p = i; [M[k], M[p]] = [M[p], M[k]]; for (let i = 0; i < N; i++) if (i !== k) { const q = M[i][k] / M[k][k]; if (q) for (let j = k; j < N + 2; j++) M[i][j] -= q * M[k][j]; } }
+    const W = M.map((r, i) => [r[N] / r[i], r[N + 1] / r[i]]);
+    return ([x, y]) => {
+      const cx = clamp(x, -120, 120), cy = clamp(y, -80, 240); let X = W[n][0] + W[n + 1][0] * cx + W[n + 2][0] * cy, Y = W[n][1] + W[n + 1][1] * cx + W[n + 2][1] * cy;
+      for (let i = 0; i < n; i++) { const u = U2(cx - A[i][0], cy - A[i][1]); X += W[i][0] * u; Y += W[i][1] * u; } return [X + x - cx, Y + y - cy];
+    };
+  }
+  /** Contorno de toda barba cheia: a costeleta nasce em cunha debaixo do cabelo, desce rente à orelha, passa por cima da boca (bigode) e sobe afinando
+   *  pela bochecha de longe, colada na beirada do rosto. Antes ela era cortada reta ali e a quina sobrava para fora. mid = [da bochecha de longe para
+   *  baixo, ..., até atrás do maxilar]: só o que muda de uma barba para a outra. */
+  Body.fullBeard = function (mid) {
+    const m = mid.slice(), z = m.length - 1; m[0] = [[46, 22], [49, 30], [47, 41], [43.5, 51]].concat(m[0]); m[z] = m[z].concat([[-49, 30], [-48.5, 14], [-47, 2]]);
+    return runs([[[-47, 2], [-44.5, -5], [-41, -11]], [[-41, -11], [-37.5, 4], [-34, 20], [-28, 33], [-19, 40]], [[-19, 40], [-10, 38.5], [0, 38.5], [10, 40.5], [17, 45], [20, 52]], [[20, 52], [28, 53.5], [35, 48], [41, 37], [46, 22]]].concat(m));
+  };
+  /** Contorno do focinho e da boca em cada cabeça (quadro do crânio): é só isto que volta por cima da barba. A peça 'fronts' do desenho era um pedaço
+   *  grande de pele no humano (abria um buraco na barba) e só as linhas nas outras raças (a barba aparecia dentro do focinho). */
+  const SNOUT_PT = {
+    m: [[2, 44], [7, 42], [10, 36], [8, 30], [14, 20], [24, 16], [33, 17], [38, 22], [40.5, 33], [40, 50], [37, 58], [31, 64], [20, 65], [9, 62], [3, 55]],
+    elfo: [[5, 37], [10, 33], [13, 28], [10, 21], [17, 12], [26, 9], [34, 12], [39, 18], [41, 30], [40, 42], [37, 50], [29, 54], [18, 55], [10, 50], [6, 44]],
+    orc: [[3, 42], [8, 36], [13, 33], [10, 25], [17, 13], [28, 11], [37, 13], [43, 22], [45, 32], [44, 46], [41, 55], [34, 59], [23, 62], [14, 61], [7, 54], [3, 48]],
+    anao: [[5, 46], [10, 43], [12, 38], [9, 31], [17, 21], [28, 18], [37, 21], [42, 30], [43, 42], [41, 54], [37, 64], [28, 68], [16, 69], [8, 64], [4, 55]],
+  };
+  const snouts = new Map(), snoutOf = sx => { let p = snouts.get(sx); if (!p && SNOUT_PT[sx]) snouts.set(sx, p = runs([SNOUT_PT[sx].concat([SNOUT_PT[sx][0]])])); return p; };
+  const stamps = new Map(), HB = { x: -112, y: -118, w: 216, h: 270 };      // carimbos de cabelo e barba; HB = a caixa em volta do crânio que cabe qualquer um deles
+  const LIVE_HAIR = new Set([1, 4, 5, 12, 13, 21, 28, 31]), LIVE_BEARD = new Set([1, 9, 10, 12, 13, 14, 15, 16, 19, 20, 21]);
+  AoB.bus.on('gfx-reset', () => stamps.clear());
+  const fits = new Map(), inners = new Map();
+  /** Como levar a barba do humano à cabeça sx (null: é a do humano). O anão é o humano um pouco maior: serve a conta simples do desenho. */
+  function fitOf(sx, M) {
+    if (sx === 'm' || !M.race) return null; let f = fits.get(sx); if (f) return f;
+    if (FACE_PT[sx]) f = plate(FACE_PT.m, FACE_PT[sx]); else { const b = M.beard || [1, 0, 0, 1, 0, 0], k = M.skullK || 1; f = ([x, y]) => [(b[0] * x + b[2] * y + b[4]) / k, (b[1] * x + b[3] * y + b[5]) / k]; }
+    fits.set(sx, f); return f;
+  }
+  /** Tudo o que fica fora do rosto (um retângulo grande com o buraco da cabeça, 3 unidades para dentro do traço). */
+  function innerOf(sx, M) {
+    let p = inners.get(sx); if (p) return p; const f = fitOf(sx, M) || (q => q), E = sx === 'f' ? 0.94 : 1, head = skullArc(sx, -180, 0, -2.6), jaw = JAW.map(q => { const v = f([q[0] * (E < 1 ? 0.96 : 1), q[1] * (E < 1 ? 0.95 : 1)]), l = Math.hypot(v[0], v[1] - 10) || 1; return [v[0] - v[0] / l * 2.6, v[1] - (v[1] - 10) / l * 2.6]; });
+    p = new Path2D(); p.rect(-400, -400, 800, 900); p.moveTo(head[0][0], head[0][1]); for (const q of head.concat(jaw)) p.lineTo(q[0], q[1]); p.closePath(); inners.set(sx, p); return p;
+  }
+  /** Desenha com o encaixe ligado (e desliga sempre, mesmo se o desenho falhar: elmo, chifre e coroa usam as mesmas funções sem ele). */
+  function fitted(sx, M, o, fn) {
+    INNER = innerOf(sx, M); FIT = o.lip ? lipOf(sx) : o.beard ? fitOf(sx, M) : TEMPLE[sx] ? templeOf(sx) : null; LOFT = o.loft || 0; HOLE = o.hole || null;
+    try { fn(); } finally { INNER = FIT = HOLE = null; LOFT = 0; }
+  }
+  // A orelha do elfo e do orc nasce mais para a frente: a costeleta e a borda do cabelo chegam para a frente dela (antes caíam em cima da orelha).
+  const TEMPLE = { elfo: 10, orc: 7 }, temples = {};
+  const templeOf = sx => temples[sx] || (temples[sx] = ([x, y]) => [x + TEMPLE[sx] * clamp((y + 14) / 12, 0, 1) * clamp((x + 62) / 16, 0, 1) * clamp((-8 - x) / 18, 0, 1), y]);
+  // Com focinho, o bigode fica embaixo do nariz, na linha da boca do focinho (no lugar de sempre ele sumia atrás do nariz e sobrava meia ponta na bochecha).
+  const LIP = { m: [20, 53], elfo: [21, 44.5], orc: [25, 51.5], anao: [21, 57] }, lips = {};
+  const lipOf = sx => lips[sx] || (lips[sx] = ([x, y]) => [LIP[sx][0] + (x - 2) * 0.82, LIP[sx][1] + (y - 45) * 0.86]);
+
+  /** Contorno de cabelo solto, em mechas: da testa (d0) à nuca (d1), n mechas penteadas para trás, cada uma com a ponta por cima do começo da seguinte.
+   *  O contorno liso fazia qualquer cabelo parecer capacete; a crista ficava boa justamente porque é toda de mechas. h = altura das pontas. */
+  const LOCK_W = [1, 1.35, 0.85, 1.2, 0.9, 1.3, 1], LOCK_H = [0.75, 1.1, 0.7, 1.15, 0.8, 1, 0.65];
+  function mane(sx, d0, d1, f, n = 6, h = 4) {
+    const w = []; let sum = 0; for (let i = 0; i < n; i++) { w.push(LOCK_W[i % 7]); sum += w[i]; }
+    const at = (d, a) => { const v = f((d - d0) / (d1 - d0)); return onSkull(sx, d, v + (a < 0 ? a * Math.min(1, v / 4) : a)); }, out = []; let a = d0;
+    for (let i = 0; i < n; i++) {
+      const b = i === n - 1 ? d1 : a + (d1 - d0) * w[i] / sum, m = (b - a), H = h * LOCK_H[i % 7], last = i === n - 1;
+      if (last) { out.push([at(a, -1.2), at(a + m * 0.35, H * 0.55), at(a + m * 0.7, H * 0.35), at(b, 0)]); break; }
+      const tip = at(b + m * 0.1, H * 1.9); out.push([at(a, -1.2), at(a + m * 0.3, H * 0.5), at(a + m * 0.7, H * 0.95), tip], [tip, at(b - m * 0.03, H * 0.7), at(b, -1.2)]); a = b;
+    }
+    return out;
+  }
+  /** Sombra do cabelo em mechas (era uma linha reta de cima a baixo): entra em pontas no lado claro, no sentido em que o fio cai. */
+  function comb(E) {
+    const P = (x, y) => [x * E, y];
+    return runs([[P(-2, -100), P(-20, -66), P(-14, -45)], [P(-14, -45), P(-24, -50), P(-31, -47)], [P(-31, -47), P(-27, -36), P(-17, -27)], [P(-17, -27), P(-28, -28), P(-37, -31)],
+      [P(-37, -31), P(-35, -20), P(-27, -9)], [P(-27, -9), P(-36, -12), P(-43, -17)], [P(-43, -17), P(-44, -2), P(-39, 14), P(-42, 80)], [P(-42, 80), [-400, 80]], [[-400, 80], [-400, -100]]]);
+  }
+  /** Brilho em três fios ao longo do alto da cabeça (era uma placa clara, como em metal). k = largura do maior. */
+  function gleam(sx, k) {
+    const p = new Path2D(); for (const [d0, d1, r, w] of [[-96, -52, -8, 1], [-88, -60, -14.5, 0.62], [-116, -100, -9, 0.55]]) {
+      const q = u => Math.sin(Math.PI * u) * k * 0.5 * w; p.addPath(runs([skullArc(sx, d0, d1, u => r + q(u)), skullArc(sx, d1, d0, u => r - q(u))])); }
+    return p;
+  }
   /** Região à esquerda (atrás) de uma curva: é onde cai a sombra, com a luz vindo do alto e da frente. */
   function behind(cv) { const a = cv[0], z = cv[cv.length - 1]; return runs([cv, [z, [-400, z[1]]], [[-400, z[1]], [-400, a[1]]]]); }
   /** Faixa que acompanha uma curva de 3 pontos; hw(t) dá a meia-largura. */
   function strip(pts, hw) {
-    const [a, m, b] = pts, cx = 2 * m[0] - (a[0] + b[0]) / 2, cy = 2 * m[1] - (a[1] + b[1]) / 2, L = [], R = [], n = 12;
+    const [a, m, b] = FIT ? pts.map(FIT) : pts, cx = 2 * m[0] - (a[0] + b[0]) / 2, cy = 2 * m[1] - (a[1] + b[1]) / 2, L = [], R = [], n = 12;
     for (let i = 0; i <= n; i++) {
       const t = i / n, u = 1 - t, x = u * u * a[0] + 2 * u * t * cx + t * t * b[0], y = u * u * a[1] + 2 * u * t * cy + t * t * b[1];
       const dx = 2 * u * (cx - a[0]) + 2 * t * (b[0] - cx), dy = 2 * u * (cy - a[1]) + 2 * t * (b[1] - cy), l = Math.hypot(dx, dy) || 1, w = hw(t);
@@ -477,7 +576,9 @@
       if (o.lines) for (const s of o.lines) taper(c, s, o.lw || 2.6);
       c.restore();
     }
-    c.strokeStyle = INK; c.lineWidth = LWP; c.stroke(path);
+    c.strokeStyle = INK; if (HOLE) { c.save(); c.clip(path); c.lineWidth = LWP; c.stroke(HOLE); c.restore(); }
+    if (!INNER) { c.lineWidth = LWP; c.stroke(path); return; }
+    c.lineWidth = LWI; c.stroke(path); c.save(); c.clip(INNER, 'evenodd'); c.lineWidth = LWP; c.stroke(path); c.restore();
   }
   /** Faixa ao longo de um osso (a→b, em px da figura) entre as frações t0..t1, com meia-largura w0..w1. */
   function band(a, b, t0, t1, w0, w1) {
@@ -713,7 +814,7 @@
       const tb = clamp(eq.bodyTier, 0, 4), mt = METAL[tb], mtd = METAL_D[tb], wmt = METAL[clamp(eq.wTier, 0, 4)];
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;   // px de tela por px do atlas → qual versão filtrada usar
       const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq), this.lit), rig = Body.solve(this, P, sx), T = rig.T, wx = Body.wxOf(this);
-      const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body, atlas, lvl };
+      const ctx = { skin, hair, tint, plume, mt, mtd, tb, B, sx, fe: sx === 'f', S, J, rig, T, org: o, kind: eq.body, atlas, lvl, dev };
       // Ordem de profundidade (ver ORDER): perna e braço de LONGE (o esquerdo do lutador) atrás do tronco; perna e braço de PERTO por cima.
       // O escudo, na mão de longe, vem na frente do peito (depois da cabeça), mas atrás do braço da arma.
       c.save(); c.scale(wx, 1);
@@ -761,7 +862,7 @@
       return this.look.snout ? (k === 'bravo' ? 'orc' : 'orc_' + k) : k;
     },
     /** kind 'faces' = a zona do rosto inteira (logo depois da cabeça); 'fronts' = o que volta por cima da barba (boca; no orc, o focinho). */
-    _faceArt(c, ctx, kind) {
+    _faceArt(c, ctx, kind, only) {
       const { S, T, atlas, lvl } = ctx, cells = S.meta[kind]; if (!cells) return;
       const fk = this._faceKey(), key = cells[fk] ? fk : 'bravo', p = cells[key]; if (!p) return; const f = 1 / (1 << lvl);
       // olhos de linhagem: a pupila do desenho vira uma brasa (vermelha no vampiro, verde na Natureza, violeta nas Sombras)
@@ -771,6 +872,7 @@
       const eyeY = (S.meta.race ? S.meta.eyeBand : S.meta.parts.head.oy + SKULL[ctx.sx][1] + 34) - p.oy;      // (mesmo espaço do _headFrame; na origem, medida no desenho)
       const pf = eid ? pupilFace(atlas, p, lvl, EYE_COL[eid], `${kind}|${key}|${eid}`, eyeY) : null;
       frame(c, S, T, 'head', () => {
+        if (only) { const M = S.meta, sk = SKULL[ctx.sx], K = M.race ? M.skullK : 1, X = M.parts.head.ox + sk[0], Y = M.parts.head.oy + sk[1]; c.translate(X, Y); c.scale(K, K); c.clip(only); c.scale(1 / K, 1 / K); c.translate(-X, -Y); }
         if (pf) {
           c.drawImage(pf.cv, 0, 0, pf.cv.width, pf.cv.height, p.ox, p.oy, p.w, p.h);
           if (kind === 'faces') { c.fillStyle = EYE_COL[eid][0]; for (const [dx, dy, r] of pf.dots) { c.beginPath(); c.arc(p.ox + dx, p.oy + dy, r * 1.25 + 3, 0, 6.283); c.fill(); } }   // brilho em volta, um por pupila
@@ -874,28 +976,59 @@
     /** Quadro do crânio: origem no centro dele, 1 unidade = 1 px do crânio humano. Na cabeça de uma origem, o cabelo e o capacete
      *  crescem com o crânio dela (skullK; o contorno SKR já vem dividido por ele) e a barba vai pela afim medida no desenho (beard),
      *  que leva o maxilar, o queixo e a boca do humano aos dela. */
-    _headFrame(c, ctx, fn, beard) {
+    _headFrame(c, ctx, fn, fit) {
       const { S, T, sx } = ctx, sk = SKULL[sx], hp = S.meta.parts.head, M = S.meta;
       frame(c, S, T, 'head', () => {
         c.translate(hp.ox + sk[0], hp.oy + sk[1]);
-        if (M.race) { if (beard && M.beard) c.transform(...M.beard); else c.scale(M.skullK, M.skullK); }
-        fn();
+        if (M.race) c.scale(M.skullK, M.skullK);
+        if (fit) fitted(sx, M, fit, fn); else fn();
       });
+    },
+    /** Cabelo e barba parados saem prontos de um carimbo (um por aparência e tamanho na tela), em vez de refazer dezenas de curvas por quadro e por
+     *  pessoa. Só fica ao vivo o que balança (LIVE_HAIR, LIVE_BEARD). */
+    _headStamp(c, ctx, key, fit, fn) {
+      const q = ctx.dev > 1.15 ? 2 : ctx.dev > 0.5 ? 1 : 0.5, M = ctx.S.meta, K = M.race ? M.skullK : 1, id = key + '|' + ctx.sx + '|' + q; let v = stamps.get(id);
+      if (v) { stamps.delete(id); stamps.set(id, v); }              // o mais usado vai para o fim da fila
+      else {
+        const r = K * q, big = AoB.canvas(Math.ceil(HB.w * r), Math.ceil(HB.h * r)), g2 = big.getContext('2d'); g2.scale(r, r); g2.translate(-HB.x, -HB.y); fitted(ctx.sx, M, fit, () => fn(g2));
+        // só o pedaço pintado é guardado (a caixa cabe o maior de todos; um corte curto usa um terço dela)
+        const W = big.width, H = big.height, px = g2.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = 0, y1 = 0;
+        for (let y = 0, i = 3; y < H; y++) for (let x = 0; x < W; x++, i += 4) if (px[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < x0) { x0 = y0 = 0; x1 = y1 = 0; }
+        const cv = AoB.canvas(x1 - x0 + 1, y1 - y0 + 1); cv.getContext('2d').drawImage(big, -x0, -y0); v = { cv, x: HB.x + x0 / r, y: HB.y + y0 / r, w: cv.width / r, h: cv.height / r };
+        stamps.set(id, v); if (stamps.size > 72) stamps.delete(stamps.keys().next().value);
+      }
+      this._headFrame(c, ctx, () => c.drawImage(v.cv, v.x, v.y, v.w, v.h));
     },
     _headGear(c, ctx, P) {
       const lk = this.look, eq = this.equip, org = this.origin, helm = eq.head >= 0, hs = lk.hairStyle | 0, bd = lk.beard | 0, fe = ctx.fe;
       const sw = Math.sin(this.t * 3.2) * 5 + P.lean * -20, beard = !fe && (bd > 0 || org === 'anao');
       const drawn = !!ctx.S.meta.race;                                 // orelhas já estão no desenho da origem
       if (!drawn) this._headFrame(c, ctx, () => {
-        if (org === 'elfo') { fs(c, poly([[-46, 6], [-96, -26], [-52, 40]]), ctx.skin); c.strokeStyle = shade(ctx.skin, -0.3); c.lineWidth = 2.4; c.beginPath(); c.moveTo(-52, 12); c.lineTo(-84, -14); c.stroke(); }
-        if (org === 'orc') { fs(c, poly([[-46, 4], [-80, -16], [-62, 30], [-48, 34]]), ctx.skin); c.fillStyle = '#e6bf5a'; c.beginPath(); c.arc(-60, 30, 5, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(); }
+        // orelha das elfas e orcs (o corpo feminino é um só): a mesma curva da orelha desenhada nos corpos masculinos, com a dobra de dentro
+        const ear = org === 'elfo' ? [[-38, -6], [-60, -17], [-94, -36], [-80, -4], [-62, 24], [-48, 37], [-39, 31]] : org === 'orc' ? [[-38, -6], [-58, -14], [-84, -26], [-76, 2], [-62, 26], [-48, 38], [-39, 31]] : null;
+        if (ear) {
+          const [a, b, tip, d, e, g2, h] = ear;
+          cel(c, runs([[a, b, tip], [tip, d, e, g2, h], [h, a]]), ctx.skin, { shadow: runs([[[tip[0], tip[1]], [-66, -2], [-52, 14], [-44, 34]], [[-44, 34], [-60, 44]], [[-60, 44], [-110, 0]], [[-110, 0], [tip[0], tip[1]]]]) });
+          taper(c, [[tip[0] + 14, tip[1] + 11], [-62, -5], [-47, 3]], 3); taper(c, [[-60, 6], [-52, 12], [-49, 22]], 3);
+          if (org === 'orc') { c.fillStyle = '#e6bf5a'; c.beginPath(); c.arc(-56, 35, 4.6, 0, 6.283); c.fill(); c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(); }
+        }
       });
-      if (beard) this._headFrame(c, ctx, () => this._beardArt(c, ctx, org === 'anao' ? Math.max(bd, 2) : bd, sw), true);
+      if (beard) {
+        const kd = org === 'anao' ? Math.max(bd, 2) : bd, fit = { beard: true, hole: lk.snout && snoutOf(ctx.sx) };
+        if (LIVE_BEARD.has(kd) || (org === 'anao' && kd === 2)) this._headFrame(c, ctx, () => this._beardArt(c, ctx, kd, sw), fit);
+        else this._headStamp(c, ctx, `b${kd}|${ctx.hair}|${lk.snout ? 1 : 0}`, fit, g2 => this._beardArt(g2, ctx, kd, 0));
+      }
       // A boca do rosto atual (no orc: o focinho, que é do desenho do usuário) volta por cima da barba.
       // Os olhos em "X" de quem cai saíram: o rosto "tonto" desenhado pelo usuário faz esse papel.
-      if (beard) this._faceArt(c, ctx, 'fronts');
+      if (beard) { const sn = lk.snout && snoutOf(ctx.sx); this._faceArt(c, ctx, sn ? 'faces' : 'fronts', sn || null); const A = sn && Body.BEARD[org === 'anao' ? Math.max(bd, 2) : bd]; if (A && A.mu) this._headFrame(c, ctx, () => A.mu.call(this, c, ctx, sw), { lip: true }); }
       // o cabelo fica por baixo da coroa de ossos (o Rei tem a crista loira e a coroa vai por cima dela, não no lugar)
-      this._headFrame(c, ctx, () => { if (!helm) this._hairArt(c, ctx, hs, sw); else this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw); });
+      if (!helm) {
+        const fit = { loft: LOFTS[hs] === undefined ? 6 : LOFTS[hs] };
+        if (LIVE_HAIR.has(hs)) this._headFrame(c, ctx, () => this._hairArt(c, ctx, hs, sw), fit);
+        else this._headStamp(c, ctx, `h${hs}|${ctx.hair}|${ctx.plume}|${ctx.skin}|${!fe && Body.cheekBeard(this) ? 1 : 0}`, fit, g2 => this._hairArt(g2, ctx, hs, 0));
+      }
+      else this._headFrame(c, ctx, () => this._helmArt(c, ctx, clamp(eq.head, 0, 4), sw));
       this._boneCrownArt(c, ctx, 'front'); this._hornArt(c, ctx, 'front');
     },
     /** A cabeça solta ("Perdeu a Cabeça"): a mesma cabeça do corpo, com rosto, barba, cabelo e coroa, com o centro do crânio na origem
@@ -906,7 +1039,7 @@
       const skin = lk.skin || R.SKIN0[this.origin] || '#d9a679', hair = lk.hair || '#2b1d12', tint = lk.tint || '#8a3b2e', plume = lk.plume || '#b3262c', tb = clamp(eq.bodyTier, 0, 4);
       const m = c.getTransform ? c.getTransform() : null, dev = m ? Math.hypot(m.a, m.b) * U : 1, lvl = dev >= 0.75 ? 0 : dev >= 0.38 ? 1 : 2;
       const atlas = Body.atlas(sx, skin, tint, lvl, Body.gearOf(eq), this.lit), T = { head: { x: (pv[0] - hp.ox - sk[0]) * U, y: (pv[1] - hp.oy - sk[1]) * U, a: 0 } };
-      const ctx = { skin, hair, tint, plume, mt: METAL[tb], mtd: METAL_D[tb], tb, sx, fe: sx === 'f', S, J: S.meta.joints, T, org: this.origin, kind: eq.body, atlas, lvl };
+      const ctx = { skin, hair, tint, plume, mt: METAL[tb], mtd: METAL_D[tb], tb, sx, fe: sx === 'f', S, J: S.meta.joints, T, org: this.origin, kind: eq.body, atlas, lvl, dev };
       this._boneCrownArt(c, ctx, 'back'); part(c, S, atlas, lvl, T, 'head'); this._faceArt(c, ctx, 'faces'); this._headGear(c, ctx, { lean: 0 });
       return true;
     },
@@ -917,7 +1050,7 @@
       const { hair, sx } = ctx, E = ctx.fe ? 0.9 : 1, sw = Math.sin(this.t * 3.2) * 6 + this.pose.lean * -20, X = (x, y) => [x * E, y];
       if (hs >= 6) {                                            // os novos: só os que caem pelas costas; preso no alto (helm: false) some sob o elmo
         const A = Body.HAIR[hs];
-        if (A) { if (A.back && !(A.helm === false && this.equip.head >= 0)) this._headFrame(c, ctx, () => A.back.call(this, c, ctx, sw)); return; }
+        if (A) { if (A.back && !(A.helm === false && this.equip.head >= 0)) this._headFrame(c, ctx, () => A.back.call(this, c, ctx, sw), { loft: 4 }); return; }
         hs = ((AoB.Data.hairStyles || [])[hs] || {}).base | 0;
       }
       if (hs !== 2 && hs !== 3) return;
@@ -942,7 +1075,7 @@
       if (hs >= 6) { const A = Body.HAIR[hs]; if (A) { A.front.call(this, c, ctx, sw); return; } hs = ((AoB.Data.hairStyles || [])[hs] || {}).base | 0; }
       const { hair, plume, sx } = ctx, E = ctx.fe ? 0.9 : 1, t = this.t, X = (x, y) => [x * E, y];
       const bearded = !ctx.fe && Body.cheekBeard(this);
-      const F = onSkull(sx, -22), cap = behind([[-6, -96], [-24, -50], [-33, -22], [-36, 0], [-38, 80]]);
+      const F = onSkull(sx, -22), cap = comb(E);
       // borda de baixo, comum aos penteados curtos: da nuca, por cima da orelha, até a têmpora (com costeleta se não houver barba)
       const lower = (tb) => {
         const B = onSkull(sx, -172, tb), r = [[B, X(-52, -3), X(-46, -1)]];
@@ -951,9 +1084,9 @@
         return r;
       };
       // franja de três mechas penteadas para a frente; cada ponta é uma quina
-      const locks = () => [[X(-34, -2), X(-30, -10), [-18, -15], [-8, -17]], [[-8, -17], [-4, -10], [3, -8]], [[3, -8], [6, -17]],
-        [[6, -17], [16, -10], [23, -8]], [[23, -8], [27, -18]], [[27, -18], [36, -12], [41, -10]], [[41, -10], F]];
-      const shine = (k) => poly(skullArc(sx, -112, -56, u => 1.5 + k * Math.sin(Math.PI * u)).concat(skullArc(sx, -56, -112, u => 1.5 - 0.4 * k * Math.sin(Math.PI * u))));
+      const locks = () => [[X(-34, -2), X(-31, -11), X(-21, -17), X(-9, -19)], [X(-9, -19), X(-3, -14), X(5, -7)], [X(5, -7), X(6, -14), X(9, -20)],
+        [X(9, -20), X(17, -14), X(27, -7)], [X(27, -7), X(27, -14), X(30, -21)], [X(30, -21), X(37, -15), X(46, -10)], [X(46, -10), X(49, -15), F]];
+      const shine = k => gleam(sx, k);
       if (hs === 4) {                                            // careca: faixa na cor do herói em volta da cabeça, com as pontas do nó soltas atrás
         const K = onSkull(sx, -166, -3);
         for (const [dy, len] of [[-3, 1], [4, 0.8]]) {
@@ -992,7 +1125,7 @@
         return;
       }
       if (hs === 2) {                                            // comprido: cobre a orelha e desce até o maxilar; o resto cai por trás (ver _hairBack)
-        const p = runs([skullArc(sx, -22, -172, ramp([0, 5, 8, 9, 10, 10])), [onSkull(sx, -172, 10), X(-66, 8), X(-65, 34), X(-60, 54)],
+        const p = runs([...mane(sx, -22, -172, ramp([0, 5, 8, 9, 10, 10]), 6, 4), [onSkull(sx, -172, 10), X(-66, 8), X(-65, 34), X(-60, 54)],
           [X(-60, 54), X(-54, 44)], [X(-54, 44), X(-47, 58)], [X(-47, 58), X(-41, 46), X(-36, 28), X(-34, 8), X(-34, -2)]].concat(locks()));
         cel(c, p, hair, { shadow: cap, hi: shine(4), lines: [[[-18, -44], [-4, -34], [2, -22]], [[6, -50], [20, -42], [26, -28]], [X(-52, -2), X(-54, 22), X(-50, 44)]] });
         return;
@@ -1006,40 +1139,27 @@
         return;
       }
       // curto: calota rente ao crânio, franja de três mechas e costeleta
-      const p = runs([skullArc(sx, -22, -172, ramp([0, 5, 7, 7.5, 7, 5]))].concat(lower(5), locks()));
+      const p = runs([...mane(sx, -22, -172, ramp([0, 5, 7, 7.5, 7, 5]), 6, 5)].concat(lower(5), locks()));
       cel(c, p, hair, { shadow: cap, hi: shine(4), lines: [[[-18, -44], [-4, -34], [2, -22]], [[6, -50], [20, -42], [26, -28]]] });
     },
     /** Barba presa ao maxilar medido no desenho (crânio masculino): boca de (-14,44) a (14,53); olho de perto termina em y≈34;
      *  maxilar da orelha (-46,45) ao queixo (20,71); frente do rosto em x≈42..46 (y 15..43). A barba acompanha essas linhas com
      *  poucas unidades de volume e nunca passa por cima dos olhos; a boca do rosto atual volta por cima (_faceArt 'fronts'). */
     _beardArt(c, ctx, kind, sw) {
-      if (kind >= 3) { const A = Body.BEARD[kind]; if (A) { A.draw.call(this, c, ctx, sw); return; } kind = ((AoB.Data.beards || [])[kind] || {}).base | 0; if (!kind) return; }
+      const lk = this.look;
+      if (kind !== 2) { const A = Body.BEARD[kind]; if (A) { if (A.draw) A.draw.call(this, c, ctx, sw); if (A.mu && !lk.snout) A.mu.call(this, c, ctx, sw); return; } kind = ((AoB.Data.beards || [])[kind] || {}).base | 0; if (!kind) return; }
       const { hair } = ctx, dw = this.origin === 'anao', long = dw && kind >= 2;
-      if (kind <= 1 && !dw) {                                    // cavanhaque: bigode logo acima da boca + tufo no queixo
-        const tuft = runs([[[-2, 55], [12, 58], [27, 61], [31, 70], [24 + sw * 0.15, 90]], [[24 + sw * 0.15, 90], [12, 76], [2, 64], [-2, 55]]]);
-        const mu = runs([[[-17, 47], [-12, 39], [0, 38], [14, 41], [22, 47], [24, 56]], [[24, 56], [14, 49], [0, 45.5], [-10, 43], [-17, 47]]]);
-        cel(c, tuft, hair, { shadow: behind([[8, 50], [10, 70], [18, 100]]), lines: [[[12, 64], [16, 72], [20, 82]]], lw: 2.2 });
-        cel(c, mu, hair, { shadow: runs([[[-30, 44], [0, 44], [30, 50]], [[30, 50], [30, 70]], [[30, 70], [-30, 70]]]) });
-        return;
-      }
       const s1 = sw * 0.2, s2 = sw * 0.35;
-      const out = long ? [[41, 49], [45, 62], [44, 86], [36 + s1, 112], [20 + s2, 150]] : [[41, 49], [40, 57], [36, 65], [30, 74], [22, 81], [12, 83]];
-      const back = long ? [[20 + s2, 150], [6 + s1, 116], [-10, 92], [-26, 74], [-40, 60], [-50, 45]] : [[12, 83], [-2, 80], [-18, 73], [-31, 65], [-43, 56], [-50, 45]];
-      const p = runs([
-        [[-46, -1], [-41, -7], [-35, -1]],                       // topo arredondado: some sob o cabelo e, na careca, vira uma costeleta
-        [[-35, -1], [-33, 18], [-28, 33], [-20, 42]],             // desce na frente da orelha, rente ao canto do olho de perto
-        [[-20, 42], [-11, 40], [0, 39.5], [10, 41], [17, 45], [19, 52]],   // bigode por cima da boca, caindo sobre o canto dela
-        [[19, 52], [29, 51.5], [41, 49]],                         // a bochecha de longe fica de fora (sem isso a barba vira máscara)
-        out, back,
-        [[-50, 45], [-48, 28], [-47, 10], [-46, -1]]             // borda de trás, na frente da orelha
-      ]);
-      const lines = [[[-38, 8], [-37, 26], [-32, 42]], [[-20, 52], [-14, 62], [-6, 72]], [[12, 56], [16, 66], [18, 76]]];
+      const out = long ? [[46, 64], [45, 87], [37 + s1, 113], [20 + s2, 150]] : [[42, 61], [37, 71], [29, 79], [18, 83], [8, 82]];
+      const back = long ? [[20 + s2, 150], [6 + s1, 116], [-10, 94], [-26, 77], [-40, 62], [-49, 47]] : [[8, 82], [-6, 78], [-20, 71.5], [-34, 63], [-45, 54], [-49, 47]];
+      const p = Body.fullBeard([out, back]);
+      const lines = [[[-41, 8], [-39, 26], [-32, 42]], [[-20, 52], [-14, 62], [-6, 72]], [[12, 56], [16, 66], [18, 76]], [[36, 52], [33, 62], [26, 71]]];
       if (long) lines.push([[24, 90], [26 + s1, 110], [22 + s2, 136]], [[4, 90], [8 + s1, 106], [10 + s2, 128]]);
-      const shadow = long ? poly([[-70, 24], [-36, 54], [-10, 66], [2, 84], [12 + s2, 156], [-70, 160]]) : runs([[[-70, 26], [-36, 52], [-10, 64], [14, 68], [34, 62], [56, 50]], [[56, 50], [56, 120]], [[56, 120], [-70, 120]]]);
+      const shadow = long ? fpoly([[-70, 24], [-36, 54], [-10, 66], [2, 84], [12 + s2, 156], [-70, 160]]) : runs([[[-70, 26], [-36, 52], [-10, 64], [14, 68], [34, 62], [56, 50]], [[56, 50], [56, 120]], [[56, 120], [-70, 120]]]);
       cel(c, p, hair, { shadow, lines, lw: 2.4 });
       if (long) {                                                // presilha de ouro do anão: um anel em volta da ponta da barba
         const cl = runs([[[1 + s1, 108], [20 + s1, 111], [40 + s1, 108]], [[40 + s1, 108], [35 + s1, 127]], [[35 + s1, 127], [20 + s1, 129], [6 + s1, 127]], [[6 + s1, 127], [1 + s1, 108]]]);
-        cel(c, cl, '#e6bf5a', { shadow: poly([[-10, 120], [60, 120], [60, 140], [-10, 140]]), lines: [[[6 + s1, 117], [20 + s1, 119.5], [37 + s1, 117]]], lw: 1.8 });
+        cel(c, cl, '#e6bf5a', { shadow: fpoly([[-10, 120], [60, 120], [60, 140], [-10, 140]]), lines: [[[6 + s1, 117], [20 + s1, 119.5], [37 + s1, 117]]], lw: 1.8 });
       }
     },
     /** Capacete ABERTO, assentado no contorno medido do crânio (SKR), no traço do rascunho (cor chapada, uma sombra dura, um brilho, tinta preta):
@@ -1254,12 +1374,17 @@
   });
   Body.part = part;
   // os penteados e barbas novos (src/render/hair.js) usam as mesmas formas e o mesmo contorno do crânio
-  Body.kit = { onSkull, skullArc, ramp, runs, behind, strip, taper, cel, poly, smooth, fs, mix, INK, shade, LWP };
+  Body.kit = { raw, mane, comb, gleam, fpoly, at, onSkull, skullArc, ramp, runs, behind, strip, taper, cel, poly, smooth, fs, mix, INK, shade, LWP };
   Body.HAIR = Body.HAIR || {}; Body.BEARD = Body.BEARD || {};
+  // 1 Cavanhaque: tufo no queixo (draw) + bigode logo acima da boca (mu: separado porque, com focinho, ele vai para baixo do nariz)
+  Body.BEARD[1] = {
+    draw(c, ctx, sw) { cel(c, runs([[[-2, 57], [12, 59], [27, 61], [32, 70], [24 + sw * 0.15, 91]], [[24 + sw * 0.15, 91], [12, 78], [2, 66], [-2, 57]]]), ctx.hair, { shadow: behind([[8, 50], [10, 70], [18, 100]]), lines: [[[12, 64], [16, 72], [20, 82]]], lw: 2.2 }); },
+    mu(c, ctx) { cel(c, runs([[[-17, 47], [-12, 39], [0, 38], [14, 41], [22, 47], [24, 56]], [[24, 56], [14, 49], [0, 45.5], [-10, 43], [-17, 47]]]), ctx.hair, { shadow: runs([[[-30, 44], [0, 44], [30, 50]], [[30, 50], [30, 70]], [[30, 70], [-30, 70]]]) }); },
+  };
   /** A barba cobre a costeleta? (então o cabelo não desenha a dele: a costeleta é a própria barba) */
   Body.cheekBeard = function (pup) {
     const b = pup.look.beard | 0;
-    if (b < 3) return b > 0 || pup.origin === 'anao';
+    if (pup.origin === 'anao') return true; if (b < 3) return b === 2;      // o cavanhaque (1) não tem costeleta: quem fecha a têmpora é o cabelo
     const B = Body.BEARD[b]; return !!(B && B.cheek);
   };
 })(typeof window !== 'undefined' ? window : globalThis);

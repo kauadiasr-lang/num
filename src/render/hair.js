@@ -8,13 +8,17 @@
  *   - nada passa de y ≈ -8 na testa: a sobrancelha brava do desenho é a personalidade do boneco;
  *   - a barba segue o maxilar medido (boca de (-14,44) a (14,53), queixo em (20,71), frente do rosto em x≈42..46) e nunca sobe
  *     nos olhos; a boca do rosto volta por cima dela (_faceArt 'fronts');
+ *   - a barba é desenhada UMA vez, na cabeça do humano; body.js (fitOf) leva cada ponto ao lugar dele no elfo, no orc e no anão;
+ *   - cabelo solto tem contorno em mechas (k.M) e não liso (k.A): o liso parece capacete. O liso fica para cabelo preso;
+ *   - bigode vai em mu, separado do resto (draw): com focinho ele é desenhado embaixo do nariz;
+ *   - o que balança com sw ou t precisa estar em LIVE_HAIR/LIVE_BEARD (body.js); o resto é guardado pronto e não se mexe.
  *   - pontos fora do crânio usam P(x, y): a cabeça feminina é 10% mais estreita.
  * Cada penteado tem front (desenhado com a cabeça) e, se cai pelas costas, back (desenhado antes do tronco). */
 (function (g) {
   'use strict';
   const AoB = g.AoB, R = AoB.Render, Body = R.Body;
   if (!Body || !Body.kit) return;
-  const { onSkull, skullArc, ramp, runs, behind, strip, cel, INK, shade } = Body.kit;
+  const { raw, mane, comb, gleam, onSkull, skullArc, ramp, runs, behind, strip, cel, INK, shade, fpoly: poly, at } = Body.kit;
   const HAIR = Body.HAIR, BEARD = Body.BEARD, TAU = Math.PI * 2;
 
   // ---------- auxiliares ----------
@@ -38,9 +42,9 @@
     };
     // linha do cabelo puxado para trás (sem franja): da têmpora, alta na testa, até a frente do crânio
     const backLine = (d = -18) => [[P(-34, -2), P(-24, -18), P(0, -26), P(24, -27), S(d, 0)]];
-    const cap = behind([[-6, -96], [-24, -50], [-33, -22], [-36, 0], [-38, 80]]);
-    const shine = k => runs([skullArc(sx, -112, -56, u => 1.5 + k * Math.sin(Math.PI * u)), skullArc(sx, -56, -112, u => 1.5 - 0.4 * k * Math.sin(Math.PI * u))]);
-    return { sx, E, P, S, A, bearded, lower, backLine, cap, shine, F: S(-22, 0), t: pup.t || 0 };
+    const cap = comb(E), M = (d0, d1, a, n, h) => mane(sx, d0, d1, a, n, h);
+    const shine = k => gleam(sx, k);
+    return { sx, E, P, S, A, M, bearded, lower, backLine, cap, shine, F: S(-22, 0), t: pup.t || 0 };
   }
   /** Contorno de ondinhas (cachos, nuvem): cada trecho a→b vira um arco empurrado para fora do centro (cx, cy) de amp unidades;
    *  amp negativo empurra para dentro. Entre um arco e outro fica uma quina, como nas pontas das mechas. */
@@ -58,7 +62,8 @@
   const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k];
   /** Trança: gomos pontudos de a até b, cada um um pouco torto para um lado (o trançado), desenhados de baixo para cima para o
    *  de cima ficar por cima. w0→w1 é a largura da raiz à ponta. */
-  function braid(c, pts, w0, w1, col) {
+  function braid(c, pts, w0, w1, col) { pts = pts.map(at); raw(() => plait(c, pts, w0, w1, col)); }      // o encaixe move a trança inteira, não gomo por gomo
+  function plait(c, pts, w0, w1, col) {
     for (let i = pts.length - 2; i >= 0; i--) {
       const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = -uy, ny = ux;
       const w = (w0 + (w1 - w0) * (i / Math.max(1, pts.length - 2))) / 2, s = i % 2 ? 1 : -1;
@@ -72,7 +77,7 @@
   /** Laço ou conta de metal atravessado no fim de uma trança/mecha (em p, na direção d). */
   function tie(c, p, d, w, col, h = 6) {
     const a = Math.atan2(d[1], d[0]);
-    c.save(); c.translate(p[0], p[1]); c.rotate(a);
+    const q = at(p); c.save(); c.translate(q[0], q[1]); c.rotate(a);
     const r = new Path2D(); r.roundRect ? r.roundRect(-h / 2, -w / 2, h, w, 2.5) : r.rect(-h / 2, -w / 2, h, w);
     cel(c, r, col, { shadow: runs([[[-h, 0], [h, 0]], [[h, 0], [h, w]], [[h, w], [-h, w]]]) }); c.restore();
   }
@@ -115,7 +120,7 @@
     const xs = [-26, -12, 2, 16, 30, 42];
     for (let i = 0; i < xs.length; i++) { fr.push(k.P(xs[i] + 6, -8 - (i === xs.length - 1 ? 2 : 0))); if (i < xs.length - 1) fr.push(k.P(xs[i + 1], -14)); }
     fr.push(k.F);
-    const p = runs([k.A(-22, -172, ramp([0, 4, 5.5, 6, 5.5, 4]))].concat(k.lower(4), zig(fr)));
+    const p = runs([...k.M(-22, -172, ramp([0, 4, 5.5, 6, 5.5, 4]), 7, 2.6)].concat(k.lower(4), zig(fr)));
     cel(c, p, ctx.hair, { shadow: k.cap, hi: k.shine(3), lines: [[k.P(-34, -40), k.P(-12, -36), k.P(8, -24)], [k.P(-14, -50), k.P(8, -42), k.P(24, -28)], [k.P(8, -52), k.P(26, -42), k.P(38, -26)]] });
   } };
   // 8 Cachos curtos: cabeça de cachinhos, o contorno todo em ondinhas
@@ -131,7 +136,7 @@
   // 9 Topete: volume alto e para a frente sobre a testa, liso e penteado para trás nos lados
   HAIR[9] = { front(c, ctx) {
     const k = kit(this, ctx);
-    const p = runs([[k.F, k.P(54, -26), k.P(60, -40), k.P(56, -56), k.P(42, -68), k.S(-78, 20), k.S(-100, 12)], k.A(-100, -172, ramp([12, 9, 7, 5]))].concat(k.lower(5),
+    const p = runs([[k.F, k.P(54, -26), k.P(60, -40), k.P(56, -56), k.P(42, -68), k.S(-78, 20), k.S(-100, 12)], ...k.M(-100, -172, ramp([12, 9, 7, 5]), 3, 5)].concat(k.lower(5),
       [[k.P(-34, -2), k.P(-26, -14), k.P(-4, -20), k.P(24, -21), k.F]]));
     cel(c, p, ctx.hair, { shadow: k.cap, hi: runs([[k.P(50, -50), k.P(36, -62), k.P(16, -62)], [k.P(16, -62), k.P(34, -57), k.P(50, -50)]]),
       lines: [[k.P(52, -36), k.P(30, -50), k.P(0, -54)], [k.P(46, -26), k.P(20, -38), k.P(-14, -44)], [k.P(-6, -30), k.P(-26, -30), k.P(-40, -18)]] });
@@ -146,7 +151,7 @@
   // 11 Repartido: uma mecha só, grande e arredondada, caindo de lado sobre a testa (risca no alto)
   HAIR[11] = { front(c, ctx) {
     const k = kit(this, ctx);
-    const p = runs([k.A(-24, -172, ramp([2, 7, 8.5, 8, 7, 5]))].concat(k.lower(5), [[k.P(-34, -2), k.P(-26, -12), k.P(-8, -17), k.P(14, -15), k.P(32, -11), k.P(45, -8)], [k.P(45, -8), k.P(50, -16), k.S(-24, 2)]]));
+    const p = runs([...k.M(-24, -172, ramp([0, 7, 8.5, 8, 7, 5]), 5, 4.5)].concat(k.lower(5), [[k.P(-34, -2), k.P(-26, -12), k.P(-8, -17), k.P(14, -15), k.P(32, -11), k.P(44, -10)], [k.P(44, -10), k.P(49, -16), k.S(-24, 0)]]));
     cel(c, p, ctx.hair, { shadow: k.cap, hi: k.shine(3.5), lines: [[k.P(-24, -42), k.P(8, -34), k.P(38, -16)], [k.P(-30, -28), k.P(0, -24), k.P(26, -14)], [k.P(-10, -56), k.P(-22, -52), k.P(-34, -44)]] });
   } };
   // 12 Desgrenhado: mechas para todo lado, cobrindo a orelha, franja desigual
@@ -177,27 +182,25 @@
     const k = kit(this, ctx), col = blend(ctx.hair, ctx.skin, 0.42);
     const sides = runs([k.A(-20, -172, 1.8)].concat(k.lower(1.6), [[k.P(-34, -2), k.P(-26, -14), k.P(-6, -21), k.P(20, -23), k.S(-20, 0)]]));
     cel(c, sides, col, { shadow: k.cap }); dots(c, sides, shade(col, -0.22), -60, -60, 56, 4, 6);
-    const inner = [k.S(-24, -6)];                                  // da frente para trás: raiz alta, ponta baixa e para trás
-    for (let d = -50; d >= -154; d -= 26) inner.push(k.S(d, d < -140 ? -13 : -18), k.S(d - 2, -7));
-    inner.push(k.S(-168, 6));
-    const top = runs([[k.S(-20, 0), k.P(57, -27), k.S(-30, 16), k.S(-60, 16), k.S(-100, 14), k.S(-140, 10), k.S(-168, 6)]].concat(zig(inner.slice().reverse()), [[k.S(-24, -6), k.S(-20, 0)]]));
-    cel(c, top, ctx.hair, { shadow: behind([[-10, -110], [-30, -60], [-44, -40]]), hi: k.shine(4),
-      lines: [[k.P(48, -34), k.P(14, -52), k.P(-24, -52)], [k.P(40, -26), k.P(4, -42), k.P(-32, -42)], [k.P(22, -24), k.P(-10, -32), k.P(-40, -30)]] });
+    // o alto: comprido e penteado para trás, com a franja subindo da testa e a borda de baixo em mechas sobre o lado raspado
+    const p = runs([...k.M(-22, -158, ramp([1, 11, 14, 13, 10, 5]), 5, 4.5), [k.S(-158, 5), k.P(-54, -24), k.P(-46, -20)], [k.P(-46, -20), k.P(-44, -28), k.P(-38, -33)], [k.P(-38, -33), k.P(-31, -27), k.P(-22, -24)],
+      [k.P(-22, -24), k.P(-20, -31), k.P(-13, -36)], [k.P(-13, -36), k.P(-5, -30), k.P(5, -26)], [k.P(5, -26), k.P(7, -32), k.P(14, -37)], [k.P(14, -37), k.P(23, -29), k.P(34, -25)], [k.P(34, -25), k.P(36, -30), k.P(42, -32)], [k.P(42, -32), k.P(48, -27), k.F]]);
+    cel(c, p, ctx.hair, { shadow: comb(k.E), hi: k.shine(4), lines: [[k.P(44, -36), k.P(18, -52), k.P(-14, -56)], [k.P(28, -34), k.P(0, -46), k.P(-30, -44)]] });
   } };
   // 15 Entradas: curto, com a testa subindo dos lados (um "M" na frente)
   HAIR[15] = { front(c, ctx) {
     const k = kit(this, ctx);
-    const p = runs([k.A(-46, -172, ramp([2, 5.5, 6.5, 6, 5]))].concat(k.lower(5), [[k.P(-34, -2), k.P(-24, -14), k.P(-10, -28), k.P(4, -34), k.P(16, -32)], [k.P(16, -32), k.P(24, -38), k.S(-46, 2)]]));
+    const p = runs([...k.M(-46, -172, ramp([0, 5, 6.5, 6, 5]), 5, 3.6)].concat(k.lower(5), [[k.P(-34, -2), k.P(-24, -14), k.P(-10, -28), k.P(4, -34), k.P(16, -32)], [k.P(16, -32), k.P(24, -38), k.S(-46, 2)]]));
     cel(c, p, ctx.hair, { shadow: k.cap, hi: k.shine(2.5), lines: [[k.P(-20, -40), k.P(-2, -44), k.P(14, -40)], [k.P(-36, -26), k.P(-24, -30), k.P(-10, -36)]] });
   } };
   // 16 Coroa de monge: careca no alto e um anel de cabelo em volta da cabeça (franjinha na testa, lados e nuca)
   HAIR[16] = { front(c, ctx) {
     const k = kit(this, ctx);
-    const top = [k.S(-12, 0), k.P(30, -25), k.P(4, -31), k.P(-24, -33), k.S(-140, -2)];
-    const out = scallops([-140, -152, -164, -176].map(d => k.S(d, 7)), 4.5);
+    const top = zig([k.S(-20, 1), k.P(41, -27), k.P(33, -33), k.P(21, -28), k.P(12, -35), k.P(-2, -29), k.P(-11, -37), k.P(-24, -30), k.P(-32, -38), k.P(-42, -32), k.S(-150, 1)]);
+    const out = scallops([-152, -163, -176].map(d => k.S(d, d < -155 ? 6 : 1)), 4);
     const low = scallops([k.S(-176, 7), k.P(-58, 2), k.P(-48, 3)], 3).concat(k.bearded ? [[k.P(-48, 3), k.P(-40, 4), k.P(-34, -2)]] : [[k.P(-48, 3), k.P(-45, 12), k.P(-41, 22)], [k.P(-41, 22), k.P(-36, 10), k.P(-34, -2)]]);
-    const fr = zig([k.P(-34, -2), k.P(-26, -9), k.P(-20, -15), k.P(-10, -9), k.P(-2, -16), k.P(8, -10), k.P(16, -17), k.P(26, -10), k.P(34, -17), k.P(44, -11), k.S(-12, 0)]);
-    const p = runs([top, [k.S(-140, -2), k.S(-140, 7)]].concat(out, low, fr));
+    const fr = zig([k.P(-34, -2), k.P(-26, -9), k.P(-20, -15), k.P(-10, -9), k.P(-2, -16), k.P(8, -10), k.P(16, -17), k.P(26, -10), k.P(34, -17), k.P(44, -11), k.S(-20, 1)]);
+    const p = runs(top.concat(out, low, fr));
     cel(c, p, ctx.hair, { shadow: behind([[-30, -50], [-40, -20], [-44, 10]]), lines: [[k.P(-44, -26), k.P(-50, -12), k.P(-50, 2)], [k.P(-16, -24), k.P(6, -24), k.P(26, -20)]] });
     const hi = runs([k.A(-110, -50, u => -8 - 6 * Math.sin(Math.PI * u)), k.A(-50, -110, u => -8 - 2 * Math.sin(Math.PI * u))]);   // brilho da careca
     c.fillStyle = 'rgba(255,255,255,0.16)'; c.fill(hi);
@@ -216,7 +219,7 @@
     bun(c, B[0], B[1], 14, ctx.hair);
     const rb = runs([[k.P(B[0] - 10, B[1] - 9), k.P(B[0] + 2, B[1] - 3), k.P(B[0] + 12, B[1] + 6)], [k.P(B[0] + 12, B[1] + 6), k.P(B[0] + 10, B[1] + 11)], [k.P(B[0] + 10, B[1] + 11), k.P(B[0] - 1, B[1] + 2), k.P(B[0] - 13, B[1] - 4)], [k.P(B[0] - 13, B[1] - 4), k.P(B[0] - 10, B[1] - 9)]]);
     cel(c, rb, ctx.plume);
-    const p = runs([k.A(-20, -160, ramp([0, 5, 6.5, 6.5, 6])), [k.S(-160, 6), k.P(-62, 4), k.P(-60, 14)], [k.P(-60, 14), k.P(-56, 22), k.P(-46, 20)], [k.P(-46, 20), k.P(-40, 10), k.P(-34, -2)],
+    const p = runs([...k.M(-20, -160, ramp([0, 5, 6.5, 6.5, 6]), 5, 3.4), [k.S(-160, 6), k.P(-62, 4), k.P(-60, 14)], [k.P(-60, 14), k.P(-56, 22), k.P(-46, 20)], [k.P(-46, 20), k.P(-40, 10), k.P(-34, -2)],
       [k.P(-34, -2), k.P(-24, -14), k.P(-8, -18), k.P(6, -15)], [k.P(6, -15), k.P(18, -21), k.P(32, -19), k.S(-20, 0)]]);
     cel(c, p, ctx.hair, { shadow: k.cap, hi: k.shine(3), lines: [[k.P(-8, -30), k.P(-28, -32), k.P(-48, -22)], [k.P(20, -32), k.P(-4, -42), k.P(-30, -44)], [k.P(-52, 2), k.P(-54, 10), k.P(-50, 18)]] });
   } };
@@ -292,7 +295,7 @@
   HAIR[24] = {
     front(c, ctx) {
       const k = kit(this, ctx);
-      const p = runs([k.A(-18, -172, ramp([0, 4, 6, 8, 9, 10])), [k.S(-172, 10), k.P(-66, 8), k.P(-65, 34), k.P(-60, 54)], [k.P(-60, 54), k.P(-54, 44)], [k.P(-54, 44), k.P(-47, 58)], [k.P(-47, 58), k.P(-41, 46), k.P(-36, 28), k.P(-34, 8), k.P(-34, -2)]].concat(k.backLine(-18)));
+      const p = runs([...k.M(-18, -172, ramp([0, 4, 6, 8, 9, 10]), 5, 3), [k.S(-172, 10), k.P(-66, 8), k.P(-65, 34), k.P(-60, 54)], [k.P(-60, 54), k.P(-54, 44)], [k.P(-54, 44), k.P(-47, 58)], [k.P(-47, 58), k.P(-41, 46), k.P(-36, 28), k.P(-34, 8), k.P(-34, -2)]].concat(k.backLine(-18)));
       cel(c, p, ctx.hair, { shadow: k.cap, hi: k.shine(3), lines: [[k.P(34, -30), k.P(8, -42), k.P(-18, -44)], [k.P(-52, -2), k.P(-54, 22), k.P(-50, 44)]] });
       const B = k.S(-142, 12); bun(c, B[0], B[1], 9, ctx.hair); tie(c, k.S(-140, 3), [-1, 0.4], 11, ctx.plume, 5);
     },
@@ -302,7 +305,7 @@
     const k = kit(this, ctx);
     const p = runs([k.A(-20, -176, ramp([1, 8, 10, 10, 10, 11])), [k.S(-176, 11), k.P(-68, 14), k.P(-66, 46)], [k.P(-66, 46), k.P(-36, 52)], [k.P(-36, 52), k.P(-34, 30), k.P(-33, 8), k.P(-32, -4)],
       [k.P(-32, -4), k.P(-28, -11)], [k.P(-28, -11), k.P(10, -11), k.P(44, -11)], [k.P(44, -11), k.S(-20, 1)]]);
-    cel(c, p, ctx.hair, { shadow: behind([k.P(-12, -64), k.P(-34, -30), k.P(-42, 0), k.P(-46, 60)]), hi: k.shine(4),
+    cel(c, p, ctx.hair, { shadow: runs([[k.P(-4, -90), k.P(-22, -54), k.P(-18, -34)], [k.P(-18, -34), k.P(-30, -40), k.P(-36, -36)], [k.P(-36, -36), k.P(-38, -14), k.P(-40, 6)], [k.P(-40, 6), k.P(-46, -8), k.P(-50, -10)], [k.P(-50, -10), k.P(-52, 16), k.P(-50, 60)], [k.P(-50, 60), [-400, 60]], [[-400, 60], [-400, -90]]]), hi: k.shine(4),
       lines: [[k.P(-56, 0), k.P(-58, 20), k.P(-56, 40)], [k.P(-44, 8), k.P(-44, 26), k.P(-42, 44)], [k.P(2, -40), k.P(6, -26), k.P(8, -14)], [k.P(22, -36), k.P(26, -24), k.P(28, -14)]] });
   } };
   // 26 Curtinho de lado: nuca rente e camadas pontudas jogadas para a frente sobre a testa
@@ -316,7 +319,7 @@
   HAIR[27] = {
     front(c, ctx) {
       const k = kit(this, ctx);
-      const p = runs([k.A(-22, -176, ramp([0, 6, 8, 9, 10, 10])), [k.S(-176, 10), k.P(-64, 12), k.P(-60, 30), k.P(-66, 46), k.P(-58, 64)], [k.P(-58, 64), k.P(-51, 59), k.P(-44, 64)],
+      const p = runs([...k.M(-22, -176, ramp([0, 6, 8, 9, 10, 10]), 6, 4.5), [k.S(-176, 10), k.P(-64, 12), k.P(-60, 30), k.P(-66, 46), k.P(-58, 64)], [k.P(-58, 64), k.P(-51, 59), k.P(-44, 64)],
         [k.P(-44, 64), k.P(-40, 44), k.P(-36, 26), k.P(-34, 8), k.P(-34, -2)], [k.P(-34, -2), k.P(-26, -12), k.P(-6, -15), k.P(14, -12), k.P(30, -9)], [k.P(30, -9), k.P(40, -15), k.F]]);
       cel(c, p, ctx.hair, { shadow: k.cap, hi: k.shine(3.5), lines: [[k.P(-24, -42), k.P(6, -34), k.P(30, -16)], [k.P(-54, -2), k.P(-48, 20), k.P(-56, 44)], [k.P(-46, 10), k.P(-42, 30), k.P(-48, 50)]] });
     },
@@ -325,7 +328,7 @@
   HAIR[28] = {
     front(c, ctx, sw) {
       const k = kit(this, ctx), s = sw * 0.3;
-      const p = runs([k.A(-24, -176, ramp([1, 6, 7, 7, 8, 9])), [k.S(-176, 9), k.P(-66, 12), k.P(-64 + s, 60), k.P(-60 + s, 96)], [k.P(-60 + s, 96), k.P(-52 + s, 86)], [k.P(-52 + s, 86), k.P(-44 + s, 96)],
+      const p = runs([...k.M(-24, -176, ramp([1, 6, 7, 7, 8, 9]), 4, 3), [k.S(-176, 9), k.P(-66, 12), k.P(-64 + s, 60), k.P(-60 + s, 96)], [k.P(-60 + s, 96), k.P(-52 + s, 86)], [k.P(-52 + s, 86), k.P(-44 + s, 96)],
         [k.P(-44 + s, 96), k.P(-40, 60), k.P(-36, 24), k.P(-34, -2)], [k.P(-34, -2), k.P(-22, -22), k.P(2, -34)], [k.P(2, -34), k.P(24, -28), k.P(42, -20), k.S(-24, 1)]]);
       cel(c, p, ctx.hair, { shadow: k.cap, hi: k.shine(4), lines: [[k.P(2, -34), k.P(-6, -46), k.P(-12, -56)], [k.P(-56, 10), k.P(-54 + s, 50), k.P(-52 + s, 84)], [k.P(-44, 20), k.P(-44, 50), k.P(-46 + s, 80)]] });
     },
@@ -350,12 +353,12 @@
   // 30 Black power: uma nuvem redonda e grande de cachos
   HAIR[30] = { front(c, ctx) {
     const k = kit(this, ctx), cx = -6, cy = -30;
-    const degs = []; for (let d = -14; d >= -200; d -= 15.5) degs.push(d);
-    const rim = degs.map(d => { const a = d * Math.PI / 180; return k.P(cx + Math.cos(a) * 70, cy + Math.sin(a) * 60); });
-    const p = runs([[k.F, k.P(56, -26), rim[0]]].concat(scallops(rim, 7, cx, cy), [[rim[rim.length - 1], k.P(-66, 26), k.P(-56, 32)], [k.P(-56, 32), k.P(-46, 26)], [k.P(-46, 26), k.P(-40, 10), k.P(-34, -2)],
+    const degs = []; for (let d = -10; d >= -200; d -= 15.5) degs.push(d);
+    const rim = degs.map(d => { const a = d * Math.PI / 180; return k.P(cx + Math.cos(a) * 66, cy + Math.sin(a) * 60); });
+    const p = runs([[k.F, k.P(55, -26), rim[0]]].concat(scallops(rim, 7, cx, cy), [[rim[rim.length - 1], k.P(-66, 26), k.P(-56, 32)], [k.P(-56, 32), k.P(-46, 26)], [k.P(-46, 26), k.P(-40, 10), k.P(-34, -2)],
       [k.P(-34, -2), k.P(-22, -14), k.P(0, -19), k.P(24, -19), k.F]]));
     const curl = (x, y) => [k.P(x, y), k.P(x + 4, y - 4), k.P(x + 8, y - 0.5)];
-    cel(c, p, ctx.hair, { shadow: behind([k.P(-20, -100), k.P(-44, -40), k.P(-50, 0), k.P(-50, 40)]),
+    cel(c, p, ctx.hair, { shadow: runs(scallops([k.P(-14, -104), k.P(-22, -84), k.P(-34, -68), k.P(-34, -50), k.P(-44, -34), k.P(-42, -16), k.P(-52, 0), k.P(-48, 40)], 5, 60, -20).concat([[k.P(-48, 40), [-400, 40]], [[-400, 40], [-400, -104]]])),
       lines: [curl(-40, -60), curl(-10, -74), curl(20, -64), curl(-60, -30), curl(-30, -40), curl(4, -48), curl(30, -42), curl(-56, 4), curl(-22, -24)], lw: 2.3 });
   } };
   // 31 Dreads: cordas grossas pelas costas e duas sobre a orelha, com uma conta de metal
@@ -409,35 +412,31 @@
     const sides = runs([k.A(-20, -172, 1.8)].concat(k.lower(1.6), [[k.P(-34, -2), k.P(-26, -14), k.P(-6, -21), k.P(20, -23), k.S(-20, 0)]]));
     cel(c, sides, col, { shadow: k.cap }); dots(c, sides, shade(col, -0.22), -60, -60, 56, 4, 6);
     const H = ramp([12, 20, 25, 26, 23, 15]), top = [], N = 12;
-    for (let i = 0; i <= N; i++) { const u = i / N, d = -28 - 136 * u; top.push(i % 2 ? k.S(d, 3 + H(u) * 0.2) : k.S(d - 5, H(u) + 4)); }
+    for (let i = 0; i <= N; i++) { const u = i / N, d = -28 - 136 * u; top.push(i % 2 ? k.S(d, 3 + H(u) * 0.42) : k.S(d - 5, H(u) + 4)); }
     const p = runs(zig(top).concat([[top[N], k.S(-162, 0)], k.A(-162, -30, -1), [k.S(-30, -1), top[0]]]));
     cel(c, p, ctx.hair, { shadow: behind([k.S(-50, 40), k.S(-60, 0)]), lines: [-50, -72, -94, -116, -138].map(d => [k.S(d, 2), k.S(d - 2, 12), k.S(d - 3, 24)]) });
   } };
 
   // ======================= BARBAS (3..22) =======================
-  // O lado de cima comum das barbas cheias (o mesmo da barba antiga): costeleta na frente da orelha, bigode sobre a boca, a bochecha
-  // de longe de fora. out começa em [41,49] (frente do queixo) e back termina em [-50,45] (atrás do maxilar).
-  const FULL_TOP = [[[-46, -1], [-41, -7], [-35, -1]], [[-35, -1], [-33, 18], [-28, 33], [-20, 42]], [[-20, 42], [-11, 40], [0, 39.5], [10, 41], [17, 45], [19, 52]], [[19, 52], [29, 51.5], [41, 49]]];
-  const FULL_END = [[-50, 45], [-48, 28], [-47, 10], [-46, -1]];
-  const fullPath = (mid) => runs(FULL_TOP.concat(mid, [FULL_END]));
+  // As cheias só dizem o que muda da bochecha de longe para baixo; a última ponta é [-49,47], atrás do maxilar.
+  const fullPath = Body.fullBeard;                              // src/render/body.js: o mesmo contorno da barba antiga, já encaixado em cada cabeça
   const beardShadow = len => poly([[-70, 24], [-36, 54], [-10, 66], [2, 84], [12, 40 + len], [-70, 40 + len]]);
-  function poly(pts) { const p = new Path2D(); p.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]); p.closePath(); return p; }
   const MU = [[[-17, 47], [-12, 39], [0, 38], [14, 41], [22, 47], [24, 56]], [[24, 56], [14, 49], [0, 45.5], [-10, 43], [-17, 47]]];
   const muShadow = runs([[[-30, 44], [0, 44], [30, 50]], [[30, 50], [30, 70]], [[30, 70], [-30, 70]]]);
 
   // 3 Bigode: só o bigode, cheio
-  BEARD[3] = { draw(c, ctx) {
+  BEARD[3] = { mu(c, ctx) {
     cel(c, runs([[[-20, 48], [-14, 37.5], [0, 36], [14, 39], [23, 45], [27, 56]], [[27, 56], [16, 49], [0, 46], [-12, 44], [-20, 48]]]), ctx.hair, { shadow: muShadow, lines: [[[-8, 40], [-4, 42], [0, 44]], [[8, 41], [12, 44], [15, 47]]], lw: 2 });
   } };
   // 4 Bigodão: o de morsa, que cai sobre o lábio em fios
-  BEARD[4] = { draw(c, ctx) {
+  BEARD[4] = { mu(c, ctx) {
     const p = runs([[[-25, 51], [-19, 35], [0, 32], [17, 35], [29, 45], [33, 62]], [[33, 62], [25, 55]], [[25, 55], [19, 61]], [[19, 61], [13, 53]], [[13, 53], [6, 58]], [[6, 58], [0, 50]], [[0, 50], [-8, 55]], [[-8, 55], [-12, 48]], [[-12, 48], [-19, 55]], [[-19, 55], [-25, 51]]]);
     cel(c, p, ctx.hair, { shadow: runs([[[-30, 46], [0, 45], [34, 52]], [[34, 52], [34, 70]], [[34, 70], [-30, 70]]]), lines: [[[-12, 38], [-10, 44], [-12, 50]], [[4, 37], [6, 44], [6, 52]], [[18, 40], [21, 47], [22, 55]]], lw: 2.2 });
   } };
   // 5 Bigode torcido: fino, com as pontas enroladas para cima
-  BEARD[5] = { draw(c, ctx) {
-    cel(c, strip([[-21, 45], [-30, 43], [-32, 36], [-26, 32]], t => 2.6 * (1 - t) + 0.8), ctx.hair);
-    cel(c, strip([[26, 46], [34, 43], [36, 36], [30, 32]], t => 2.6 * (1 - t) + 0.8), ctx.hair);
+  BEARD[5] = { mu(c, ctx) {
+    cel(c, strip([[-21, 45], [-30, 43], [-32, 36], [-26, 32]], t => 3.6 * (1 - t) + 1.2), ctx.hair);
+    cel(c, strip([[26, 46], [34, 43], [36, 36], [30, 32]], t => 3.6 * (1 - t) + 1.2), ctx.hair);
     cel(c, strip([[-22, 46], [2, 39.5], [27, 46]], t => 1.8 + 3.6 * Math.sin(Math.PI * t)), ctx.hair, { lw: 2 });
   } };
   // 6 Por fazer: a sombra dos fios no rosto, sem contorno (não é uma barba: é a cara de quem viajou três dias)
@@ -449,18 +448,19 @@
   } };
   // 7 Costeletas: grossas, descendo pela bochecha até o maxilar; queixo e buço limpos
   BEARD[7] = { cheek: true, draw(c, ctx) {
-    const p = runs([[[-46, -1], [-41, -7], [-35, -1]], [[-35, -1], [-33, 16], [-28, 30], [-20, 44], [-10, 56]], [[-10, 56], [-18, 64], [-32, 62]], [[-32, 62], [-44, 54], [-49, 40], [-47, 12], [-46, -1]]]);
+    const p = runs([[[-47, 2], [-44.5, -5], [-41, -11]], [[-41, -11], [-36, 8], [-30, 28], [-21, 44], [-10, 57]], [[-10, 57], [-18, 67], [-32, 62]], [[-32, 62], [-45, 53], [-49, 40], [-48.5, 14], [-47, 2]]]);
     cel(c, p, ctx.hair, { shadow: poly([[-70, 20], [-40, 40], [-20, 60], [-20, 80], [-70, 80]]), lines: [[[-40, 8], [-39, 26], [-34, 44]], [[-30, 30], [-24, 44], [-16, 54]]], lw: 2.2 });
   } };
   // 8 Contorno: uma faixa fina acompanhando o maxilar, da costeleta ao queixo
   BEARD[8] = { cheek: true, draw(c, ctx) {
-    const p = runs([[[-46, -1], [-41, -6], [-36, -1]], [[-36, -1], [-37, 22], [-36, 40], [-28, 54], [-12, 64], [6, 68], [20, 66], [30, 60], [36, 54]], [[36, 54], [40, 60]],
-      [[40, 60], [32, 70], [20, 76], [4, 78], [-14, 74], [-32, 64], [-44, 50], [-48, 30], [-47, 10], [-46, -1]]]);
+    const p = runs([[[-47, 2], [-44.5, -5], [-41, -11]], [[-41, -11], [-39, 8], [-39, 26], [-37, 42], [-27, 52], [-12, 60], [6, 65], [20, 65], [29, 60], [36, 48], [45, 24]],
+      [[45, 24], [48.5, 31], [43.5, 50], [36, 67], [27, 74.5], [2, 75.5], [-16, 69.5], [-33, 61.5], [-47, 50], [-49, 30], [-48.5, 14], [-47, 2]]]);
     cel(c, p, ctx.hair, { lw: 2 });
   } };
   // 9 Barbicha: um tufo pequeno logo abaixo do lábio
   BEARD[9] = { draw(c, ctx, sw) {
-    cel(c, runs([[[2, 57], [8, 56], [14, 58]], [[14, 58], [13, 66], [10 + sw * 0.05, 72]], [[10 + sw * 0.05, 72], [6, 64], [2, 57]]]), ctx.hair, { lw: 2 });
+    const X = this.look.snout ? 12 : 1, Y = this.look.snout ? 9 : 0, q = (x, y) => [x + X, y + Y];      // com focinho a boca é mais baixa: o tufo desce para o queixo
+    cel(c, runs([[q(1, 57), q(8, 55.5), q(15, 58)], [q(15, 58), q(14, 67), q(10 + sw * 0.05, 75)], [q(10 + sw * 0.05, 75), q(5, 66), q(1, 57)]]), ctx.hair, { lw: 2 });
   } };
   // 10 Cavanhaque fechado: bigode e queixo ligados em volta da boca
   BEARD[10] = { draw(c, ctx, sw) {
@@ -471,7 +471,7 @@
   } };
   // 11 Barba curta: a cheia aparada rente ao maxilar
   BEARD[11] = { cheek: true, draw(c, ctx) {
-    const p = fullPath([[[41, 49], [39, 55], [35, 62], [28, 68], [20, 72], [12, 73]], [[12, 73], [-2, 71], [-18, 65], [-31, 58], [-43, 50], [-50, 45]]]);
+    const p = fullPath([[[40, 59], [35, 67], [28, 74], [19, 76.5], [9, 76.5]], [[9, 76.5], [-4, 74], [-18, 68.5], [-32, 61.5], [-44, 53], [-49, 47]]]);
     cel(c, p, ctx.hair, { shadow: runs([[[-70, 26], [-36, 50], [-10, 60], [14, 64], [34, 58], [56, 48]], [[56, 48], [56, 100]], [[56, 100], [-70, 100]]]), lines: [[[-38, 8], [-37, 26], [-32, 42]], [[-16, 52], [-10, 58], [-2, 64]]], lw: 2.2 });
     dots(c, p, shade(ctx.hair, -0.25), -48, 0, 44, 76, 6);
   } };
@@ -484,14 +484,14 @@
   // 13 Bifurcada: cheia e comprida, aberta em duas pontas
   BEARD[13] = { cheek: true, draw(c, ctx, sw) {
     const s1 = sw * 0.2, s2 = sw * 0.35;
-    const p = fullPath([[[41, 49], [45, 62], [44, 86], [38 + s1, 108], [32 + s2, 130]], [[32 + s2, 130], [24 + s1, 110]], [[24 + s1, 110], [12 + s2, 132]], [[12 + s2, 132], [2 + s1, 110], [-10, 90], [-26, 74], [-40, 60], [-50, 45]]]);
+    const p = fullPath([[[45, 63], [44, 86], [38 + s1, 108], [32 + s2, 130]], [[32 + s2, 130], [24 + s1, 110]], [[24 + s1, 110], [12 + s2, 132]], [[12 + s2, 132], [2 + s1, 110], [-10, 91], [-26, 76], [-40, 62], [-49, 47]]]);
     cel(c, p, ctx.hair, { shadow: beardShadow(96), lines: [[[-38, 8], [-37, 26], [-32, 42]], [[30, 88], [32 + s1, 104], [32 + s2, 122]], [[8, 88], [10 + s1, 104], [12 + s2, 124]], [[-20, 56], [-12, 70], [-2, 86]]], lw: 2.4 });
   } };
   // 14 Trançada: barba cheia com uma trança grossa saindo do queixo, presa com uma conta de ouro
   BEARD[14] = { cheek: true, draw(c, ctx, sw) {
     const s = sw * 0.35, pts = [[18, 76], [20 + s * 0.3, 96], [21 + s * 0.6, 114], [21 + s, 132]];
     braid(c, pts, 21, 14, ctx.hair);
-    const p = fullPath([[[41, 49], [42, 60], [38, 70], [30, 80], [20, 86], [10, 86]], [[10, 86], [-4, 82], [-20, 74], [-34, 64], [-44, 54], [-50, 45]]]);
+    const p = fullPath([[[42, 61], [38, 71], [30, 80], [20, 86], [10, 86]], [[10, 86], [-4, 82], [-20, 74], [-34, 64], [-45, 54], [-49, 47]]]);
     cel(c, p, ctx.hair, { shadow: beardShadow(60), lines: [[[-38, 8], [-37, 26], [-32, 42]], [[-20, 52], [-14, 62], [-6, 72]], [[12, 56], [16, 66], [18, 76]]], lw: 2.4 });
     const e = pts[pts.length - 1], d = [e[0] - pts[pts.length - 2][0], e[1] - pts[pts.length - 2][1]];
     tuft(c, add(e, d, 0.1), d, 14, 10, ctx.hair); tie(c, e, d, 12, '#e6bf5a', 6);
@@ -500,54 +500,55 @@
   BEARD[15] = { cheek: true, draw(c, ctx, sw) {
     const s = sw * 0.35, A = [[4, 78], [3 + s * 0.3, 96], [2 + s * 0.6, 114], [1 + s, 128]], B2 = [[28, 74], [31 + s * 0.3, 92], [33 + s * 0.6, 110], [34 + s, 124]];
     braid(c, A, 17, 12, shade(ctx.hair, -0.1)); braid(c, B2, 17, 12, ctx.hair);
-    const p = fullPath([[[41, 49], [42, 60], [38, 70], [30, 80], [20, 86], [10, 86]], [[10, 86], [-4, 82], [-20, 74], [-34, 64], [-44, 54], [-50, 45]]]);
+    const p = fullPath([[[42, 61], [38, 71], [30, 80], [20, 86], [10, 86]], [[10, 86], [-4, 82], [-20, 74], [-34, 64], [-45, 54], [-49, 47]]]);
     cel(c, p, ctx.hair, { shadow: beardShadow(60), lines: [[[-38, 8], [-37, 26], [-32, 42]], [[-20, 52], [-14, 62], [-6, 72]]], lw: 2.4 });
     for (const P of [A, B2]) { const e = P[P.length - 1], d = [e[0] - P[P.length - 2][0], e[1] - P[P.length - 2][1]]; tuft(c, add(e, d, 0.1), d, 12, 9, ctx.hair); tie(c, e, d, 10, '#e6bf5a', 5); }
   } };
   // 16 Barba de mago: muito comprida, ondulando até o peito
   BEARD[16] = { cheek: true, draw(c, ctx, sw) {
     const s1 = sw * 0.25, s2 = sw * 0.45, s3 = sw * 0.6;
-    const p = fullPath([[[41, 49], [46, 64], [46, 90], [40 + s1, 116], [44 + s2, 140], [36 + s3, 166], [24 + s3, 186]], [[24 + s3, 186], [16 + s2, 164], [6 + s2, 140], [8 + s1, 116], [-6, 96], [-22, 80], [-38, 64], [-50, 45]]]);
+    const p = fullPath([[[45, 64], [46, 90], [40 + s1, 116], [44 + s2, 140], [36 + s3, 166], [24 + s3, 186]], [[24 + s3, 186], [16 + s2, 164], [6 + s2, 140], [8 + s1, 116], [-6, 96], [-22, 80], [-38, 64], [-49, 47]]]);
     cel(c, p, ctx.hair, { shadow: beardShadow(150), hi: runs([[[22, 60], [30 + s1, 100], [32 + s2, 140]], [[32 + s2, 140], [26 + s1, 100], [16, 64]]]),
       lines: [[[-38, 8], [-37, 26], [-32, 42]], [[30, 70], [34 + s1, 108], [32 + s2, 146]], [[12, 76], [18 + s1, 112], [20 + s3, 160]], [[-14, 62], [-6, 80], [2, 98]]], lw: 2.4 });
   } };
   // 17 Quadrada: barba de rei antigo, grande e reta embaixo, com fileiras de cachinhos
   BEARD[17] = { cheek: true, draw(c, ctx) {
-    const p = fullPath([[[41, 49], [47, 60], [48, 88], [48, 112]], [[48, 112], [20, 116], [-8, 112]], [[-8, 112], [-24, 96], [-38, 72], [-50, 45]]]);
+    const p = fullPath([[[45, 64], [47, 88], [47, 112]], [[47, 112], [20, 116], [-8, 112]], [[-8, 112], [-24, 96], [-38, 72], [-49, 47]]]);
     const curls = [];
     for (const [y, x0, x1] of [[70, -24, 40], [86, -14, 42], [102, -4, 42]]) for (let x = x0; x < x1; x += 11) curls.push([[x, y], [x + 3.5, y - 4], [x + 7, y - 0.5]]);
     cel(c, p, ctx.hair, { shadow: beardShadow(80), lines: [[[-38, 8], [-37, 26], [-32, 42]]].concat(curls), lw: 2.2 });
   } };
   // 18 Cacheada: a barba de filósofo, cheia e toda em cachos
   BEARD[18] = { cheek: true, draw(c, ctx) {
-    const out = scallops([[41, 49], [44, 62], [42, 76], [34, 88], [22, 96], [8, 96], [-6, 90], [-20, 80], [-34, 66], [-44, 54], [-50, 45]], 4.5, 0, 40);
-    const p = runs(FULL_TOP.concat(out, [FULL_END]));
+    const out = scallops([[43.5, 51], [44, 64], [42, 77], [34, 88], [22, 96], [8, 96], [-6, 90], [-20, 80], [-34, 68], [-45, 57], [-49, 47]], 4.5, 0, 40);
+    const p = fullPath(out);
     const curl = (x, y) => [[x, y], [x + 3, y - 3.5], [x + 6.5, y - 0.5]];
     cel(c, p, ctx.hair, { shadow: beardShadow(70), lines: [[[-38, 8], [-37, 26], [-32, 42]], curl(-30, 56), curl(-14, 70), curl(2, 82), curl(18, 80), curl(28, 66), curl(-40, 30), curl(-4, 60), curl(14, 64)], lw: 2.2 });
   } };
   // 19 Desgrenhada: cheia, com pontas para todo lado
   BEARD[19] = { cheek: true, draw(c, ctx, sw) {
-    const s = sw * 0.3, tips = [[41, 49], [47, 62], [42, 66], [46, 82], [36, 84], [36 + s, 100], [26, 92], [20 + s, 108], [12, 94], [2 + s, 104], [-4, 88], [-16, 94], [-18, 78], [-32, 82], [-32, 66], [-46, 66], [-44, 54], [-56, 50], [-50, 45]];
-    const p = runs(FULL_TOP.concat(zig(tips), [FULL_END]));
+    const s = sw * 0.3, tips = [[43.5, 51], [47, 63], [42, 67], [46, 82], [36, 84], [36 + s, 100], [26, 92], [20 + s, 108], [12, 94], [2 + s, 104], [-4, 88], [-16, 94], [-18, 78], [-32, 82], [-32, 66], [-46, 66], [-45, 57], [-55, 53], [-49, 47]];
+    const p = fullPath(zig(tips));
     cel(c, p, ctx.hair, { shadow: beardShadow(70), lines: [[[-38, 8], [-37, 26], [-32, 42]], [[-20, 54], [-16, 66], [-14, 80]], [[12, 58], [16, 72], [20, 92]], [[28, 60], [32, 70], [34, 84]]], lw: 2.4 });
   } };
   // 20 Bigode caído: fino, com as pontas descendo além do queixo
-  BEARD[20] = { draw(c, ctx, sw) {
+  BEARD[20] = { mu(c, ctx, sw) {
     const s = sw * 0.25;
-    cel(c, strip([[-20, 46], [-24, 64], [-21 + s, 90]], t => 2.6 * (1 - t) + 0.8), ctx.hair);
-    cel(c, strip([[22, 48], [27, 68], [26 + s, 96]], t => 2.6 * (1 - t) + 0.8), ctx.hair);
-    cel(c, strip([[-20, 45], [2, 38], [23, 47]], t => 1.6 + 2.6 * Math.sin(Math.PI * t)), ctx.hair, { lw: 2 });
+    cel(c, strip([[-20, 46], [-24, 64], [-21 + s, 90]], t => 4.6 * (1 - t * 0.8)), ctx.hair);
+    cel(c, strip([[22, 48], [27, 68], [26 + s, 96]], t => 4.6 * (1 - t * 0.8)), ctx.hair);
+    cel(c, strip([[-20, 45], [2, 38], [23, 47]], t => 2.4 + 3 * Math.sin(Math.PI * t)), ctx.hair, { lw: 2 });
   } };
   // 21 Âncora: bigode de pontas finas + queixo pontudo que corre um pouco pelo maxilar
   BEARD[21] = { draw(c, ctx, sw) {
     cel(c, runs([[[-2, 58], [10, 58], [26, 62], [31, 72], [21 + sw * 0.15, 94]], [[21 + sw * 0.15, 94], [10, 80], [-4, 72], [-22, 66]], [[-22, 66], [-14, 62], [-2, 58]]]), ctx.hair,
       { shadow: runs([[[10, 62], [16, 80], [21, 96]], [[21, 96], [-30, 96]], [[-30, 96], [-30, 62]]]), lines: [[[12, 66], [16, 76], [19, 86]]], lw: 2 });
+  }, mu(c, ctx) {
     cel(c, strip([[-22, 45], [2, 39], [28, 45]], t => 0.9 + 2.8 * Math.sin(Math.PI * t)), ctx.hair, { lw: 2 });
   } };
   // 22 Suíças: costeletas largas ligadas pelo bigode; o queixo fica limpo
   BEARD[22] = { cheek: true, draw(c, ctx) {
-    const p = runs([[[-46, -1], [-41, -7], [-35, -1]], [[-35, -1], [-33, 18], [-28, 32], [-20, 40]], [[-20, 40], [-11, 37.5], [0, 37], [11, 39], [19, 44], [23, 53]],
-      [[23, 53], [12, 48], [0, 46], [-10, 46], [-14, 54]], [[-14, 54], [-18, 64], [-30, 68], [-42, 60], [-49, 44], [-47, 12], [-46, -1]]]);
+    const p = runs([[[-47, 2], [-44.5, -5], [-41, -11]], [[-41, -11], [-37, 6], [-34, 20], [-28, 32], [-20, 40]], [[-20, 40], [-11, 37.5], [0, 37], [11, 39], [19, 44], [23, 53]],
+      [[23, 53], [12, 48], [0, 46], [-10, 46], [-14, 54]], [[-14, 54], [-18, 66], [-31, 65], [-45, 55], [-49, 44], [-48.5, 14], [-47, 2]]]);
     cel(c, p, ctx.hair, { shadow: poly([[-70, 20], [-40, 46], [-20, 62], [-20, 90], [-70, 90]]), lines: [[[-40, 8], [-39, 26], [-34, 44]], [[-28, 46], [-24, 56], [-16, 60]]], lw: 2.2 });
   } };
 })(typeof window !== 'undefined' ? window : globalThis);
