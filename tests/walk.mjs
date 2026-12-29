@@ -59,12 +59,15 @@ const OFF_PANEL = () => {
   return [...new Set(out)].slice(0, 6);
 };
 // joga a luta com um bot simples pelos atalhos de teclado até acabar (lado de quem está testando: a cena real)
-async function fightToEnd(p, max = 500) {
+// win: a conferência seguinte precisa da vitória. O rival inteligente guarda e bebe poção mesmo com 1 de vida, então deixar a vida dele
+// em 1 uma vez só não garante mais nada: a cada turno o herói está inteiro e o rival por um golpe
+async function fightToEnd(p, max = 500, win = false) {
   for (let i = 0; i < max; i++) {
     const s = await p.evaluate(() => { const c = window.__aob && __aob.combat; return c ? { phase: c.phase, over: c.B.over } : { gone: true }; });
     if (s.gone || s.over) return true;
     if (s.phase !== 'input') { await p.waitForTimeout(60); continue; }
     if (i % 15 === 14) await closeTips(p);
+    if (win) await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
     const opts = await p.evaluate(() => { const B = __aob.combat.B; return __aob.Game.Combat.options(B, B.p).filter(o => o.ok).map(o => o.id || o.type); });
     await p.keyboard.press(opts.includes('strike') ? 'Space' : opts.includes('advance') ? 'KeyD' : 'KeyS'); await p.waitForTimeout(90);
   }
@@ -361,7 +364,7 @@ const STEPS = [
     t.check('fase do chefe: a Almirante troca o tridente pelo sabre, no motor e no boneco', !!sw && sw.w === 'w_sword_1', sw);
     await t.shot('chefe_fase');
     await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
-    t.check('luta com o chefe termina', await fightToEnd(p));
+    t.check('luta com o chefe termina', await fightToEnd(p, 500, true));
     // a queda do chefe tem câmera lenta e o resultado vem depois (no duelo comum 0,9 s basta; aqui não)
     await p.waitForSelector('.res__title', { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(2600);
     t.check('vitória sobre o chefe: a Coroa do Coliseu no resultado e a próxima liga apontada', await p.evaluate(() => { const c = document.querySelector('.res__crown'); return !!c && /Coroa do Coliseu/.test(c.textContent) && /Clareira/.test(c.textContent); }));
@@ -516,7 +519,7 @@ const STEPS = [
       await p.locator('.panel button:has-text("Lutar")').first().click(); await t.scene('combat', 8000); await p.waitForTimeout(1800);
       if (room === 0 || room === 2) await t.shot('luta_sala' + (room + 1));
       await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });   // o teste quer o caminho da vitória
-      t.check(`luta da sala ${room + 1} termina`, await fightToEnd(p)); fights++;
+      t.check(`luta da sala ${room + 1} termina`, await fightToEnd(p, 500, true)); fights++;
       await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(600);
       t.check('o botão volta para o covil', await p.locator('.panel--result button:has-text("Voltar ao covil")').count() === 1);
       await p.locator('.panel--result button:has-text("Voltar ao covil")').first().click(); await t.scene('cave', 8000); await p.waitForTimeout(900);
@@ -572,7 +575,7 @@ const STEPS = [
     await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(450); await t.layout('desafiar o vigia');
     await p.locator('.panel button:has-text("Lutar")').first().click(); await t.scene('combat', 8000); await p.waitForTimeout(1600); await t.shot('vigia_luta');
     await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
-    t.check('a luta do vigia termina', await fightToEnd(p));
+    t.check('a luta do vigia termina', await fightToEnd(p, 500, true));
     await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(900); await t.layout('resultado/jornada'); await t.shot('vigia_resultado');
     const rtxt = await p.evaluate(() => document.querySelector('.panel--result').textContent);
     t.check('o resultado mostra o capítulo e o próximo passo', /capítulo 2 de 4/.test(rtxt) && /Próximo/.test(rtxt), rtxt.slice(0, 200));
@@ -589,7 +592,7 @@ const STEPS = [
     const c = await p.evaluate(() => { const B = window.__aob.combat.B; return { charged: !!(B.foeDef && B.foeDef.charged), first: B.log[0] || null, j: B.foeDef.journey }; });
     t.check('a emboscada é investida: o primeiro golpe é dele', c.charged && /^e:strike/.test(c.first || '') && c.j && c.j.ch === 2, c);
     await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
-    t.check('a luta da emboscada termina', await fightToEnd(p));
+    t.check('a luta da emboscada termina', await fightToEnd(p, 500, true));
     await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(700);
     await p.locator('.panel--result button:has-text("Voltar à estrada")').first().click(); await t.scene('road', 8000); await p.waitForTimeout(900);
     t.check('capítulo 4 da vez: sem paradas na estrada, o covil marcado', await p.evaluate(() => AoB.Game.journeyOf(AoB.Run.state, 'porto').ch) === 3 && await p.evaluate(() => AoB.qaRoad.jor().length) === 0 && await p.locator('.pz-map .rd-pin--quest').count() === 1);
@@ -640,7 +643,7 @@ const STEPS = [
     await p.evaluate(() => AoB.qaRoad.use()); await p.waitForTimeout(450); await t.layout('o vigia da enseada');
     await p.click('.panel button:has-text("Arrancar a senha")'); await t.scene('combat', 8000); await p.waitForTimeout(1500);
     await p.evaluate(() => { const B = __aob.combat.B; B.e.hp = 1; B.p.hp = B.p.d.hpMax; });
-    t.check('a luta pela senha termina', await fightToEnd(p));
+    t.check('a luta pela senha termina', await fightToEnd(p, 500, true));
     await p.waitForSelector('.panel--result', { timeout: 8000 }); await p.waitForTimeout(900); await t.layout('resultado/senha'); await t.shot('senha_resultado');
     const rt = await p.evaluate(() => document.querySelector('.panel--result').textContent);
     t.check('o resultado mostra a missão, o que pagou e o próximo passo', /A Senha da Maré/.test(rt) && /Próximo/.test(rt), rt.slice(0, 240));
@@ -1411,7 +1414,8 @@ const STEPS = [
     await p.keyboard.press('KeyI'); await p.waitForTimeout(400); await t.layout('luta/itens'); await t.shot('luta_itens');
     await p.click('.panel .card--btn:has-text("Elixir de Força")'); await p.waitForFunction(() => __aob.combat.B.p.status.fury, null, { timeout: 8000 }).catch(() => {});
     t.check('beber o elixir dá Fúria', await p.evaluate(() => !!__aob.combat.B.p.status.fury));
-    await myTurn(); await p.evaluate(() => { __aob.combat.B.e.d.statusResist = 0; }); await p.keyboard.press('KeyI'); await p.waitForTimeout(400);
+    // o frasco vai de 2 a 5 casas, e o rival pode ter andado no turno dele
+    await myTurn(); await p.evaluate(() => { const B = __aob.combat.B; B.e.d.statusResist = 0; B.p.pos = 3; B.e.pos = 6; }); await p.keyboard.press('KeyI'); await p.waitForTimeout(400);
     await p.click('.panel .card--btn:has-text("Frasco Venenoso")'); await p.waitForTimeout(650); await t.shot('frasco');
     await p.waitForFunction(() => __aob.combat.B.e.status.poison || __aob.combat.B.over, null, { timeout: 8000 }).catch(() => {});
     t.check('o frasco envenena o rival', await p.evaluate(() => !!__aob.combat.B.e.status.poison));
