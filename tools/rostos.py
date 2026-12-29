@@ -291,8 +291,13 @@ def drawings(sx, a0, a1, log):
             D[k] = transplant('m', 'f', M[k], a1, D['bravo'])
             log.append(f'f-{k}: transplantado do masculino (olhos e boca), cílios do rosto base feminino')
     keep, core = snout_keep(sx, D['orc'][0])
+    crop = D['orc']                                             # o rosto do usuário com focinho: daqui sai SÓ o focinho
     for k in EXPR:
-        D['orc_' + k] = compose(sx, D['orc'], D[k], EYE_Z, keep, core)
+        D['orc_' + k] = compose(sx, crop, D[k], EYE_Z, keep, core)
+    # Os olhos são os do próprio rosto (usuário: "Remova esses olhos/rosto do jogo, é muito feio"): os do recorte, quadrados e com a
+    # ruga na testa, saem; o focinho fica o mesmo (usuário: "o antigo tava bem melhor"). No 'm' o recorte fica inteiro: é a fonte
+    # de onde racas.py corta o focinho das outras cabeças.
+    if sx == 'f': D['orc'] = compose(sx, crop, D['bravo'], EYE_Z, keep, core)
     _DRAW[sx] = D
     return D
 

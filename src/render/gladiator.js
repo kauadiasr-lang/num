@@ -61,7 +61,7 @@
   // ---------- poses: cada estado devolve parâmetros; o Puppet mistura entre eles ----------
   // breath: o peito enche (0..1, o tronco estica a partir da pelve); sway: o peso passa de um pé ao outro (unidades de mundo);
   // grip: a mão de longe vai ao cabo (armas de duas mãos). Os três ficam em 0 nos golpes que não os pedem.
-  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 15, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0, breath: 0, sway: 0, grip: 0, sit: 0 };
+  const BASE = { lean: 0.05, crouch: 0, tilt: 0, fx: 15, fy: 7, bx: 9, by: 11, wa: -0.95, phase: 0, stride: 0, stance: 15, ox: 0, oy: 0, rot: 0, glow: 0, flash: 0, draw: 0, shield: 0, shake: 0, breath: 0, sway: 0, grip: 0, sit: 0, up: 0 };
   // Respiração de lutador: inspira em ~1,4 s e solta em ~2 s (a curva assimétrica é o que faz parecer respiração, não mola)
   const breathe = t => { const ph = ((t / 3.4) % 1 + 1) % 1; return ph < 0.42 ? easeInOutQuad(ph / 0.42) : 1 - easeInOutQuad((ph - 0.42) / 0.58); };
   // Guarda de cada arma: onde a mão da arma fica, o ângulo da arma, se a outra mão vai ao cabo e se o lutador quica na ponta dos pés.
@@ -100,7 +100,7 @@
     feed: (t) => { const b = Math.sin(t * 5); return { lean: 0.95, crouch: 16, fx: 30, fy: 54 + b * 2, bx: 24, by: 56 - b * 2, wa: 1.3, tilt: 0.34 + b * 0.07 }; },
     charge: (t) => { const s = Math.sin(t * 38) * 0.9; return { lean: -0.2, crouch: 4, fx: -9 + s * 0.3, fy: -26, wa: -2.35, bx: -3, by: -22, glow: 0.7 + Math.sin(t * 12) * 0.3, shake: 1.2, stance: 16 }; },
     cast: (t) => { const k = clamp(t / 0.55, 0, 1), s = Math.sin(k * Math.PI); return { lean: -0.05 + 0.15 * k, fx: 15 + 6 * k, fy: -24 * s + 4 * k, bx: 9 + 5 * k, by: -26 * s + 6 * k, wa: -1.2 + 1.1 * k, glow: s, crouch: 1.5 * (1 - k) }; },
-    victory: (t) => { const b = Math.abs(Math.sin(t * 4)); return { lean: -0.06, fx: 8, fy: -34, bx: 4, by: -30, wa: -1.4, oy: -b * 2.5, tilt: -0.08 }; },
+    victory: (t) => { const b = Math.abs(Math.sin(t * 4)); return { lean: -0.06, fx: 8, fy: -34, bx: 4, by: -30, wa: -1.4, oy: -b * 2.5, tilt: -0.08, up: 1 }; },   // up: braços erguidos ao lado do corpo (body.js), sem passar na frente do rosto
     dead: (t, _k, o) => { const k = easeOutCubic(clamp(t / 0.75, 0, 1)), d = o && o.fwd ? -1 : 1; return { rot: -1.52 * k * d, oy: 9 * k, ox: -10 * k * d, lean: 0, fx: 4, fy: 20, bx: 4, by: 20, wa: 1.2, crouch: 5 * k, tilt: -0.3 * k }; },
   };
 
@@ -697,7 +697,10 @@
     _weapon(c, hx, hy, P, wm, wd, skin, bhx, bhy, shX, shY) {
       if (this.gunInHand()) return this._pistol(c, hx, hy, P);
       if (this.unarmed) { this._auraW = null; this._tipLocal = { x: hx, y: hy }; this._handLocal = { x: hx, y: hy }; return; }   // a arma ainda não chegou à mão (drawLoose)
-      const cls = this.equip.cls; c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(WS, WS);
+      // O arco é desenhado com a empunhadura à frente da origem: a origem recua essa distância, para o punho fechar nela. Antes o arco
+      // ficava 12 unidades à frente da mão, solto no ar (body.js estica a mão o mesmo tanto, então o arco fica no lugar de sempre).
+      const cls = this.equip.cls, grip = R.Weapons ? R.Weapons.gripX(this.equip.wArt || cls, this.equip.wTier | 0) * WS : 0, handX = hx; hx -= grip;
+      c.save(); c.translate(hx, hy); c.rotate(P.wa); c.scale(WS, WS);
       const blade = (len, wid, tipPt) => { c.fillStyle = INK; c.beginPath(); c.moveTo(-3, -wid - 1.4); c.lineTo(len + 2, 0); c.lineTo(-3, wid + 1.4); c.closePath(); c.fill(); const gr = c.createLinearGradient(0, -wid, 0, wid); gr.addColorStop(0, shade(wm, 0.35)); gr.addColorStop(0.5, wm); gr.addColorStop(1, wd); c.fillStyle = gr; c.beginPath(); c.moveTo(0, -wid); c.lineTo(len - (tipPt ? 0 : 3), -wid * (tipPt ? 0.35 : 0.8)); c.lineTo(len + 0.5, 0); c.lineTo(len - (tipPt ? 0 : 3), wid * (tipPt ? 0.35 : 0.8)); c.lineTo(0, wid); c.closePath(); c.fill(); };
       let tipX = 0;
       // as 40 armas desenhadas uma a uma (src/render/weapons.js); o desenho simples abaixo fica de reserva (e para os punhos do boneco por código)
@@ -732,7 +735,7 @@
       if (this.equip.runes && this.equip.runes.elfo && tipX) this._runeGlint(c, tipX, A || (RW && RW.aura ? RW.aura(art, wt, 'rgba(140,240,170,') : null), P.wa);
       if (P.glow > 0.05) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = clamp(P.glow, 0, 1) * 0.55; const gr = c.createRadialGradient(tipX * 0.7, 0, 1, tipX * 0.7, 0, 22); gr.addColorStop(0, 'rgba(255,200,110,.9)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = gr; c.fillRect(tipX * 0.7 - 22, -22, 44, 44); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
       // guarda a ponta em coordenadas do puppet (antes do transform do corpo): rotação do braço + posição da mão
-      this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS }; this._handLocal = { x: hx, y: hy };
+      this._tipLocal = { x: hx + Math.cos(P.wa) * tipX * WS, y: hy + Math.sin(P.wa) * tipX * WS }; this._handLocal = { x: handX, y: hy };
       c.restore();
     }
     /** Pistola de pederneira na mão durante o tiro (a arma volta depois): cano de ferro para a frente, coronha curva para baixo,

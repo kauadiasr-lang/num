@@ -19,6 +19,7 @@ Como funciona (resumo, para quem for mexer):
     para a emenda não abrir quando a peça gira.
 """
 import json, sys
+import multiprocessing as mp
 from pathlib import Path
 sys.dont_write_bytecode = True                   # nada de __pycache__ dentro de tools/
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # com python3 -I a pasta do script não entra no caminho sozinha
@@ -34,10 +35,10 @@ OUT = ROOT / 'assets' / 'art'
 S = 0.5            # escala do atlas em relação ao desenho original (o jogo desenha a ~0.4x, então sobra nitidez)
 # Escala por corpo. Os rascunhos das origens têm o traço da mesma grossura do humano (mediana 4 px), então ficam na mesma escala e a
 # altura sai do próprio desenho: anão 0,78 do humano, elfo 1,03. O orc vai 6% maior (1,10): o desenho é quase da altura do elfo, e o
-# jogo sempre tratou o orc como o mais pesado.
-SC = {'m': S, 'f': S, 'anao': S, 'elfo': S, 'orc': S * 1.06}
+# jogo sempre tratou o orc como o mais pesado. O humano novo sai com os mesmos 629 px de altura do antigo: armas, câmera e chão não mudam.
+SC = {'m': S, 'f': S, 'anao': S, 'elfo': S, 'orc': S * 1.06, 'humano': 629 / 1312}
 SRCS = {'m': SRC, 'f': SRC, 'anao': ROOT / 'art' / 'src' / 'racas' / 'anao.jpg', 'elfo': ROOT / 'art' / 'src' / 'racas' / 'elfo.png',
-        'orc': ROOT / 'art' / 'src' / 'racas' / 'orc.png'}
+        'orc': ROOT / 'art' / 'src' / 'racas' / 'orc.png', 'humano': ROOT / 'art' / 'src' / 'racas' / 'humano.png'}
 INK_GROW = 2       # engrossa o traço (px do original) para ele continuar legível quando a figura fica pequena
 EXT = 26           # px do original: quanto a peça filha entra por baixo da mãe
 
@@ -98,8 +99,18 @@ CFG = {
         walls={'shB': (224, 300, 92), 'shF': (398, 305, 90), 'elB': (120, 491, 0), 'elF': (420, 480, -3), 'knB': (180, 888, -3), 'knF': (410, 884, -2)},
         walls_old={},
     ),
+    # O humano novo (usuário: "Troque o design do humano por esse"). Entra como um corpo próprio, igual às origens. O 'm' lá de cima (o rascunho
+    # antigo) continua sendo montado só como régua: é nele que estão desenhadas as expressões e o focinho que vão para todas as cabeças.
+    'humano': dict(
+        targets=[('head', 292, 110, ''), ('torso', 290, 420, ''), ('torso', 312, 612, 'cloth'), ('armB_up', 130, 400, ''), ('armB_lo', 100, 620, ''),
+                 ('armF_up', 408, 390, ''), ('armF_lo', 458, 600, ''), ('legB_up', 215, 740, ''), ('legB_lo', 130, 1080, ''),
+                 ('legF_up', 372, 740, ''), ('legF_lo', 420, 1080, '')],
+        eyes=[(278, 138), (365, 144)], eye_r=22,
+        walls={'shB': (185, 318, 82), 'shF': (384, 303, 80), 'elB': (104, 498, 0), 'elF': (405, 482, -5), 'knB': (178, 876, 0), 'knF': (393, 888, 0)},
+        walls_old={},
+    ),
 }
-RACES = ('anao', 'elfo', 'orc')
+RACES = ('anao', 'elfo', 'orc', 'humano')
 
 
 def load_figure(sex):
@@ -150,6 +161,155 @@ def draw_walls(shape, walls):
             m[max(0, y - 2):y + 3, max(0, x - 2):x + 3] = True
         wall |= m; dist_by[name] = m
     return wall, dist_by
+
+
+def hw(m, sil, jx, jy):
+    """Meia largura do membro na linha da junta (px do desenho)."""
+    xs = np.where((m & sil)[int(jy) - 6:int(jy) + 7].any(0))[0]; return float(xs.max() - xs.min() + 1) / 2 if len(xs) else 30.0
+
+
+def fit_circle(pt, r0, r1):
+    """O círculo que passa por mais pontos do contorno do ombro (trapézio e bíceps ficam de fora sozinhos)."""
+    rng = np.random.default_rng(3); X, Y = pt.T; best = (0, None)
+    for _ in range(3000):
+        (ax, ay), (bx, by), (cx_, cy_) = pt[rng.choice(len(pt), 3, replace=False)]
+        d = 2 * (ax * (by - cy_) + bx * (cy_ - ay) + cx_ * (ay - by))
+        if abs(d) < 1e-6: continue
+        a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx_ * cx_ + cy_ * cy_
+        ux, uy = (a2 * (by - cy_) + b2 * (cy_ - ay) + c2 * (ay - by)) / d, (a2 * (cx_ - bx) + b2 * (ax - cx_) + c2 * (bx - ax)) / d; r = np.hypot(ax - ux, ay - uy)
+        if not r0 < r < r1: continue
+        k = int((np.abs(np.hypot(X - ux, Y - uy) - r) < 2).sum())
+        if k > best[0]: best = (k, (ux, uy, r))
+    ux, uy, r = best[1]; on = np.abs(np.hypot(X - ux, Y - uy) - r) < 2.5; x, y = X[on], Y[on]
+    q = np.linalg.lstsq(np.c_[2 * x, 2 * y, np.ones(len(x))], x * x + y * y, rcond=None)[0]; r = float(np.sqrt(q[2] + q[0] ** 2 + q[1] ** 2))
+    return float(q[0]), float(q[1]), r, int(on.sum()), pt[on]
+
+
+def shoulders(sex, J, part_full, pid, sil, ink, L_ink, L_skin, L_cloth, own, extra):
+    """Braço erguido sem cortes (usuário: "você não simula a parte de trás do tórax e quando ele levanta fica cortado"; "o trapézio desloca").
+    O contorno do ombro é um arco de círculo: o braço gira pelo CENTRO dele (pvB/pvF; shB/shF continuam sendo o ombro para armadura e mira), e o
+    arco desliza sobre ele mesmo. O que sobra fora do círculo no alto (o trapézio) é do tronco e fica parado. O tronco ainda ganha o que o braço
+    escondia no desenho: o alto do ombro e o lado das costas, da axila até a cintura, com contorno."""
+    h, w = sil.shape; yy, xx = np.mgrid[0:h, 0:w]; tor = pid['torso']
+    for sd, dx in (('B', 1), ('F', -1)):
+        lab = part_full == pid[f'arm{sd}_up']; arm = lab & sil; ys, xs = np.where(arm); y0, y1 = ys.min(), ys.max(); pt = []
+        for y in range(y0, int(y0 + (y1 - y0) * 0.62)):                                  # contorno de fora: a borda de cada linha e, no alto, a de cada coluna
+            r_ = xs[ys == y]
+            if len(r_): pt.append((r_.min() if sd == 'B' else r_.max(), y))
+        for x in range(xs.min(), xs.max() + 1):
+            c_ = ys[xs == x]
+            if len(c_) and c_.min() < y0 + (y1 - y0) * 0.4: pt.append((x, c_.min()))
+        cx, cy, r, n, on = fit_circle(np.array(pt, float), 40, 120); d = np.hypot(xx - cx, yy - cy)
+        if sd == 'B': circ = (cx, cy, r)
+        print(f'  [{sex}] ombro {sd}: centro ({cx:.0f},{cy:.0f}) raio {r:.0f}, {n} de {len(pt)} pontos do contorno'); J['pv' + sd] = [cx, cy]
+        up = lab & ((xx - cx) * dx > 0) & (yy < cy) & (d > r - 1); part_full[up] = tor; lab &= ~up      # trapézio -> tronco
+        # Peça do braço: por cima do ombro ela some aos poucos no tronco (a borda seca virava uma costura quando ele girava) e, da axila para
+        # baixo, ganha contorno próprio do lado de dentro (a linha era dividida com o tronco: metade ficava para trás, em farpas).
+        L = own[f'arm{sd}_up'] = {'ink': L_ink.copy(), 'skin': L_skin.copy(), 'cloth': L_cloth.copy()}
+        dt = ndi.distance_transform_edt(~((part_full == tor) & sil)); a = L['ink'][..., 3].astype(float)
+        if sd == 'B':
+            k = np.clip(dt / 18.0 + np.clip((yy - cy - r * 0.15) / (r * 0.25), 0, 1), 0, 1); band = lab & (dt < 8) & (yy > cy + r * 0.35)
+            a[(dt < 13) & (d < r - 10) & (yy < cy + r * 0.3)] = 0                     # a linha do corte (e a alça do busto) é do tronco
+            a = np.maximum(a * k, ndi.gaussian_filter(band * 255.0, 0.8)); a[~lab] = 0
+            for q in ('skin', 'cloth'): L[q][..., 3] = (L[q][..., 3] * k).astype(np.uint8)
+        else:
+            # o de longe fica ATRÁS do tronco: leva o ombro inteiro, um círculo fechado com contorno. O arco desliza sobre ele mesmo e nunca abre.
+            core = (d < r) & ~lab; ring = core & (d > r - 9.2); a[core | (lab & (dt < 11) & (d < r - 9))] = 0
+            band = lab & (dt < 8) & (d > r - 9) & (yy > cy); a = np.maximum(a, ndi.gaussian_filter((ring | band) * 255.0, 0.8)); a[~lab & (d > r + 1)] = 0
+            fix = lab & (dt < 13) & (d < r - 6); L['skin'][core | fix, 3] = 255; L['cloth'][core | fix, 3] = 0; extra['armF_up'] = core
+        L['ink'][..., 3] = np.clip(a, 0, 255).astype(np.uint8); g = shading(a, yy, h)
+        for q in ('skin', 'cloth'): L[q][..., :3] = g[..., None]
+        extra.setdefault(f'arm{sd}_up', np.zeros((h, w), bool))
+    # ---- o lado das costas (só o de perto: do outro o peito já tem contorno) ----
+    cx, cy, r = circ; labB = part_full == pid['armB_up']; T = (part_full == tor) & sil
+    edge = lambda y: int(np.where(T[int(y)])[0].min())
+    wy = int(cy + 1.95 * r); W = np.array([edge(wy) + 4.0, wy]); tg = np.array([edge(wy + 30) - edge(wy), 30.0]); tg /= np.hypot(*tg)
+    P = np.array([cx + (r - 5) * np.cos(np.radians(122)), cy + (r - 5) * np.sin(np.radians(122))]); C = W - tg * (W[1] - P[1]) * 0.55
+    t = np.linspace(0, 1, 400)[:, None]; B = (1 - t) ** 2 * P + 2 * t * (1 - t) * C + t * t * W; ys_ = np.arange(int(np.ceil(B[:, 1].min())), wy); bx = np.interp(ys_, B[:, 1], B[:, 0])
+    fill = np.zeros((h, w), bool); cl = np.zeros((h, w), bool); line = np.zeros((h, w), bool); gone = np.zeros((h, w), bool); was = None
+    for y, x in zip(ys_, bx):
+        e = np.where(T[y])[0]; e = e[e > cx - r * 0.6]; xe = int(e.min()) if len(e) else int(cx)
+        x = int(round(x))
+        if x < xe + 12: fill[y, x:xe + 13] = True
+        gone[y, max(0, xe - 2):xe + 13] = True                  # o contorno antigo do lado do tronco agora fica dentro do corpo
+        c = L_cloth[y, min(w - 1, xe + 18), 3] > 128; cl[y] = c
+        if was is not None and c != was: line[y - 4:y + 5, x:xe + 14] = True      # a barra da faixa do busto continua até as costas
+        was = c
+    for x, y in B: line[max(0, int(y) - 5):int(y) + 6, max(0, int(x) - 5):int(x) + 6] |= np.hypot(*np.mgrid[-5:6, -5:6]) <= 4.6
+    out = np.zeros((h, w), bool)                                 # o que ficava para fora do contorno novo deixa de ser do corpo
+    for y, x in zip(ys_, bx): out[y, :max(0, int(x) - 4)] = True
+    dd = np.hypot(xx - cx, yy - cy); an = np.arctan2(yy - cy, xx - cx); out &= (part_full == tor) & (dd > r); part_full[out] = 0; T &= ~out
+    # o ombro inteiro por baixo do braço: círculo de pele, com contorno só do lado de fora (do trapézio até onde começa o lado das costas)
+    ox, oy = np.clip((cx + (r + 12) * np.cos(an)).astype(int), 0, w - 1), np.clip((cy + (r + 12) * np.sin(an)).astype(int), 0, h - 1)
+    disc = (dd < r) & ~T; ring = disc & (dd > r - 9.2) & ~T[oy, ox] & ((np.degrees(an) > 118) | (an < 0)); fill |= disc; line |= ring
+    cloth = ndi.binary_dilation(L_cloth[..., 3] > 128, iterations=9) & ~cl
+    dl = ndi.distance_transform_edt(~labB); gone |= T & (dd < r - 4) & (dl < 13) & ~cloth                 # a dobra entre o braço e o peito vai com o braço
+    gone &= ~line & (yy < wy - 16); a = L_ink[..., 3].astype(float); a[(gone & T) | disc] = 0; a = np.maximum(a, ndi.gaussian_filter(line * 255.0, 0.8))
+    Li = L_ink.copy(); Li[..., 3] = np.clip(a, 0, 255).astype(np.uint8); Li[line, :3] = 0
+    body = fill | (gone & T); g = shading(a, yy, h); Ls, Lc = L_skin.copy(), L_cloth.copy(); cl &= ~disc
+    for L, m in ((Ls, body & ~cl), (Lc, body & cl)): L[T | body, :3] = g[T | body, None]; L[m, 3] = 255
+    Ls[body & cl, 3] = 0; Lc[body & ~cl, 3] = 0
+    own['torso'] = {'ink': Li, 'skin': Ls, 'cloth': Lc}; extra['torso'] = body | line
+
+
+def shading(a, yy, h):
+    """O sombreado de todas as peças: escurece perto do traço (a = alfa do traço) e um pouco para baixo."""
+    return np.clip((1.0 - 0.26 * np.exp(-ndi.distance_transform_edt(a < 110) / 15.0)) * (1.0 - 0.07 * (yy / h)) * 255, 0, 255).astype(np.uint8)
+
+
+def elbow_marks(J, part_full, pid, sil, far):
+    """Onde o contorno do braço passa logo antes e logo depois do cotovelo, dos dois lados (juntas elB/elF + u|l + 0|1). O jogo liga os dois pontos de fora com
+    uma curva: sem isso o cotovelo dobrado abria um V ou ganhava um arco solto, mais largo que o braço."""
+    out = {}
+    for s_ in 'BF':
+        M = far if s_ == 'F' else np.isin(part_full, [pid['armB_up'], pid['armB_lo']]) & sil; E = np.array(J['el' + s_], float); top = hw(part_full == pid[f'arm{s_}_lo'], sil, *E) * 2.4
+        for q, v in (('u', E - np.array(J['pv' + s_])), ('l', np.array(J['ha' + s_]) - E)):
+            v = v / np.hypot(*v); base = E + v * (-11 if q == 'u' else 11)
+            for i, sg in enumerate((1, -1)):
+                n = np.array([-v[1], v[0]]) * sg; t = 0.0
+                while t < top and M[int(base[1] + n[1] * t), int(base[0] + n[0] * t)]: t += 0.5
+                out[f'el{s_}{q}{i}'] = [float(c) for c in base + n * (t - 4.6)]
+    return out
+
+
+FAR_ARM, FAR_IN, BAND = 0.9, 0.8, 14      # braço de longe: largura em relação ao de perto; quanto do acréscimo vai para o lado do tronco; faixa do contorno
+
+
+def bone(p, e):
+    p, e = np.array(p, float), np.array(e, float); v = e - p; L = float(np.hypot(*v)); u = v / L
+    return p, u, np.array([-u[1], u[0]]), L
+
+
+def profile(m, p, e):
+    """Largura do membro em cada corte atravessado no osso p->e: (posições ao longo do osso, borda de um lado, borda do outro)."""
+    p, u, n, L = bone(p, e); ys, xs = np.where(m); t = ((xs - p[0]) * u[0] + (ys - p[1]) * u[1]) / L
+    ts = np.arange(t.min(), t.max() + 1e-9, 2.0 / L); o = np.arange(-160, 160.5, 0.5); lo, hi = np.zeros(len(ts)), np.zeros(len(ts))
+    for i, q in enumerate(ts):
+        hit = o[ndi.map_coordinates(m.astype(float), [p[1] + u[1] * q * L + n[1] * o, p[0] + u[0] * q * L + n[0] * o], order=1) > 0.5]
+        if len(hit):                                               # só o pedaço encostado no osso (o corte pode pegar outra coisa mais longe)
+            runs = np.split(hit, np.where(np.diff(hit) > 1)[0] + 1); r = min(runs, key=lambda r: 0 if r[0] <= 0 <= r[-1] else min(abs(r[0]), abs(r[-1]))); lo[i], hi[i] = r[0], r[-1]
+    return ts, lo, hi
+
+
+def widen(m, layers, p, e, ref):
+    """Engrossa o braço de longe (usuário: "o braço de trás tá muito fino... parece um braço de bebê"). No desenho o tronco escondia parte
+    dele, e o recorte guardava só a fatia que aparecia. Cada corte atravessado no osso é alargado até FAR_ARM da largura do de perto; a faixa
+    do contorno vai 1:1 (o traço não engrossa) e só o miolo estica. A maior parte do acréscimo vai para o lado do tronco (escondido parado)."""
+    a = np.maximum.reduce([layers[k][..., 3] for k in ('ink', 'skin', 'cloth')]); solid = m & (a > 128)
+    ts, lo, hi = profile(solid, p, e); w = hi - lo; rt, rlo, rhi = ref; want = FAR_ARM * np.interp(ts, rt, rhi - rlo)
+    k = np.where(w > 8, np.clip(want / np.maximum(w, 1), 1.0, 1.7), 1.0); k = ndi.gaussian_filter1d(k, 7); add = (k - 1) * w
+    p, u, n, L = bone(p, e); lo2, hi2 = lo - add * (1 - FAR_IN), hi + add * FAR_IN
+    h, w_ = m.shape; ys, xs = np.where(m); pad = int(add.max()) + 12; y0, y1, x0, x1 = max(0, ys.min() - pad), min(h, ys.max() + pad + 1), max(0, xs.min() - pad), min(w_, xs.max() + pad + 1)
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(float); t = ((xx - p[0]) * u[0] + (yy - p[1]) * u[1]) / L; o = (xx - p[0]) * n[0] + (yy - p[1]) * n[1]
+    L0, H0, L1, H1 = (np.interp(t, ts, v) for v in (lo, hi, lo2, hi2)); inner = np.maximum(H1 - L1 - 2 * BAND, 1)
+    mid = np.where(H0 - L0 > 2 * BAND + 1, L0 + BAND + (o - L1 - BAND) * (H0 - L0 - 2 * BAND) / inner, L0 + (o - L1) * (H0 - L0) / np.maximum(H1 - L1, 1))
+    src = np.where(o < L1 + BAND, o - L1 + L0, np.where(o > H1 - BAND, o - H1 + H0, mid))
+    sy, sx = p[1] + u[1] * t * L + n[1] * src, p[0] + u[0] * t * L + n[0] * src
+    def move(img):
+        out = np.zeros_like(img); out[y0:y1, x0:x1] = ndi.map_coordinates(img.astype(float), [sy, sx], order=1).round().clip(0, 255); return out
+    new = {k_: np.stack([move(L_[..., c]) for c in range(4)], -1) for k_, L_ in layers.items()}
+    m2 = np.zeros_like(m); m2[y0:y1, x0:x1] = ndi.map_coordinates(m.astype(float), [sy, sx], order=1) > 0.5
+    return m2, new
 
 
 def build(sex, dbg_dir=None):
@@ -231,6 +391,12 @@ def build(sex, dbg_dir=None):
         ys, xs = pts(f'leg{side}_up'); sel = ys < ys.min() + 46; J['hip' + side] = cen(ys[sel], xs[sel])
         J['kn' + side] = near_wall('kn' + side, [f'leg{side}_up', f'leg{side}_lo'])
         ys, xs = pts(f'leg{side}_lo'); y0, y1 = ys.min(), ys.max(); r = int(y0 + 0.80 * (y1 - y0)); sel = (ys > r - 6) & (ys < r + 6); J['an' + side] = cen(ys[sel], xs[sel])
+    own, extra = {}, {}                                        # own: camadas próprias de uma peça; extra: pixels que ela mostra além do rótulo
+    if sex != 'm':
+        # coluna do pescoço: a borda da frente é onde a cabeça fica mais estreita, embaixo do queixo. O que passa dela (a linha do trapézio) é do tronco.
+        H_ = (part_full == pid['head']) & sil; hy = np.where(H_.any(1))[0]; rows = range(int(hy[-1] - (hy[-1] - hy[0]) * 0.22), hy[-1] - 2); xr = [np.where(H_[y])[0].max() for y in rows]
+        i = int(np.argmin(xr)); neck = (np.where(H_[hy[-1] - 3])[0].min(), xr[i]); tail = (part_full == pid['head']) & (np.arange(h)[:, None] >= rows[i]) & (np.arange(w)[None] > xr[i] + 1); part_full[tail] = pid['torso']
+    if sex != 'm': shoulders(sex, J, part_full, pid, sil, ink, L_ink, L_skin, L_cloth, own, extra)
     J['pelvis'] = [(J['hipB'][0] + J['hipF'][0]) / 2, (J['hipB'][1] + J['hipF'][1]) / 2 - 20]
 
     # ---- rostos: peças que cobrem a zona do rosto, uma por expressão (rostos.py) ----
@@ -241,16 +407,27 @@ def build(sex, dbg_dir=None):
     # ---- recorte, extensão por baixo da mãe, atlas ----
     cells = {}
     layers = {'ink': L_ink, 'skin': L_skin, 'cloth': L_cloth}; zero = np.zeros_like(L_cloth)
+    ref, far = {}, np.zeros((h, w), bool)                        # largura do braço de perto; silhueta do de longe depois de engrossado
     for p in PARTS:
         m = part_full == pid[p]
         par = PARENT.get(p)
-        if par:
+        if par and p not in extra:
             near = ndi.distance_transform_edt(~m) < EXT
+            if sex != 'm' and p == 'head': near &= (xx >= neck[0] - 1) & (xx <= neck[1] + 1)      # só a coluna do pescoço: a linha do trapézio vinha junto e espetava quando a cabeça inclinava
+            if sex != 'm' and p[:3] == 'arm':                      # antebraço: entra no braço só bem por dentro da junta redonda (body.js elbow). Maior que isso, a sobra
+                jx, jy = J['el' + p[3]]; near &= np.hypot(xx - jx, yy - jy) < max(4, hw(part_full == pid[p], sil, jx, jy) - 16)   # saía pelo cotovelo dobrado como pele sem contorno
             m = m | ((part_full == pid[par]) & near)
-        ys, xs = np.where(m & ((L_ink[..., 3] > 4) | (L_skin[..., 3] > 4) | (L_cloth[..., 3] > 4)))
+        if p in extra: m = m | extra[p]
+        if sex != 'm' and p[:3] == 'arm':
+            sd, seg = p[3], p[-2:]; a, b = (J['pv' + sd], J['el' + sd]) if seg == 'up' else (J['el' + sd], J['ha' + sd]); Lo = own.get(p, layers)
+            if sd == 'B': ref[seg] = profile(m & (np.maximum.reduce([Lo[q][..., 3] for q in ('ink', 'skin', 'cloth')]) > 128), a, b)
+            else:
+                m, own[p] = widen(m, Lo, a, b, ref[seg]); far |= m & (np.maximum.reduce([own[p][q][..., 3] for q in ('ink', 'skin', 'cloth')]) > 128)
+        Lo = own.get(p, layers); ys, xs = np.where(m & ((Lo['ink'][..., 3] > 4) | (Lo['skin'][..., 3] > 4) | (Lo['cloth'][..., 3] > 4)))
         if len(xs) == 0: print('  peça vazia', p); continue
         x0, x1, y0, y1 = max(0, xs.min() - 2), min(w, xs.max() + 3), max(0, ys.min() - 2), min(h, ys.max() + 3)
-        cells[p] = (m[y0:y1, x0:x1], (x0, y0, x1, y1), layers)
+        Lp = own.get(p, layers)
+        cells[p] = (m[y0:y1, x0:x1], (x0, y0, x1, y1), Lp)
     # Pernas gêmeas (body.js twinLegs): no jogo a coxa e a canela de longe ("F") são copiadas para o lugar das de perto ("B"). A cópia
     # só cabe se as células "B" forem pelo menos do tamanho das "F" (+ a folga de 5 px entre elas); nas origens a perna de longe é a mais
     # larga, então as células "B" crescem para a direita e para baixo (área transparente, recortada pela máscara).
@@ -289,7 +466,9 @@ def build(sex, dbg_dir=None):
         if ':' in p: kind, nm = p.split(':'); fmeta[kind][nm] = cell
         else: meta[p] = cell
     OUT.mkdir(parents=True, exist_ok=True)
-    for k, im in atlas.items(): im.save(OUT / f'body_{sex}_{k}.png', optimize=True)
+    if sex != 'm':                                             # o rascunho antigo do humano é só régua: o jogo não carrega as imagens dele
+        for k, im in atlas.items(): im.save(OUT / f'body_{sex}_{k}.png', optimize=True)
+    if sex != 'm': J.update(elbow_marks(J, part_full, pid, sil, far))
     joints = {k: [round(v[0] * S, 2), round(v[1] * S, 2)] for k, v in J.items()}
     META[sex] = dict(sex='m' if race else sex, scale=S, w=round(w * S, 2), h=round(h * S, 2), atlas=[shelf_w, AH], parts=meta, faces=fmeta['face'],
                      fronts=fmeta['front'], joints=joints, parent=PARENT, order=PARTS)
@@ -318,14 +497,22 @@ def build(sex, dbg_dir=None):
     print(f'  [{sex}] figura {w}x{h}px -> atlas {shelf_w}x{AH}; regiões:', [(a, b, c) for a, b, c in info])
 
 
+def one(sx, dbg):
+    build(sx, dbg); return META[sx]
+
+
 if __name__ == '__main__':
     if not SRC.exists():
         print('falta', SRC); sys.exit(1)
     dbg = sys.argv[1] if len(sys.argv) > 1 else None
     only = sys.argv[2].split(',') if len(sys.argv) > 2 else None   # QA: montar só alguns corpos (o humano masculino entra sempre: as origens usam os rostos dele)
-    for sx in ('m', 'f') + RACES:
-        if only and sx not in only and sx != 'm': continue
-        build(sx, dbg)
+    build('m', dbg)                                            # a régua primeiro: as origens leem as medidas e os rostos dela
+    todo = [sx for sx in ('f',) + RACES if not only or sx in only]
+    with mp.get_context('fork').Pool(min(4, len(todo) or 1)) as pool:
+        for sx, me in zip(todo, pool.starmap(one, [(sx, dbg) for sx in todo])): META[sx] = me
+    old = OUT / 'body-meta.js'
+    if only and old.exists():                                  # montagem parcial: os outros corpos continuam com as medidas que já tinham
+        META = {**json.loads(old.read_text().split('BodyMeta = ')[1].rstrip().rstrip(';')), **META}
     # os metadados vão num .js (e não .json) para o jogo carregar igual por http e por file://
     (OUT / 'body-meta.js').write_text('/* gerado por tools/build-body.py — não editar */\nwindow.AoB = window.AoB || {}; window.AoB.BodyMeta = ' + json.dumps(META, separators=(',', ':')) + ';\n')
     print('meta:', (OUT / 'body-meta.js').stat().st_size, 'bytes')

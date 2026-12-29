@@ -12,7 +12,7 @@
   const U = 140 / 629;                                    // unidades de mundo por px do atlas: a figura masculina inteira mede 140, a mesma altura do boneco por código (armas e efeitos não mudam de escala)
   const INK = R.INK, shade = R.shade, ik = R.ik, PS = R.PS, METAL = R.METAL, METAL_D = R.METAL_D;
   const Body = R.Body = { ready: false, sets: {}, U, debugRest: false };
-  const PIV = { legB_up: 'hipB', legB_lo: 'knB', legF_up: 'hipF', legF_lo: 'knF', armB_up: 'shB', armB_lo: 'elB', armF_up: 'shF', armF_lo: 'elF', torso: 'pelvis', head: 'neck' };
+  const PIV = { legB_up: 'hipB', legB_lo: 'knB', legF_up: 'hipF', legF_lo: 'knF', armB_up: 'pvB', armB_lo: 'elB', armF_up: 'pvF', armF_lo: 'elF', torso: 'pelvis', head: 'neck' };
   const WX = { humano: 1, orc: 1.2, elfo: 0.9, anao: 1.2 };   // alargamento horizontal por origem (o desenho é humano; orc e anão ficam largos, elfo esguio)
   Body.WX = WX;
   // Olhos de linhagem (vampiro vermelho, Natureza verde, Sombras violeta). Corrigido (usuário: "não troca as pupilas, apenas adiciona
@@ -146,7 +146,9 @@
     if (Body._p) return Body._p;
     if (AoB.qa && /[?&]proc=1/.test(g.location.search)) return (Body._p = Promise.resolve(false));      // QA: força o desenho por código (comparar custo e testar a reserva)
     const meta = AoB.BodyMeta;
-    Body._p = !meta ? Promise.resolve(false) : Promise.all(Object.keys(meta).map(sx => Promise.all(['ink', 'skin', 'cloth'].map(k => img(`assets/art/body_${sx}_${k}.png`)))
+    // 'm' é o rascunho antigo do humano: ficou só como régua (medidas de onde saem as dos outros corpos); as imagens dele não são baixadas
+    if (meta) Body.sets.m = { meta: meta.m, ruler: true };
+    Body._p = !meta ? Promise.resolve(false) : Promise.all(Object.keys(meta).filter(sx => sx !== 'm').map(sx => Promise.all(['ink', 'skin', 'cloth'].map(k => img(`assets/art/body_${sx}_${k}.png`)))
       .then(([ink, skin, cloth]) => { Body.sets[sx] = { meta: meta[sx], ink, skin, cloth, mips: new Map() }; race(sx); prep(sx); })))
       .then(() => { Body.ready = true; return true; })
       .catch(e => { console.warn('[corpo]', e.message, '— usando o desenho por código'); return false; });
@@ -158,11 +160,11 @@
     const M = Body.sets[k].meta; if (!M.race) return;
     SKULL[k] = M.skull; SKR[k] = M.skr; WAIST[k] = M.waist; FANGS[k] = M.fangs;
   }
-  /** Qual corpo desenhar: o homem de uma origem que tem desenho próprio usa o dele; a mulher (só há o desenho humano) e o humano usam
-   *  o do sexo. Os corpos de origem já têm a largura e a altura certas: nada de alargar (WX) nem de esticar (BODY.h) por cima. */
+  /** Qual corpo desenhar: cada homem usa o desenho da origem dele (o do humano foi trocado pelo novo do usuário); a mulher só tem o desenho
+   *  humano. Os corpos de origem já têm a largura e a altura certas: nada de alargar (WX) nem de esticar (BODY.h) por cima. */
   Body.keyOf = pup => {
     const lk = pup.look || {}; if (lk.sex === 'f') return 'f';
-    return Body.sets[pup.origin] ? pup.origin : 'm';
+    return Body.sets[pup.origin] && pup.origin !== 'm' ? pup.origin : 'humano';
   };
   Body.wxOf = pup => { const S = Body.sets[Body.keyOf(pup)]; return S && S.meta.race ? 1 : WX[pup.origin] || 1; };
   // O PÉ (usuário: "tão bugados, não pisam no chão"). No desenho o pé é um pedaço só com a canela e a sola desce de 10° a 13° até os dedos;
@@ -171,7 +173,7 @@
   // deitada; andando, o calcanhar sobe atrás e a ponta sobe na frente. slope = inclinação da sola no desenho (graus); low = da linha do corte
   // até a sola já deitada; ball = do corte até a planta. Medidos no desenho de cada corpo.
   const FOOT = {
-    m: { cut: 118, px: 26, slope: 10, low: 54.9, ball: 62 }, f: { cut: 106, px: 24, slope: 10.6, low: 50.2, ball: 60 }, anao: { cut: 90, px: 23, slope: 11, low: 36.3, ball: 50 },
+    humano: { cut: 137, px: 24, slope: 12, low: 62.1, ball: 66 }, f: { cut: 106, px: 24, slope: 10.6, low: 50.2, ball: 60 }, anao: { cut: 90, px: 23, slope: 11, low: 36.3, ball: 50 },
     elfo: { cut: 138, px: 27, slope: 11.9, low: 65.5, ball: 72 }, orc: { cut: 150, px: 26, slope: 13.4, low: 67.5, ball: 78 },
   };
   const SOLE = 2.2, FLAT = 3 * Math.PI / 180, isLo = n => n === 'legF_lo' || n === 'legB_lo';      // altura da sola (o meio da sombra) e o resto de inclinação que o desenho em 3/4 pede
@@ -181,10 +183,11 @@
     const S = Body.sets[sx], J = S.meta.joints, x0 = J.pelvis[0], H = S.meta.h, r = {};
     const ft = twin && FOOT[sx], lo = S.meta.parts.legF_lo; S.foot = ft ? { cut: ft.cut, px: ft.px, a: FLAT - ft.slope * Math.PI / 180, ball: ft.ball * U } : null;
     const down = ft ? SOLE - (lo.oy + ft.cut + ft.low - H) * U : 0;                              // o corpo inteiro desce até a sola encostar
+    for (const s of 'BF') J['pv' + s] = J['pv' + s] || J['sh' + s];                               // corpos sem centro próprio giram o braço pelo ombro mesmo
     for (const n in J) r[n] = { x: (J[n][0] - x0) * U, y: (J[n][1] - H) * U + down };
     const L = (a, b) => Math.hypot(r[b].x - r[a].x, r[b].y - r[a].y), A = (a, b) => Math.atan2(r[b].y - r[a].y, r[b].x - r[a].x);
-    r.len = { uaF: L('shF', 'elF'), laF: L('elF', 'haF'), uaB: L('shB', 'elB'), laB: L('elB', 'haB'), ulF: L('hipF', 'knF'), llF: L('knF', 'anF'), ulB: L('hipB', 'knB'), llB: L('knB', 'anB') };
-    r.ang = { uaF: A('shF', 'elF'), laF: A('elF', 'haF'), uaB: A('shB', 'elB'), laB: A('elB', 'haB'), ulF: A('hipF', 'knF'), llF: A('knF', 'anF'), ulB: A('hipB', 'knB'), llB: A('knB', 'anB') };
+    r.len = { uaF: L('pvF', 'elF'), laF: L('elF', 'haF'), uaB: L('pvB', 'elB'), laB: L('elB', 'haB'), ulF: L('hipF', 'knF'), llF: L('knF', 'anF'), ulB: L('hipB', 'knB'), llB: L('knB', 'anB') };
+    r.ang = { uaF: A('pvF', 'elF'), laF: A('elF', 'haF'), uaB: A('pvB', 'elB'), laB: A('elB', 'haB'), ulF: A('hipF', 'knF'), llF: A('knF', 'anF'), ulB: A('hipB', 'knB'), llB: A('knB', 'anB') };
     // O joelho da perna da frente, no desenho, fica ~13 px atrás da reta quadril-tornozelo; com IK que dobra para a frente isso criava um degrau.
     // Solução: comprimentos efetivos cuja soma é a distância de repouso (perna reta no repouso; as peças giram ~5° para endireitar).
     const eff = (a, b, c) => { const D = Math.hypot(r[c].x - r[a].x, r[c].y - r[a].y), l1 = L(a, b), l2 = L(b, c), k = (D + 0.01) / (l1 + l2); return [l1 * k, l2 * k]; };
@@ -326,8 +329,9 @@
   const ang = (ax, ay, bx, by) => Math.atan2(by - ay, bx - ax);
   /** IK de 2 ossos. Sem folga: no repouso a perna do desenho é praticamente reta, e qualquer folga tirava o pé do chão. dir: lado para onde o joelho/cotovelo dobra. */
   function ik2(ax, ay, tx, ty, l1, l2, dir) {
-    let dx = tx - ax, dy = ty - ay, d = Math.hypot(dx, dy) || 0.001; const mx = l1 + l2 - 0.0005;
-    if (d > mx) { tx = ax + dx / d * mx; ty = ay + dy / d * mx; dx = tx - ax; dy = ty - ay; d = mx; }
+    let dx = tx - ax, dy = ty - ay, d = Math.hypot(dx, dy) || 0.001; const mx = l1 + l2 - 0.0005, mn = Math.abs(l1 - l2) + 0.0005, c = d > mx ? mx : d < mn ? mn : 0;
+    // nem longe nem perto demais: mais perto que a diferença entre os ossos, a conta punha o cotovelo para além do braço (ele saía do corpo, feito um toco)
+    if (c) { tx = ax + dx / d * c; ty = ay + dy / d * c; dx = tx - ax; dy = ty - ay; d = c; }
     const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), hh = Math.sqrt(Math.max(0, l1 * l1 - a * a));
     return { kx: ax + dx * a / d - dy / d * hh * dir, ky: ay + dy * a / d + dx / d * hh * dir, x: tx, y: ty };
   }
@@ -358,7 +362,8 @@
     const need = (hip, a, reach) => a.y - Math.sqrt(Math.max(0, reach * reach - (a.x - hip.x) * (a.x - hip.x))) - hip.y;
     const ext = dbg ? 0 : Math.max(0, need(rot('hipF', 0.5), ankF, reachF), need(rot('hipB', 0.5), ankB, reachB));
     drop += ext; Pv.y += ext;
-    const SF = rot('shF', 1), SB = rot('shB', 1), NK = rot('neck', 1), hipF = rot('hipF', 0.5), hipB = rot('hipB', 0.5);
+    // sh* = o ombro (mira das mãos, arma, armadura); pv* = o centro por onde o braço gira (só o humano tem os dois separados, ver build-body.py)
+    const SF = rot('shF', 1), SB = rot('shB', 1), PF = rot('pvF', 1), PB = rot('pvB', 1), NK = rot('neck', 1), hipF = rot('hipF', 0.5), hipB = rot('hipB', 0.5);
     // montado (P.sit, pose 'ride'): o pé vai para baixo e à frente do quadril, a 88% do alcance — o joelho dobra para a frente,
     // a coxa deita sobre o flanco e a canela desce reta (os pés do desenho ficam um palmo abaixo da barriga do bicho)
     const sit = dbg ? 0 : clamp(P.sit || 0, 0, 1);
@@ -370,23 +375,39 @@
     // na frente do tronco; o esquerdo (lado para onde ele olha, peças "F") é o de LONGE — fica atrás do tronco, com escudo/arco ou pendurado.
     // A mão da arma mira o mesmo ponto das poses (definidas a partir do ombro "F"). Como o ombro de perto fica ~25 un. mais longe, o alvo recua
     // só o necessário para o braço não esticar à toa (no máximo 14 un.): na guarda, com a mão alta, quase não recua e a espada não cobre o rosto.
-    const t0 = { x: SF.x + (P.fx - 15) * PS + 14, y: SF.y + 24 + (P.fy - 7) * PS }, maxD = (r.len.uaB + r.len.laB) * 0.92, dyW = t0.y - SB.y;
-    const back = Math.abs(dyW) < maxD ? clamp(t0.x - SB.x - Math.sqrt(maxD * maxD - dyW * dyW), 0, 14) : 14;
+    const t0 = { x: SF.x + (P.fx - 15) * PS + 14, y: SF.y + 24 + (P.fy - 7) * PS }, maxD = (r.len.uaB + r.len.laB) * 0.92, dyW = t0.y - PB.y;
+    const back = Math.abs(dyW) < maxD ? clamp(t0.x - PB.x - Math.sqrt(maxD * maxD - dyW * dyW), 0, 14) : 14;
     const fh = dbg ? { x: SB.x + r.haB.x - r.shB.x, y: SB.y + r.haB.y - r.shB.y } : { x: t0.x - back, y: t0.y };
-    const jW = ik2(SB.x, SB.y, fh.x, fh.y, r.len.uaB, r.len.laB, 1);
+    // braços para o alto (P.up, comemoração): cada mão sobe pelo próprio lado, quase esticada. Mirando o ponto antigo, o antebraço cruzava o rosto.
+    const high = dbg ? 0 : clamp(P.up || 0, 0, 1), rB = (r.len.uaB + r.len.laB) * 0.95, rF = (r.len.uaF + r.len.laF) * 0.95;
+    if (high > 0) { fh.x = lerp(fh.x, PB.x - rB * 0.24, high); fh.y = lerp(fh.y, PB.y - rB * 0.97, high); }
+    // arco: a mão vai até onde a empunhadura está desenhada (gladiator.js recua o arco o mesmo tanto)
+    if (!dbg && eq.cls === 'bow' && R.Weapons) fh.x += R.Weapons.gripX(eq.wArt || eq.cls, eq.wTier | 0) * R.WS / Body.wxOf(pup) * (1 - high);
+    const jW = ik2(PB.x, PB.y, fh.x, fh.y, r.len.uaB, r.len.laB, 1);
     // braço de longe: pendurado ao lado do corpo, a menos que segure escudo/arco ou esteja em pose de ação
     // (na luta, quem luta de punhos mantém os dois erguidos na guarda; fora dela o braço fica solto)
     const hang = dbg || (!eq.shield && eq.cls !== 'bow' && !(eq.cls === 'fist' && pup.fight) && (pup.state === 'idle' || pup.state === 'walk' || pup.state === 'hold'));
     let bh = hang ? { x: SF.x + (r.haF.x - r.shF.x) - 1.5 + P.stride * 0.25, y: SF.y + (r.haF.y - r.shF.y) - 1.2 + (dbg ? 0 : Math.sin(pup.t * 2.3 + 1) * 0.9) } : { x: SF.x + (P.bx - 9) * PS + 6, y: SF.y + 26 + (P.by - 11) * PS };
+    if (high > 0) { bh.x = lerp(bh.x, PF.x + rF * 0.3, high); bh.y = lerp(bh.y, PF.y - rF * 0.95, high); }
     // armas de duas mãos: a mão de longe vai ao cabo, um palmo à frente da mão da arma, ao longo da haste (P.wa); grip 0..1 mistura com a pose
     const gp = dbg || eq.shield || eq.cls === 'bow' || eq.cls === 'fist' ? 0 : clamp(P.grip || 0, 0, 1);
-    if (gp > 0) { const d = 13, gx = fh.x + Math.cos(P.wa) * d / Body.wxOf(pup), gy = fh.y + Math.sin(P.wa) * d; bh = { x: bh.x + (gx - bh.x) * gp, y: bh.y + (gy - bh.y) * gp }; }
-    const jO = ik2(SF.x, SF.y, bh.x, bh.y, r.len.uaF, r.len.laF, 1);
+    if (gp > 0) {
+      // Com o martelo no ombro o ponto de sempre (13 un.) caía quase em cima do ombro de longe: a mão escorrega mais para a cabeça da arma,
+      // até o braço ter onde dobrar (é a raiz de d² + 2(q·u)d + q² = min², com q = mão da arma − ombro)
+      const ux = Math.cos(P.wa) / Body.wxOf(pup), uy = Math.sin(P.wa), qx = fh.x - PF.x, qy = fh.y - PF.y, uu = ux * ux + uy * uy, qu = qx * ux + qy * uy, min = (r.len.uaF + r.len.laF) * 0.4;
+      const disc = qu * qu - uu * (qx * qx + qy * qy - min * min), d = clamp(disc > 0 ? (Math.sqrt(disc) - qu) / uu : 13, 13, 30);
+      bh = { x: bh.x + (fh.x + ux * d - bh.x) * gp, y: bh.y + (fh.y + uy * d - bh.y) * gp };
+    }
+    // O cotovelo de longe dobra para baixo. Com a mão atrás do ombro (martelo e machado no ombro) a conta antiga jogava ele para CIMA, e o antebraço
+    // aparecia do lado do rosto; e: 0 = mão à frente do ombro, 1 = atrás. No meio do caminho ele passa pela reta, sem estalo.
+    // O mesmo com a mão erguida atrás do ombro (preparando o golpe), com ou sem as duas mãos na arma.
+    const e = Math.max(gp * clamp((PF.x - bh.x) / 9, 0, 1), clamp((PF.x - bh.x) / 3, 0, 1) * clamp((PF.y - bh.y) / 9, 0, 1)), jO = ik2(PF.x, PF.y, bh.x, bh.y, r.len.uaF, r.len.laF, 1);
+    if (e > 0) { const q = ik2(PF.x, PF.y, bh.x, bh.y, r.len.uaF, r.len.laF, -1); jO.kx += (q.kx - jO.kx) * e; jO.ky += (q.ky - jO.ky) * e; }
     const lF = ik2(hipF.x, hipF.y, ankF.x, ankF.y, eF[0], eF[1], -1), lB = ik2(hipB.x, hipB.y, ankB.x, ankB.y, eB[0], eB[1], -1);
     const set = (n, x, y, a) => { const t = T[n] || (T[n] = {}); t.x = x; t.y = y; t.a = a; };
     set('torso', Pv.x, Pv.y, lean); T.torso.sx = sxT; T.torso.sy = syT; set('head', NK.x, NK.y, dbg ? 0 : lean * 0.7 + P.tilt);
-    set('armB_up', SB.x, SB.y, ang(SB.x, SB.y, jW.kx, jW.ky) - r.ang.uaB); set('armB_lo', jW.kx, jW.ky, ang(jW.kx, jW.ky, jW.x, jW.y) - r.ang.laB);
-    set('armF_up', SF.x, SF.y, ang(SF.x, SF.y, jO.kx, jO.ky) - r.ang.uaF); set('armF_lo', jO.kx, jO.ky, ang(jO.kx, jO.ky, jO.x, jO.y) - r.ang.laF);
+    set('armB_up', PB.x, PB.y, ang(PB.x, PB.y, jW.kx, jW.ky) - r.ang.uaB); set('armB_lo', jW.kx, jW.ky, ang(jW.kx, jW.ky, jW.x, jW.y) - r.ang.laB);
+    set('armF_up', PF.x, PF.y, ang(PF.x, PF.y, jO.kx, jO.ky) - r.ang.uaF); set('armF_lo', jO.kx, jO.ky, ang(jO.kx, jO.ky, jO.x, jO.y) - r.ang.laF);
     set('legF_up', hipF.x, hipF.y, ang(hipF.x, hipF.y, lF.kx, lF.ky) - r.ang.ulF); set('legF_lo', lF.kx, lF.ky, ang(lF.kx, lF.ky, lF.x, lF.y) - r.ang.llF);
     set('legB_up', hipB.x, hipB.y, ang(hipB.x, hipB.y, lB.kx, lB.ky) - r.ang.ulB); set('legB_lo', lB.kx, lB.ky, ang(lB.kx, lB.ky, lB.x, lB.y) - r.ang.llB);
     if (S.foot) for (const [n, ro] of [['legF_lo', roF], ['legB_lo', roB]]) {                      // o pé: preso à canela na linha do corte, com giro próprio
@@ -408,6 +429,34 @@
     const F = S.foot, d = t.ft.a - t.a, o = d > 0 ? 12 : 1, k = F.cut - o;                        // com a ponta para baixo a frente do corte abre: o pé entra 12 px por baixo da canela. Com a ponta para cima ele já entra sozinho, e a sobra espetaria atrás do calcanhar
     c.save(); c.translate(x + F.px, y + F.cut); c.rotate(d); c.drawImage(img, p.x * f, (p.y + k) * f, p.w * f, (p.h - k) * f, -F.px, -o, p.w, p.h - k); c.restore();
     c.drawImage(img, p.x * f, p.y * f, p.w * f, F.cut * f, x, y, p.w, F.cut);
+  }
+  /** Cotovelo dobrado: o braço vira uma junta redonda, da grossura que ele tem ali. Um disco de pele por baixo fecha o vão que a dobra abre; cada peça
+   *  é recortada para não passar do disco (a ponta cortada de uma saía para fora como pele sem contorno e cobria o risco da outra); e o bico do
+   *  cotovelo, do lado de fora, é riscado por cima das duas. Perto do ângulo do desenho as peças já casam e nada disto é feito (null). */
+  function elbowGeo(g, s) {
+    const { T, rig } = g, un = 'arm' + s + '_up', ln = 'arm' + s + '_lo', u = T[un], l = T[ln], h = s === 'B' ? rig.hand : rig.bhand;
+    let d = l.a - u.a; d -= Math.round(d / 6.2832) * 6.2832; if (Math.abs(d) < 0.3) return null;
+    const M = g.S.meta, J = M.joints, el = 'el' + s, at = (t, pv, p) => { const x = (p[0] - pv[0]) * U, y = (p[1] - pv[1]) * U, cs = Math.cos(t.a), sn = Math.sin(t.a); return [t.x + x * cs - y * sn, t.y + x * sn + y * cs]; };
+    const P = [at(u, J[PIV[un]], J[el + 'u0']), at(u, J[PIV[un]], J[el + 'u1']), at(l, J[PIV[ln]], J[el + 'l0']), at(l, J[PIV[ln]], J[el + 'l1'])];
+    const out = (px, py) => { const m = Math.hypot(l.x - px, l.y - py) || 1; return [(l.x - px) / m, (l.y - py) / m]; };     // continuação de cada osso para além do cotovelo
+    const du = out(u.x, u.y), dl = out(h.x, h.y), k = 11 * M.scale * U;                                                   // as marcas estão a 11 px do desenho da junta
+    return {
+      x: (P[0][0] + P[1][0] + P[2][0] + P[3][0]) / 4 + (du[0] + dl[0]) * k / 2, y: (P[0][1] + P[1][1] + P[2][1] + P[3][1]) / 4 + (du[1] + dl[1]) * k / 2,
+      r: (Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]) + Math.hypot(P[2][0] - P[3][0], P[2][1] - P[3][1])) / 4, du, dl,
+    };
+  }
+  const ELBOW_LW = 4.8 * U;
+  /** Recorte de uma peça do braço: o lado de cá do cotovelo mais o disco da junta. d = continuação do osso dessa peça. */
+  function elbowClip(c, E, d) {
+    const [dx, dy] = d, nx = -dy, ny = dx, { x, y } = E, R = 400;
+    c.beginPath(); c.moveTo(x + nx * R, y + ny * R); c.lineTo(x + (nx - dx) * R, y + (ny - dy) * R); c.lineTo(x - (nx + dx) * R, y - (ny + dy) * R); c.lineTo(x - nx * R, y - ny * R); c.closePath();
+    c.moveTo(x + E.r + ELBOW_LW / 2, y); c.arc(x, y, E.r + ELBOW_LW / 2, 0, 6.2832); c.clip();                            // mesma volta do polígono: a soma dos dois
+  }
+  /** O bico do cotovelo: o arco de fora, da borda do braço até a borda do antebraço. O meio dele aponta para onde os dois ossos continuam; quanto
+   *  mais dobrado o braço, mais comprido (meia volta com o antebraço dobrado todo para trás, onde o lado de "fora" de cada osso sozinho não se decide). */
+  function elbowArc(c, E) {
+    const [ax, ay] = E.du, [bx, by] = E.dl, m = Math.atan2(ay + by, ax + bx), half = (Math.PI - Math.acos(clamp(ax * bx + ay * by, -1, 1))) / 2 + 0.14;
+    c.beginPath(); c.arc(E.x, E.y, E.r, m - half, m + half); c.strokeStyle = INK; c.lineWidth = ELBOW_LW; c.lineCap = 'round'; c.stroke();
   }
   /** Abre um quadro em px da figura que gira junto com a peça: o equipamento desenhado ali acompanha o membro. */
   function frame(c, S, T, name, fn) {
@@ -467,6 +516,7 @@
   const loft = deg => { const u = clamp((-deg - 14) / 150, 0, 1); return LOFT * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.86 + 0.1)), 0.8); };
   /** Pontos medidos (quadro do crânio): os mesmos lugares do rosto em cada cabeça. */
   const FACE_PT = {
+    humano: [[-40, -2], [-30, -2], [-36, 18], [-35, 37], [-32.5, 50], [-20, 60], [3, 71.5], [29, 70], [33.5, 64], [46, 38], [53, 20], [-21, 30], [2, 34], [-3, 47], [19, 53], [13, 108], [3, 168], [-35, 108], [45, 108]],
     m: [[-46, -1], [-35, -1], [-45, 18], [-45, 37], [-45, 49], [-30, 59.5], [0, 72], [28.5, 71.5], [33, 64], [45, 36], [50, 20], [-26, 30], [0, 35], [-14, 45], [14, 54], [10, 110], [0, 170], [-45, 110], [45, 110]],
     elfo: [[-33, -4], [-23, -4], [-33, 14], [-32, 33], [-32, 43], [-20, 48], [5, 58], [31, 57], [35, 51], [45, 37], [50, 25], [-19, 23], [3, 27], [0, 38], [19, 44], [15, 96], [5, 156], [-34, 96], [46, 96]],
     orc: [[-38, -4], [-27, -4], [-39, 16], [-38, 30], [-34, 46], [-22, 54], [5, 64], [39, 63], [43, 58], [49.5, 42], [50, 26], [-20, 25], [4, 28], [-7, 43], [38, 50], [17, 104], [7, 164], [-36, 104], [50, 104]],
@@ -493,7 +543,7 @@
   /** Contorno do focinho e da boca em cada cabeça (quadro do crânio): é só isto que volta por cima da barba. A peça 'fronts' do desenho era um pedaço
    *  grande de pele no humano (abria um buraco na barba) e só as linhas nas outras raças (a barba aparecia dentro do focinho). */
   const SNOUT_PT = {
-    m: [[2, 44], [7, 42], [10, 36], [8, 30], [14, 20], [24, 16], [33, 17], [38, 22], [40.5, 33], [40, 50], [37, 58], [31, 64], [20, 65], [9, 62], [3, 55]],
+    humano: [[4, 46], [9, 43], [11, 38], [8, 31], [16, 21], [27, 18], [36, 21], [41, 30], [42, 42], [40, 54], [36, 64], [27, 68], [15, 69], [7, 64], [3, 55]],
     elfo: [[5, 37], [10, 33], [13, 28], [10, 21], [17, 12], [26, 9], [34, 12], [39, 18], [41, 30], [40, 42], [37, 50], [29, 54], [18, 55], [10, 50], [6, 44]],
     orc: [[3, 42], [8, 36], [13, 33], [10, 25], [17, 13], [28, 11], [37, 13], [43, 22], [45, 32], [44, 46], [41, 55], [34, 59], [23, 62], [14, 61], [7, 54], [3, 48]],
     anao: [[5, 46], [10, 43], [12, 38], [9, 31], [17, 21], [28, 18], [37, 21], [42, 30], [43, 42], [41, 54], [37, 64], [28, 68], [16, 69], [8, 64], [4, 55]],
@@ -520,10 +570,10 @@
     try { fn(); } finally { INNER = FIT = HOLE = null; LOFT = 0; }
   }
   // A orelha do elfo e do orc nasce mais para a frente: a costeleta e a borda do cabelo chegam para a frente dela (antes caíam em cima da orelha).
-  const TEMPLE = { elfo: 10, orc: 7 }, temples = {};
+  const TEMPLE = { elfo: 10, orc: 7, humano: 8 }, temples = {};
   const templeOf = sx => temples[sx] || (temples[sx] = ([x, y]) => [x + TEMPLE[sx] * clamp((y + 14) / 12, 0, 1) * clamp((x + 62) / 16, 0, 1) * clamp((-8 - x) / 18, 0, 1), y]);
   // Com focinho, o bigode fica embaixo do nariz, na linha da boca do focinho (no lugar de sempre ele sumia atrás do nariz e sobrava meia ponta na bochecha).
-  const LIP = { m: [20, 53], elfo: [21, 44.5], orc: [25, 51.5], anao: [21, 57] }, lips = {};
+  const LIP = { humano: [21, 56], elfo: [21, 44.5], orc: [25, 51.5], anao: [21, 57] }, lips = {};
   const lipOf = sx => lips[sx] || (lips[sx] = ([x, y]) => [LIP[sx][0] + (x - 2) * 0.82, LIP[sx][1] + (y - 45) * 0.86]);
 
   /** Contorno de cabelo solto, em mechas: da testa (d0) à nuca (d1), n mechas penteadas para trás, cada uma com a ponta por cima do começo da seguinte.
@@ -820,6 +870,7 @@
       c.save(); c.scale(wx, 1);
       // _only/_skip: montado, a perna de longe sai antes do corpo do bicho e o resto depois (src/render/mount.js, puppetPart)
       const only = this._only, skip = this._skip, rim = this.rim && this.rim.a > 0.04 ? this.rim : null;   // rim: a luta diz de onde vem a luz
+      const EL = { F: elbowGeo(ctx, 'F'), B: elbowGeo(ctx, 'B') };
       for (const n of ORDER) {
         if ((only && !only.includes(n)) || (skip && skip.includes(n))) continue;
         if (n === 'armF_up') this._backArt(c, ctx);
@@ -835,7 +886,11 @@
           c.beginPath(); c.ellipse(NECK_CUT[0], NECK_CUT[1], 2, 1.1, 0, 0, 6.283); c.fillStyle = '#e6dcc2'; c.fill(); c.lineWidth = 0.7; c.stroke(); c.restore(); continue;
         }
         if (n === 'head') { this._boneCrownArt(c, ctx, 'back'); this._hornArt(c, ctx, 'back'); }  // os dedos de trás ficam atrás da cabeça e da crista
+        const am = n.startsWith('arm') && n[3], E = am && EL[am], up = E && n.endsWith('up');
+        if (up) { c.beginPath(); c.arc(E.x, E.y, E.r, 0, 6.2832); c.fillStyle = shade(am === 'B' && ctx.kind && ctx.kind !== 'light' ? mt : skin, -0.1); c.fill(); }
+        if (E) { c.save(); elbowClip(c, E, up ? E.du : E.dl); }
         part(c, S, atlas, lvl, T, n); if (rim && n !== 'head') rimPart(c, S, sx, T, n, rim);
+        if (E) { c.restore(); if (!up) elbowArc(c, E); }
         // armas de punho (manoplas, garras...): por cima das DUAS mãos do desenho, logo depois de cada antebraço; sem arma, mão nua
         if ((n === 'armB_lo' || n === 'armF_lo') && eq.cls === 'fist' && eq.wId && R.Weapons && !this.unarmed) {
           const E = eq.ench && AoB.Data.enchants && AoB.Data.enchants[eq.ench];
@@ -1345,7 +1400,8 @@
     _armGear(c, ctx) {
       const { S, T, J, mt, kind } = ctx, sh = J.shB;
       if (kind === 'light') return;
-      frame(c, S, T, 'armB_up', () => {
+      const t = T.armB_up;                                              // a ombreira é presa no ombro: acompanha só metade do giro do braço (girando inteira, com a arma erguida ela ia parar debaixo da axila)
+      frame(c, S, { armB_up: { x: t.x, y: t.y, a: t.a * 0.5 } }, 'armB_up', () => {
         const big = kind === 'heavy', w = big ? 31 : 27, h = big ? 17 : 14;
         c.save(); c.translate(sh[0] - 10, sh[1] - 2); c.rotate(-0.36);
         const lame = (dy, k) => { const p = new Path2D(); p.moveTo(-w * k, dy + 14); p.quadraticCurveTo(-w * k * 1.05, dy - h * k, 0, dy - h * k); p.quadraticCurveTo(w * k * 1.05, dy - h * k, w * k, dy + 14); p.quadraticCurveTo(0, dy + 22, -w * k, dy + 14); p.closePath(); return p; };

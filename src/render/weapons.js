@@ -419,7 +419,7 @@
   };
   function bowDraw(id) {
     const B = BOWS[id];
-    return { tip: 30, bow: true, draw(c, k) {                       // já em pé: quem chama desfaz o giro da mão (o arco não gira com o braço)
+    return { tip: 30, bow: true, grip: B.x(0), draw(c, k) {                       // já em pé: quem chama desfaz o giro da mão (o arco não gira com o braço)
       const pull = (k.draw || 0) * 15, h = B.h, bend = pull * 0.18;   // puxada, o meio do arco recua um pouco
       const g = pc(id + 'L' + Math.round(pull * 2), () => {          // o braço muda pouco ao puxar: guarda poucos desenhos (de meia em meia unidade)
         const N = 20, X = t => B.x(t) - bend * (1 - t * t), L = [], Rr = [], M = [];
@@ -1000,5 +1000,7 @@
 
   /** As duas pontas da peça, no eixo dela: [cabo, ponta] (no arco, as duas pontas do braço). Para pendurar nas costas. */
   function span(cls, tier) { const d = W[`${cls}_${tier | 0}`], b = BB[cls]; return !d ? null : d.bow ? [-30, 30] : [b ? b[0] : -14, d.tip]; }
-  R.Weapons = { has, draw, fist, span, iconURL, aura, auraBack, auraFront, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
+  /** Arco: a quantos passos à frente da origem fica a empunhadura (nas unidades da arma). Quem desenha recua isso para o punho cair nela. */
+  const gripX = (cls, tier) => { const d = W[`${cls}_${Math.max(0, Math.min(4, tier | 0))}`]; return (d && d.grip) || 0; };
+  R.Weapons = { has, draw, fist, span, gripX, iconURL, aura, auraBack, auraFront, ids: () => Object.keys(W), _W: W, _boneTone: boneTone, _boneGem: boneGem, set stamp(v) { useStamp = !!v && !!(g.document && AoB.canvas); }, get stamp() { return useStamp; }, _baked: BAKED };
 })(typeof window !== 'undefined' ? window : globalThis);

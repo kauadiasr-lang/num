@@ -39,6 +39,11 @@ RACE = {
                 mouth_zone=[(284, 170), (406, 170), (406, 222), (284, 222)], mouth=(339, 208, 105), ear_far=[(408, 82), (442, 74), (446, 90), (426, 142), (416, 164), (404, 164), (404, 100)],
                 ear_near=[(100, 15), (220, 60), (256, 110), (256, 184), (190, 184)],
                 tusks=dict(poly=[[(292, 172), (326, 172), (332, 213), (288, 213)], [(374, 184), (401, 184), (401, 218), (372, 218)]], seeds=[(311, 199), (391, 207)])),
+    # lw: o traço do maxilar deste desenho é bem mais grosso que o da frente do rosto (o contorno refeito ao lado do olho saía um borrão).
+    # mx: a boca brava dele é um risco curto; medindo por ela, a boca das outras expressões encolhia demais.
+    'humano': dict(lw=8.5, mx=0.85, eyes=[(278, 138), (365, 144)], eye_zone=[(240, 92), (408, 92), (408, 172), (240, 172)],
+                   mouth_zone=[(284, 186), (336, 186), (336, 212), (284, 212)], ear_far=None,
+                   ear_near=[(165, 104), (228, 104), (232, 192), (165, 192)], tusks=None),
 }
 HUM_MOUTH_BOX = (240, 176, 354, 226)      # boca do rascunho humano masculino (px da figura; a linha do maxilar fica abaixo, em y≈244)
 G = {}                                    # por origem: semelhança, âncoras e deslocamentos de W, e o que a montagem precisa guardar
@@ -108,7 +113,7 @@ def setup(key, a0):
     om = rm - f(hm); oc = np.array([om[0], (rc - f(hc))[1]])
     # Largura da boca: a boca humana (de qualquer expressão) ganha a largura da boca da origem, crescendo dos olhos até a boca.
     # O orc tem a boca de presa a presa (quase o dobro da humana); a do elfo é curta (as bocas humanas batiam no maxilar dele).
-    mx = float(np.clip(rw / hw, 0.65, 1.9))
+    mx = R.get('mx') or float(np.clip(rw / hw, 0.65, 1.9))
     G[key] = dict(T=T, Ti=np.linalg.inv(np.r_[T, [[0, 0, 1]]])[:2], ys=(ye, ym, yc), off=(np.zeros(2), om, oc),
                   eyes=re, eyes_h=he, mouth=rm, chin=rc, a0=a0, mx=mx, hmouth=hm)
     if key not in rostos.SKULL:                                     # tabelas do rostos.py para a origem (pelas mesmas unidades do humano)
@@ -161,7 +166,7 @@ rostos.u2p = _u2p
 def faceless(key, a0):
     R = RACE[key]; H, Wd = a0.shape; ink = a0 > 110
     ext = _ext(a0)
-    ws = ndi.distance_transform_edt(ink); lw = 2 * np.percentile(ws[ink], 97)
+    ws = ndi.distance_transform_edt(ink); lw = R.get('lw') or 2 * np.percentile(ws[ink], 97)
     contour = ink & ndi.binary_dilation(ext, iterations=int(lw) + 2)      # o traço que encosta no fundo: contorno da cabeça
     EZ, MZ = _poly(a0.shape, R['eye_zone']), _poly(a0.shape, R['mouth_zone'])
     rm_e, rm_m = (a0 > 0) & EZ & ~contour, (a0 > 0) & MZ & ~contour

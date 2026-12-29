@@ -5,6 +5,10 @@ e tudo que ainda é um substituto é declarado como tal.
 
 ## 1. Corpo dos gladiadores — desenho do usuário (homem e mulher)
 
+**Humano novo** (usuário: "Troque o design do humano por esse"): o homem humano agora sai de `art/src/racas/humano.png` (1147 × 1372), montado
+por `tools/racas.py` como as outras origens. O rascunho antigo do homem (`rascunho-base.png`, metade da esquerda) continua sendo lido só como
+régua de medidas e como fonte das expressões e do focinho: o jogo não carrega mais nenhuma imagem dele. A mulher continua com o desenho dela.
+
 **Fonte de registro:** `art/src/rascunho-base.png` — rascunho em linha preta feito pelo usuário (homem e mulher, de frente, cabeça virada 3/4,
 sem roupa além de cueca/top). 4587 × 2001 px, 1 066 499 bytes, PNG. Nada foi redesenhado: o jogo usa o traço do usuário.
 
@@ -25,11 +29,17 @@ sem roupa além de cueca/top). 4587 × 2001 px, 1 066 499 bytes, PNG. Nada foi r
 
 | Arquivo | Dimensões |
 | --- | --- |
-| `body_m_ink.png`, `body_m_skin.png`, `body_m_cloth.png` | 1024 × 478 (peças até y = 214, rostos embaixo) |
-| `body_f_ink.png`, `body_f_skin.png`, `body_f_cloth.png` | 1024 × 392 (peças até y = 201, rostos embaixo) |
-| `body-meta.js` | retângulos das peças + juntas (≈ 2,7 KB) |
+| `body_humano_ink.png`, `body_humano_skin.png`, `body_humano_cloth.png` | 1024 × 346 (169 980 bytes as três) |
+| `body_f_ink.png`, `body_f_skin.png`, `body_f_cloth.png` | 1024 × 449 (187 919 bytes) |
+| `body_anao_*` / `body_elfo_*` / `body_orc_*` | 1024 × 420 / 507 / 546 (163 442 / 200 456 / 250 844 bytes) |
+| `body-meta.js` | retângulos das peças + juntas (17 288 bytes) |
 
-Total em disco ≈ 370 KB (PNG RGBA, `optimize=True`; 369 693 bytes os seis PNG).
+Total em disco ≈ 990 KB (os quinze PNG, 972 641 bytes, mais `body-meta.js`).
+
+**Braços, ombros e tronco** (usuário: braço erguido "fica cortado"; "o trapézio deles desloca"; "o braço de trás tá muito fino"), em
+`tools/build-body.py`: o tronco é fechado atrás dos dois ombros, então o braço pode subir sem abrir buraco; o trapézio é do tronco e não sai do
+lugar; o braço de trás foi alargado até ficar pouco mais fino que o da frente; o cotovelo é um disco redondo com o arco do traço, sem emenda. Em `src/render/body.js`, quando a mão de longe fica perto demais do ombro (martelo no
+ombro) ela desliza pela haste, e com a mão erguida atrás do ombro o cotovelo desce para trás do tronco: antes ele saía do corpo como um toco.
 
 **Perda do contexto gráfico (corrigido, usuário: "Alerta de bug", lutadores só com cabelo, cinto e arma, arena escura):** o atlas pintado de
 cada visual, o fundo da arena, o céu e os prédios da praça e o fundo do título ficam em canvases fora da tela. Quando o navegador perde o
@@ -156,6 +166,9 @@ de sobreposição para que todas as armaduras e cabelos funcionem de forma unive
   capacete vêm depois, no mesmo lugar para qualquer rosto. É isso que deixa todas as combinações funcionarem.
 - **Peça da frente** (`fronts`): a boca (no orc, o focinho) desenhada outra vez por cima da barba.
 - **Cores fixas** na camada de traço, para a cor da pele não tingir: branco do olho e dentes (255,255,255) e boca aberta (74,28,30).
+- **Olhos** (usuário: "Remova esses olhos/rosto do jogo, é muito feio"): o rosto com focinho usa os olhos normais do próprio corpo, também no
+  rosto bravo. Os olhos quadrados e a ruga dos recortes `m-orc`/`f-orc` não vão mais para o jogo; o focinho desses recortes continua o mesmo
+  (usuário: "Tira esse focinho novo, o antigo tava bem melhor").
 - **Orc com expressão:** focinho do desenho de orc, olhos do desenho da expressão. O focinho fica na frente do olho de longe. Do desenho de orc
   fica só o miolo do focinho e o traço em volta, dentro do polígono medido `SNOUT_TOP`. O branco de um olho grande (medo, dor) vai até o traço do
   focinho, como se o focinho tapasse o olho. Rostos por corpo: `bravo, medo, dor, tonto, orc, orc_medo, orc_dor, orc_tonto`.
@@ -227,7 +240,7 @@ e as pernas curtas.
 chegaram rascunhos masculinos; um rascunho feminino de cada origem entra pelo mesmo caminho, sem mexer no código. Medo, dor, tonto e o
 focinho das origens são os desenhos humanos encaixados, não desenhos novos.
 
-**Verificações:** o corpo humano (homem e mulher) saiu idêntico byte a byte (PNG e `body-meta.js`). `tests/walk.mjs`, passo "origens":
+**Verificações** (quando as origens entraram): o corpo humano (homem e mulher) saiu idêntico byte a byte (PNG e `body-meta.js`). `tests/walk.mjs`, passo "origens":
 corpo próprio para o homem e humano para a mulher, 8 rostos e 8 bocas por origem, pernas gêmeas, alturas anão < humano < elfo < orc, e o
 corpo pinta com focinho apanhando. Criação, praça (Kharzum, só anões) e duelos orc × anão, elfo × orc e anão × elfo sem erro no console. O
 pior quadro ao entrar na praça foi o mesmo da praça humana (≈ 220–270 ms, é a abertura da cena).
