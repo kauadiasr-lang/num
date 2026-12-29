@@ -122,7 +122,7 @@
       const f = Game.stageFoe(state);
       if (!f) { ctx.say(`Três duelos hoje já. O palco descansa até amanhã.`); return; }
       const n = (Game.regionState(state, 'mascaras').did.stage || 0) + 1;
-      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Palco dos Mascarados', icon: 'mask', yes: 'Subir', no: 'Ainda não', extra: P.foeRead(f), text: `Duelo ${n} de ${Game.STAGE.PER_DAY} hoje: ${f.name}, nível ${f.level}. Cair aqui não custa ouro — só orgulho.${S ? '' : ''}` });
+      const ok = await UI.confirm({ theme: THEME[ctx.id], title: 'Palco dos Mascarados', icon: 'mask', yes: 'Subir', no: 'Ainda não', extra: AoB.Panels.foeRead(f), text: `Duelo ${n} de ${Game.STAGE.PER_DAY} hoje: ${f.name}, nível ${f.level}. Cair aqui não custa ouro — só orgulho.${S ? '' : ''}` });
       if (ok && AoB.Engine.sceneId === 'region') ctx.fight(f, { stay: true });
     },
     // ---------- Recife dos Piratas ----------
@@ -144,7 +144,7 @@
         if (left <= 0) { body.append(tip('coin', 'Os capitães já apostaram demais hoje. Volte amanhã.')); return; }
         const caps = [0, 1, 2].map(n => { const f = Game.wagerFoe(state, n), odds = Game.wagerOdds(state, n);
           return el('button', { type: 'button', class: `card row wager${pickN === n ? ' is-on' : ''}`, style: { gap: '.6rem', alignItems: 'center', textAlign: 'left' }, onclick: () => { pickN = n; AoB.Audio.play('ui_tick'); redraw(); } },
-            el('span', { class: 'item__ico', html: I().svg('skull', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `Nível ${f.level} · ${D.weaponClasses && D.weaponClasses[f.weapon.split('_')[1]] ? D.weaponClasses[f.weapon.split('_')[1]].name : ''}`), P.foeRead(f)),
+            el('span', { class: 'item__ico', html: I().svg('skull', 22) }), el('div', { class: 'grow' }, el('div', { class: 'item__name' }, f.name), el('div', { class: 'item__meta' }, `Nível ${f.level} · ${D.weaponClasses && D.weaponClasses[f.weapon.split('_')[1]] ? D.weaponClasses[f.weapon.split('_')[1]].name : ''}`), AoB.Panels.foeRead(f)),
             el('b', { class: 'wager__odds' }, `${odds}×`)); });
         body.append(el('div', { class: 'stack', style: { gap: '.4rem' } }, ...caps));
         const stakes = Game.WAGER.STAKES.map((f, k) => { const amt = Math.min(Game.WAGER.CAP(state.hero.level), Math.floor(state.hero.gold * f));

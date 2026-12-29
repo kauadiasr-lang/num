@@ -839,6 +839,23 @@ const STEPS = [
     t.check('Recarregar enche as flechas das costas', await B(() => __aob.combat.B.p.ammo.a === 10), await B(() => __aob.combat.B.p.ammo));
     await closeTips(p); t.check('luta termina', await fightToEnd(p, 500, true));
   }],
+  ['desafios', async (p, t) => {
+    // Palco dos Mascarados e apostas do Recife: as duas janelas mostram quem é o rival antes da luta (já quebraram as duas com um nome
+    // não declarado, e nenhum passo as abria)
+    const abre = (id, kind) => p.evaluate(async ([id, kind]) => {
+      const st = window.__st, errs = [], on = e => errs.push(String(e.reason)); addEventListener('unhandledrejection', on); AoB.UI.closeAll();
+      try { AoB.RegionUI.use({ state: st, id, say: () => {}, after: x => x, refresh: () => {}, fight: () => {}, setLook: () => {}, hero: null }, { kind }); } catch (e) { errs.push(String(e)); }
+      await new Promise(r => setTimeout(r, 600)); removeEventListener('unhandledrejection', on);
+      return { errs, leitura: document.querySelectorAll('.panel .foe-read').length };
+    }, [id, kind]);
+    await newRun(p, { level: 20 }); await p.evaluate(() => { window.__st.hero.gold = 5000; AoB.Game.maskSet(window.__st, 'touro'); });
+    await go(p, 'plaza'); await t.scene('plaza'); await p.waitForTimeout(900); await closeTips(p);
+    const a = await abre('mascaras', 'stage'); await t.layout('palco'); await t.shot('desafio_palco');
+    t.check('Palco dos Mascarados: o desafio abre e mostra o rival', !a.errs.length && a.leitura === 1, a);
+    const b = await abre('recife', 'wager'); await t.layout('apostas'); await t.shot('desafio_apostas');
+    t.check('Apostas do Recife: os três capitães aparecem', !b.errs.length && b.leitura === 3, b);
+    await p.evaluate(() => AoB.UI.closeAll());
+  }],
   ['runas', async (p, t) => {
     // Forja de Kharzum: aba só lá, minijogo de 3 batidas (mira por ?qa=1, bate pelo botão e pela tecla), runa gravada e paga
     await newRun(p, { level: 12, mats: { ferro_estrela: 4, seiva: 4 } });
