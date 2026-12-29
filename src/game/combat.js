@@ -152,6 +152,8 @@
     if (has(f, 'stun')) return { ok: false, why: 'Atordoado' };
     return { ok: true };
   }
+  // braço dormente (src/game/signatures.js): estado que tira a guarda enquanto dura
+  const numbArm = f => { for (const id in f.status) if (D.statuses[id] && D.statuses[id].noGuard) return D.statuses[id]; return null; };
   /** Lista de ações para a interface e para os bots, cada uma com { ok, why }. */
   function options(B, f) {
     f = f || B.p; const out = [];
@@ -161,8 +163,8 @@
     for (const id of f.skills) { const sk = D.skills[id]; if (!sk || sk.kind === 'passive') continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, ok: l.ok, why: l.why }); }
     // feitiços básicos: o Recarregar só aparece para quem leva arco ou besta
     for (const id of f.basics || []) { const sk = D.skills[id]; if (!sk || (sk.reload && !usesAmmo(f))) continue; const l = skillLegal(B, f, id); out.push({ type: 'skill', id, basic: true, ok: l.ok, why: l.why }); }
-    const tr = trialOf(B, f);
-    out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard), why: tr && tr.noGuard ? `${tr.label || 'Prova'}: sem guardar` : undefined });
+    const tr = trialOf(B, f), numb = numbArm(f);
+    out.push({ type: 'guard', id: 'guard', ok: !(tr && tr.noGuard) && !numb, why: tr && tr.noGuard ? `${tr.label || 'Prova'}: sem guardar` : numb ? numb.name : undefined });
     // o Presente do Poupador (src/game/vigil.js): o botão só existe com a arma consagrada na mão
     if (Game.spareShown && Game.spareShown(B, f)) { const l = Game.spareLegal(B, f); out.push({ type: 'spare', id: 'spare', ok: l.ok, why: l.why, chance: l.chance }); }
     const rooted = pinOf(f);
@@ -474,7 +476,7 @@
       if (!B.over && a.onHitStatus && B.rng.chance((a.onHitStatus.ch || 100) / 100)) addStatus(B, d, a.onHitStatus.id, a.onHitStatus.turns, { src: a, power: a.onHitStatus.power });
       resEvent(B, a, 'hit', { crit, skill: sk }); resEvent(B, d, 'hurt');
       if (guarded) { resEvent(B, d, 'blocked'); if (d.side === 'p') B.stats.blocks++; } else { resEvent(B, d, 'unblockedHit'); if (o.heavy && d.side === 'p') B.stats.heavyTaken++; }
-      const hctx = { B, f: d, a, dmg, heavy: !!o.heavy, rt: 0 };
+      const hctx = { B, f: d, a, dmg, heavy: !!o.heavy, skill: sk, rt: 0 };
       for (const r of d.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && !B.over) { hctx.rt = r.rt; if (def.onHurt) def.onHurt(hctx); if (guarded && def.onBlock && !o.noReact) def.onBlock(hctx); } }
       if (guarded && !o.noReact && !B.over && d.d.pass.counterBlock && B.rng.chance(d.d.pass.counterBlock) && inRangeOf(B, d, weaponRange(d))) freeStrike(B, d, a, 0.6, 'resposta');
     }
@@ -859,7 +861,7 @@
         if (f.d.m.oath && isSpell(sk) && !B.over) { f.flags.oath = Math.min(3, (f.flags.oath || 0) + 1); emit(B, { t: 'ench', id: 'juramento', side: f.side, n: f.flags.oath }); }
         break;
       }
-      case 'guard': if (trialOf(B, f) && trialOf(B, f).noGuard) throw new Error('guarda ilegal: prova'); f.guard = true; emit(B, { t: 'guard', side: f.side }); for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onGuard) def.onGuard({ B, f, rt: r.rt }); } break;
+      case 'guard': if (trialOf(B, f) && trialOf(B, f).noGuard) throw new Error('guarda ilegal: prova'); if (numbArm(f)) throw new Error('guarda ilegal: ' + numbArm(f).name); f.guard = true; emit(B, { t: 'guard', side: f.side }); for (const r of f.d.rules) { const def = Game.ITEM_RULES[r.id]; if (def && def.onGuard) def.onGuard({ B, f, rt: r.rt }); } break;
       case 'advance': {
         if (!canAdvance(B)) throw new Error('avanço ilegal'); resEvent(B, f, 'advance'); f.flags.retreated = false;
         const moved = moveBy(B, f, Math.max(1, f.d.moveAdv - (has(f, 'slow') ? 1 : 0)), 'advance'); if (f.d.m.charge) f.flags.momentum = true;
@@ -876,7 +878,7 @@
       case 'hold': {
         f.flags.held = true; f.mp = Math.min(f.d.mpMax, f.mp + f.d.mpMax * 0.06 * (1 + f.d.m.holdMana));     // Anel da Maré: o triplo
         emit(B, { t: 'hold', side: f.side, mare: !!f.d.m.holdMana }); resEvent(B, f, 'hold');
-        if (f.d.m.holdGuard && !(trialOf(B, f) && trialOf(B, f).noGuard)) { f.guard = true; f.flags.holdGuard = f.d.m.holdGuard; emit(B, { t: 'ench', id: 'falange', side: f.side }); }   // Falange
+        if (f.d.m.holdGuard && !numbArm(f) && !(trialOf(B, f) && trialOf(B, f).noGuard)) { f.guard = true; f.flags.holdGuard = f.d.m.holdGuard; emit(B, { t: 'ench', id: 'falange', side: f.side }); }   // Falange
         if (f.d.m.primeCrit) f.flags.primed = true;                                                                                         // Golpe Preparado
         break;
       }
@@ -922,7 +924,7 @@
 
   // ---------- API ----------
   function create(o) {
-    const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
+    const B = { rng: o.rng || AoB.makeRng(o.seed || 1), p: o.hero, e: o.foe, turnOf: 'p', round: 1, over: false, result: null, traps: [], marks: [], out: null, log: [], assist: !!o.assist, turnStarted: false, waiting: false,
       extraUsed: { p: false, e: false }, phaseIdx: 0, stats: { hits: 0, crits: 0, misses: 0, dodges: 0, blocks: 0, counters: 0, items: 0, signature: 0, ranged: 0, critsTaken: 0, heavyTaken: 0, minHp: 1, damageTaken: 0, damageDealt: 0 },
       foeDef: o.foeDef || null, arena: o.arena || null, night: !!o.night, moon: o.moon || null, rain: !!o.rain, indoor: !!o.indoor };   // rain/indoor: a pistola e o Espelho Solar
     // escada de ligas (src/game/arena.js): cada nível de diferença pesa no dano dos dois lados. Só na escada; o resto do jogo não muda
@@ -935,6 +937,7 @@
     B.dealDamage = (a, d, n, x) => { if (!B.over && d.hp > 0) dealDamage(B, a, d, n, x || {}); };
     B.cast = (f, sk) => { if (!B.over) castSkill(B, f, sk); };          // a Máscara do Espelho lança a técnica copiada
     B.push = (f, n) => { if (!B.over && f.hp > 0 && !f.d.m.noPull) moveBy(B, f, -n, 'push'); };                        // empurra n casas para longe do outro
+    B.pull = (f, n) => { if (!B.over && f.hp > 0 && !f.d.m.noPull && n > 0) moveBy(B, f, n, 'pull'); };               // puxa n casas para perto do outro (Gancho)
     B.hit = (a, d, sk, o) => (B.over || d.hp <= 0 ? null : resolveHit(B, a, d, sk, o || {}));      // um golpe que não sai da mão: as armas que flutuam (src/game/ltz.js)
     B.raiseMinion = (f, frac) => raiseMinion(B, f, frac);              // o Rei da Cova chama os súditos (src/game/king.js)
     B.endFight = r => endFight(B, r);                                   // a chama apagada encerra o rito (src/game/vigil.js)

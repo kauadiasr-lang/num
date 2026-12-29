@@ -219,6 +219,7 @@
     f.mind = Game.mindOf ? Game.mindOf(def) : null;                                     // nível de inteligência de batalha (src/game/mind.js)
     f.basics = Game.basicsOfFoe ? Game.basicsOfFoe(def, f.mind) : [];
     f.xrules = (def.rules || []).slice(); f.minionCfg = def.minions || null;   // o Rei da Cova: regra própria e os súditos (src/game/king.js)
+    { const sig = Game.signatureOf && Game.signatureOf(def); if (sig) f.xrules.push(sig); }   // a assinatura do chefe (src/game/signatures.js)
     return Game.finalize(f);
   };
 

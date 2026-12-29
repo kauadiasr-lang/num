@@ -180,7 +180,7 @@
       if (!ck.ok) { AoB.Audio.play('ui_deny'); showSay(guard ? guard.pup : hero, guard ? 'O Corrompido' : state.hero.name, state.hero.lineage ? `Você já carrega ${D.lineages[state.hero.lineage].name}. O coração não responde.` : ck.why); return; }
       const def = Game.heartFoe(state), L = D.lineages.natureza;
       AoB.Audio.play('drum_deep', { vol: 0.6 }); AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.65, delay: 0.2 });
-      const ok = await UI.confirm({ title: L.rite.title, icon: 'heart', yes: 'Enfrentar', no: 'Ainda não',
+      const ok = await UI.confirm({ title: L.rite.title, icon: 'heart', yes: 'Enfrentar', no: 'Ainda não', extra: AoB.Panels.foeRead(def),
         text: `${L.rite.text} ${def.name}, nível ${def.level}. ${L.rite.tip} As ${Game.matLabel('seiva', 6)} só são gastas se você vencer.` });
       if (ok && AoB.Engine.sceneId === 'forest') fight(def);
     }

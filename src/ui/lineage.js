@@ -14,7 +14,7 @@
     const state = Run.state, L = D.lineages[linId], ck = Game.canStartRite(state, linId); if (!ck.ok) return;
     const foe = Game.riteFoe(state, linId), cost = Object.keys(L.cost).map(m => Game.matLabel(m, L.cost[m])).join(', ');
     AoB.Audio.play('telegraph', { vol: 0.5, rate: 0.75 });
-    const ok = await UI.confirm({ title: L.rite.title, icon: L.icon, yes: 'Começar', no: 'Ainda não',
+    const ok = await UI.confirm({ title: L.rite.title, icon: L.icon, yes: 'Começar', no: 'Ainda não', extra: AoB.Panels.foeRead(foe),
       text: `${L.rite.text} ${foe.name}, nível ${foe.level}. ${L.rite.tip} As ${cost} só são gastas se você vencer.` });
     if (!ok) return;
     UI.closeAll(); Run.save(); const at = Run.plazaX;

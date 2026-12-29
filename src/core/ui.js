@@ -193,9 +193,9 @@
     },
     /** Tira a faixa da tela na hora (um painel de escolha abriu: a faixa da terra não fica por cima dele). */
     bannerOff() { g.clearTimeout(this._bt); if (this.bannerEl) this.bannerEl.classList.remove('is-in'); },
-    caption(text, cls) {       // cls: 'is-low' na entrada da luta, para a frase ficar ABAIXO da faixa com o nome do rival (css/game.css)
+    caption(text, cls, ms) {       // cls: 'is-low' na entrada da luta, para a frase ficar ABAIXO da faixa com o nome do rival (css/game.css)
       const c = this.capEl; if (!c || !AoB.Settings.get('captions')) return; c.textContent = text; c.classList.toggle('is-low', cls === 'is-low'); c.classList.add('is-in');
-      g.clearTimeout(this._ct); this._ct = g.setTimeout(() => c.classList.remove('is-in'), 2200);
+      g.clearTimeout(this._ct); this._ct = g.setTimeout(() => c.classList.remove('is-in'), ms || 2200);
     },
     saveIcon() {
       let s = doc.getElementById('save-ico'); if (!s) { s = el('div', { id: 'save-ico', 'aria-hidden': 'true', html: I().svg('book', 16) + '<span>Salvo</span>' }); doc.body.append(s); }

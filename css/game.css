@@ -86,7 +86,7 @@ body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { 
 
 @media (max-height: 460px) {
   body[data-scene='combat'] #caption { top: 8.3rem; font-size: .8rem; padding: .15rem .6rem; }
-  body[data-scene='combat'] #caption.is-low { top: calc(12% + 5.6rem); }
+  body[data-scene='combat'] #caption.is-low { top: calc(12% + 5.6rem); max-width: 17.5rem; line-height: 1.25; }   /* cabe entre as duas placas */
   body[data-scene='combat']:has(.cb-tell:not([hidden])):has(.cb-trial) #caption { top: 10.2rem; }
   .cb-top { grid-template-columns: minmax(0, 13rem) 1fr minmax(0, 13rem); gap: .4rem; top: 6px; } .plate { padding: .3rem .45rem; gap: .18rem; } .plate__name { font-size: .78rem; }
   .bar--lg { height: 1.15rem; } .bar--sm { height: .95rem; } .cb-reslabel { display: none; } .cb-flame__l { display: none; } .cb-intent { font-size: .72rem; } .cb-tell { max-width: 15rem; padding: .3rem .5rem; } .cb-tell__t span { display: none; }

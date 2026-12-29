@@ -89,7 +89,7 @@
    *  responde assim: o primeiro pesado da luta é sempre honesto, para dar para aprender. */
   Game.mindHold = function (B, f) {
     const M = MIND[f.mind], ch = f.charging; if (!M || !M.segura || ch.held || ch.second || (f.flags.heldAt !== undefined && B.round - f.flags.heldAt < 9)) return false;      // raro: segurar todo pesado só esticava a luta
-    const sk = D.skills[ch.skill], o = f.side === 'p' ? B.e : B.p; if (sk.snuff || sk.lands || o.status.stun || f.status.voo) return false;
+    const sk = D.skills[ch.skill], o = f.side === 'p' ? B.e : B.p; if (sk.snuff || sk.lands || sk.kind === 'buff' || o.status.stun || f.status.voo) return false;
     const r = C.skillRange(f, sk), d = C.dist(B), out = d > r[1], up = o.guard && !sk.ignoresGuard; if (!out && !up) return false;
     const n = seenOf(B).charge[up ? 'guard' : 'back']; if (n < 2 || !B.rng.chance(clamp(M.segura + 0.1 * (n - 2), 0, 0.9))) return false;
     if (out && !Object.keys(f.status).some(id => D.statuses[id] && D.statuses[id].pin)) C.moveBy(B, f, Math.min(f.d.moveAdv, d - r[1]), 'advance');

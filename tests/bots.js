@@ -50,10 +50,35 @@ function bladeMove(B, p, ok, care) {
   const d = C.dist(B), W = p.d.range, after = { advance: Math.max(1, d - p.d.moveAdv), retreat: d + Math.min(p.d.moveRet, p.pos), guard: d }, miss = t => { const x = after[t]; return x < W[0] ? W[0] - x : x > W[1] ? x - W[1] : 0; };
   go.sort((a, b) => miss(a) - miss(b)); return { type: go[0], id: go[0] };
 }
+// a assinatura do chefe (src/game/signatures.js, #118): o selo diz o que fazer. O hábil quase sempre responde, o médio metade das vezes,
+// o descuidado nunca lê. Só sorteia quando há o que responder, para não mexer na sorte das lutas sem assinatura.
+function sigMove(B, p, ok, care) {
+  const e = B.e, S = e.status, d = C.dist(B), W = p.d.range, ch = e.charging && e.charging.skill, ranged = ['bow', 'xbow'].includes(p.d.W.cls);
+  const act = t => (ok(t) ? { type: t, id: t } : null), guardOnce = () => { if (p.flags.botG || !ok('guard')) return null; p.flags.botG = true; return { type: 'guard', id: 'guard' }; };
+  let go = null;
+  const m = (B.marks || []).find(x => Math.abs(p.pos - x.cell) <= (x.kind === 'barril' ? 1 : 0));
+  if (m) {      // sair da marca: o passo que leva mais longe dela
+    const to = { advance: Math.min(e.pos - 1, p.pos + p.d.moveAdv), retreat: Math.max(0, p.pos - p.d.moveRet) };
+    const way = ['advance', 'retreat'].filter(t => ok(t) && Math.abs(to[t] - m.cell) > Math.abs(p.pos - m.cell)).sort((a, b) => Math.abs(to[b] - m.cell) - Math.abs(to[a] - m.cell))[0];
+    go = () => act(way) || (ok('skill', 'fuga') ? { type: 'skill', id: 'fuga' } : null);
+  } else if (ch === 'sg_abalo' && d > 1 && d - p.d.moveAdv <= 1) go = () => act('advance');
+  else if (ch === 'sg_reforja' && ok('strike')) go = () => {
+    let best = { type: 'strike', id: 'strike' }, mult = 1;
+    for (const o of C.options(B, p)) { if (o.type !== 'skill' || !o.ok) continue; const sk = D.skills[o.id], v = (sk.mult || 0) * (sk.hits || 1); if ((sk.kind === 'attack' || sk.kind === 'cast') && !sk.special && v > mult) { mult = v; best = { type: 'skill', id: o.id }; } }
+    return best;
+  };
+  else if ((S.sg_emboscada || S.sg_ferro) && d <= e.d.range[1] + 1) go = guardOnce;
+  else if (S.sg_brasa && d <= 2 && !ranged && p.d.W.cls !== 'staff' && hpr(p) < 0.7) go = () => guardOnce() || act('hold');
+  else if (S.sg_espelho && ranged && d >= 2 && ok('strike')) go = () => ({ type: 'strike', id: 'strike' });      // a flecha mais barata quebra o Espelho
+  else if (S.sg_ossos && p.status.bleed && ok('item', 'antidote')) go = () => ({ type: 'item', id: 'antidote' });
+  if (!go || !B.rng.chance(care)) return null;
+  return go();
+}
 function chooseSkilled(B) {
   const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok);
   const d = C.dist(B), W = p.d.range;
   const bl = bladeMove(B, p, ok, 0.93); if (bl) return bl;
+  const sg = sigMove(B, p, ok, 0.92); if (sg) return sg;
   // 1) golpe pesado a caminho: sair do alcance (grátis) ou guardar; o jogador hábil nunca troca golpe com carga de graça
   if (e.charging) {
     const sk = D.skills[e.charging.skill], r = C.skillRange(e, sk);
@@ -131,6 +156,7 @@ function chooseSkilled(B) {
 function chooseAverage(B) {
   const p = B.p, e = B.e, opts = C.options(B, p), ok = (t, id) => opts.find(o => o.type === t && (id === undefined || o.id === id) && o.ok), d = C.dist(B);
   const bl = bladeMove(B, p, ok, 0.6); if (bl) return bl;
+  const sg = sigMove(B, p, ok, 0.5); if (sg) return sg;
   if (hpr(p) < 0.25) { const pot = bestPotion(p, B); if (pot) return { type: 'item', id: pot }; }
   if (e.charging && B.rng.chance(0.5)) return { type: 'guard', id: 'guard' };
   if (wantSwap(B, p, opts) && B.rng.chance(0.7)) return { type: 'swap', id: 'swap' };

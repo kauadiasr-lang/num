@@ -25,7 +25,13 @@
     const bag = Game.foeBag(def), ids = Object.keys(bag).filter(id => bag[id] > 0 && D.consumables[id] && !D.consumables[id].use.heal); if (!ids.length) return null;
     return UI.chip('bag', ids.map(id => D.consumables[id].name).join(', '), 'mind-tool', 'Leva para usar na hora certa. Gasta o turno dele.');
   };
-  P.foeRead = def => el('div', { class: 'row foe-read' }, P.mindChip(def), P.buildChip(def), P.toolChip(def));
+  /** A assinatura do chefe (src/game/signatures.js): a regra que só ele tem, contada antes de aceitar a luta. */
+  P.sigChip = function (def) {
+    const id = Game.signatureOf && Game.signatureOf(def), r = id && Game.ITEM_RULES[id]; if (!r) return null;
+    const seal = D.statuses[Game.SIG_SEAL[id]];
+    return UI.chip(seal.icon, r.name, 'mind-sig', `<b>${r.name}</b><br>${r.desc()}`);
+  };
+  P.foeRead = def => el('div', { class: 'row foe-read' }, P.mindChip(def), P.sigChip(def), P.buildChip(def), P.toolChip(def));
 
   // ---------- guia ----------
   AoB.guidePage({ id: 'inteligencia', label: 'Inimigos', icon: 'eye', order: 21, build() {

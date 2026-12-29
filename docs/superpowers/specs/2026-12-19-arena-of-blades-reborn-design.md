@@ -1697,6 +1697,43 @@ Média dos 4 estilos contra dez rivais fortes: 82,7% → 79,3%. A queda vem do S
 antes, e limitar o salto a uma vez por luta não muda nada). Por isso a Fuga garante 5 casas em vez de o Salto ficar mais raro. Os rivais
 fracos e médios não sabem os feitiços e não mudaram.
 
+### 4.62 A assinatura de cada chefe (#118)
+Pedido: melhorar a característica única de cada chefe, dar virada própria aos de covil (os mais genéricos) e tirar a Fúria
+repetida de quatro campeões. Regra da casa: **uma regra só de cada um, com um verbo que nenhum outro usa e uma resposta que se
+aprende**, contada antes (selo na janela de aceitar a luta), na entrada (legenda "Só dele") e durante (selo verde com a conta
+regressiva, aviso de golpe com o conselho próprio, marca vermelha no chão). Código: `src/game/signatures.js`
+(`Game.signatureOf(def)`); cada regra é uma "peça" do oponente, pelo mesmo caminho das Provas e do Rei.
+
+| Chefe | Assinatura | Resposta |
+|---|---|---|
+| Brutus | Chifres: golpe sem guarda empurra; na parede, Exposto | guardar, não deixar a parede atrás |
+| Selene | a esquiva termina em golpe pelas costas (+70%) | guardar quando o selo aparece |
+| Thalion | a casca da virada racha: Exposto e sem rebrota | quebrar a barreira |
+| Mithras | Espelho devolve o 1º feitiço, flecha ou arremesso | golpe de perto, ou gastar o espelho com pouco |
+| Gunnar | escudo em brasa em turnos (queima de perto) | esperar esfriar ou bater de longe |
+| Magna | para para reforjar; depois os golpes queimam | golpe forte interrompe |
+| Ragnar | Combo 3 + golpe sem guarda arranca a arma | guardar ou atordoar |
+| Mok'thar | guardar deixa o braço dormente no turno seguinte | guardar só o que importa |
+| Thalassa | Maré a cada 4 turnos empurra 2 (na parede, Lento) | contar o selo, não encostar nas estacas |
+| Elarë | espinheiro na casa à frente a cada 3 turnos | Salto, ou lutar de longe |
+| Thrain | Abalo racha a pista menos a casa colada nele | colar |
+| Urzog | cura-se enquanto você sangra | guarda e Antídoto |
+| Valerius | Polegar: quem bateu menos em 4 turnos fica Exposto | manter a pressão |
+| Covil da costa | barril na sua casa (pega os dois a 1 casa) | sair 2 casas, ou puxá-lo junto |
+| Covil dos campos | habilidade usada demora +2 | alternar |
+| Covil do ermo | recuar andando leva machadinha | Fuga (teleporte) |
+| Covil do bosque | teto racha e cai na sua casa | um passo |
+| Covil da serra | gancho puxa de 3+ casas | quem atira precisa de guarda |
+| Espírito Corrompido | cura-se com você Enraizado | não ser preso |
+| Conde Valdric | sua poção de vida o cura em 8% | beber só na hora, ou magia |
+
+Seraphiel, Fenrik, o Sem-Rosto, Sóris, o Irmão Silente, Zumberlênio e MARLENIOLTZ já tinham regra própria e não mudaram.
+**Fúria repetida:** as viradas de Brutus, Gunnar, Magna e Ragnar (e a do Conde Valdric e a da Rainha Morwen) deixaram de usar
+a mesma Fúria; a Morwen passou a levantar um súdito e fechar uma barreira.
+**Equilíbrio:** cada chefe foi reajustado (`hpMul`/`dmgMul`, `BOSS_TUNE` nos covis, ×0,94 no rito de sangue, ×0,87 na Morwen)
+para o robô médio vencer mais ou menos o mesmo tanto de antes. A dificuldade veio para a regra, não para os números.
+Lutas contra Thrain, Magna e os covis do bosque e da serra ficaram alguns turnos mais longas.
+
 ## 5. Arquitetura técnica
 
 Scripts clássicos (sem módulos, sem build) sob o namespace `window.AoB`, abre por duplo clique.

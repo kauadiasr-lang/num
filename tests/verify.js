@@ -3895,5 +3895,76 @@ section('MARLENIOLTZ I: as armas dos quatro, movidas pela mente (src/game/ltz.js
     st.hero.equipment.charm = 'ml_mente'; st.hero.equipment.alt = 'w_bow_4'; const B = mkB(st); let n = 0; const M = G.ITEM_RULES.mente; for (let i = 0; i < 9; i++) { B.out = []; M.onTurn({ B, f: B.p, t: B.e }); if (B.out.some(e => e.t === 'blade' && e.what === 'ally' && e.weapon === 'w_bow_4')) n++; } ok('a Mente do Primeiro: a sua outra arma ataca sozinha a cada três turnos', n === 3 && B.e.hp < B.e.d.hpMax, n); }
 });
 
+section('Assinaturas dos chefes: uma regra só de cada um (src/game/signatures.js)', () => {
+  const R = G.ITEM_RULES, STRIKE = { id: 'strike', kind: 'attack', range: 'weapon' };
+  const mk = (def, seed = 5, style = 'colosso') => { const s = bots.heroAt(style, 30, 77), B = C.create({ hero: G.fighterFromHero(s.hero), foe: G.fighterFromFoe(def), seed, foeDef: def }); B.out = []; C.begin(B); B.out = []; B.p.hp = B.p.d.hpMax = 5000; return B; };
+  const of = (id, seed) => mk(D.rivals[id], seed), ctx = (B, o) => Object.assign({ B, f: B.e, t: B.p }, o);
+  const at = (B, p, e) => { B.p.pos = p; B.e.pos = e; return B; };
+  const cave = id => mk(G.caveFoe(bots.heroAt('colosso', 30, 77), id, 2));
+  // quem tem: todo chefe e campeão, e ninguém mais; nenhuma regra se repete
+  const owners = ['brutus', 'selene', 'thalion', 'mithras', 'gunnar', 'magna', 'ragnar', 'mokthar', 'thalassa', 'elare', 'thrain', 'urzog', 'valerius'];
+  const all = owners.map(id => G.signatureOf(D.rivals[id])).concat(D.caveOrder.map(id => G.signatureOf(G.caveFoe(bots.heroAt('danca', 20, 3), id, 2))), G.signatureOf(G.heartFoe(bots.heroAt('danca', 20, 3))), G.signatureOf(G.riteFoe(bots.heroAt('danca', 20, 3), 'sangue')));
+  ok('os vinte chefes têm cada um a sua', all.length === 20 && all.every(x => R[x]) && new Set(all).size === 20, all);
+  ok('o gladiador comum e a sala de guarda não têm', !G.signatureOf(D.rivals.marcus) && !G.signatureOf(G.caveFoe(bots.heroAt('danca', 20, 3), 'costa', 0)));
+  ok('todo selo tem nome, ícone e texto', Object.keys(G.SIG_SEAL).every(id => { const s = D.statuses[G.SIG_SEAL[id]]; return s && iconNames.has(s.icon) && s.name && R[id].desc() && G.sigOwner(id); }));
+  ok('a regra entra na luta junto com o chefe', of('brutus').e.xrules.includes('bs_chifres') && cave('serra').e.xrules.includes('bs_gancho'));
+  ok('os campeões não repetem mais a Fúria na virada', ['brutus', 'gunnar', 'magna', 'ragnar'].every(id => !(D.rivals[id].phases || []).some(p => ((p.apply || {}).self || []).some(x => x.id === 'fury'))));
+  // Brutus: empurra; na parede, expõe; na guarda, nada
+  { const B = at(of('brutus'), 4, 5), hit = g => { B.round++; R.bs_chifres.onHit(ctx(B, { skill: STRIKE, guarded: g, dmg: 10 })); };
+    hit(false); ok('Chifres: empurra uma casa', B.p.pos === 3, B.p.pos); hit(true); ok('Chifres: a guarda segura', B.p.pos === 3); B.p.pos = 0; B.e.pos = 1; hit(false); ok('Chifres: na parede, Exposto', !!B.p.status.exposed); }
+  // Selene: o golpe pelas costas avisa um turno antes e a guarda anula o bônus
+  { const B = of('selene'); B.e.status.evade = { turns: 1, stacks: 1 }; R.bs_emboscada.onEnd(ctx(B)); ok('Emboscada: avisa', B.e.flags.ambush && !!B.e.status.sg_emboscada);
+    ok('Emboscada: sem guarda, +70%', R.bs_emboscada.modDamage(ctx(B)) === 1.7); B.p.guard = true; ok('Emboscada: de guarda, nada a mais', R.bs_emboscada.modDamage(ctx(B)) === 1); }
+  // Thalion: quebrar a casca tira a regeneração e expõe
+  { const B = of('thalion'); B.phaseIdx = 1; delete B.e.status.barrier; B.addStatus(B.e, 'regen', 4, { src: B.e }); R.bs_casca.onHurt(ctx(B, { a: B.p })); ok('Casca: rachada', B.e.flags.cracked && !B.e.status.regen && !!B.e.status.exposed); }
+  // Mithras: o primeiro tiro volta, o segundo passa, e o espelho arma de novo
+  { const B = at(of('mithras'), 1, 7), sp = Object.values(D.skills).find(x => x.kind === 'cast' || (x.stat === 'int' && x.kind === 'attack')), take = () => R.bs_espelho.onTakeHit(ctx(B, { a: B.p, o: { skill: sp }, dmg: 100 }));
+    const hp = B.p.hp, r1 = take(); ok('Espelho: devolve 70% e não leva nada', r1 === 0 && hp - B.p.hp === 70, [r1, hp - B.p.hp]); ok('Espelho: o segundo passa', take() === undefined);
+    for (let i = 0; i < 3; i++) R.bs_espelho.onEnd(ctx(B)); ok('Espelho: arma de novo em 3 turnos', !!B.e.status.sg_espelho);
+    ok('Espelho: golpe de perto passa', R.bs_espelho.onTakeHit(ctx(B, { a: B.p, o: { skill: STRIKE }, dmg: 100 })) === undefined || B.p.d.W.cls === 'bow'); }
+  // Gunnar: esquenta em turnos; de perto queima
+  { const B = at(of('gunnar'), 4, 5), seq = []; for (let i = 0; i < 6; i++) { R.bs_brasa.onEnd(ctx(B)); seq.push(B.e.status.sg_brasa ? 1 : 0); } ok('Brasa: um turno em três', seq.join('') === '010010', seq.join(''));
+    R.bs_brasa.onEnd(ctx(B)); R.bs_brasa.onEnd(ctx(B)); R.bs_brasa.onEnd(ctx(B)); B.e.status.sg_brasa = { turns: 999, stacks: 1 }; R.bs_brasa.onHurt(ctx(B, { a: B.p, skill: STRIKE })); ok('Brasa: bater de perto queima', !!B.p.status.burn); }
+  // Magna: para para reforjar; golpe forte interrompe
+  { const B = of('magna'); B.phaseIdx = 1; R.bs_reforja.onEnd(ctx(B)); R.bs_reforja.onEnd(ctx(B)); ok('Reforja: avisa a cada dois turnos', B.e.charging && B.e.charging.skill === 'sg_reforja');
+    R.bs_reforja.onHurt(ctx(B, { a: B.p, dmg: 1 })); ok('Reforja: toque fraco não interrompe', !!B.e.charging); R.bs_reforja.onHurt(ctx(B, { a: B.p, dmg: Math.ceil(B.e.d.hpMax * 0.07) })); ok('Reforja: golpe forte interrompe', !B.e.charging); }
+  // Ragnar: com o Combo cheio, o golpe sem guarda desarma
+  { const B = mk(D.rivals.ragnar, 5, 'muralha'); B.phaseIdx = 1; B.e.res = 3; R.bs_ferro.onEnd(ctx(B)); ok('Mãos de Ferro: avisa', !!B.e.status.sg_ferro); R.bs_ferro.onHit(ctx(B, { guarded: true })); ok('Mãos de Ferro: a guarda salva a arma', !B.p.disarmed);
+    R.bs_ferro.onHit(ctx(B, { guarded: false })); ok('Mãos de Ferro: desarma e zera o Combo', B.p.disarmed && B.e.res === 0); }
+  // Mok'thar: guardou, o braço dorme
+  { const B = of('mokthar'); R.bs_quebra.onHit(ctx(B, { guarded: true })); const g = C.options(B, B.p).find(o => o.type === 'guard'); ok('Quebra-Escudo: sem guarda no turno seguinte', !!B.p.status.sg_dormente && g && !g.ok, g); }
+  // Thalassa: a maré na 4ª conta; na parede, Lento
+  { const B = at(of('thalassa'), 5, 7), end = () => R.bs_mare.onEnd(ctx(B)); end(); end(); end(); ok('Maré: ainda não', B.p.pos === 5); end(); ok('Maré: empurra 2', B.p.pos === 3, B.p.pos); B.p.pos = 0; end(); end(); end(); end(); ok('Maré: na parede, Lento', !!B.p.status.slow); }
+  // Elarë: espinheiro na casa à frente
+  { const B = at(of('elare'), 2, 7); for (let i = 0; i < 3; i++) R.bs_espinheiro.onEnd(ctx(B)); ok('Espinheiro: brota na frente', B.traps.some(t => t.cell === 3 && t.owner === 'e'), B.traps); }
+  // Thrain: o Abalo só com a segunda metade e com o herói longe
+  { const B = at(of('thrain'), 4, 5); B.phaseIdx = 1; for (let i = 0; i < 6; i++) R.bs_abalo.onEnd(ctx(B)); ok('Abalo: quem está colado não é avisado', !B.e.charging); B.p.pos = 2; R.bs_abalo.onEnd(ctx(B)); ok('Abalo: avisa quem está longe', B.e.charging && B.e.charging.skill === 'sg_abalo'); }
+  // Urzog: cura enquanto você sangra
+  { const B = of('urzog'); B.e.hp = Math.round(B.e.d.hpMax / 2); const h0 = B.e.hp; R.bs_ossos.onTurn(ctx(B)); ok('Coroa de Ossos: sem sangue, nada', B.e.hp === h0); B.addStatus(B.p, 'bleed', 3, { power: 0.05, src: B.e }); R.bs_ossos.onTurn(ctx(B)); ok('Coroa de Ossos: com sangue, cura', B.e.hp > h0); }
+  // Valerius: quem bateu menos fica Exposto
+  for (const [took, dealt, who] of [[0.3, 0.1, 'e'], [0.05, 0.3, 'p']]) { const B = of('valerius'); R.bs_polegar.onStart(ctx(B)); B.e.flags.took = took; B.e.flags.dealt = dealt; for (let i = 0; i < 4; i++) R.bs_polegar.onEnd(ctx(B)); ok(`Polegar: a multidão julga (${who === 'e' ? 'você venceu a rodada' : 'ele venceu'})`, !!(who === 'e' ? B.e : B.p).status.exposed); }
+  // Gruta: o barril estoura no turno seguinte, pega até uma casa, e a guarda corta pela metade
+  { const dmg = (move, guard) => { const B = at(cave('costa'), 4, 7); R.bs_barril.onEnd(ctx(B)); R.bs_barril.onEnd(ctx(B)); const m = B.marks.length; B.p.pos += move; B.p.guard = !!guard; const h = B.p.hp; R.bs_barril.onEnd(ctx(B)); return [m, h - B.p.hp, B.marks.length]; };
+    const a = dmg(0), b = dmg(1), c = dmg(-2), d = dmg(0, true);
+    ok('Barril: marca e depois explode', a[0] === 1 && a[1] > 0 && a[2] === 0, a); ok('Barril: a casa vizinha também leva', b[1] > 0, b); ok('Barril: duas casas escapam', c[1] === 0, c); ok('Barril: guardar corta', d[1] > 0 && d[1] < a[1], [d[1], a[1]]); }
+  // Ruína: o teto só pega quem ficou
+  { const fall = move => { const B = at(cave('bosque'), 4, 7); for (let i = 0; i < 4; i++) R.bs_desaba.onEnd(ctx(B)); const m = B.marks.length; B.p.pos += move; const h = B.p.hp; R.bs_desaba.onEnd(ctx(B)); return [m, h - B.p.hp, !!B.p.status.slow]; };
+    const a = fall(0), b = fall(1); ok('Desabamento: fica, leva e fica Lento', a[0] === 1 && a[1] > 0 && a[2], a); ok('Desabamento: um passo escapa', b[0] === 1 && b[1] === 0, b); }
+  // Cripta: a habilidade usada demora mais
+  { const B = cave('campos'), sk = D.skills.power_strike; B.p.cd[sk.id] = sk.cd || 0; R.bs_selo.onFoeSkill(ctx(B, { a: B.p, sk })); ok('Selo: recarga maior', B.p.cd[sk.id] === (sk.cd || 0) + 2, B.p.cd[sk.id]); }
+  // Covil dos Ossos: só o recuo por vontade é punido
+  { const B = at(cave('ermo'), 3, 6); R.bs_honra.onStart(ctx(B)); let h = B.p.hp; B.push(B.p, 1); R.bs_honra.onTurn(ctx(B)); ok('Quem foge apanha: empurrão não conta', B.p.hp === h);
+    B.p.pos = 3; B.p.flags.retreats = 1; R.bs_honra.onTurn(ctx(B)); ok('Quem foge apanha: recuar leva a machadinha', B.p.hp < h); h = B.p.hp; R.bs_honra.onTurn(ctx(B)); ok('uma vez por recuo', B.p.hp === h); }
+  // Mina: o gancho puxa de longe e descansa 3 turnos
+  { const B = at(cave('serra'), 1, 7); R.bs_gancho.onTurn(ctx(B)); ok('Gancho: puxa até colar', B.dist() === 1, B.dist()); B.p.pos = 1; R.bs_gancho.onTurn(ctx(B)); ok('Gancho: descansa', B.p.pos === 1); R.bs_gancho.onTurn(ctx(B)); R.bs_gancho.onTurn(ctx(B)); R.bs_gancho.onTurn(ctx(B)); ok('Gancho: volta depois', B.dist() === 1, B.dist()); }
+  // floresta e rito
+  { const B = mk(G.heartFoe(bots.heroAt('colosso', 30, 77))); B.e.hp = 100; R.bs_raizes.onTurn(ctx(B)); ok('Raízes: solto, nada', B.e.hp === 100); B.addStatus(B.p, 'root', 2, { src: B.e }); R.bs_raizes.onTurn(ctx(B)); ok('Raízes: enraizado, ele se cura', B.e.hp > 100); }
+  { const B = mk(G.riteFoe(bots.heroAt('colosso', 30, 77), 'sangue')); B.e.hp = 100; R.bs_sede.onFoeHeal(ctx(B, { src: 'pot_hp_s' })); ok('Sede: a sua poção o cura', B.e.hp === 100 + Math.round(B.e.d.hpMax * 0.08), [B.e.hp, B.e.d.hpMax]); const h = B.e.hp; R.bs_sede.onFoeHeal(ctx(B, { src: 'regen' })); ok('Sede: magia não', B.e.hp === h); }
+  // o aviso do golpe próprio traz o conselho dele, e a luta inteira de cada um termina sem erro
+  ok('os avisos novos dizem o que fazer', !!D.skills.sg_abalo.advice && !!D.skills.sg_reforja.advice);
+  { let done = 0, n = 0; const seen = new Set(); for (const def of owners.map(id => D.rivals[id]).concat(D.caveOrder.map(id => G.caveFoe(bots.heroAt('danca', 30, 9), id, 2)))) for (const bot of ['skilled', 'careless']) { n++; const r = bots.fight(bots.heroAt('danca', 30, 9), def, bot); if (r && r.over) done++; seen.add(G.signatureOf(def)); }
+    ok('as lutas com assinatura terminam', done === n && seen.size === 18, [done, n, seen.size]); }
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

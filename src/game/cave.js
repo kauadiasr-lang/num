@@ -99,6 +99,8 @@
   };
 
   // ---------- quem guarda cada sala ----------
+  // o chefe de cada covil tem a sua assinatura (src/game/signatures.js); a força dele é acertada para ela não mudar o quanto se vence
+  const BOSS_TUNE = { costa: 1.06, bosque: 0.93 };
   /** Inimigo da sala (0, 1 ou 2 = chefe). Mesma semana e mesmo save → o mesmo inimigo (recarregar não troca ninguém). */
   Game.caveFoe = function (state, id, room) {
     const C = D.caves[id], c = Game.caveState(state, id); if (!C || room < 0 || room >= ROOMS) return null;
@@ -115,7 +117,7 @@
     const defeat = boss ? 'Cai de joelhos. As pedras do teto tremem; o baú do fundo fica sem dono.' : 'Cai na pedra fria. A passagem para a próxima sala fica livre.';
     const def = { id: `cave_${id}_${c.wk}_${room}`, quick: true, cave: { id, room }, place: 'cave', caveKind: C.kind, biome: id, league: tier, level, name, title, origin: K.origin,
       champion: boss || undefined, weapon: `w_${K.cls}_${tier}`, body: `b_${boss ? 'medium' : 'light'}_${tier}`, offhand: null, head: boss && tier > 0 ? `h_${tier - 1}` : null,
-      profile: K.profile, skills: K.skills, ai: K.ai, hpMul: +(P.hp * (1 + 0.08 * ramp)).toFixed(2), dmgMul: +(P.dm * (1 + 0.05 * ramp)).toFixed(2),
+      profile: K.profile, skills: K.skills, ai: K.ai, hpMul: +(P.hp * (1 + 0.08 * ramp) * (boss && BOSS_TUNE[id] || 1)).toFixed(2), dmgMul: +(P.dm * (1 + 0.05 * ramp) * (boss && BOSS_TUNE[id] || 1)).toFixed(2),
       look: K.look, quickGold: P.gold, quickXp: P.xp, line: r.pick(C.lines), intro, defeat };
     // jornada da cidade no capítulo do covil (src/game/journey.js): quem espera no fundo é o mandante, não o chefe da semana
     return boss && Game.journeyBoss ? Game.journeyBoss(state, id, def) : def;

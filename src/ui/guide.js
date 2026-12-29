@@ -96,8 +96,10 @@
           { icon: 'hand', name: 'Pegar a arma', text: 'Desarmado pelo chicote, o botão Trocar vira Pegar a arma. Também gasta a vez.' }] },
       { title: 'Golpes avisados', intro: 'Os golpes mais perigosos são anunciados um turno antes, sempre do mesmo jeito: o rival muda de pose e um aviso vermelho aparece. Guardar, sair do alcance ou atordoar anulam o golpe, e errar um golpe grande deixa o rival Exposto. Nenhum golpe tira mais de 40% da vida de uma vez; guardando, a metade disso.',
         entries: heavy.map(s => ({ icon: s.icon, name: s.name, tags: [['pin', range(s.range)]], text: `Aviso: ${s.tell}. ${s.desc}` })) },
+      { title: 'A assinatura de cada chefe', intro: 'Chefes de arena, de covil e de rito têm uma regra que é só deles. Ela aparece como um selo antes de você aceitar a luta e num selo verde embaixo da vida dele; o número no selo é a conta até acontecer.',
+        entries: Object.keys(AoB.Game.SIG_SEAL).map(id => { const r = AoB.Game.ITEM_RULES[id], seal = d.statuses[AoB.Game.SIG_SEAL[id]]; return { icon: seal.icon, name: `${AoB.Game.sigOwner(id)}: ${r.name}`, text: r.desc() }; }) },
       { title: 'Estados', intro: 'Todo estado aparece com ícone, nome e número de turnos, nunca só com cor.',
-        entries: Object.keys(d.statuses).map(id => { const s = d.statuses[id]; return { icon: s.icon, name: s.name, tags: [[s.kind === 'good' ? 'check' : 'minus', s.kind === 'good' ? 'bom' : 'ruim']].concat(s.stack > 1 ? [['plus', 'acumula ' + s.stack]] : []), text: s.desc }; }) },
+        entries: Object.keys(d.statuses).filter(id => !id.startsWith('sg_') || id === 'sg_dormente').map(id => { const s = d.statuses[id]; return { icon: s.icon, name: s.name, tags: [[s.kind === 'good' ? 'check' : 'minus', s.kind === 'good' ? 'bom' : 'ruim']].concat(s.stack > 1 ? [['plus', 'acumula ' + s.stack]] : []), text: s.desc }; }) },
     ];
   } });
 

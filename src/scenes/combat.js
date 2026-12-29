@@ -128,6 +128,9 @@
       // árvore sorteada (zumbi, vampiro): uma legenda curta depois da entrada, para quem não viu cartão (o morto vem correndo)
       // (o Rei não: a janela da cripta já diz que ele tem a árvore inteira, e a legenda taparia a fala dele)
       if (Game.foeTreeLine && P.foe.treeKind && !P.foe.king) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(Game.foeTreeLine(P.foe)); }, intro ? 2600 : 400);
+      // a assinatura do chefe, contada na entrada (depois da fala e da legenda da árvore, para uma não apagar a outra)
+      const sigId = Game.signatureOf && Game.signatureOf(P.foe);
+      if (sigId) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(`Só dele: ${Game.ITEM_RULES[sigId].desc()}`, 'is-low', 4600); }, (intro ? 2500 : 400) + (Game.foeTreeLine && P.foe.treeKind && !P.foe.king ? 2400 : 0));
       if (ff.study) g.setTimeout(() => { if (AoB.Engine.sceneId === 'combat') UI.caption(`Estudo do rival ${ff.study}/${Game.ARENA.STUDY.max}: você já viu ${ff.name} lutar`); }, intro ? 2600 : 400);
       if (P.foe.charged && AoB.Tips) AoB.Tips.first('road_charge', null, { any: true });
       // escada (src/game/arena.js): a diferença de nível pesa no dano dos dois, e o título do rival já diz quanto
@@ -241,7 +244,7 @@
       const sk = D.skills[ev.skill]; tele = { skill: ev.skill, range: sk.range, at: time };
       t.classList.toggle('is-snuff', !!sk.snuff); t.classList.toggle('is-held', !!ev.held);
       t.hidden = false; t.innerHTML = ''; t.classList.remove('is-in'); void t.offsetWidth; t.classList.add('is-in');
-      t.insertAdjacentHTML('beforeend', AoB.Icons.svg('bolt', 20)); t.append(el('div', { class: 'cb-tell__t' }, el('b', null, ev.held ? `${foe.name} segura ${sk.name}` : `${foe.name} prepara ${sk.name}`), el('span', null, `${ev.held ? 'Esperou você, e o golpe continua armado' : ev.tell || sk.tell} · ${sk.snuff ? 'Guarde (↓) ou atordoe' : 'Guarde (↓), saia do alcance ou atordoe'}`)));
+      t.insertAdjacentHTML('beforeend', AoB.Icons.svg('bolt', 20)); t.append(el('div', { class: 'cb-tell__t' }, el('b', null, ev.held ? `${foe.name} segura ${sk.name}` : `${foe.name} prepara ${sk.name}`), el('span', null, `${ev.held ? 'Esperou você, e o golpe continua armado' : ev.tell || sk.tell} · ${sk.advice || (sk.snuff ? 'Guarde (↓) ou atordoe' : 'Guarde (↓), saia do alcance ou atordoe')}`)));
     }
 
     // ---------- barra de ações ----------
@@ -719,7 +722,7 @@
         case 'heal': { disp[ev.side].hp = ev.hp; syncSide(ev.side); AoB.Audio.play('heal', { vol: 0.9 }); fx.text(headOf(ev.side).x, headOf(ev.side).y, '+' + ev.amount, { color: '#7ee2a0', size: 30, kind: 'heal' }); fx.spark(chestOf(ev.side).x, chestOf(ev.side).y, { n: 12, color: '#9fe0b6', speed: 90, gravity: -80, life: 0.8, size: 3, dir: -1.57, spread: 1.4 }); fx.glow(chestOf(ev.side).x, chestOf(ev.side).y, { r: 70, life: 0.5, color: '140,230,170' }); wait = 0.3; break; }
         case 'mana': disp[ev.side].mp = ev.mp; syncSide(ev.side); break;
         case 'res': { const d = disp[ev.side]; const up = ev.value > d.res; d.res = ev.value; d.resMax = ev.max; syncSide(ev.side); const bar = (ev.side === 'p' ? hud.pp : hud.pe).res; if (bar) { bar.classList.remove('heal'); void bar.offsetWidth; if (up) bar.classList.add('heal'); } if (up && ev.side === 'p') AoB.Audio.play('ui_tick', { vol: 0.5, rate: 0.9 + ev.value * 0.06 }); break; }
-        case 'status': { if (ev.id === 'headless' && ev.on) headFalls(ev.side); setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on) { const def = D.statuses[ev.id]; if (def && !(def.kind === 'good' && lastCast.side === ev.side && time - lastCast.t < 0.5)) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
+        case 'status': { const had = !!disp[ev.side].status[ev.id]; if (ev.id === 'headless' && ev.on) headFalls(ev.side); setStatusIcon(ev.side, ev.id, ev.on, ev.turns, ev.stacks); if (ev.on && !(had && ev.id.startsWith('sg_'))) { const def = D.statuses[ev.id]; if (def && !(def.kind === 'good' && lastCast.side === ev.side && time - lastCast.t < 0.5)) { fx.text(headOf(ev.side).x, headOf(ev.side).y - 8, def.name, { color: def.kind === 'good' ? '#9fe0b6' : '#ff9a8a', size: 20, life: 1.0 }); const snd = { bleed: 'bleed', burn: 'burn', stun: 'stun', barrier: 'barrier', slow: 'debuff', weaken: 'debuff', exposed: 'debuff', marked: 'debuff', fury: 'buff', evade: 'buff', guard: 'guard', rested: 'buff' }[ev.id]; if (snd) AoB.Audio.play(snd, { vol: 0.7 }); } } break; }
         case 'text': fx.text(headOf(side).x, headOf(side).y, ev.text, { color: '#ffe08a', size: 22 }); wait = 0.2; break;
         case 'ench': enchEvent(ev); break;
         case 'selfcost': {    // Pacto de Sangue: a vida paga sai em gotas vermelhas do peito
@@ -727,6 +730,8 @@
           fx.spark(c0.x, c0.y, { n: 14, color: '#d23a4e', spread: 6.28, speed: 180, gravity: 300 }); fx.glow(c0.x, c0.y, { r: 90, life: 0.4, color: '210,58,78' });
           fx.text(headOf(ev.side).x, headOf(ev.side).y, '−' + ev.n, { color: '#ff6a7a', size: 24 }); AoB.Audio.play('bleed', { vol: 0.8, rate: 0.8 }); AoB.Audio.play('buff', { vol: 0.7, delay: 0.1 }); wait = 0.4; break;
         }
+        case 'wave': waveEvent(); break;
+        case 'mark': markEvent(ev); break;
         case 'trap_set': { AoB.Audio.play('trap_set', { vol: 0.8 }); fx.dust(cellX(ev.cell), L.gy + 10, 6); wait = 0.25; break; }
         case 'trap_trigger': { AoB.Audio.play('trap_trigger', { vol: 1 }); fx.spark(cellX(ev.cell), L.gy, { n: 14, color: '#d6c8a8', dir: -1.57, speed: 300 }); AoB.Engine.shake(0.3); fx.text(cellX(ev.cell), L.gy - 90, 'Armadilha!', { color: '#ffb36a', size: 26 }); wait = 0.3; break; }
         case 'counter': { if (ev.src === 'anjo' || ev.src === 'chifre') break; fx.text(headOf(ev.side).x, headOf(ev.side).y - 30, 'Contra-ataque!', { color: '#ffe08a', size: 26 }); AoB.Audio.play('clash', { vol: 0.8 }); break; }     // o golpe do Anjo já tem o próprio efeito
@@ -958,6 +963,52 @@
       },
     });
     const FIX_COL = { sangue: '#e8594e', veneno: '#8be070', fogo: '#ff9a3a', gelo: '#9fd8ff', raio: '#ffe46a', sagrado: '#ffe9a8', profano: '#b78cff', praga: '#a8d06a' };
+    /** A Maré da Almirante: uma crista d'água corre a pista inteira, do lado dela para o seu. */
+    let waveAt = -9;
+    function waveEvent() {
+      waveAt = time;
+      AoB.Audio.play('swing_heavy', { vol: 0.9, rate: 0.55 }); AoB.Audio.play('amb_sea', { vol: 0.8 }); AoB.Engine.shake(0.4);
+      for (let i = 9; i >= 0; i--) { const x = cellX(i); g.setTimeout(() => { if (AoB.Engine.sceneId !== 'combat') return; fx.spark(x, L.gy - 8, { n: 10, color: '#cfeaff', dir: -1.9, spread: 1.4, speed: 240, gravity: 620 }); fx.dust(x, L.gy + 8, 5, 'rgba(150,200,230,.6)'); }, (9 - i) * 28); }
+      wait = Math.max(wait, 0.45);
+    }
+    // a crista: uma parede d'água chapada que atravessa a pista em meio segundo, com a espuma na frente
+    function drawWave(c) {
+      const k = (time - waveAt) / 0.55; if (k < 0 || k >= 1) return;
+      const s = L.sc, x = cellX(9) + L.cell - (cellX(9) - cellX(0) + L.cell * 2) * k, y = L.gy + 16, tall = 120 * s * Math.min(1, (1 - k) * 2.2, k * 6 + 0.25);
+      c.globalAlpha = 0.72; c.fillStyle = '#4f96cf'; c.beginPath(); c.moveTo(x - 30 * s, y); c.quadraticCurveTo(x - 8 * s, y - tall * 1.15, x + 46 * s, y - tall); c.quadraticCurveTo(x + 20 * s, y - tall * 0.7, x + 70 * s, y - tall * 0.5); c.quadraticCurveTo(x + 130 * s, y - tall * 0.2, x + 210 * s, y); c.closePath(); c.fill();
+      c.globalAlpha = 0.95; c.strokeStyle = '#e8f6ff'; c.lineWidth = Math.max(2, 5 * s); c.beginPath(); c.moveTo(x - 30 * s, y); c.quadraticCurveTo(x - 8 * s, y - tall * 1.15, x + 46 * s, y - tall); c.quadraticCurveTo(x + 58 * s, y - tall * 0.84, x + 36 * s, y - tall * 0.78); c.stroke(); c.globalAlpha = 1;
+    }
+    /** Marcas no chão: o barril que o Capitão rola e o teto que racha (B.marks, desenhadas em drawMarks). */
+    function markEvent(ev) {
+      const x = cellX(ev.cell), barrel = ev.kind === 'barril';
+      if (ev.what === 'set') { AoB.Audio.play(barrel ? 'trap_set' : 'rubble', { vol: barrel ? 0.9 : 0.5, rate: barrel ? 0.7 : 1.5 }); fx.dust(x, L.gy + 8, 8); wait = Math.max(wait, 0.3); return; }
+      AoB.Audio.play(barrel ? 'fire_hit' : 'rubble', { vol: 1 }); if (barrel) AoB.Audio.play('slam', { vol: 0.8 }); AoB.Engine.shake(barrel ? 0.55 : 0.45);
+      if (barrel) { fx.flash('#ff9a3a', 0.22, 180); fx.glow(x, L.gy - 30 * L.sc, { r: 150 * L.sc, life: 0.45, a: 0.8, color: '255,150,60' }); fx.spark(x, L.gy - 20, { n: 34, color: '#ffb03a', spread: 6.28, speed: 420, gravity: 500 }); fx.dust(x, L.gy + 8, 22, 'rgba(60,50,45,.7)'); }
+      else { fx.spark(x, L.gy - 120 * L.sc, { n: 16, color: '#9a8f80', dir: 1.57, spread: 0.7, speed: 420, gravity: 700 }); fx.dust(x, L.gy + 8, 24, 'rgba(150,138,120,.75)'); }
+      wait = Math.max(wait, 0.4);
+    }
+    // as marcas ficam no chão até estourarem: casa listrada de aviso e o objeto em cima (sem gradiente: só traço chapado)
+    function drawMarks(c) {
+      for (const m of B.marks) {
+        const x = cellX(m.cell), y = L.gy + 8, s = L.sc * 10, barrel = m.kind === 'barril', blink = 0.5 + 0.5 * Math.sin(time * 7);
+        for (let k = barrel ? -1 : 0; k <= (barrel ? 1 : 0); k++) {      // o barril pega as casas vizinhas também
+          const cx = m.cell + k; if (cx < 0 || cx > 9) continue;
+          const bx = L.x0 + cx * L.cell + 3, bh = Math.max(10, h * 0.034);
+          c.globalAlpha = (k ? 0.3 : 0.55) + 0.25 * blink; c.fillStyle = '#e2371f'; c.fillRect(bx, L.gy + 4, L.cell - 6, bh); c.strokeStyle = '#ffd9a0'; c.lineWidth = 2; c.strokeRect(bx, L.gy + 4, L.cell - 6, bh); c.globalAlpha = 1;
+        }
+        c.strokeStyle = '#14100d'; c.lineWidth = 2;
+        if (barrel) {
+          c.fillStyle = '#7a4a24'; c.beginPath(); c.moveTo(x - s * 1.1, y); c.quadraticCurveTo(x - s * 1.5, y - s * 1.6, x - s * 1.1, y - s * 3.2); c.lineTo(x + s * 1.1, y - s * 3.2); c.quadraticCurveTo(x + s * 1.5, y - s * 1.6, x + s * 1.1, y); c.closePath(); c.fill(); c.stroke();
+          c.fillStyle = '#4a4a52'; c.fillRect(x - s * 1.28, y - s * 2.5, s * 2.56, s * 0.34); c.fillRect(x - s * 1.28, y - s * 1.0, s * 2.56, s * 0.34);
+          c.strokeStyle = '#2a2018'; c.beginPath(); c.moveTo(x, y - s * 3.2); c.quadraticCurveTo(x + s * 0.7, y - s * 4.2, x + s * 1.2, y - s * 3.9); c.stroke();
+          c.fillStyle = blink > 0.5 ? '#ffe9a0' : '#ff7a2a'; c.beginPath(); c.arc(x + s * 1.2, y - s * 3.9, s * (0.3 + 0.2 * blink), 0, 6.283); c.fill();
+        } else {      // pedras soltas já caindo do teto rachado
+          c.fillStyle = '#8a7f70';
+          for (let k = 0; k < 5; k++) { const fall = (time * 0.9 + k * 0.29) % 1, px = x + (k - 2) * s * 1.3, py = y - s * 28 + fall * s * 18, r = s * (0.85 + 0.2 * (k % 3)); c.globalAlpha = 1 - fall * 0.6; c.beginPath(); c.moveTo(px - r, py); c.lineTo(px - r * 0.2, py - r); c.lineTo(px + r, py - r * 0.3); c.lineTo(px + r * 0.5, py + r * 0.8); c.closePath(); c.fill(); c.stroke(); }
+          c.globalAlpha = 1; c.beginPath(); c.moveTo(x - s * 2, y + 2); c.lineTo(x - s * 0.8, y - s * 0.3); c.lineTo(x, y + 3); c.lineTo(x + s * 1.1, y - s * 0.2); c.lineTo(x + s * 2, y + 3); c.stroke();
+        }
+      }
+    }
     function enchEvent(ev) {
       if (ev.id === 'nevoa') {        // vampiro vira névoa: fumaça cinza-arroxeada subindo do corpo e o som de esquiva, mais grave
         const c0 = chestOf(ev.side); for (let i = 0; i < 3; i++) fx.dust(c0.x + (i - 1) * 22, c0.y + 30 - i * 26, 10, 'rgba(170,150,190,.55)');
@@ -1279,7 +1330,7 @@
       if (minionPup) minionPup.draw(c, alpha);
       drawKingArm(c); drawMounds(c); drawCrownFly(c); if (ag) ag.front(c);
       drawCandles(c);
-      drawTraps(c); fx.drawMatter(c);
+      drawTraps(c); drawMarks(c); drawWave(c); fx.drawMatter(c);      // as marcas vêm depois dos bonecos: a pedra cai na frente deles
       c.restore();
       // noite + vinheta numa camada só, em espaço de tela: escuridão recortada pelas tochas e pela luz sobre quem luta; a pista
       // fica clara (é informação de jogo). Os efeitos e números vêm DEPOIS, para nunca sumirem no escuro.
