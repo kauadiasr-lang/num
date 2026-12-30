@@ -4083,5 +4083,15 @@ section('Juramento: o caminho de locomoção, de qualquer linhagem (src/game/jur
   ok('pela migração do Save também, sem pagar duas vezes', mig.hero.linPoints === 5 && G.sanitize(JSON.parse(JSON.stringify(mig))).hero.linPoints === 5);
 });
 
+section('Asas na montaria e cache do par de asas', () => {
+  // as asas de Cova e Aurora ficavam de fora quando o herói montava (drawRider não chamava o desenho das asas), e o par era
+  // girado a cada quadro (o celular engasgava). Aqui: o cavaleiro chama as asas e o par sai do cache, sem giro por quadro.
+  const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const mount = rd('src/render/mount.js'), vig = rd('src/render/vigil.js');
+  ok('a montaria desenha as asas entre o animal da frente e o cavaleiro', /R\.VigilArt\.wingsOn\(c, pup, alpha\)/.test(mount) && mount.indexOf("layer: 'front'") < mount.indexOf('R.VigilArt.wingsOn'));
+  ok('o par de asas é pintado uma vez por posição (cache PAIR, limitado)', /const PAIR = new Map\(\), PAIR_MAX = \d+/.test(vig) && /PAIR\.clear\(\)/.test(vig) && /PAIR\.size > PAIR_MAX/.test(vig));
+  ok('o quadro carimba o par pronto (sem giro por quadro)', /c\.drawImage\(pairFor\(id, flap, down, S\)\.cv, PAIR_BOX\.x, PAIR_BOX\.y, PAIR_BOX\.w, PAIR_BOX\.h\)/.test(vig));
+});
+
 console.log(`\n${pass} ok, ${fails.length} falha(s)`);
 if (fails.length) { for (const f of fails) console.log('  ✗ ' + f); process.exit(1); }

@@ -42,7 +42,7 @@
     if (kind === 'osso') R.AngelArt.boneWing(c, 0.62); else R.AngelArt.wing(c, 'ouro', 0.55); return cv;
   }
   const isDawn = id => { const D = AoB.Data; return typeof id === 'string' && !!(D.orderWings && D.orderWings[id] && D.orderWings[id].bone); };
-  AoB.bus.on('gfx-reset', () => { for (const o of [wingCvs, halos, dawnCvs]) for (const k in o) delete o[k]; glowCv = null; });
+  AoB.bus.on('gfx-reset', () => { for (const o of [wingCvs, halos, dawnCvs]) for (const k in o) delete o[k]; glowCv = null; PAIR.clear(); });
   function halo(id) {
     if (typeof id !== 'string') return glow(); if (halos[id]) return halos[id];
     const rgb = palette(id)[6], cv = halos[id] = AoB.canvas(128, 128), c = cv.getContext('2d'), gr = c.createRadialGradient(64, 64, 4, 64, 64, 64);
@@ -56,30 +56,48 @@
     for (const f of [1, -1]) { c.save(); c.scale(f, 1); c.translate(-4, 0); c.drawImage(art, -RX, -RY, W, H); c.restore(); }
     return cv;
   }
-  /** As duas asas, no quadro do boneco (pés em 0,0; olhando para +x). A de longe vai primeiro, um pouco menor e mais apagada. */
+  // Cache do par de asas por posição do bater. Girar as duas imagens grandes a cada quadro é o que engasga (a rasterização de
+  // imagem girada). Cada posição (passo de 0,04 rad, para baixo ou para cima, escala da tela) é pintada uma vez e carimbada sem giro.
+  // Cada entrada tem uns 0,5 a 1 MB, por isso o cache é curto (as mais antigas saem).
+  const PAIR = new Map(), PAIR_MAX = 10, PAIR_BOX = { x: -210, y: -250, w: 420, h: 310 };
+  // o par de asas no espaço do boneco (depois do giro e do 0,74 do herói): a de luz atrás, a de osso na frente, como antes
+  function pairDraw(c, id, flap, down) {
+    if (isDawn(id)) {
+      for (const [f, kind, sc, al] of [[-1, 'osso', 0.72, 0.94], [1, 'ouro', 0.84, 1]]) { c.save(); c.translate(-f * 4, -92); c.scale(f * sc, sc); c.rotate(-flap * 0.9 - down + (f < 0 ? 0.16 : 0)); c.globalAlpha = al; c.drawImage(dawnWing(kind), -DX, -DY, DW, DH); c.restore(); }
+      return;
+    }
+    const art = wing(id);
+    for (const [dx, ang, sc, al] of [[9, 0.5 + flap, 0.84, 0.8], [-5, -flap * 0.8, 1, 1]]) { c.save(); c.translate(dx, -90); c.rotate(ang - down); c.scale(sc, sc); c.globalAlpha = al; c.drawImage(art, -RX, -RY, W, H); c.restore(); }
+  }
+  function pairFor(id, flap, down, S) {
+    const q = Math.round(flap / 0.04), key = id + '|' + q + '|' + down + '|' + S;
+    let e = PAIR.get(key); if (e) { PAIR.delete(key); PAIR.set(key, e); return e; }
+    const cv = AoB.canvas(Math.ceil(PAIR_BOX.w * S), Math.ceil(PAIR_BOX.h * S)), c = cv.getContext('2d');
+    c.setTransform(S, 0, 0, S, -PAIR_BOX.x * S, -PAIR_BOX.y * S); pairDraw(c, id, q * 0.04, down);
+    e = { cv }; PAIR.set(key, e); if (PAIR.size > PAIR_MAX) PAIR.delete(PAIR.keys().next().value);
+    return e;
+  }
+  /** As duas asas, no quadro do boneco (pés em 0,0; olhando para +x). A de longe vai primeiro, um pouco menor e mais apagada.
+   *  A auréola pulsa a cada quadro (barata: sem giro); o par vem do cache acima. */
   function wings(c, pup) {
     const t = pup.t || 0, down = pup.dead ? 0.95 : 0, flap = pup.dead ? 0 : Math.sin(t * 1.7) * 0.09 - (pup.state === 'swing' ? 0.14 : 0);
-    const id = pup.look.wings, a0 = c.globalAlpha, art = wing(id), aura = halo(id);
+    const id = pup.look.wings, a0 = c.globalAlpha, aura = halo(id);
     c.globalAlpha = a0 * (pup.dead ? 0.15 : (typeof id === 'string' ? 0.34 : 0.55) + Math.sin(t * 2.1) * 0.08); c.drawImage(aura, -112, -184, 190, 190);
-    if (isDawn(id)) {      // a de osso fica do lado de longe, na frente do corpo; a de luz, atrás: as duas aparecem inteiras
-      for (const [f, kind, sc, al] of [[-1, 'osso', 0.72, 0.94], [1, 'ouro', 0.84, 1]]) { c.save(); c.translate(-f * 4, -92); c.scale(f * sc, sc); c.rotate(-flap * 0.9 - down + (f < 0 ? 0.16 : 0)); c.globalAlpha = a0 * al; c.drawImage(dawnWing(kind), -DX, -DY, DW, DH); c.restore(); }
-      c.globalAlpha = a0; return;
-    }
-    for (const [dx, ang, sc, al] of [[9, 0.5 + flap, 0.84, 0.8], [-5, -flap * 0.8, 1, 1]]) {
-      c.save(); c.translate(dx, -90); c.rotate(ang - down); c.scale(sc, sc); c.globalAlpha = a0 * al; c.drawImage(art, -RX, -RY, W, H); c.restore();
-    }
-    c.globalAlpha = a0;
+    const m = c.getTransform(), S = Math.max(0.5, Math.round(Math.hypot(m.a, m.b) * 8) / 8);   // escala da tela: a imagem do cache sai na mesma resolução
+    c.globalAlpha = a0; c.drawImage(pairFor(id, flap, down, S).cv, PAIR_BOX.x, PAIR_BOX.y, PAIR_BOX.w, PAIR_BOX.h); c.globalAlpha = a0;
+  }
+  /** As asas no lugar do herói, com o mesmo transform do corpo (usado pelo boneco e pela montaria, que desenha o cavaleiro à parte). */
+  function wingsOn(c, pup, alpha) {
+    const P = pup.pose, sc = pup.scale * (pup.look.scale || 1) * pup.bodyB().h;
+    c.save(); c.translate(AoB.lerp(pup.px, pup.x, alpha), pup.y - (pup.lift || 0)); c.scale(pup.facing * sc, sc); c.translate(P.ox || 0, P.oy || 0);
+    if (P.rot) { c.translate(0, -4); c.rotate(P.rot); c.translate(0, 4); }
+    // as asas do herói (cor da Ordem) são menores que as do anjo: não tapam o rival nem os painéis
+    if (typeof pup.look.wings === 'string') { c.translate(0, -90); c.scale(0.74, 0.74); c.translate(0, 90); }
+    wings(c, pup); c.restore();
   }
   const draw = R.Puppet.prototype.draw;
   R.Puppet.prototype.draw = function (c, alpha) {
-    if (this.look && this.look.wings) {
-      const P = this.pose, sc = this.scale * (this.look.scale || 1) * this.bodyB().h;
-      c.save(); c.translate(AoB.lerp(this.px, this.x, alpha), this.y - (this.lift || 0)); c.scale(this.facing * sc, sc); c.translate(P.ox || 0, P.oy || 0);
-      if (P.rot) { c.translate(0, -4); c.rotate(P.rot); c.translate(0, 4); }
-      // as asas do herói (cor da Ordem) são menores que as do anjo: não tapam o rival nem os painéis
-      if (typeof this.look.wings === 'string') { c.translate(0, -90); c.scale(0.74, 0.74); c.translate(0, 90); }
-      wings(c, this); c.restore();
-    }
+    if (this.look && this.look.wings) wingsOn(c, this, alpha);
     return draw.call(this, c, alpha);
   };
 
@@ -140,5 +158,5 @@
     c.drawImage(glow(), x - wid * 0.7, gy - wid * 0.28, wid * 1.4, wid * 0.56); c.globalAlpha = a0;
   }
 
-  R.VigilArt = { wings, wingPreview, brazier, candleRows, beam, glow };
+  R.VigilArt = { wings, wingsOn, wingPreview, brazier, candleRows, beam, glow };
 })(typeof window !== 'undefined' ? window : globalThis);

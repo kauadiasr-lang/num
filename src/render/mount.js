@@ -149,6 +149,8 @@
       draw(c, r.kind, r.x, r.y, f, Object.assign({}, ro, { layer: 'back' }));
       puppetPart(c, pup, alpha, LEG_F, null);
       draw(c, r.kind, r.x, r.y, f, Object.assign({}, ro, { layer: 'front' }));
+      // as asas do herói ficam atrás do torso do cavaleiro e na frente do animal (antes, montado, elas não eram desenhadas)
+      if (pup.look && pup.look.wings && R.VigilArt) R.VigilArt.wingsOn(c, pup, alpha);
       const m = c.getTransform(), zoom = Math.hypot(m.a, m.b);
       rein(c, out.bit, handAt(c, pup, alpha), K.rein, 6, zoom);
       puppetPart(c, pup, alpha, null, LEG_F);
