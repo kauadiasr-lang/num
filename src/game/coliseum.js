@@ -132,6 +132,9 @@
   };
 
   // ---------- Marlene Abener ----------
+  // a aparência dela fica aqui (e não na cena) para o teste poder conferir: focinho e pele verde, como os Marlenios. Foi pedido do
+  // jogador: ela entra na exceção da regra "nenhum ser originalmente tem focinho de porco" (só Zumberlênio e os Marlenios antes)
+  K.MARLENE = { name: 'Marlene Abener', look: { sex: 'f', skin: '#93b56a', hair: '#f3cf52', tint: '#2f8f5b', plume: '#f0bd48', hairStyle: 27, beard: 0, snout: true, scale: 1, halo: true, robe: { c: '#fff6e6', m: '#2f9a5f' } } };
   // ouro e Lágrimas: a mesma moeda da Ordem, que o Céu paga na fonte uma vez por dia (nada de moeda nova)
   RULES.nuvem = { name: 'Passo de Nuvem', desc: () => 'Uma vez por luta, o primeiro golpe avisado que acertaria você passa no vazio: a nuvem leva você uma casa para trás.',
     onTakeHit(c) { const f = c.f; if (f.flags.nuvem || !c.o.heavy) return c.dmg; f.flags.nuvem = true; c.B.text(f.side, 'Passo de Nuvem!', 'cloud'); c.B.push(f, 1); return 0; } };

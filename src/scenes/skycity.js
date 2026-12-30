@@ -32,7 +32,7 @@
     /** Quem mora aqui: Marlene no balcão, os cinco que aceitaram o herói, quatro moradores e os Marlenios já vencidos. */
     function makeFolk() {
       folk = []; const r = AoB.dailyRng(state.seed, state.world.day, 'ceu_povo'), hero0 = state.hero, wh = (hero0.grace && hero0.grace.who) || [];
-      person('marlene', 'marlene', 'Marlene Abener', { sex: 'f', skin: '#edbd96', hair: '#f3cf52', tint: '#2f8f5b', plume: '#f0bd48', hairStyle: 27, beard: 0, scale: 1, halo: true, robe: { c: '#fff6e6', m: '#2f9a5f' } }, 'humano', bare, AT.shop + 128, { face: -1, dy: -10 });
+      person('marlene', 'marlene', 'Marlene Abener', Object.assign({}, Game.COLIS.MARLENE.look), 'humano', bare, AT.shop + 128, { face: -1, dy: -10 });
       const spots = [AT.house - 230, AT.house + 40, AT.house + 250, 1130, 3860];
       wh.forEach((a, i) => { const A = D.angels[a.k], fl = a.k === 'arco'; person('angel', i, a.n, { sex: a.sex, skin: '#f3dcc6', hair: a.hair, tint: '#f7f1e8', plume: '#f0bd48', hairStyle: [2, 27, 28][i % 3], beard: 0, scale: 1.12, angel: a.k }, 'elfo', R.equipLook({ weapon: `w_${A.cls}_${Game.tierOf(hero0.level)}`, body: `b_${A.body}_${Game.tierOf(hero0.level)}`, head: null, offhand: null }), spots[i], { face: i % 2 ? 1 : -1, scale: 1, dy: -8, lift: fl ? 78 : 0 }); });
       const names = r.shuffle ? r.shuffle(['Noêmia', 'Teodoro', 'Isaura', 'Baltasar', 'Celeste', 'Horácio']) : ['Noêmia', 'Teodoro', 'Isaura', 'Baltasar'], fem = { 'Noêmia': 1, Isaura: 1, Celeste: 1 };
