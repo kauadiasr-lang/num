@@ -93,12 +93,14 @@
     const hero = state.hero, Z = D.subs.zumbi, kit = Game.FIGHT_KIT, W = Game.kingWeapon(hero), cls = Game.item(W.weapon).cls || 'fist';
     const tier = Game.tierOf(K.LEVEL), n = Game.kingMinions(hero.level);
     const tech = Z.nodes.map(x => x.skill).filter(Boolean);
+    // o Rei luta com a arma do herói: classe sem estilo próprio não pode derrubar o jogo (chicote, besta e tocha derrubavam)
+    const base = kit.PROFILE[cls] || kit.PROFILE.sword, style = kit.AI_OF[cls];
     const def = { id: 'rei_cova', role: 'king', quick: true, champion: true, king: true, name: 'Zumberlênio', title: 'O Rei da Cova', level: K.LEVEL, league: tier,
       origin: 'humano', creature: 'morto', sub: 'zumbi', linNodes: Z.nodes.map(x => x.id), treeKind: 'zumbi', treePts: Z.nodes.reduce((a, x) => a + (x.cost || 1), 0), treeRow: 'Coroa',
       rules: ['rei_cova'], minions: { n, hp: K.MINION_HP, bite: K.BITE },
       weapon: W.weapon, enchant: W.enchant, runes: W.rune ? [W.rune] : [], boneWeapon: W.from || 'fist', boneRune: W.runeFull, body: `b_medium_${tier}`, offhand: null, head: null,
       // o perfil da arma copiada (o Rei luta com a arma do herói como um morador lutaria), com mais corpo: é o dono da Necrópole
-      profile: Object.assign({}, kit.PROFILE[cls], { def: (kit.PROFILE[cls].def || 2) + 1 }), ai: kit.AI_OF[cls] === 'mago' ? 'mago' : kit.AI_OF[cls] === 'cacador' ? 'cacador' : 'bruto',
+      profile: Object.assign({}, base, { def: (base.def || 2) + 1 }), ai: style === 'mago' ? 'mago' : style === 'cacador' ? 'cacador' : 'bruto',
       skills: tech.concat(['k_comb', 'k_breath', 'k_crown']), hpMul: K.HP_MUL, dmgMul: K.DMG_MUL,
       quickGold: 2.4, quickXp: 2.0, noPenalty: true, reward: null, place: 'crypt', region: null,
       look: { sex: 'm', skin: '#b4c6a2', hair: '#f2d23a', tint: '#4a2a5a', plume: '#e8c04a', beard: 1, hairStyle: 1, eyes: 'ghoul', snout: true, scale: 1.08, crown: 'osso' },

@@ -245,10 +245,13 @@
     // (tests/bots.js, níveis 4/12/24): com 1,0/1,0 vencia 15–25 pontos a menos que o bandido opcional; com 0,85/0,9 fica 0–11 abaixo
     salteador: { lv: 0, hp: 0.85, dm: 0.9, gold: 1.1, xp: 1.0 },
   };
-  const SKILLS = { sword: ['power_strike', 'h_cleave'], axe: ['power_strike', 'h_cleave'], hammer: ['power_strike', 'h_crush'], dagger: ['deep_cut', 'h_knives'], spear: ['power_strike', 'h_pierce'], bow: ['precise_shot', 'set_trap', 'h_volley'], staff: ['fireball', 'arcane_shield'], fist: ['power_strike', 'h_cleave'] };
-  const AI_OF = { sword: 'duelista', axe: 'bruto', hammer: 'bruto', dagger: 'tatico', spear: 'cauteloso', bow: 'cacador', staff: 'mago', fist: 'bruto' };
+  const SKILLS = { sword: ['power_strike', 'h_cleave'], axe: ['power_strike', 'h_cleave'], hammer: ['power_strike', 'h_crush'], dagger: ['deep_cut', 'h_knives'], spear: ['power_strike', 'h_pierce'], bow: ['precise_shot', 'set_trap', 'h_volley'], staff: ['fireball', 'arcane_shield'], fist: ['power_strike', 'h_cleave'],
+    xbow: ['precise_shot', 'h_volley'], whip: ['power_strike', 'h_cleave'], torch: ['power_strike', 'h_crush'] };
+  const AI_OF = { sword: 'duelista', axe: 'bruto', hammer: 'bruto', dagger: 'tatico', spear: 'cauteloso', bow: 'cacador', staff: 'mago', fist: 'bruto', xbow: 'cacador', whip: 'tatico', torch: 'bruto' };
   const PROFILE = { sword: { for: 3, agi: 3, def: 2, pre: 3, int: 1, sor: 1 }, axe: { for: 4, agi: 2, def: 3, pre: 2, int: 0, sor: 1 }, hammer: { for: 4, agi: 1, def: 3, pre: 2, int: 0, sor: 1 },
-    dagger: { for: 2, agi: 4, def: 1, pre: 4, int: 1, sor: 2 }, spear: { for: 3, agi: 2, def: 3, pre: 3, int: 0, sor: 1 }, bow: { for: 2, agi: 4, def: 1, pre: 4, int: 1, sor: 1 }, staff: { for: 1, agi: 2, def: 2, pre: 2, int: 4, sor: 1 }, fist: { for: 3, agi: 3, def: 2, pre: 3, int: 0, sor: 1 } };
+    dagger: { for: 2, agi: 4, def: 1, pre: 4, int: 1, sor: 2 }, spear: { for: 3, agi: 2, def: 3, pre: 3, int: 0, sor: 1 }, bow: { for: 2, agi: 4, def: 1, pre: 4, int: 1, sor: 1 }, staff: { for: 1, agi: 2, def: 2, pre: 2, int: 4, sor: 1 }, fist: { for: 3, agi: 3, def: 2, pre: 3, int: 0, sor: 1 },
+    xbow: { for: 2, agi: 2, def: 2, pre: 5, int: 0, sor: 1 }, whip: { for: 2, agi: 4, def: 2, pre: 3, int: 0, sor: 1 }, torch: { for: 4, agi: 2, def: 3, pre: 2, int: 0, sor: 1 } };
+  // TODA classe de arma precisa de linha aqui, mesmo as que só o herói usa: o Rei da Cova copia a arma dele (src/game/king.js)
   // o mesmo kit por arma serve para os moradores das subregiões (src/game/regions.js): técnicas, IA, perfil e nomes por povo
   Game.FIGHT_KIT = { SKILLS, AI_OF, PROFILE, NAMES };
   // gladiadores que também estão na estrada (nome, sexo, povo e a arma de sempre: cada um luta de um jeito)

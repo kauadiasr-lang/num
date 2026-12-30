@@ -2855,6 +2855,16 @@ section('Rei da Cova (Zumberlênio): súditos, Luz da Vida e a cabeça que cai',
   const rc = rate(true), rn = rate(false);
   // faixas: com cura 35–90% (medido 67% com 14 sementes); sem cura abaixo de 20% (medido 0%) — o Rei é feito para ser vencido com cura
   ok('Bot nível 30: com cura vence 35–90%, sem cura abaixo de 20%', rc >= 0.35 && rc <= 0.9 && rn < 0.2 && rc > rn, [rc, rn]);
+  // o Rei copia a arma do herói: TODA arma do jogo tem de dar luta (o chicote quebrava a tela: faltava o estilo de luta dele)
+  { const base = Object.values(D.items).filter(x => x.slot === 'weapon').map(x => x.id);
+    const all = base.concat(...[G.VIGIL.GIFT, G.WRATH.DAWN, 'ob_'].map(p => base.map(id => p + id))).filter(id => D.item(id)), bad = [];
+    for (const id of all) try {
+      const st = hero(40, { weapon: id }), def = G.kingFoe(st), B = C.create({ hero: G.fighterFromHero(st.hero), foe: G.fighterFromFoe(def), seed: 9, foeDef: def });
+      B.p.ai = 'duelista'; C.begin(B); C.advance(B); let n = 0; while (!B.over && n++ < 500) C.step(B, G.AI.choose(B, B.p));
+      G.kingAfter(st, def, 'win');
+      const m = G.mirrorFoe(st); if (m) G.fighterFromFoe(m);                                  // o Lago Espelho copia a arma também
+    } catch (e) { bad.push(id + ': ' + e.message); }
+    ok(`as ${all.length} armas (comuns, consagradas, Cova e Aurora e de osso) dão luta com o Rei até o prêmio`, !bad.length, bad.slice(0, 4)); }
 });
 
 section('Rei da Cova: as duas portas, a meia árvore, a Mordida Real, o prêmio e a revanche', () => {
